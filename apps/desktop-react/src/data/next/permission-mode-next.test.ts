@@ -166,7 +166,7 @@ describe('NextPermissionMode', () => {
       await fresh.backend.mode.set.run({ sessionId: 't2', direct: true })
     })
     expect(own.result.current?.direct).toBe(false)
-    expect(useNotifyStore.getState().items.at(-1)?.body).toMatch(/跟着项目|Follows the project/)
+    expect(useNotifyStore.getState().items.at(-1)?.body).toMatch(/跟着开它的会话|Follows the session/)
   })
 
   it('别处切了(另一扇窗、CLI):账本里那条 session/configured 让项目与它的线程重读', async () => {

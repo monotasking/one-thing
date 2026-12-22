@@ -36,8 +36,6 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
   }
 
   async run(args: ThreadOpenArgs, ctx: ToolContext): Promise<ToolResultData> {
-    const project = await this.api.sessions.get(ctx.sessionId)
-    if (project.meta.kind !== 'project') throw new Error(`${this.id} 只能在 project 会话里用,这个会话是 ${project.meta.kind} 会话`)
     const { id } = await this.api.sessions.create({ kind: 'coding', parentSessionId: ctx.sessionId, title: args.title })
     const name = `T${(await this.api.sessions.get(id)).meta.ordinal ?? '?'}`
     try {

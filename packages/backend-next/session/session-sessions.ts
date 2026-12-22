@@ -285,12 +285,13 @@ export class Sessions implements NoticeBoard {
   }
 
   private async threadPlace(kind: SessionKind, parentSessionId: string, workdir: string | undefined): Promise<ThreadPlace> {
-    if (kind !== 'coding') throw new ContractError('PARENT_NOT_ALLOWED', `${kind} 会话不能带 parentSessionId:只有 coding 会话能做项目里的线程`)
+    if (kind !== 'coding') throw new ContractError('PARENT_NOT_ALLOWED', `${kind} 会话不能带 parentSessionId:只有 coding 会话能做线程`)
     const parent = this.index.get(parentSessionId)
     const openedParent = this.open_.get(parentSessionId)
     const parentBeingDeleted = openedParent !== undefined && !(await openedParent).isLive()
     if (parent === null || parent.meta.deleted || parentBeingDeleted) throw new ContractError('PARENT_NOT_FOUND', `父会话不存在或已删除:${parentSessionId}`)
-    if (parent.meta.kind !== 'project') throw new ContractError('PARENT_NOT_PROJECT', `父会话 ${parentSessionId} 是 ${parent.meta.kind} 会话,不是 project;线程只能开在项目下`)
+    if (parent.meta.parentSessionId !== undefined) throw new ContractError('PARENT_CANNOT_HAVE_THREADS', `父会话 ${parentSessionId} 自己是线程;线程不能再开线程`)
+    if (parent.meta.kind === 'chat') throw new ContractError('PARENT_CANNOT_HAVE_THREADS', `父会话 ${parentSessionId} 是 chat 会话;线程只能开在项目或编程会话下`)
     const projectWorkdir = ownWorkdir(parent.meta) ?? undefined
     if (workdir !== undefined && workdir !== projectWorkdir) throw new ContractError('THREAD_WORKDIR_MISMATCH', `线程的工作目录 ${workdir} 与项目的 ${projectWorkdir ?? '(无)'} 不同;不写就继承项目的`)
     const ordinal = this.index.list().filter((row) => row.meta.parentSessionId === parentSessionId).length + 1

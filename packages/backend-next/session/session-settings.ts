@@ -82,7 +82,7 @@ export function registerCoreSettings(settings: SessionSettings, sources: CoreSet
   settings.register<boolean>({
     key: 'yolo', label: '权限',
     check: (value, { identity }) => {
-      if (identity.parentId !== null) throw new ContractError('YOLO_FOLLOWS_PROJECT', `会话 ${identity.id} 是项目 ${identity.parentId} 里的线程,没有自己的 YOLO 开关,跟项目走;要切就切项目`)
+      if (identity.parentId !== null) throw new ContractError('YOLO_FOLLOWS_PROJECT', `会话 ${identity.id} 是会话 ${identity.parentId} 的线程,没有自己的 YOLO 开关,跟父会话走;要切就切父会话`)
       return parsed('yolo', '权限', z.boolean(), value)
     },
     summary: (yolo) => (yolo ? '直接动手' : '先问'),
@@ -90,7 +90,7 @@ export function registerCoreSettings(settings: SessionSettings, sources: CoreSet
   settings.register<string>({
     key: 'workdir', label: '工作目录', required: true,
     check: async (value, { identity }) => {
-      if (identity.parentId !== null) throw new ContractError('WORKDIR_FOLLOWS_PROJECT', `会话 ${identity.id} 是项目 ${identity.parentId} 里的线程,工作目录跟项目走,不能单独换`)
+      if (identity.parentId !== null) throw new ContractError('WORKDIR_FOLLOWS_PROJECT', `会话 ${identity.id} 是会话 ${identity.parentId} 的线程,工作目录跟父会话走,不能单独换`)
       if (identity.kind === 'chat') throw new ContractError('CHAT_WITH_WORKDIR', `会话 ${identity.id} 是 chat 会话,不带工作目录;要工作目录就建 coding 会话`)
       const workdir = parsed('workdir', '工作目录', z.string(), value)
       await requireWorkdir(workdir)

@@ -219,7 +219,7 @@ async function settleDrawer(page) {
 async function main() {
   const run = createGateRun()
   try {
-    process.stdout.write('\n[1/11] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
+    process.stdout.write('\n[1/12] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
     const artifacts = prepareArtifacts({ buildDir, build: !args.has('no-build') })
     process.stdout.write(`  构建目录:${buildDir}\n`)
 
@@ -229,7 +229,7 @@ async function main() {
     const workdir = await run.tempDir('next-project-gate-work-')
     const env = { ...nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir }), HOME: await run.tempDir('next-gate-home-') }
 
-    process.stdout.write('\n[2/11] 预建(独立起一台新后端):一个项目、两个线程;甲卡住\n')
+    process.stdout.write('\n[2/12] 预建(独立起一台新后端):一个项目、两个线程;甲卡住\n')
     const seeder = await run.startStandaloneBackend({ entry: artifacts.backendNextEntry, nextStore, env })
     const make = async (body) => (await nextCall(seeder.record, 'session', 'create', body)).id
     const project = await make({ kind: 'project', title: '项目 · 己', workdir })
@@ -241,7 +241,7 @@ async function main() {
     await seeder.stop()
     check(true, '预建一个项目、两个线程,甲卡住(假服务商的 `!tool exit`,ok 为假)')
 
-    process.stdout.write('\n[3/11] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)→ 打开项目\n')
+    process.stdout.write('\n[3/12] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)→ 打开项目\n')
     const { app, page } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir })
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error?.stack ?? error)))
@@ -262,7 +262,7 @@ async function main() {
     process.stdout.write(`  会话叶 ${JSON.stringify(opened.frame)}\n`)
     check(opened.frame.width >= OVERLAY_BELOW, `会话叶 ${opened.frame.width} 宽过「盖」的门槛 ${OVERLAY_BELOW}(这一段量的是挤形)`)
 
-    process.stdout.write('\n[4/11] ① 没记过的项目:抽屉开着、停在看板;挤形的几何;开关按下着、右上角亮点\n')
+    process.stdout.write('\n[4/12] ① 没记过的项目:抽屉开着、停在看板;挤形的几何;开关按下着、右上角亮点\n')
     const squeezed = await settleDrawer(page)
     await shot(page, '01-drawer-open')
     check(squeezed.open && !squeezed.inert && squeezed.page === 'board', '抽屉开着、停在看板那一页', `open=${squeezed.open} page=${squeezed.page}`)
@@ -284,7 +284,7 @@ async function main() {
     check(squeezed.toggleDot === 'attention', `开关右上角亮点(甲卡住,${squeezed.toggleDot})`)
     check(isMsg(await projectLightOf(page, project), 'sessionSidebar.lightAttention'), '侧栏项目那一行也亮点')
 
-    process.stdout.write('\n[5/11] ② 收起:宽 0、零边线、inert;主聊天长回整片叶宽、DOM 节点没换\n')
+    process.stdout.write('\n[5/12] ② 收起:宽 0、零边线、inert;主聊天长回整片叶宽、DOM 节点没换\n')
     check(await stampMainChat(page), '记下主聊天那片聊天流')
     await clickTestId(page, 'project-drawer-toggle')
     const closed = await waitFor('抽屉收到 0 宽', async () => {
@@ -297,7 +297,7 @@ async function main() {
     check(await mainChatSame(page), '主聊天是同一个 DOM 节点(抽屉开合不碰它)')
     check(closed.toggle?.pressed === 'false' && isMsg(closed.toggle.label, 'projectView.drawerShowAttention'), `开关抬起、念「${closed.toggle?.label}」`)
 
-    process.stdout.write('\n[6/11] ③ 开线程:主聊天发 !tool thread_open → 消息底下挂出丙,就地变到受阻\n')
+    process.stdout.write('\n[6/12] ③ 开线程:主聊天发 !tool thread_open → 消息底下挂出丙,就地变到受阻\n')
     const openArgs = { title: '线程 · 丙', instructions: `!tool exit ${JSON.stringify({ ok: false, summary: '要你定用哪个端口' })}` }
     await nextCall(record, 'session', 'send', { sessionId: project, text: `!tool thread_open ${JSON.stringify(openArgs)}` })
     const threadC = await waitFor('后端多了线程丙', async () => (await nextCall(record, 'session', 'list', {})).items.find((c) => c.parentSessionId === project && c.title === '线程 · 丙')?.id, 20_000, 100)
@@ -321,7 +321,7 @@ async function main() {
     check(await mainChatSame(page), '主聊天没被换掉(开线程不跳转)')
     await shot(page, '03-thread-card')
 
-    process.stdout.write('\n[7/11] ④ 点丙:抽屉展开并翻到 T3;选中;焦点进抽屉;主聊天没换\n')
+    process.stdout.write('\n[7/12] ④ 点丙:抽屉展开并翻到 T3;选中;焦点进抽屉;主聊天没换\n')
     await clickVisible(page, `[data-testid="thread-ref-open-${threadC}"]`)
     const onThread = await waitFor('抽屉开在丙那一页', async () => {
       const read = await readProject(page)
@@ -337,7 +337,7 @@ async function main() {
     check(true, '焦点进了抽屉(打开什么,焦点进什么)')
     check(await mainChatSame(page), '主聊天是同一个 DOM 节点')
 
-    process.stdout.write('\n[8/11] ⑤ 回复:焦点进回复框 → 打一句 ↵ → 丙不再卡住,看板与消息底下那一行跟着变\n')
+    process.stdout.write('\n[8/12] ⑤ 回复:焦点进回复框 → 打一句 ↵ → 丙不再卡住,看板与消息底下那一行跟着变\n')
     await clickVisible(page, '[data-testid="project-drawer-reply-focus"]')
     await waitFor('焦点进了回复框', async () => {
       const read = await readProject(page)
@@ -388,7 +388,7 @@ async function main() {
     await shot(page, '04c-ref-allowed')
     check(isMsg(await projectLightOf(page, project), 'sessionSidebar.lightAttention'), '甲还卡着:侧栏项目那一行照旧亮点')
 
-    process.stdout.write('\n[9/11] ⑥ Esc 两段:翻回看板(焦点落在丙那一行)→ 收起\n')
+    process.stdout.write('\n[9/12] ⑥ Esc 两段:翻回看板(焦点落在丙那一行)→ 收起\n')
     await page.keyboard.press('Escape')
     const backOnBoard = await waitFor('翻回看板', async () => {
       const read = await readProject(page)
@@ -404,7 +404,7 @@ async function main() {
     check(true, 'Esc 第二下:收起抽屉')
     check(await mainChatSame(page), '主聊天是同一个 DOM 节点')
 
-    process.stdout.write('\n[10/11] ⑦ 标完成 / 重新打开(甲)→ 看板与侧栏的亮点跟着变\n')
+    process.stdout.write('\n[10/12] ⑦ 标完成 / 重新打开(甲)→ 看板与侧栏的亮点跟着变\n')
     await clickTestId(page, 'project-drawer-toggle')
     await waitFor('抽屉开回看板', async () => {
       const read = await readProject(page)
@@ -433,7 +433,7 @@ async function main() {
     }, 10_000, 20)
     check(true, `重新打开:甲回到「${reopened.text}」(之前的声明作废),状态块收起`)
 
-    process.stdout.write('\n[11/11] ⑧ 窄会话叶盖住 ⑨ axe ⑩ 聊天标题\n')
+    process.stdout.write('\n[11/12] ⑧ 窄会话叶盖住 ⑨ axe ⑩ 聊天标题\n')
     /*
      * 线程页中间那片聊天流是**同一只 `ChatStream`**(消息、工具卡、权限卡),它的 axe 归聊天那几道门(`gate:next-chat`
      * 扫权限卡、`gate:a11y` 扫聊天区);这里扫的是抽屉自己的那几样:头、状态块、回复框。
@@ -506,6 +506,49 @@ async function main() {
     }, 10_000, 30)
     check(true, '↵ 落定:后端、顶带、侧栏那一行都是新名字')
     await shot(page, '07-renamed')
+
+    process.stdout.write('\n[12/12] ⑪ 编程会话开线程:看板收着、开关带亮点、列表那一行也亮;连线程一起删\n')
+    const coding = (await nextCall(record, 'session', 'create', { kind: 'coding', title: '编程 · 庚', workdir })).id
+    await waitFor('编程会话进了列表', () => page.evaluate((id) => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), coding), 10_000, 30)
+    await clickVisible(page, `[data-testid="session-row-${coding}"]`)
+    await waitFor('打开编程会话,没有看板开关', async () => {
+      const read = await readProject(page)
+      return read?.main && !read.toggle && (await readTitle()).text === '编程 · 庚'
+    }, 10_000, 30)
+    check(true, '没有线程的编程会话:没有看板开关')
+    const codingArgs = { title: '线程 · 辛', instructions: `!tool exit ${JSON.stringify({ ok: false, summary: '等你给账号' })}` }
+    await nextCall(record, 'session', 'send', { sessionId: coding, text: `!tool thread_open ${JSON.stringify(codingArgs)}` })
+    const codingThread = await waitFor('后端多了线程辛', async () => (await nextCall(record, 'session', 'list', {})).items.find((c) => c.parentSessionId === coding)?.id, 20_000, 100)
+    const codingOpened = await waitFor('消息底下挂出辛并变到受阻', async () => {
+      const read = await readProject(page)
+      return read?.refs.some((r) => r.id === codingThread && r.status === 'blocked') && read.toggleDot ? read : undefined
+    }, 20_000, 30)
+    check(!codingOpened.open && near(codingOpened.main.width, codingOpened.frame.width), '看板没有自己弹开,聊天宽度不变')
+    check(codingOpened.toggle?.pressed === 'false' && codingOpened.toggleDot === 'attention', '看板开关出现,带亮点')
+    check(isMsg(await projectLightOf(page, coding), 'sessionSidebar.lightAttention'), '列表里编程会话那一行亮点')
+    await shot(page, '08-coding-thread')
+    await clickTestId(page, 'project-drawer-toggle')
+    await waitFor('看板打开,里面是辛', async () => (await readProject(page))?.open && (await readBoard(page))?.some((r) => r.id === codingThread), 5000, 30)
+    await settleDrawer(page)
+    await shot(page, '09-coding-board')
+    check(true, '点开关打开看板,里面是辛')
+    await page.evaluate((id) => {
+      const row = [...document.querySelectorAll(`[data-testid="session-row-${id}"]`)].find((el) => !el.closest('[inert]'))
+      const r = row.getBoundingClientRect()
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2 }))
+    }, coding)
+    const pick = (selector, labels) => page.evaluate(([sel, words]) => {
+      const el = [...document.querySelectorAll(sel)].find((one) => words.includes((one.textContent ?? '').trim()))
+      el?.click()
+      return Boolean(el)
+    }, [selector, labels])
+    await waitFor('菜单里点删除', () => pick('[role="menu"] [role="menuitem"]', msg('expose.menuDelete')), 5000, 30)
+    const confirmText = await waitFor('确认框', () => page.evaluate(() => document.querySelector('[role="alertdialog"]')?.textContent ?? undefined), 5000, 30)
+    check(msg('sessionSidebar.deleteWithThreads').some((tpl) => confirmText.includes(tpl.replace('{name}', '编程 · 庚').replace('{n}', '1'))), `确认框写明连线程一起删(${confirmText})`)
+    await shot(page, '10-coding-delete')
+    await pick('[role="alertdialog"] button', msg('expose.deleteConfirmAction'))
+    await waitFor('会话与线程都删了', async () => !(await nextCall(record, 'session', 'list', {})).items.some((c) => c.id === coding || c.id === codingThread), 10_000, 50)
+    check(true, '确认之后会话和它的线程都删了')
 
     check(pageErrors.length === 0, `页面没有未捕获的异常${pageErrors.length ? `:${pageErrors.slice(0, 2).join(' | ')}` : ''}`)
   } finally {

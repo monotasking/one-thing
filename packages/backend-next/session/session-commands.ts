@@ -334,7 +334,7 @@ export class Session {
       .sort((a, b) => (a.meta.ordinal ?? 0) - (b.meta.ordinal ?? 0))
     if (threads.length === 0) return
     const named = threads.map((row) => `T${row.meta.ordinal ?? '?'}(${row.meta.id})`).join('、')
-    throw new ContractError('SESSION_HAS_CHILDREN', `项目 ${this.id} 里还有没删的线程:${named};先删线程`, { threads: threads.map((row) => row.meta.id) })
+    throw new ContractError('SESSION_HAS_CHILDREN', `会话 ${this.id} 还有没删的线程:${named};先删线程`, { threads: threads.map((row) => row.meta.id) })
   }
 
   invalidate(): void {

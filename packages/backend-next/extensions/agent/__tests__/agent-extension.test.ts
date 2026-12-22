@@ -85,7 +85,7 @@ describe('agent 定义扩展', () => {
       active: { chat: null, coding: null, project: null, thread: null, channel: null },
       agents: [
         { name: 'chat', builtin: true, file: null, kinds: ['chat'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: CHAT_INSTRUCTIONS, problems: [] },
-        { name: 'coding', builtin: true, file: null, kinds: ['coding'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: CODING_INSTRUCTIONS, problems: [] },
+        { name: 'coding', builtin: true, file: null, kinds: ['coding'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'project', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'project', 'web_fetch', 'web_search'], instructions: CODING_INSTRUCTIONS, problems: [] },
         { name: 'project', builtin: true, file: null, kinds: ['project'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['project', 'read', 'write', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'project', 'web_fetch', 'web_search'], instructions: PROJECT_INSTRUCTIONS, problems: [] },
         { name: 'thread', builtin: true, file: null, kinds: ['thread'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: THREAD_INSTRUCTIONS, problems: [] },
         { name: 'channel', builtin: true, file: null, kinds: ['channel'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['project', 'read', 'write', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'project', 'web_fetch', 'web_search'], instructions: CHANNEL_INSTRUCTIONS, problems: [] },
@@ -362,7 +362,7 @@ describe('agent 定义扩展', () => {
     const broken: AgentDefinition = { ...mine, name: 'broken', problems: ['kind 不认识:x'] }
     const files = new Map([['mine', mine], ['broken', broken]])
     const pick = (kind: AgentKind, name: string | null) => selectAgent({ kind, own: null, active: { chat: null, coding: null, project: null, thread: null, channel: null, [kind]: name }, files, builtins: BUILTIN_AGENTS })
-    const codingPick = ['local', 'tools_load', 'web_search', 'web_fetch', 'deep_search']
+    const codingPick = ['local', 'project', 'tools_load', 'web_search', 'web_fetch', 'deep_search']
     const threadPick = ['local', 'tools_load', 'web_search', 'web_fetch', 'deep_search']
     expect(pick('coding', 'mine')).toEqual({ definition: mine, tools: codingPick, from: 'space', refusedOwn: null, fallback: null })
     expect(pick('coding', null)).toEqual({ definition: BUILTIN_AGENTS.coding, tools: codingPick, from: 'builtin', refusedOwn: null, fallback: null })
@@ -477,6 +477,6 @@ describe('agent 扩展的项目两只内置:project 给主聊天、thread 给线
     await coding.send({ text: '看看仓库' })
     await coding.idle()
     expect(coding.task().memory.system.map((s) => s.text)).toEqual([CODING_INSTRUCTIONS])
-    expect(toolNames(0)).toEqual(CODING_TOOLS)
+    expect(toolNames(0)).toEqual(['bash', 'read', 'stop', 'thread_open', 'write'])
   })
 })

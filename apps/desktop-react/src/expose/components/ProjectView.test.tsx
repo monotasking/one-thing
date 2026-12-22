@@ -15,7 +15,7 @@ vi.mock('../../data/sessions-sidebar', async (importOriginal) => {
   return { ...actual, sessionSidebar: () => holder.backend }
 })
 
-const { BoardList, useIsProject } = await import('./ProjectView')
+const { BoardList, useHasThreadBoard } = await import('./ProjectView')
 
 const NOW = Date.now()
 function card(id: string, patch: Partial<SidebarCard> = {}): SidebarCard {
@@ -124,9 +124,9 @@ describe('BoardList(看板那一页的身子)', () => {
   })
 })
 
-describe('useIsProject', () => {
+describe('useHasThreadBoard', () => {
   function Probe({ id }: { id: string }) {
-    return <span data-testid="probe">{String(useIsProject(id))}</span>
+    return <span data-testid="probe">{String(useHasThreadBoard(id))}</span>
   }
 
   it('按卡片答;数据层没起就叫它起', () => {
@@ -136,6 +136,10 @@ describe('useIsProject', () => {
     expect(screen.getByTestId('probe').textContent).toBe('true')
     expect(backend.start).toHaveBeenCalled()
     rerender(<Probe id="t1" />)
+    expect(screen.getByTestId('probe').textContent).toBe('false')
+    act(() => backend.store.setState((st) => ({ threads: new Map(st.threads).set('t1', new Map([['c1', thread('c1', { ordinal: 1 })]])) })))
+    expect(screen.getByTestId('probe').textContent).toBe('true')
+    act(() => backend.store.setState((st) => ({ threads: new Map(st.threads).set('t1', new Map()) })))
     expect(screen.getByTestId('probe').textContent).toBe('false')
   })
 

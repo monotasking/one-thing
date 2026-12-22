@@ -221,8 +221,8 @@ describe('项目与线程', () => {
       ['chat-child', () => world.sessions.create({ id: 'chat-child', kind: 'chat', parentSessionId: project.id }), 'PARENT_NOT_ALLOWED'],
       ['ghost-parent', () => world.sessions.create({ id: 'ghost-parent', parentSessionId: 'ghost' }), 'PARENT_NOT_FOUND'],
       ['deleted-parent', () => world.sessions.create({ id: 'deleted-parent', parentSessionId: gone.id }), 'PARENT_NOT_FOUND'],
-      ['thread-child', () => world.sessions.create({ id: 'thread-child', parentSessionId: thread.id }), 'PARENT_NOT_PROJECT'],
-      ['chat-parent', () => world.sessions.create({ id: 'chat-parent', parentSessionId: chat.id }), 'PARENT_NOT_PROJECT'],
+      ['thread-child', () => world.sessions.create({ id: 'thread-child', parentSessionId: thread.id }), 'PARENT_CANNOT_HAVE_THREADS'],
+      ['chat-parent', () => world.sessions.create({ id: 'chat-parent', parentSessionId: chat.id }), 'PARENT_CANNOT_HAVE_THREADS'],
       ['other-workdir', () => world.sessions.create({ id: 'other-workdir', parentSessionId: project.id, workdir: elsewhere }), 'THREAD_WORKDIR_MISMATCH'],
     ]
     for (const [id, create, code] of cases) {

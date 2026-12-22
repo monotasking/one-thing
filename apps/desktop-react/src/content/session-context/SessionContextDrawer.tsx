@@ -6,7 +6,7 @@ import { useCurrentModelSelection, useModelWindow, useProviderOptions, useThinki
 import { permissionModeBackend, type PermissionMode } from '../../data/permission-mode'
 import { sessionContextBackend, type ContextRow, type ContextToolGroup, type SessionContextSlot, type SessionContextView } from '../../data/session-context'
 import { useProjectDrawer, useProjectDrawerStore } from '../../expose/project-drawer'
-import { useIsProject } from '../../expose/components/ProjectView'
+import { useHasThreadBoard } from '../../expose/components/ProjectView'
 import { FocusScope } from '../../focus/FocusScope'
 import { formatQuantity } from '../../format/quantity'
 import { useT, type TFn } from '../../i18n'
@@ -222,8 +222,8 @@ function Body({ sessionId, slot, t }: { sessionId: string; slot: SessionContextS
 }
 
 function useOneSideDrawer(sessionId: string, open: boolean): void {
-  const isProject = useIsProject(sessionId)
-  const projectOpen = useProjectDrawer(sessionId).open && isProject
+  const hasBoard = useHasThreadBoard(sessionId)
+  const projectOpen = useProjectDrawer(sessionId).open && hasBoard
   const last = useRef({ open, projectOpen })
   useEffect(() => {
     const before = last.current

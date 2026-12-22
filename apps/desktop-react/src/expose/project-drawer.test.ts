@@ -9,6 +9,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const activate = vi.hoisted(() => vi.fn())
 vi.mock('../focus/after-commit', () => ({ activateScopeAfterCommit: activate }))
 
+const cards = vi.hoisted(() => new Map<string, { kind: string }>())
+vi.mock('../data/sessions-sidebar', () => ({ sessionSidebar: () => ({ store: { getState: () => ({ cards }) } }) }))
+
 const drawer = await import('./project-drawer')
 const { DEFAULT_DRAWER, KEEP, escapeProjectDrawer, focusProjectDrawer, projectDrawerFocusIntent, useProjectDrawerStore } = drawer
 
@@ -22,6 +25,13 @@ beforeEach(() => {
 describe('一条会话一份', () => {
   it('没记过:开着、停在看板', () => {
     expect(view('p1')).toEqual({ open: true, thread: null })
+  })
+
+  it('编程会话没记过:收着;第一下开关是打开', () => {
+    cards.set('c1', { kind: 'coding' })
+    expect(escapeProjectDrawer('c1')).toBe(false)
+    useProjectDrawerStore.getState().toggle('c1')
+    expect(view('c1')).toMatchObject({ open: true, thread: null })
   })
 
   it('翻到线程(收着就先开)、翻回看板、收起之后再开回到上次那一页', () => {

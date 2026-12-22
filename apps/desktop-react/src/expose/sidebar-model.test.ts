@@ -136,6 +136,12 @@ describe('codingGroups —— 编程按工作目录分组(组里只有普通编�
     expect(ids(groups[0].rows)).toEqual(['a-pinned', 'a-new', 'a-old'])
   })
 
+  it('线程要处理的编程会话亮点', () => {
+    const groups = codingGroups(cards, dirs, { spaceId: 'default', query: '', lights: new Map([['b-session', 'attention']]) })
+    expect(groups[1].rows.map((row) => row.light)).toEqual(['attention'])
+    expect(groups[0].rows.every((row) => row.light === null)).toBe(true)
+  })
+
   it('项目不进任何目录组(U60);线程也不进', () => {
     const all = codingGroups(cards, dirs, { spaceId: 'default', query: '' }).flatMap((g) => ids(g.rows))
     expect(all).not.toContain('proj')

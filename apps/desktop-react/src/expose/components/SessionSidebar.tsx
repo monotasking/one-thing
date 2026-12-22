@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { useStore } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import { FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
 import { sessionRefOf } from '../../content/session-ref'
 import { sessionGroupIdsOfRowId, sessionPairRefOfRowId, sessionSplitIdsOfRowId } from '../../content/session-pairs'
@@ -38,6 +39,7 @@ import {
   latestRowOf,
   orderDirs,
   projectRows,
+  threadLights,
   PROJECTS_HEAD_ID,
   rowContainsSession,
   rowMembersOf,
@@ -200,6 +202,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   }, [cardIdsKey])
   const dirs = useStore(backend.store, (st) => st.dirs)
   const threads = useStore(backend.store, (st) => st.threads)
+  const lights = useStore(backend.store, useShallow((st) => threadLights(st.threads)))
 
   const mode = useSessionSidebarUi((st) => st.mode)
   const query = useSessionSidebarUi((st) => st.query)
@@ -248,8 +251,8 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   )
   const projects = useMemo(() => projectRows(cards.values(), { spaceId, query, threads }), [cards, spaceId, query, threads])
   const coding = useMemo(
-    () => codingGroups(cards.values(), dirOrder, { spaceId, query, pairs: pairsByMember }),
-    [cards, dirOrder, spaceId, query, pairsByMember],
+    () => codingGroups(cards.values(), dirOrder, { spaceId, query, lights, pairs: pairsByMember }),
+    [cards, dirOrder, spaceId, query, lights, pairsByMember],
   )
 
   // 组的先后记在本机(`first-seen`)。拉齐了才记:第一次见到这个空间时按「进列表的时刻」排,半截卡片排不准。
@@ -862,6 +865,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                 rename: () => useSessionSidebarUi.getState().startRename(menuCard.id),
                 changeWorkdir: menuCard.kind === 'coding' ? () => setDialog({ kind: 'move', id: menuCard.id }) : undefined,
                 archive: () => void actions.archive(menuCard),
+                threadCount: threads.get(menuCard.id)?.size,
                 remove: () => actions.remove(menuCard),
                 unmerge: menuPair ? () => unmergeSessionGroup(menuPair.ids) : undefined,
               }}

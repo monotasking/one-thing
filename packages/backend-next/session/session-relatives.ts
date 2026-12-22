@@ -35,7 +35,7 @@ export function relativeNames(rows: () => readonly SessionIndexRow[]): HandleNam
     const parent = identity.parentId === null ? null : live.find((row) => row.meta.id === identity.parentId) ?? null
     const children = live.filter((row) => row.meta.parentSessionId === identity.id).sort((a, b) => (a.meta.ordinal ?? 0) - (b.meta.ordinal ?? 0))
     return [
-      ...(parent === null ? [] : [{ name: PARENT_NAME, label: `project "${parent.meta.title ?? parent.meta.id}"`, read: false, write: true, state: null, source: { kind: RELATIVE_KIND, ref: parent.meta.id } }]),
+      ...(parent === null ? [] : [{ name: PARENT_NAME, label: `${parent.meta.kind} "${parent.meta.title ?? parent.meta.id}"`, read: false, write: true, state: null, source: { kind: RELATIVE_KIND, ref: parent.meta.id } }]),
       ...children.map((row) => ({ name: threadName(row.meta.ordinal), label: `thread "${row.meta.title ?? row.meta.id}"`, read: true, write: true, state: exitState(row.meta), source: { kind: RELATIVE_KIND, ref: row.meta.id } })),
     ]
   }

@@ -23,7 +23,7 @@ import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
  * 比稿 `apps/desktop-react/docs/ui-proposals-2026-10-25.md` 方案一)。三处读它:右边那条抽屉的看板页与线程页
  * (`ProjectDrawer.tsx`)、主聊天里消息底下的线程引用(`ThreadRefs.tsx`)、顶带右端那枚开关。交出几类东西:
  *  · 数据:新会话列表那一份(`data/sessions-sidebar.ts`)的订阅 `useSidebar`、叫它起的 `useSidebarStarted`、这条会话
- *    是不是项目 `useIsProject`;
+ *    有没有看板 `useHasThreadBoard`;
  *  · 字:状态名 `statusWord`;
  *  · 零件:行首记号 `ThreadMark`(完成一枚勾、别的一颗状态点)、看板那一页的身子
  *    `BoardList`(一行一个线程,排序与每行写什么在 `project-board-model.ts`)。
@@ -55,10 +55,9 @@ export function useSidebarStarted(): void {
   useEffect(() => sessionSidebar()?.start(), [])
 }
 
-/** 这条会话是项目吗(抽屉与它的开关登记的 `useShown`)。 */
-export function useIsProject(sessionId: string): boolean {
+export function useHasThreadBoard(sessionId: string): boolean {
   useSidebarStarted()
-  return useSidebar((st) => st.cards.get(sessionId)?.kind === 'project')
+  return useSidebar((st) => st.cards.get(sessionId)?.kind === 'project' || (st.threads.get(sessionId)?.size ?? 0) > 0)
 }
 
 const STATUS_WORD: Readonly<Record<SidebarThreadRow['status'], MessageKey>> = {

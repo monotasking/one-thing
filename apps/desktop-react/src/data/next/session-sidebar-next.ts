@@ -154,6 +154,21 @@ function dirOf(item: WorkspaceCodingDir): SidebarDir {
   return { path: normalizeDirPath(item.path), addedAt: item.addedAt, activeAt: item.activeAt }
 }
 
+function threadOwnersOf(cards: ReadonlyMap<string, SidebarCard>): ReadonlySet<string> {
+  const owners = new Set<string>()
+  for (const card of cards.values()) {
+    if (card.kind === 'project') owners.add(card.id)
+    if (card.parentId !== null && cards.has(card.parentId)) owners.add(card.parentId)
+  }
+  return owners
+}
+
+function threadsLeftIn(error: unknown): readonly string[] {
+  if (!(error instanceof ContractError) || error.code !== 'SESSION_HAS_CHILDREN') return []
+  const threads = (error.details as { threads?: unknown } | undefined)?.threads
+  return Array.isArray(threads) ? threads.filter((id): id is string => typeof id === 'string') : []
+}
+
 function failureOf(error: unknown): SidebarOutcome {
   return { ok: false, code: error instanceof ContractError ? error.code : null, message: messageOf(error) }
 }
@@ -302,7 +317,18 @@ export class NextSessionSidebar implements SessionSidebarBackend {
 
   async remove(sessionId: string): Promise<SidebarOutcome> {
     try {
-      await (await this.#deps.session()).commands.delete({ sessionId })
+      const { commands } = await this.#deps.session()
+      try {
+        await commands.delete({ sessionId })
+      } catch (error) {
+        const threads = threadsLeftIn(error)
+        if (threads.length === 0) throw error
+        for (const threadId of threads) {
+          await commands.delete({ sessionId: threadId })
+          this.#drop(threadId)
+        }
+        await commands.delete({ sessionId })
+      }
       this.#drop(sessionId)
       this.refreshDirs()
       return { ok: true }
@@ -448,10 +474,10 @@ export class NextSessionSidebar implements SessionSidebarBackend {
   }
 
   #askBoards(cards: ReadonlyMap<string, SidebarCard>): void {
-    for (const card of cards.values()) {
-      if (card.kind !== 'project' || this.#boards.has(card.id)) continue
-      this.#boards.add(card.id)
-      void this.#fetchBoard(card.id)
+    for (const id of threadOwnersOf(cards)) {
+      if (this.#boards.has(id)) continue
+      this.#boards.add(id)
+      void this.#fetchBoard(id)
     }
   }
 
@@ -562,7 +588,7 @@ export class NextSessionSidebar implements SessionSidebarBackend {
       next.set(card.parentId, statuses)
       threads = next
     }
-    if (card?.kind === 'project' && threads.has(sessionId)) {
+    if (threads.has(sessionId)) {
       const next = new Map(threads)
       next.delete(sessionId)
       threads = next

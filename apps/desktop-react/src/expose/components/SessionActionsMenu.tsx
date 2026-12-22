@@ -98,6 +98,7 @@ export interface SessionMenuActions {
   readonly rename: () => void
   readonly changeWorkdir?: () => void
   readonly archive: () => void
+  readonly threadCount?: number
   readonly remove: () => void | Promise<void>
   /** 合并项才有:取消这一组,两条 session 回到各自独立。 */
   readonly unmerge?: () => void
@@ -196,7 +197,9 @@ export function SessionActionsMenu({
             onClose()
             void confirm({
               title: t('expose.deleteConfirmTitle'),
-              description: t('expose.deleteConfirmBody', { name: title }),
+              description: actions.threadCount
+                ? t('sessionSidebar.deleteWithThreads', { name: title, n: actions.threadCount })
+                : t('expose.deleteConfirmBody', { name: title }),
               confirmLabel: t('expose.deleteConfirmAction'),
             }).then((ok) => {
               if (!ok) return

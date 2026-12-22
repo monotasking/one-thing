@@ -201,7 +201,7 @@ describe('扩展经 api 用到的通用件', () => {
     const project = await b.sessions.create({ kind: 'project', workdir: root })
     const t1 = await sessions!.create({ title: 'T1', parentSessionId: project.id })
     const t2 = await sessions!.create({ title: 'T2', parentSessionId: project.id })
-    await expect(sessions!.create({ parentSessionId: t1.id })).rejects.toMatchObject({ code: 'PARENT_NOT_PROJECT' })
+    await expect(sessions!.create({ parentSessionId: t1.id })).rejects.toMatchObject({ code: 'PARENT_CANNOT_HAVE_THREADS' })
     const sent = await sessions!.send(t1.id, '!hang')
     expect(sent.steered).toBe(false)
     expect(await sessions!.status(t1.id)).toEqual({ running: true, runningBranches: ['main'], pendingPermissions: 0, lastRunOutcome: null })

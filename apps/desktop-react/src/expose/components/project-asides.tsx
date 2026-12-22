@@ -3,7 +3,7 @@ import { registerMessageRefKind } from '../../content/message-ref-kinds'
 import { threadRefKeyOf } from '../../content/tools/presenters/threads'
 import { sessionSidebar } from '../../data/sessions-sidebar'
 import { ProjectDrawer, ProjectDrawerToggle } from './ProjectDrawer'
-import { useIsProject } from './ProjectView'
+import { useHasThreadBoard } from './ProjectView'
 import { ThreadRefs } from './ThreadRefs'
 
 const available = () => sessionSidebar() !== undefined
@@ -13,7 +13,7 @@ const unregister = [
     id: 'project-drawer',
     place: 'side',
     available,
-    useShown: useIsProject,
+    useShown: useHasThreadBoard,
     Component: ProjectDrawer,
     Toggle: ProjectDrawerToggle,
   }),

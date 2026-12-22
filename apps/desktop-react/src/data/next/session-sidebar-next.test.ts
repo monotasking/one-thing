@@ -249,6 +249,18 @@ describe('线程状态', () => {
     expect(board).toHaveBeenCalledTimes(2)
   })
 
+  it('编程会话有了线程就问它的线程,没有线程的不问;新开第一个线程也问得到;会话删了它那份一起拿掉', async () => {
+    const boards = { s: [taskRow('t1', { parentId: 's', state: 'waiting' })], lone: [taskRow('t9', { parentId: 'lone', state: 'running' })] }
+    const { sidebar, stream, state, board } = setup([[raw('s', { kind: 'coding', workdir: '/w' }), raw('t1', { kind: 'coding', parentSessionId: 's', ordinal: 1 }), raw('lone', { kind: 'coding', workdir: '/w' })]], { boards })
+    sidebar.start()
+    await vi.waitFor(() => expect(state().threads.get('s')?.get('t1')?.status).toBe('waiting-approval'))
+    expect(board).toHaveBeenCalledTimes(1)
+    stream.push('t9', rec(1, 'session/created', { kind: 'coding', spaceId: 'default', workdir: '/w', parentSessionId: 'lone', ordinal: 1 }))
+    await vi.waitFor(() => expect(state().threads.get('lone')?.get('t9')?.status).toBe('running'))
+    stream.push('s', rec(6, 'session/deleted', {}))
+    expect(state().threads.has('s')).toBe(false)
+  })
+
   it('进程表一行换成壳的状态:在跑 / 在等 / 退出成功 = 完成 / 退出没成 = 卡住 / 睡着且上一轮失败 = 失败 / 别的睡着 = 空闲', () => {
     expect(threadStatusOf(taskRow('t', { state: 'running' }))).toBe('running')
     expect(threadStatusOf(taskRow('t', { state: 'waiting', waitingOn: { kind: 'permission', label: '写文件', since: 1 } }))).toBe('waiting-approval')
@@ -339,6 +351,16 @@ describe('写路', () => {
     expect(state().cards.get('a')?.archived).toBe(true)
     await sidebar.remove('a')
     expect(state().cards.has('a')).toBe(false)
+  })
+
+  it('删带线程的会话:先删后端列出的线程,再删它自己', async () => {
+    const { sidebar, session, state } = setup([[raw('s', { kind: 'coding', workdir: '/w' }), raw('t1', { kind: 'coding', parentSessionId: 's', ordinal: 1 })]])
+    sidebar.start()
+    await vi.waitFor(() => expect(state().complete).toBe(true))
+    session.commands.delete.mockRejectedValueOnce(new ContractError('SESSION_HAS_CHILDREN', '还有线程', { threads: ['t1', 't2'] }))
+    expect(await sidebar.remove('s')).toEqual({ ok: true })
+    expect(session.commands.delete.mock.calls.map((args: unknown[]) => args[0])).toEqual([{ sessionId: 's' }, { sessionId: 't1' }, { sessionId: 't2' }, { sessionId: 's' }])
+    expect(state().cards.size).toBe(0)
   })
 
   it('没成交回后端的码与原话(返回值,不抛)', async () => {

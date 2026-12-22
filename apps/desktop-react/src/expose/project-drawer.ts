@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import { sessionSidebar } from '../data/sessions-sidebar'
 import { activateScopeAfterCommit } from '../focus/after-commit'
 
 /**
@@ -46,11 +47,17 @@ interface ProjectDrawerStore {
 /** 没记过的会话:开着、停在看板。冻结的常量 —— 选择器拿它当缺省值,身份恒定,订阅的组件不会因它白白重渲。 */
 export const DEFAULT_DRAWER: ProjectDrawerView = Object.freeze({ open: true, thread: null })
 
+export const CODING_DEFAULT_DRAWER: ProjectDrawerView = Object.freeze({ open: false, thread: null })
+
+function defaultDrawerOf(sessionId: string): ProjectDrawerView {
+  return sessionSidebar()?.store.getState().cards.get(sessionId)?.kind === 'coding' ? CODING_DEFAULT_DRAWER : DEFAULT_DRAWER
+}
+
 /** 账上最多留几条会话。 */
 export const KEEP = 200
 
 function viewOf(state: ProjectDrawerStore, sessionId: string): ProjectDrawerView {
-  return state.bySession[sessionId] ?? DEFAULT_DRAWER
+  return state.bySession[sessionId] ?? defaultDrawerOf(sessionId)
 }
 
 /** 写一条会话的那一格,并按最近一次动它裁账。 */

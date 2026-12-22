@@ -291,6 +291,15 @@ export function projectLight(statuses: Iterable<SidebarThreadStatus> | undefined
   return light
 }
 
+export function threadLights(threads: ReadonlyMap<string, ReadonlyMap<string, SidebarThreadRow>>): ReadonlyMap<string, ProjectLight> {
+  const lights = new Map<string, ProjectLight>()
+  for (const [id, rows] of threads) {
+    const light = projectLight(statusesOf(rows))
+    if (light !== null) lights.set(id, light)
+  }
+  return lights
+}
+
 /**
  * 编程模式最上面那一节「项目」:这个空间里每个没归档的项目一行(不看它的工作目录在不在清单上 —— 项目不进目录组,
  * 清单管不着它),置顶的在最上,其余按最近活动排;项目的活动算上它的线程(线程没有自己的行,它们的动静落在项目
@@ -337,6 +346,7 @@ export function codingGroups(
   options: {
     readonly spaceId: string
     readonly query: string
+    readonly lights?: ReadonlyMap<string, ProjectLight>
     /** 「哪几条会话此刻并着」(`content/session-pairs` 从拼贴台读出来)。 */
     readonly pairs?: ReadonlyMap<string, SidebarPair>
   },
@@ -376,7 +386,7 @@ export function codingGroups(
     if (card.kind !== 'coding' || sidebarModeOf(card) !== 'coding' || !visibleIn(card, options.spaceId)) continue
     if (card.workdir === null || !listed.has(card.workdir)) continue
     const rows = rowsByDir.get(card.workdir) ?? []
-    rows.push({ id: card.id, card, at: activityOf(card), light: null })
+    rows.push({ id: card.id, card, at: activityOf(card), light: options.lights?.get(card.id) ?? null })
     rowsByDir.set(card.workdir, rows)
   }
   const groups: DirGroup[] = []

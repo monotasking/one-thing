@@ -17,7 +17,7 @@ export const BUILTIN_AGENT_TEXTS: Readonly<Record<AgentKind, string>> = {
 
 const BUILTIN_AGENT_TOOLS: Readonly<Record<AgentKind, readonly string[]>> = {
   chat: ['web_search', 'web_fetch', 'deep_search'],
-  coding: ['local', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],
+  coding: ['local', 'project', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],
   project: ['project', 'read', 'write', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],
   thread: ['local', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],
   channel: ['project', 'read', 'write', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],

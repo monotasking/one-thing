@@ -125,15 +125,42 @@ describe('threads 扩展与项目里的名字', () => {
     expect((await again.queries.list({ parentId: project.id })).items.find((row) => row.id === thread.id)).toMatchObject({ state: 'ended', end: { outcome: 'failed', code: 1, summary: '缺凭证' } })
   })
 
-  it('项目可以不带工作目录:它的线程也没有;项目里 write 只能写 #名字,写文件被拒;thread_open 在 coding 会话里报错', async () => {
+  it('项目可以不带工作目录:它的线程也没有;项目里 write 只能写 #名字,写文件被拒', async () => {
     const project = await backend.sessions.create({ kind: 'project', title: '无目录' })
     const thread = await openThread(project, '查资料', '查一下')
     expect(thread.task().settings.workdir).toBeNull()
     await call(project, 'write', { path: path.join(root, 'x.txt'), content: 'x' })
     expect((await toolResults(project)).at(-2)).toMatchObject({ ok: false, result: { text: expect.stringContaining('这个会话只读') } })
     await expect(fs.access(path.join(root, 'x.txt'))).rejects.toThrow()
-    const lone = await backend.sessions.create({ workdir })
-    await say(lone, '!tool thread_open {"title":"x","instructions":"y"}')
-    expect((await toolResults(lone))[0]).toMatchObject({ ok: false, result: { text: expect.stringContaining('thread_open 只能在 project 会话里用') } })
+  })
+
+  it('编程会话也能开线程:同一个目录,两边的环境块互相认得,线程 write #项目 叫醒它,它 write #T1 叫醒线程', async () => {
+    const coding = await backend.sessions.create({ workdir, title: '修播放器' })
+    const thread = await openThread(coding, '查资料', '查一下')
+    expect(thread.fold().meta).toMatchObject({ kind: 'coding', parentSessionId: coding.id, ordinal: 1 })
+    expect(thread.task().settings).toMatchObject({ workdir })
+    expect(thread.task().settings.tools).toContain('exit')
+    expect(coding.task().settings.tools).not.toContain('exit')
+    expect(namesBlock(coding)).toBe('#T1 thread "查资料" (read, write)')
+    expect(namesBlock(thread)).toBe('#项目 coding "修播放器" (write)')
+    const before = runStarts(await coding.records())
+    await call(thread, 'write', { path: '#项目', content: '查到了' })
+    await waitFor(async () => runStarts(await coding.records()) > before)
+    await coding.idle()
+    expect(userMessages(await coding.records()).at(-1)).toMatchObject({ content: '[#T1 写给你]\n查到了', source: `session:${thread.id}` })
+    await call(coding, 'write', { path: '#T1', content: '再查一处' })
+    await waitFor(async () => userMessages(await thread.records()).some((message) => message.content === '[#项目 写给你]\n再查一处'))
+    await thread.idle()
+  })
+
+  it('线程和聊天会话开不了线程,答原因,不留下空会话', async () => {
+    const coding = await backend.sessions.create({ workdir })
+    const thread = await openThread(coding, '查资料', '查一下')
+    const chat = await backend.sessions.create({})
+    for (const [session, reason] of [[thread, '线程不能再开线程'], [chat, '线程只能开在项目或编程会话下']] as const) {
+      await say(session, '!tool thread_open {"title":"x","instructions":"y"}')
+      expect((await toolResults(session)).at(-1)).toMatchObject({ ok: false, result: { text: expect.stringContaining(reason) } })
+      expect(await backend.sessions.children(session.id)).toEqual([])
+    }
   })
 })
