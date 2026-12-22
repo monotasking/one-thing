@@ -8,7 +8,6 @@ export type { ProjectedToolCall }
 
 export interface ToolPresenter {
   match(call: ProjectedToolCall): boolean
-  face?: string
   row(call: ProjectedToolCall): ToolRowModel
   partial?(call: ProjectedToolCall): Partial<ToolRowModel>
   detail(call: ProjectedToolCall): BlockModel[]

@@ -4,6 +4,7 @@ import { messageStamp } from '../../data/chat-materialize'
 import type { SegmentModel } from '../model/segments'
 import '../segments'
 import { claimSegment, segmentDefForNode } from '../segments/registry'
+import { isRefCall } from '../message-refs'
 import { anchorMessage } from './anchor'
 import { endsWithThinking, groupNodes, holdsLastNode } from './group'
 
@@ -54,7 +55,7 @@ function runPipeline(message: ProjectedMessage): SegmentModel[] {
 
   const anchored = anchorMessage(message)
   const lastAnchored = anchored[anchored.length - 1]
-  const nodes = groupNodes(anchored)
+  const nodes = groupNodes(anchored.filter((node) => node.node !== 'tool' || !isRefCall(node.call)))
   const live = message.isStreaming === true
   const thinking = live && endsWithThinking(anchored)
   for (let index = 0; index < nodes.length; index += 1) {

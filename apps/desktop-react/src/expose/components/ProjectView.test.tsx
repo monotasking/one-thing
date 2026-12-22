@@ -25,7 +25,7 @@ function card(id: string, patch: Partial<SidebarCard> = {}): SidebarCard {
   }
 }
 function thread(id: string, patch: Partial<SidebarThreadRow> = {}): SidebarThreadRow {
-  return { id, ordinal: 1, title: id, status: 'idle', reason: null, summary: null, since: null, ...patch }
+  return { id, ordinal: 1, title: id, status: 'idle', doing: null, wants: null, reason: null, summary: null, since: null, ...patch }
 }
 
 function fakeBackend(threads: SidebarThreadRow[] | null) {
@@ -76,12 +76,12 @@ describe('BoardList(看板那一页的身子)', () => {
     expect(ids).toEqual(['project-board-row-t2', 'project-board-row-t3', 'project-board-row-t1'])
     expect(screen.getByTestId('project-board-row-t2').textContent).toContain('T2')
     expect(screen.getByTestId('project-board-row-t2').textContent).toContain('接测试库')
-    expect(screen.getByTestId('project-board-status-t2').textContent).toMatch(/卡住 15 分钟|Blocked 15 min/)
+    expect(screen.getByTestId('project-board-status-t2').textContent).toMatch(/^(受阻|Blocked)$/)
     expect(screen.getByTestId('project-board-detail-t2').textContent).toBe('等你给测试库的密码')
     expect(screen.getByTestId('project-board-row-t2').hasAttribute('data-attn')).toBe(true)
     expect(screen.getByTestId('project-board-status-t3').textContent).toMatch(/进行中|Running/)
     expect(screen.queryByTestId('project-board-detail-t3')).toBeNull()
-    expect(screen.getByTestId('project-board-status-t1').textContent).toMatch(/^(完成|Done)$/)
+    expect(screen.getByTestId('project-board-status-t1').textContent).toMatch(/^(已完成|Done)$/)
     expect(screen.getByTestId('project-board-detail-t1').textContent).toBe('迁移写完了。')
   })
 

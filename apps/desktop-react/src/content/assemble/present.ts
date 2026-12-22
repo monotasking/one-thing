@@ -60,9 +60,6 @@ export function presentToolCard(calls: readonly ProjectedToolCall[]): ToolCardMo
     })
   }
 
-  const face = calls.length > 0 ? resolveToolPresenter(calls[0]).face : undefined
-  const uniform = face !== undefined && calls.every((call) => resolveToolPresenter(call).face === face)
-
   const liveStep = steps.find((step) => isLiveStep(step))
   const rail: { icon: string; status: ToolRowModel['status'] }[] = []
   for (const step of steps) {
@@ -101,7 +98,6 @@ export function presentToolCard(calls: readonly ProjectedToolCall[]): ToolCardMo
     entries,
     total: steps.length,
     failed,
-    ...(uniform ? { face } : {}),
     ...(steps.length > 0
       ? {
           head: {

@@ -36,6 +36,7 @@ import { resolveIcon } from '../components/icons'
 import { CARD_FLIP_MS, currentMotionTier } from '../components/motion'
 import { ButtonBase } from '../ui/ButtonBase'
 import { assembleMessage } from './assemble'
+import { ownRefsOf, placeRefs, type MessageRef, type MessageRefPlacement } from './message-refs'
 import { RowElementBook } from './row-elements'
 import { RowHeightObserver, rowHeightsOf } from './row-heights'
 import { Seam, SeamLabel, SeamLine } from './seam/Seam'
@@ -47,6 +48,7 @@ import { resolveSegment } from './segments/registry'
 import { MessageActions } from './message/MessageActions'
 import { BranchSwitch } from './message/BranchSwitch'
 import { MessageChrome } from './message/MessageChrome'
+import { MessageRefs } from './message/MessageRefs'
 import { StopNotice } from './message/StopNotice'
 import { TranslationNote } from './message/TranslationNote'
 import { TurnEditor, UserTurnActions } from './message/UserTurn'
@@ -111,6 +113,11 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
     () => (windowStart <= 0 ? messages : messages.slice(windowStart)),
     [messages, windowStart],
   )
+  const placedRefs = useRef<MessageRefPlacement | undefined>(undefined)
+  const refsByMessage = useMemo(() => placeRefs(messages, placedRefs.current), [messages])
+  useLayoutEffect(() => {
+    placedRefs.current = refsByMessage
+  }, [refsByMessage])
   const seatRef = useRef<HTMLDivElement | null>(null)
 
   const scrollRefBox = useRef(scrollRef)
@@ -264,13 +271,14 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
     const retiring = message.id === retryingId
     const rowRef = rowHeights?.refFor(message.id)
     const intrinsic = rowHeights?.heightAtMount(message.id)
+    const refs = refsByMessage.get(message.id)
     const routed = message.route !== undefined
     const routeId = `${message.id}#route`
     const routeRef = routed ? rowHeights?.refFor(routeId) : undefined
     const routeIntrinsic = routed ? rowHeights?.heightAtMount(routeId) : undefined
     const rows = rowBooks.ledger.take(
       message.id,
-      [message, streaming, flash, retiring, t, sessionId, cwd, rowRef, intrinsic, routeRef, routeIntrinsic],
+      [message, refs, streaming, flash, retiring, t, sessionId, cwd, rowRef, intrinsic, routeRef, routeIntrinsic],
       () => {
         const row = (
           <MessageRow
@@ -279,6 +287,7 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
             sessionId={sessionId}
             baseDir={cwd || undefined}
             message={message}
+            refs={refs}
             streaming={streaming}
             flash={flash}
             retiring={retiring}
@@ -501,12 +510,19 @@ function useIntrinsicStyle(height: number | undefined): CSSProperties | undefine
 }
 
 const EMPTY_SEGMENTS: SegmentModel[] = []
+const EMPTY_REFS: readonly MessageRef[] = []
+
+function endsOnSettledRef(message: ProjectedMessage, own: readonly MessageRef[]): boolean {
+  const last = own[own.length - 1]?.call
+  return last !== undefined && last.status === 'completed' && message.toolCalls?.at(-1)?.id === last.id && message.contentParts?.at(-1)?.type !== 'text'
+}
 
 interface RowProps {
   t: TFn
   sessionId: string
   baseDir?: string
   message: ProjectedMessage
+  refs?: readonly MessageRef[]
   streaming: boolean
   flash: boolean
   retiring?: boolean
@@ -524,6 +540,7 @@ const MessageRow = memo(function MessageRow({
   sessionId,
   baseDir,
   message,
+  refs = EMPTY_REFS,
   streaming,
   flash,
   retiring = false,
@@ -549,6 +566,7 @@ const MessageRow = memo(function MessageRow({
   const prose = role === 'assistant' || role === 'system'
   const segments = prose ? assembleMessage(message) : EMPTY_SEGMENTS
   const translation = projectedTranslationOf(message)
+  const ownRefs = ownRefsOf(message)
   const ctx = useMemo(
     () => ({ messageId: message.id, streaming, sessionId, ...(baseDir ? { baseDir } : {}) }),
     [message.id, streaming, sessionId, baseDir],
@@ -582,7 +600,9 @@ const MessageRow = memo(function MessageRow({
             ctx={ctx}
             groupable={role === 'assistant'}
             arriving={arriving}
+            awaitingReply={streaming && endsOnSettledRef(message, ownRefs)}
           />
+          {ownRefs.length > 0 && <MessageRefs sessionId={sessionId} own={ownRefs} refs={refs} streaming={streaming} />}
           
           <MessageSourceFoot segments={segments} messageId={message.id} ctx={ctx} />
           

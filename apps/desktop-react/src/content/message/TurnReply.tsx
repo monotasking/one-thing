@@ -13,6 +13,7 @@ export function TurnReply({
   ctx,
   groupable = true,
   arriving = false,
+  awaitingReply = false,
 }: {
   messageId: string
   segments: readonly SegmentModel[]
@@ -20,6 +21,7 @@ export function TurnReply({
   ctx: BlockCtx
   groupable?: boolean
   arriving?: boolean
+  awaitingReply?: boolean
 }) {
   const [progress] = useState(
     () => new RevealProgress(new Set(arriving ? [] : all.map((segment, index) => segmentKey(messageId, index, segment)))),
@@ -34,7 +36,7 @@ export function TurnReply({
   const lastStatus = useRef<TurnStatus | undefined>(arriving ? 'waiting' : undefined)
   const last = segments[segments.length - 1]
   const unstarted = last !== undefined && progress.isUnstarted(segmentKey(messageId, segments.length - 1, last), last)
-  const current = groupable && streaming && open < 0 ? turnStatus(segments) : undefined
+  const current = groupable && streaming && open < 0 ? turnStatus(segments) ?? (awaitingReply ? 'waiting' : undefined) : undefined
   const status = current ?? (groupable && unstarted ? lastStatus.current : undefined)
   useLayoutEffect(() => {
     lastStatus.current = status

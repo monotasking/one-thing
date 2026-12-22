@@ -4,7 +4,7 @@ import { sessionContract, type SessionCard, type SessionContract } from '@onethi
 import { emptyFold, fold, ownModel, ownWorkdir, type FoldedMeta, type FoldedSettings } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { PAGE_MAX_LIMIT } from '@onething/contract/shapes'
-import { threadsContract, type ThreadRow, type ThreadsContract } from '@onething/contract/threads'
+import { taskContract, type TaskContract, type TaskRow } from '@onething/contract/task'
 import { workspaceContract, type WorkspaceCodingDir, type WorkspaceContract } from '@onething/contract/workspace'
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { getLogger } from '../../services/log'
@@ -15,6 +15,7 @@ import type {
   SidebarCard,
   SidebarDir,
   SidebarOutcome,
+  SidebarThreadDoing,
   SidebarThreadRow,
   SidebarThreadStatus,
 } from '../sessions-sidebar'
@@ -25,7 +26,7 @@ import { nextStream, type NextStream } from './next-stream'
 export interface NextSessionSidebarDeps {
   readonly session: () => Promise<ContractClient<SessionContract>>
   readonly workspace: () => Promise<ContractClient<WorkspaceContract>>
-  readonly threads: () => Promise<ContractClient<ThreadsContract>>
+  readonly task: () => Promise<ContractClient<TaskContract>>
   readonly stream: () => NextStream
   readonly idle: (run: () => void) => void
   readonly refetchWindowMs: number
@@ -35,7 +36,7 @@ export interface NextSessionSidebarDeps {
 const DEFAULT_DEPS: NextSessionSidebarDeps = {
   session: () => nextApi(sessionContract),
   workspace: () => nextApi(workspaceContract),
-  threads: () => nextApi(threadsContract),
+  task: () => nextApi(taskContract),
   stream: nextStream,
   idle: (run) => {
     if (typeof requestIdleCallback === 'function') requestIdleCallback(() => run(), { timeout: 1000 })
@@ -47,13 +48,14 @@ const DEFAULT_DEPS: NextSessionSidebarDeps = {
 
 const log = getLogger('next.session-sidebar')
 
-const THREAD_STATUSES: ReadonlySet<string> = new Set<SidebarThreadStatus>([
-  'running',
-  'waiting-approval',
-  'blocked',
-  'completed',
-  'failed',
-  'idle',
+const THREAD_RECORDS: ReadonlySet<string> = new Set([
+  'run/start',
+  'run/end',
+  'permission/asked',
+  'permission/answered',
+  'session/exited',
+  'session/reopened',
+  'session/renamed',
 ])
 
 const DIR_RECORDS: ReadonlySet<string> = new Set([
@@ -156,41 +158,45 @@ function failureOf(error: unknown): SidebarOutcome {
   return { ok: false, code: error instanceof ContractError ? error.code : null, message: messageOf(error) }
 }
 
-function threadSignalOf(payload: unknown): { projectId: string; threadId: string; status: SidebarThreadStatus; reason: string | null } | null {
-  if (typeof payload !== 'object' || payload === null) return null
-  const { projectId, threadId, status, reason } = payload as Record<string, unknown>
-  if (typeof projectId !== 'string' || typeof threadId !== 'string' || typeof status !== 'string') return null
-  if (!THREAD_STATUSES.has(status)) return null
-  return { projectId, threadId, status: status as SidebarThreadStatus, reason: typeof reason === 'string' ? reason : null }
+export function threadStatusOf(row: TaskRow): SidebarThreadStatus {
+  if (row.state === 'running') return 'running'
+  if (row.state === 'waiting') return 'waiting-approval'
+  if (row.state === 'ended') return row.end?.outcome === 'completed' ? 'completed' : 'blocked'
+  return row.end?.outcome === 'failed' ? 'failed' : 'idle'
 }
 
-export function threadRowOf(row: ThreadRow): SidebarThreadRow {
+const TOOL_CALL_TEXT = /^第 \d+ 次工具调用[:：](\S+)(?: ([\s\S]+))?$/
+const ANSWERING_TEXT = '模型在回答'
+const APPROVAL_PREFIX = /^等你批准[:：]/
+
+export function threadDoingOf(text: string | null): SidebarThreadDoing | null {
+  if (text === null) return null
+  if (text === ANSWERING_TEXT) return { kind: 'answering' }
+  const call = TOOL_CALL_TEXT.exec(text)
+  return call === null ? null : { kind: 'tool', tool: call[1], detail: call[2] ?? null }
+}
+
+function doingOfCall(toolId: string, args: unknown): SidebarThreadDoing {
+  const values = typeof args === 'object' && args !== null ? Object.values(args) : []
+  const detail = values.find((value): value is string => typeof value === 'string')?.replace(/\s+/g, ' ').trim()
+  return { kind: 'tool', tool: toolId, detail: detail ? detail.slice(0, DOING_DETAIL_LIMIT) : null }
+}
+
+const DOING_DETAIL_LIMIT = 120
+
+export function threadRowOf(row: TaskRow, card: SidebarCard | undefined): SidebarThreadRow {
+  const status = threadStatusOf(row)
+  const ended = row.state === 'ended'
   return {
     id: row.id,
-    ordinal: row.ordinal,
-    title: row.title,
-    status: row.status,
-    reason: row.reason ?? null,
-    summary: row.summary ?? null,
-    since: row.since,
-  }
-}
-
-export function patchThreadRow(
-  row: SidebarThreadRow | undefined,
-  signal: { threadId: string; status: SidebarThreadStatus; reason: string | null },
-  card: SidebarCard | undefined,
-  now: number,
-): SidebarThreadRow {
-  const declared = signal.status === 'blocked' || signal.status === 'completed'
-  return {
-    id: signal.threadId,
-    ordinal: row?.ordinal ?? card?.ordinal ?? 0,
-    title: row?.title ?? card?.title ?? null,
-    status: signal.status,
-    reason: signal.status === 'blocked' || signal.status === 'failed' ? signal.reason : null,
-    summary: signal.status === 'completed' ? (row?.summary ?? null) : null,
-    since: declared ? (row?.status === signal.status ? row.since : now) : null,
+    ordinal: card?.ordinal ?? 0,
+    title: card?.title ?? null,
+    status,
+    doing: status === 'running' ? threadDoingOf(row.doing) : null,
+    wants: status === 'waiting-approval' ? (row.waitingOn?.label.replace(APPROVAL_PREFIX, '').trim() || null) : null,
+    reason: status === 'blocked' || status === 'failed' ? (row.end?.summary ?? null) : null,
+    summary: status === 'completed' ? (row.end?.summary ?? null) : null,
+    since: ended ? row.endedAt : null,
   }
 }
 
@@ -229,7 +235,6 @@ export class NextSessionSidebar implements SessionSidebarBackend {
     const stream = this.#deps.stream()
     this.#offs.push(
       stream.onRecord((sessionId, record) => this.#onRecord(sessionId, record)),
-      stream.onSignal('threads.status', (payload) => this.#onThreadStatus(payload)),
       stream.onReady(({ first }) => {
         if (!first) this.#resync()
       }),
@@ -452,15 +457,16 @@ export class NextSessionSidebar implements SessionSidebarBackend {
 
   async #fetchBoard(projectId: string): Promise<void> {
     try {
-      const board = await (await this.#deps.threads()).queries.board({ sessionId: projectId })
+      const table = await (await this.#deps.task()).queries.list({ parentId: projectId })
+      const { cards } = this.store.getState()
       const rows = new Map<string, SidebarThreadRow>()
-      for (const row of board.threads) rows.set(row.id, threadRowOf(row))
+      for (const row of table.items) if (row.program === 'session') rows.set(row.id, threadRowOf(row, cards.get(row.id)))
       const threads = new Map(this.store.getState().threads)
       threads.set(projectId, rows)
       this.store.setState({ threads })
     } catch (error) {
       this.#boards.delete(projectId)
-      log.warn('threads.board failed', messageOf(error))
+      log.warn('task.list for project threads failed', messageOf(error))
     }
   }
 
@@ -517,25 +523,19 @@ export class NextSessionSidebar implements SessionSidebarBackend {
     const next = foldSidebarCard(card, sessionId, record)
     this.#setCard(next)
     if ((DIR_RECORDS.has(record.type) || next.workdir !== card.workdir) && card.kind !== 'chat' && card.parentId === null) this.refreshDirs()
-    if (card.parentId !== null && record.type === 'session/renamed') this.#scheduleBoard(card.parentId)
-  }
-
-  #onThreadStatus(payload: unknown): void {
-    const signal = threadSignalOf(payload)
-    if (!signal) return
-    const state = this.store.getState()
-    const before = state.threads.get(signal.projectId)
-    const row = before?.get(signal.threadId)
-    if (!row || row.status !== signal.status || row.reason !== signal.reason) {
-      const rows = new Map(before ?? [])
-      rows.set(signal.threadId, patchThreadRow(row, signal, state.cards.get(signal.threadId), Date.now()))
-      const threads = new Map(state.threads)
-      threads.set(signal.projectId, rows)
-      this.store.setState({ threads })
+    if (card.parentId !== null && THREAD_RECORDS.has(record.type)) this.#scheduleBoard(card.parentId)
+    if (card.parentId !== null && record.type === 'toolCall/call') {
+      this.#setDoing(card.parentId, sessionId, doingOfCall(record.data.toolId, record.data.args))
     }
-    this.#scheduleBoard(signal.projectId)
   }
 
+  #setDoing(projectId: string, threadId: string, doing: SidebarThreadDoing): void {
+    const boards = this.store.getState().threads
+    const rows = boards.get(projectId)
+    const row = rows?.get(threadId)
+    if (!rows || !row || row.status !== 'running') return
+    this.store.setState({ threads: new Map(boards).set(projectId, new Map(rows).set(threadId, { ...row, doing })) })
+  }
 
   #setCard(card: SidebarCard): void {
     const cards = new Map(this.store.getState().cards)

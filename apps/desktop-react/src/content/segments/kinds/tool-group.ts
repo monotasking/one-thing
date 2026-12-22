@@ -1,6 +1,5 @@
 import { createElement } from 'react'
 import { presentToolCard } from '../../assemble/present'
-import { toolCardFaceOf } from '../../tools/card-faces'
 import { ToolCard } from '../../tools/ToolCard'
 import { registerSegment, type NodeOf, type ProduceCtx, type SegmentOf, type SegmentViewProps } from '../registry'
 
@@ -12,7 +11,7 @@ function produce(node: NodeOf<'tool-group'>, ctx: ProduceCtx): SegmentOf<'tool-g
 }
 
 function ToolGroupView({ model, ctx }: SegmentViewProps<SegmentOf<'tool-group'>>) {
-  return createElement(toolCardFaceOf(model.card.face) ?? ToolCard, { card: model.card, ctx })
+  return createElement(ToolCard, { card: model.card, ctx })
 }
 
 registerSegment({

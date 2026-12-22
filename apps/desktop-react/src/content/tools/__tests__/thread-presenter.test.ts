@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { AnchoredNode } from '../../assemble/anchor'
-import { groupNodes } from '../../assemble/group'
-import { presentToolCard } from '../../assemble/present'
 import type { ProjectedToolCall } from '../../model/segments'
-import { registerToolCardFace, toolCardFaceOf } from '../card-faces'
 import { resolveToolPresenter } from '../presenter'
-import { THREAD_CARD_FACE, threadMentionOf } from '../presenters/threads'
+import { threadMentionOf, threadRefKeyOf } from '../presenters/threads'
 import '../presenters'
 
 
@@ -18,7 +14,7 @@ function call(id: string, toolName: string, patch: Record<string, unknown> = {})
 const opened = (id: string, ordinal: number, sessionId: string, title = `线程 ${ordinal}`) =>
   call(id, 'thread_open', {
     arguments: { title, instructions: '开工' },
-    result: { output: `线程 T${ordinal} 已开,会话 id ${sessionId};指令已发过去,它在后台自己跑。结果从看板(环境块 threads)与 thread_read 来,不用等。` },
+    result: { output: `线程 #T${ordinal} 已建(会话 id ${sessionId}),指令已发过去,它在后台自己跑。` },
   })
 
 describe('threadMentionOf:这次调用说的是哪个线程', () => {
@@ -40,10 +36,15 @@ describe('threadMentionOf:这次调用说的是哪个线程', () => {
     })
   })
 
-  it('发话:「T2」是短号,别的当会话 id', () => {
-    expect(threadMentionOf(call('c1', 'thread_send', { arguments: { thread: 'T2', text: '用 8080' } }))).toMatchObject({ kind: 'send', ordinal: 2, id: null })
-    expect(threadMentionOf(call('c1', 'thread_send', { arguments: { thread: ' t7 ', text: 'x' } }))).toMatchObject({ ordinal: 7 })
-    expect(threadMentionOf(call('c1', 'thread_send', { arguments: { thread: 'sess-1', text: 'x' } }))).toMatchObject({ id: 'sess-1', ordinal: null })
+  it('开线程的新原话(「线程 #T4 已开」,不带会话 id):认出短号', () => {
+    const fresh = call('c1', 'thread_open', { arguments: { title: '写文档' }, result: { output: '线程 #T4 已开,指令已发过去,它在后台自己跑。' } })
+    expect(threadMentionOf(fresh)).toEqual({ kind: 'open', id: null, ordinal: 4, title: '写文档' })
+  })
+
+  it('写给线程:write #T2 是发话,带短号;写文件、写 #项目 / #微信 不认', () => {
+    expect(threadMentionOf(call('c1', 'write', { arguments: { path: '#T2', content: '用 8080' } }))).toEqual({ kind: 'send', ordinal: 2, id: null, title: null })
+    expect(threadMentionOf(call('c1', 'write', { arguments: { path: 'src/a.ts', content: 'x' } }))).toBeNull()
+    expect(threadMentionOf(call('c1', 'write', { arguments: { path: '#项目', content: 'x' } }))).toBeNull()
   })
 
   it('别的工具:不认', () => {
@@ -51,46 +52,25 @@ describe('threadMentionOf:这次调用说的是哪个线程', () => {
   })
 })
 
-describe('呈现器:兜底那一行与卡面名', () => {
-  it('开线程那一行写标题,发话那一行写短号与那句话;两只都自述卡面名', () => {
+describe('呈现器:没开成的那一次照旧是工具卡里的一行', () => {
+  it('开线程那一行写标题,发话那一行写短号与那句话', () => {
     const open = opened('c1', 1, 's1', '写迁移')
-    const send = call('c2', 'thread_send', { arguments: { thread: 'T1', text: '顺便\n补测试' } })
+    const send = call('c2', 'write', { arguments: { path: '#T1', content: '顺便\n补测试' } })
     expect(resolveToolPresenter(open).row(open)).toMatchObject({ icon: 'GitBranch', name: '写迁移' })
-    expect(resolveToolPresenter(send).row(send)).toMatchObject({ icon: 'GitBranch', name: 'T1', summary: '顺便 补测试' })
-    expect(resolveToolPresenter(open).face).toBe(THREAD_CARD_FACE)
-    expect(resolveToolPresenter(send).face).toBe(THREAD_CARD_FACE)
-    expect(resolveToolPresenter(call('c3', 'read')).face).toBeUndefined()
+    expect(resolveToolPresenter(send).row(send)).toMatchObject({ icon: 'GitBranch', name: '#T1', summary: '顺便 补测试' })
   })
 })
 
-describe('归组:自带卡面的那一族自成一张卡', () => {
-  const node = (c: ProjectedToolCall): AnchoredNode => ({ node: 'tool', call: c }) as AnchoredNode
-
-  it('read · 开线程 · 开线程 · bash → 一个 working group;混族时没有卡面名', () => {
-    const out = groupNodes([node(call('r', 'read')), node(opened('o1', 1, 's1')), node(opened('o2', 2, 's2')), node(call('b', 'bash'))])
-    expect(out.map((one) => (one.node === 'tool-group' ? one.calls.map((c) => c.id) : one.node))).toEqual([
-      ['r', 'o1', 'o2', 'b'],
-    ])
-    expect(presentToolCard((out[0] as { calls: ProjectedToolCall[] }).calls).face).toBeUndefined()
+describe('threadRefKeyOf:这次调用让消息带上哪个线程', () => {
+  it('开线程与写给它是同一把钥匙(短号)', () => {
+    expect(threadRefKeyOf(opened('c1', 3, 's3'))).toBe('T3')
+    expect(threadRefKeyOf(call('c2', 'write', { arguments: { path: '#T3', content: '用 8080' } }))).toBe('T3')
   })
 
-  it('说不齐一个卡面名的一串(不经归组拼起来的)不带卡面名 —— 画回工具卡', () => {
-    expect(presentToolCard([opened('o1', 1, 's1'), call('r', 'read')]).face).toBeUndefined()
-  })
-})
-
-describe('卡面表', () => {
-  it('按名字认组件;同名再登记换掉;撤销只撤自己那一格', () => {
-    const A = () => null
-    const B = () => null
-    const offA = registerToolCardFace('probe-face', A)
-    expect(toolCardFaceOf('probe-face')).toBe(A)
-    const offB = registerToolCardFace('probe-face', B)
-    expect(toolCardFaceOf('probe-face')).toBe(B)
-    offA()
-    expect(toolCardFaceOf('probe-face')).toBe(B)
-    offB()
-    expect(toolCardFaceOf('probe-face')).toBeUndefined()
-    expect(toolCardFaceOf(undefined)).toBeUndefined()
+  it('还在开:按这次调用认;没开成、写失败、别的工具:不带', () => {
+    expect(threadRefKeyOf(call('c1', 'thread_open', { status: 'executing' }))).toBe('call:c1')
+    expect(threadRefKeyOf(call('c1', 'thread_open', { status: 'failed' }))).toBeNull()
+    expect(threadRefKeyOf(call('c1', 'write', { status: 'failed', arguments: { path: '#T3' } }))).toBeNull()
+    expect(threadRefKeyOf(call('c1', 'bash'))).toBeNull()
   })
 })

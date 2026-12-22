@@ -44,7 +44,7 @@ function fakeBackend(cards: SidebarCard[], dirs: string[]) {
     error: null,
     cards: new Map(cards.map((c) => [c.id, c])),
     dirs: { spaceId: 'default', items: dirs.map((path) => ({ path, addedAt: null, activeAt: now })) },
-    threads: new Map([['proj', new Map([['t1', { id: 't1', ordinal: 1, title: '线程', status: 'waiting-approval' as const, reason: null, summary: null, since: null }]])]]),
+    threads: new Map([['proj', new Map([['t1', { id: 't1', ordinal: 1, title: '线程', status: 'waiting-approval' as const, doing: null, wants: null, reason: null, summary: null, since: null }]])]]),
   }))
   const ok = vi.fn(async (): Promise<SidebarOutcome> => ({ ok: true }))
   return {

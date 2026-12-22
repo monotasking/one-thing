@@ -1,0 +1,213 @@
+.refs {
+  width: var(--thread-refs-w);
+  max-width: 100%;
+  margin-block-start: var(--sp-3);
+  padding: var(--sp-1);
+  border-radius: var(--thread-refs-r);
+  background: var(--surface-1);
+  color: var(--text-1);
+  font-size: var(--fs-label);
+  line-height: var(--thread-refs-lh);
+  overflow: hidden;
+}
+
+.refs[data-many] .rows {
+  max-height: var(--thread-refs-max-h);
+  overflow-y: auto;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2-5);
+  width: 100%;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2-5);
+  border-radius: calc(var(--thread-refs-r) - var(--sp-1));
+  text-align: start;
+  outline-offset: calc(-1 * var(--bw-2));
+  transition: background var(--dur) var(--ease);
+}
+
+.line:hover:not([aria-disabled='true']),
+.line[aria-current='true'] {
+  background: var(--st-hover);
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.word {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: var(--sp-3);
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.thread[data-class='idle'] .title,
+.thread[data-class='completed'] .title,
+.thread[data-status='opening'] .title,
+.refs[data-many] .thread[data-class='moving'] .title {
+  font-weight: 400;
+}
+
+.thread[data-class='idle'] .title,
+.thread[data-class='completed'] .title,
+.thread[data-status='opening'] .title {
+  color: var(--text-2);
+}
+
+.thread[data-status='waiting-approval'] .word,
+.thread[data-status='blocked'] .word {
+  color: var(--warn);
+}
+
+.thread[data-status='failed'] .word {
+  color: var(--danger);
+}
+
+.detail {
+  display: flex;
+  align-items: last baseline;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-3) var(--sp-2-5) var(--thread-refs-indent);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-meta);
+  line-height: var(--thread-refs-detail-lh);
+  color: var(--text-2);
+}
+
+.thread[data-status='running'] .text {
+  -webkit-line-clamp: 1;
+  color: var(--text-3);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: var(--sp-1-5);
+}
+
+.actions .act {
+  background: var(--surface-2);
+}
+
+.actions .act:hover:not(:disabled) {
+  background: var(--surface-2-hover);
+}
+
+.section {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: var(--sp-2-5) var(--sp-3) var(--sp-1) var(--thread-refs-indent);
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+  text-align: start;
+  outline-offset: calc(-1 * var(--bw-2));
+}
+
+.section > .more,
+.section > .chev {
+  margin-inline-start: auto;
+}
+
+.more:hover,
+.section[aria-expanded]:hover {
+  color: var(--text-1);
+}
+
+.mark {
+  flex: none;
+  width: var(--thread-refs-mark);
+  height: var(--thread-refs-mark);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--text-4);
+}
+
+.mark[data-mark='waiting-approval'],
+.mark[data-mark='blocked'] {
+  color: var(--warn);
+}
+
+.mark[data-mark='failed'] {
+  color: var(--danger);
+}
+
+.mark[data-mark='completed'] {
+  color: var(--ok);
+}
+
+.base {
+  stroke: var(--line-2);
+}
+
+.arc,
+.dash {
+  transform-origin: center;
+  transform-box: view-box;
+}
+
+.arc {
+  stroke: var(--accent);
+  transform: rotate(var(--spin-angle, 0deg));
+}
+
+.dash {
+  transform: rotate(calc(var(--spin-angle, 0deg) / 8));
+}
+
+.tick {
+  stroke-dasharray: 1;
+}
+
+.mark[data-moved] > g {
+  transition: opacity var(--dur-release) var(--ease-out);
+}
+
+.mark[data-moved] .tick {
+  transition: stroke-dashoffset var(--dur-flash) var(--ease-out);
+}
+
+@starting-style {
+  .mark[data-moved] > g {
+    opacity: 0;
+  }
+
+  .mark[data-moved] .tick {
+    stroke-dashoffset: 1;
+  }
+}
+
+.chev {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--text-4);
+  transition: transform var(--dur-card-flip) var(--ease);
+}
+
+[aria-expanded='true'] > .chev {
+  transform: rotate(180deg);
+}

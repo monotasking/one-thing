@@ -39,7 +39,7 @@ function card(id: string, patch: Partial<SidebarCard> = {}): SidebarCard {
   }
 }
 function thread(id: string, patch: Partial<SidebarThreadRow> = {}): SidebarThreadRow {
-  return { id, ordinal: 1, title: id, status: 'idle', reason: null, summary: null, since: null, ...patch }
+  return { id, ordinal: 1, title: id, status: 'idle', doing: null, wants: null, reason: null, summary: null, since: null, ...patch }
 }
 
 function fakeBackend(threads: SidebarThreadRow[]) {

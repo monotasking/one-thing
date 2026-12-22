@@ -8,7 +8,7 @@ import { webPresenter } from './web'
 
 registerToolPresenter(kindPresenter)
 registerToolPresenter(readPresenter)
+registerToolPresenter(threadsPresenter)
 registerToolPresenter(editPresenter)
 registerToolPresenter(bashPresenter)
 registerToolPresenter(webPresenter)
-registerToolPresenter(threadsPresenter)

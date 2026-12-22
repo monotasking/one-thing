@@ -4,10 +4,8 @@ import { baseToolRow, partialArgString, truncate } from '../row'
 import { argString, toolOutputText } from '../result'
 
 
-export const THREAD_CARD_FACE = 'threads'
-
 const OPEN = 'thread_open'
-const SEND = 'thread_send'
+const WRITE = 'write'
 
 const toolOf = (call: ProjectedToolCall) => call.toolName || call.toolId
 
@@ -18,13 +16,18 @@ export interface ThreadMention {
   readonly title: string | null
 }
 
-const OPENED_ID = /会话 id\s*([^\s;;,,。]+)/
-const OPENED_ORDINAL = /线程\s*T(\d+)/
-const ORDINAL_REF = /^\s*T(\d+)\s*$/i
+const OPENED_ID = /会话 id\s*([^\s;;,,。()()]+)/
+const OPENED_ORDINAL = /线程\s*#?T(\d+)/
+const THREAD_NAME = /^\s*#T(\d+)\s*$/
+
+function writtenThread(call: ProjectedToolCall): string | null {
+  if (toolOf(call) !== WRITE) return null
+  const path = argString(call, 'path') ?? partialArgString(call, 'path')
+  return path !== undefined && THREAD_NAME.test(path) ? path.trim() : null
+}
 
 export function isThreadCall(call: ProjectedToolCall): boolean {
-  const tool = toolOf(call)
-  return tool === OPEN || tool === SEND
+  return toolOf(call) === OPEN || writtenThread(call) !== null
 }
 
 export function threadMentionOf(call: ProjectedToolCall): ThreadMention | null {
@@ -39,20 +42,23 @@ export function threadMentionOf(call: ProjectedToolCall): ThreadMention | null {
       title: argString(call, 'title') ?? partialArgString(call, 'title') ?? null,
     }
   }
-  if (tool === SEND) {
-    const ref = argString(call, 'thread') ?? partialArgString(call, 'thread')
-    if (!ref) return { kind: 'send', id: null, ordinal: null, title: null }
-    const ordinal = ORDINAL_REF.exec(ref)?.[1]
-    return ordinal
-      ? { kind: 'send', id: null, ordinal: Number(ordinal), title: null }
-      : { kind: 'send', id: ref.trim(), ordinal: null, title: null }
-  }
-  return null
+  const name = writtenThread(call)
+  if (name === null) return null
+  const ordinal = THREAD_NAME.exec(name)?.[1]
+  return { kind: 'send', id: null, ordinal: ordinal ? Number(ordinal) : null, title: null }
+}
+
+export function threadRefKeyOf(call: ProjectedToolCall): string | null {
+  if (call.status === 'failed' || call.status === 'cancelled') return null
+  const mention = threadMentionOf(call)
+  if (mention === null) return null
+  if (mention.ordinal !== null) return `T${mention.ordinal}`
+  if (mention.id !== null) return mention.id
+  return call.status === 'completed' ? null : `call:${call.id}`
 }
 
 export const threadsPresenter: ToolPresenter = {
   match: isThreadCall,
-  face: THREAD_CARD_FACE,
   row: (call) => {
     if (toolOf(call) === OPEN) {
       const title = argString(call, 'title')
@@ -64,8 +70,8 @@ export const threadsPresenter: ToolPresenter = {
         ...(title ? { name: title, title } : {}),
       })
     }
-    const thread = argString(call, 'thread')
-    const text = argString(call, 'text')
+    const thread = writtenThread(call)
+    const text = argString(call, 'content')
     return baseToolRow(call, {
       icon: 'GitBranch',
       workingLabel: { key: 'chat.tool.working.thread' },
@@ -80,7 +86,7 @@ export const threadsPresenter: ToolPresenter = {
       const title = partialArgString(call, 'title')
       return title ? { name: title } : {}
     }
-    const thread = partialArgString(call, 'thread')
+    const thread = writtenThread(call)
     return thread ? { name: thread } : {}
   },
   detail: (call) => defaultToolPresenter.detail(call),

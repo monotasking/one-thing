@@ -32,11 +32,17 @@ export interface SidebarDir {
 
 export type SidebarThreadStatus = 'running' | 'waiting-approval' | 'blocked' | 'completed' | 'failed' | 'idle'
 
+export type SidebarThreadDoing =
+  | { readonly kind: 'answering' }
+  | { readonly kind: 'tool'; readonly tool: string; readonly detail: string | null }
+
 export interface SidebarThreadRow {
   readonly id: string
   readonly ordinal: number
   readonly title: string | null
   readonly status: SidebarThreadStatus
+  readonly doing: SidebarThreadDoing | null
+  readonly wants: string | null
   readonly reason: string | null
   readonly summary: string | null
   readonly since: number | null

@@ -22,6 +22,7 @@ export const SIDEBAR_ERROR_KEYS: Readonly<Record<string, MessageKey>> = {
   WORKDIR_FOLLOWS_PROJECT: 'sessionSidebar.error.workdirFollowsProject',
   CHAT_WITH_WORKDIR: 'sessionSidebar.error.chatWithWorkdir',
   TITLE_EMPTY: 'sessionSidebar.error.titleEmpty',
+  APPROVAL_CHANGED: 'threadRefs.approvalChanged',
   // 空间。
   SPACE_NOT_FOUND: 'sessionSidebar.error.spaceNotFound',
   SPACE_DELETING: 'sessionSidebar.error.spaceDeleting',

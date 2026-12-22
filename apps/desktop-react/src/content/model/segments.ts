@@ -77,7 +77,6 @@ export interface ToolCardModel {
   head?: ToolCardHead
   total: number
   failed: number
-  face?: string
 }
 
 export interface ResearchSource {

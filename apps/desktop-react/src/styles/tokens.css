@@ -504,6 +504,13 @@
   --dur-tool-pulse: 900ms;
   --dur-seam-sweep: 1600ms;
   --dur-thinking-shimmer: 2000ms;
+  --thread-refs-w: 420px;
+  --thread-refs-r: 18px;
+  --thread-refs-lh: 22px;
+  --thread-refs-detail-lh: 20px;
+  --thread-refs-mark: 18px;
+  --thread-refs-indent: calc(var(--sp-2-5) + var(--thread-refs-mark) + var(--sp-2-5));
+  --thread-refs-max-h: 440px;
   --tool-row-h: 36px;
   --tool-dur-w: 4.5ch;
   --tool-progress-h: 2px;

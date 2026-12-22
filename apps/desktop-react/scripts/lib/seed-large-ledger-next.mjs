@@ -213,7 +213,6 @@ const TOOL_BUDGET_SEGMENTS = [
   { group: 'system', name: 'tools', chars: 553, tokens: 139 },
   { group: 'tools', name: 'bash', chars: 208, tokens: 52, origin: 'core' },
   { group: 'tools', name: 'read', chars: 343, tokens: 86, origin: 'core' },
-  { group: 'tools', name: 'send_file', chars: 350, tokens: 88, origin: 'core' },
   { group: 'tools', name: 'write', chars: 212, tokens: 53, origin: 'core' },
 ]
 

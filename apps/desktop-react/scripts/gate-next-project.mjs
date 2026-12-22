@@ -1,26 +1,25 @@
 #!/usr/bin/env node
 /**
  * `gate:next-project` —— 10-25 方案一 · 侧抽屉(交接 U60;比稿 `docs/ui-proposals-2026-10-25.md` 方案一,样例页
- * `docs/ui-proposals-2026-10-25.html` 切到「一」)的离屏真机门。量的是聊天道那三件:聊天标题、主聊天里「开了线程」
- * 那张工具卡、项目会话右边那条能收没的抽屉(状态表在 `src/expose/components/ProjectDrawer.tsx` 文件头)。
+ * `docs/ui-proposals-2026-10-25.html` 切到「一」)的离屏真机门。量的是聊天道那三件:聊天标题、主聊天里消息底下
+ * 挂着的线程、项目会话右边那条能收没的抽屉(状态表在 `src/expose/components/ProjectDrawer.tsx` 文件头)。
  * 新会话列表本身归 `gate:next-sessions`(它的 ⑫ 只留项目行亮点灭那一条,项目视图那一面归这只门)。
  *
  * 开关 `ONETHING_BACKEND_NEXT=1` 开着,桌面自己拉起新后端(假服务商)。预建一个项目与两个线程(甲 卡住、乙 空闲),然后:
  *  ① 打开项目:没记过的项目抽屉开着、停在看板;**挤**形(会话叶 ≥ 892):抽屉宽 = `--side-drawer-w`、左边贴着主聊天、
  *    右边到叶边,主聊天让出这么宽;顶带右端那枚开关按下着、右上角亮点(甲卡住);
  *  ② 收起:开关一点 → 抽屉宽 0、那一条边线透明、整格 inert,主聊天长回整片叶宽;主聊天的 DOM 节点没换;
- *  ③ 开线程显示成工具卡:往项目主聊天发 `!tool thread_open`(指令让新线程自己 `thread_blocked`)→ 主聊天里一张
- *    「开了线程」的卡、一行 T3 线程 · 丙;那一行的状态**就地**跟着变到「卡住」(同一个 DOM 节点);界面没跳走;
- *  ④ 点卡上那一行:抽屉展开并翻到 T3(头「‹ T3 线程 · 丙 ×」、中间是 T3 自己的过程 —— 主聊天交代的那句话、状态块
- *    「卡住 + 原因 + 回复 / 标为完成」);那一行带选中;焦点进了抽屉;主聊天的 DOM 节点没换;
- *  ⑤ 回复:点「回复」焦点进回复框 → 打一句 ↵ → T3 自己的流里多了那句话、后端 T3 不再卡住,看板那一行、卡上那一行
+ *  ③ 开线程:往项目主聊天发 `!tool thread_open` → 那条消息底下挂出丙,就地变到「受阻」(同一个 DOM 节点),工具卡里没有它;
+ *  ④ 点丙:抽屉展开并翻到 T3(头「‹ T3 线程 · 丙 ×」、中间是 T3 自己的过程 —— 主聊天交代的那句话、状态块
+ *    「受阻 + 原因 + 回复 / 标为完成」);那一行带选中;焦点进了抽屉;主聊天的 DOM 节点没换;
+ *  ⑤ 回复:点「回复」焦点进回复框 → 打一句 ↵ → T3 自己的流里多了那句话、后端 T3 不再卡住,看板那一行、消息底下那一行
  *    跟着变,状态块收起;
  *  ⑥ Esc 两段:第一下翻回看板(焦点落在 T3 那一行),第二下收起抽屉;
  *  ⑦ 标完成 / 重新打开:开关打开 → 看板上点甲 → 「标为完成」→ 看板那一行换成完成、侧栏项目那一行与开关上的亮点都灭;
  *    「重新打开」→ 甲回到按事实推的状态、状态块收起;
  *  ⑧ 窄会话叶:窗拉到 900 宽 → 抽屉**盖**在主聊天右边(绝对定位、带影子),主聊天一个像素都不让;
- *  ⑨ axe:看板页、线程页、主聊天里那张卡、顶带那枚开关各扫一遍(新面只在新后端下装得出来,所以扫描长在这里);
- *  ⑩ 聊天标题:顶带左边那一格就是名字(13px 半粗、零底色、没有 ⋯),悬停浮出一条淡线;点一下原地变输入框,↵ 落定 →
+ *  ⑨ axe:看板页、线程页、消息底下的线程、顶带那枚开关各扫一遍(新面只在新后端下装得出来,所以扫描长在这里);
+ *  ⑩ 聊天标题:顶带左边那一格,目录名之后就是名字(13px 中等字重、零底色、没有 ⋯),悬停浮出一条淡线;点一下原地变输入框,↵ 落定 →
  *    后端与侧栏那一行都是新名字。
  *
  * 纪律(harness 文件头):产物进门自己的构建目录(不碰 `dist/` 与 `dist-electron/`)、屏外档、临时 `--user-data-dir`、
@@ -60,7 +59,7 @@ function tokenPx(name) {
 }
 const DRAWER_W = tokenPx('side-drawer-w')
 const OVERLAY_BELOW = tokenPx('side-drawer-overlay-below')
-const LABEL_FS = tokenPx('fs-label')
+const TITLE_FS = tokenPx('fs-meta')
 
 const DICTS = ['zh', 'en'].map((lang) => readFileSync(path.join(appRoot, `src/i18n/${lang}.ts`), 'utf-8'))
 function msg(key) {
@@ -89,7 +88,7 @@ const axeTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 const axeDetail = (result) => result.violations.map((v) => `${v.id}(${v.nodes.length}):${v.nodes.map((n) => `${n.target} ${n.failureSummary ?? ''}`).join(' | ')}`).join(', ')
 
 /**
- * 看得见的那一片项目会话叶此刻的样子:外框、主聊天、抽屉(开没开、页、几何、算出来的定位与边线)、开关、主聊天里那张卡。
+ * 看得见的那一片项目会话叶此刻的样子:外框、主聊天、抽屉(开没开、页、几何、算出来的定位与边线)、开关、消息底下的线程。
  * 主聊天 = 外框里**不在抽屉里**的那片聊天流。
  */
 const readProject = (page) =>
@@ -109,7 +108,7 @@ const readProject = (page) =>
     const boardPage = drawer?.querySelector('[data-drawer-page="board"]') ?? null
     const style = drawer ? getComputedStyle(drawer) : null
     const toggle = document.querySelector('[data-testid="project-drawer-toggle"]')
-    const card = main?.querySelector('[data-testid="thread-tool-card"]') ?? null
+    const refs = [...(main?.querySelectorAll('[data-testid="thread-refs"]') ?? [])]
     const active = document.activeElement
     return {
       windowWidth: window.innerWidth,
@@ -129,18 +128,16 @@ const readProject = (page) =>
       stateBody: thread?.querySelector('[data-testid="project-drawer-state-body"]')?.textContent ?? null,
       toggle: toggle ? { pressed: toggle.getAttribute('aria-pressed'), label: toggle.getAttribute('aria-label') } : null,
       toggleDot: document.querySelector('[data-testid="project-drawer-toggle-dot"]')?.getAttribute('data-light') ?? null,
-      card: card
-        ? {
-            head: card.querySelector('[data-testid="thread-tool-card-head"]')?.textContent ?? '',
-            rows: [...card.querySelectorAll('[data-testid^="thread-tool-row-"]')].map((el) => ({
-              id: el.getAttribute('data-testid').slice('thread-tool-row-'.length),
-              text: el.textContent ?? '',
-              status: el.getAttribute('data-status'),
-              tone: el.getAttribute('data-tool-tone'),
-              current: el.getAttribute('aria-current') === 'true',
-            })),
-          }
-        : null,
+      refs: refs.flatMap((el) =>
+        [...el.querySelectorAll('[data-testid^="thread-ref-"][data-status]')].map((row) => ({
+          id: row.getAttribute('data-testid').slice('thread-ref-'.length),
+          messageId: el.closest('[data-message-id]')?.getAttribute('data-message-id') ?? null,
+          text: row.textContent ?? '',
+          status: row.getAttribute('data-status'),
+          current: row.querySelector('[aria-current="true"]') !== null,
+        })),
+      ),
+      toolCards: main ? [...main.querySelectorAll('[data-tool-card]')].map((el) => el.textContent ?? '') : [],
       focusInDrawer: Boolean(active && drawer?.contains(active)),
       focusTestId: active?.getAttribute?.('data-testid') ?? active?.closest?.('[data-testid]')?.getAttribute('data-testid') ?? null,
       focusTag: active?.tagName ?? null,
@@ -230,7 +227,7 @@ async function main() {
     const shellStore = await run.tempDir('next-project-gate-shell-store-')
     const userDataDir = await run.tempDir('next-project-gate-udd-')
     const workdir = await run.tempDir('next-project-gate-work-')
-    const env = nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir })
+    const env = { ...nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir }), HOME: await run.tempDir('next-gate-home-') }
 
     process.stdout.write('\n[2/11] 预建(独立起一台新后端):一个项目、两个线程;甲卡住\n')
     const seeder = await run.startStandaloneBackend({ entry: artifacts.backendNextEntry, nextStore, env })
@@ -239,10 +236,10 @@ async function main() {
     const threadA = await make({ parentSessionId: project, title: '线程 · 甲' })
     const threadB = await make({ parentSessionId: project, title: '线程 · 乙' })
     await nextCall(seeder.record, 'settings', 'patch', { id: 'tool-review', patch: { enabled: false } })
-    await nextCall(seeder.record, 'session', 'send', { sessionId: threadA, text: `!tool thread_blocked ${JSON.stringify({ reason: '等你决定用哪种存储' })}` })
-    await waitFor('甲卡住', async () => (await nextCall(seeder.record, 'threads', 'board', { sessionId: project })).threads.some((t) => t.id === threadA && t.status === 'blocked'), 20_000, 100)
+    await nextCall(seeder.record, 'session', 'send', { sessionId: threadA, text: `!tool exit ${JSON.stringify({ ok: false, summary: '等你决定用哪种存储' })}` })
+    await waitFor('甲卡住', async () => (await nextCall(seeder.record, 'task', 'list', { parentId: project })).items.some((t) => t.id === threadA && t.state === 'ended' && t.end?.outcome !== 'completed'), 20_000, 100)
     await seeder.stop()
-    check(true, '预建一个项目、两个线程,甲卡住(假服务商的 `!tool thread_blocked`)')
+    check(true, '预建一个项目、两个线程,甲卡住(假服务商的 `!tool exit`,ok 为假)')
 
     process.stdout.write('\n[3/11] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)→ 打开项目\n')
     const { app, page } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir })
@@ -300,33 +297,32 @@ async function main() {
     check(await mainChatSame(page), '主聊天是同一个 DOM 节点(抽屉开合不碰它)')
     check(closed.toggle?.pressed === 'false' && isMsg(closed.toggle.label, 'projectView.drawerShowAttention'), `开关抬起、念「${closed.toggle?.label}」`)
 
-    process.stdout.write('\n[6/11] ③ 开线程显示成工具卡:主聊天发 !tool thread_open → 「开了线程」卡,T3 那一行就地变到卡住\n')
-    const openArgs = { title: '线程 · 丙', instructions: `!tool thread_blocked ${JSON.stringify({ reason: '要你定用哪个端口' })}` }
+    process.stdout.write('\n[6/11] ③ 开线程:主聊天发 !tool thread_open → 消息底下挂出丙,就地变到受阻\n')
+    const openArgs = { title: '线程 · 丙', instructions: `!tool exit ${JSON.stringify({ ok: false, summary: '要你定用哪个端口' })}` }
     await nextCall(record, 'session', 'send', { sessionId: project, text: `!tool thread_open ${JSON.stringify(openArgs)}` })
-    const threadC = await waitFor('后端多了线程丙', async () => (await nextCall(record, 'threads', 'board', { sessionId: project })).threads.find((t) => t.title === '线程 · 丙')?.id, 20_000, 100)
-    const withCard = await waitFor('主聊天里那张卡认出丙', async () => {
+    const threadC = await waitFor('后端多了线程丙', async () => (await nextCall(record, 'session', 'list', {})).items.find((c) => c.parentSessionId === project && c.title === '线程 · 丙')?.id, 20_000, 100)
+    const withCard = await waitFor('消息底下挂出丙', async () => {
       const read = await readProject(page)
-      return read?.card?.rows.some((r) => r.id === threadC) ? read : undefined
+      return read?.refs.some((r) => r.id === threadC) ? read : undefined
     }, 20_000, 30)
-    check(isMsg(withCard.card.head, 'chat.tool.threads.opened'), `卡的头一行「${withCard.card.head}」`)
-    const rowC = withCard.card.rows.find((r) => r.id === threadC)
-    check(withCard.card.rows.length === 1 && rowC.text.includes('T3') && rowC.text.includes('线程 · 丙'), `一行:T3 线程 · 丙(${rowC.text})`)
+    const rowC = withCard.refs.find((r) => r.id === threadC)
+    check(withCard.refs.length === 1 && rowC.text.includes('线程 · 丙'), `挂着一个线程(${rowC.text})`)
+    check(!withCard.toolCards.some((text) => text.includes('线程 · 丙')), '开线程不再出现在工具卡里')
     await page.evaluate((id) => {
-      window.__gateCardRow = document.querySelector(`[data-testid="thread-tool-row-${id}"]`)
+      window.__gateCardRow = document.querySelector(`[data-testid="thread-ref-${id}"]`)
     }, threadC)
-    const blockedRow = await waitFor('卡上丙那一行变到卡住', async () => {
+    const blockedRow = await waitFor('丙变到受阻', async () => {
       const read = await readProject(page)
-      const one = read?.card?.rows.find((r) => r.id === threadC)
+      const one = read?.refs.find((r) => r.id === threadC)
       return one?.status === 'blocked' ? one : undefined
     }, 20_000, 30)
-    const blockedWords = msg('projectView.state.blocked').map((word, i) => `${word} · ${msg('projectView.duration.under5')[i]}`)
-    check(blockedWords.some((w) => blockedRow.text.includes(w)), `那一行写「卡住 · 时长」(${blockedRow.text})`)
-    check(await page.evaluate((id) => document.querySelector(`[data-testid="thread-tool-row-${id}"]`) === window.__gateCardRow, threadC), '那一行是就地变的(同一个 DOM 节点)')
+    check(msg('projectView.state.blocked').some((w) => blockedRow.text.includes(w)) && blockedRow.text.includes('要你定用哪个端口'), `写状态与缺什么(${blockedRow.text})`)
+    check(await page.evaluate((id) => document.querySelector(`[data-testid="thread-ref-${id}"]`) === window.__gateCardRow, threadC), '那一行是就地变的(同一个 DOM 节点)')
     check(await mainChatSame(page), '主聊天没被换掉(开线程不跳转)')
     await shot(page, '03-thread-card')
 
-    process.stdout.write('\n[7/11] ④ 点卡上那一行:抽屉展开并翻到 T3;选中;焦点进抽屉;主聊天没换\n')
-    await clickVisible(page, `[data-testid="thread-tool-row-${threadC}"]`)
+    process.stdout.write('\n[7/11] ④ 点丙:抽屉展开并翻到 T3;选中;焦点进抽屉;主聊天没换\n')
+    await clickVisible(page, `[data-testid="thread-ref-open-${threadC}"]`)
     const onThread = await waitFor('抽屉开在丙那一页', async () => {
       const read = await readProject(page)
       return read?.open && read.page === 'thread' && read.threadId === threadC && read.state === 'blocked' && read.threadMessages.length > 0 ? read : undefined
@@ -334,14 +330,14 @@ async function main() {
     await settleDrawer(page)
     await shot(page, '04-drawer-thread')
     check(onThread.threadTitle === '线程 · 丙' && onThread.threadHead.includes('T3'), `头「‹ T3 ${onThread.threadTitle} ×」`)
-    check(onThread.threadMessages.some((m) => m.role === 'user' && m.text.includes('thread_blocked')), '中间是丙自己的过程(主聊天交代的那句话在流里)', JSON.stringify(onThread.threadMessages.map((m) => m.role)))
+    check(onThread.threadMessages.some((m) => m.role === 'user' && m.text.includes('!tool exit')), '中间是丙自己的过程(主聊天交代的那句话在流里)', JSON.stringify(onThread.threadMessages.map((m) => m.role)))
     check(onThread.stateBody === '要你定用哪个端口', `状态块:卡住 + 原因「${onThread.stateBody}」`)
-    check(onThread.card.rows.find((r) => r.id === threadC)?.current === true, '卡上那一行带选中')
+    check(onThread.refs.find((r) => r.id === threadC)?.current === true, '消息底下丙那一行带选中')
     await waitFor('焦点进了抽屉', async () => (await readProject(page))?.focusInDrawer, 5000, 20)
     check(true, '焦点进了抽屉(打开什么,焦点进什么)')
     check(await mainChatSame(page), '主聊天是同一个 DOM 节点')
 
-    process.stdout.write('\n[8/11] ⑤ 回复:焦点进回复框 → 打一句 ↵ → 丙不再卡住,看板与卡上那一行跟着变\n')
+    process.stdout.write('\n[8/11] ⑤ 回复:焦点进回复框 → 打一句 ↵ → 丙不再卡住,看板与消息底下那一行跟着变\n')
     await clickVisible(page, '[data-testid="project-drawer-reply-focus"]')
     await waitFor('焦点进了回复框', async () => {
       const read = await readProject(page)
@@ -352,15 +348,44 @@ async function main() {
     await page.keyboard.press('Enter')
     await waitFor('丙自己的流里多了那句话', async () => (await readProject(page))?.threadMessages.some((m) => m.role === 'user' && m.text.includes('用 8080')), 10_000, 30)
     check(true, '回复进了丙那条会话(它自己的流里看得到)')
-    await waitFor('后端丙不再卡住', async () => (await nextCall(record, 'threads', 'board', { sessionId: project })).threads.find((t) => t.id === threadC)?.status !== 'blocked', 20_000, 100)
-    const replied = await waitFor('看板、卡上那一行、状态块跟着变', async () => {
+    await waitFor('后端丙不再卡住', async () => (await nextCall(record, 'task', 'list', { parentId: project })).items.find((t) => t.id === threadC)?.state !== 'ended', 20_000, 100)
+    const replied = await waitFor('看板、消息底下那一行、状态块跟着变', async () => {
       const read = await readProject(page)
       const board = await readBoard(page)
-      const card = read?.card?.rows.find((r) => r.id === threadC)
+      const card = read?.refs.find((r) => r.id === threadC)
       const row = board?.find((r) => r.id === threadC)
       return row && row.status !== 'blocked' && card?.status === row.status && read.state === null ? { read, row } : undefined
     }, 20_000, 30)
-    check(true, `丙那一行在看板与卡上都换成「${replied.row.text}」,状态块收起`)
+    check(true, `丙那一行在看板与消息底下都换成「${replied.row.text}」,状态块收起`)
+    const before = (await readProject(page)).refs.find((r) => r.id === threadC).messageId
+    const openLine = (title, instructions) => `!tool thread_open ${JSON.stringify({ title, instructions })}`
+    const groupText = [
+      `!tool write ${JSON.stringify({ path: '#T3', content: '顺便补测试' })}`,
+      openLine('要同意的', `!tool bash ${JSON.stringify({ command: 'curl -s http://127.0.0.1:9/' })}`),
+      openLine('做完的', `!tool exit ${JSON.stringify({ ok: true, summary: '都过了。' })}`),
+      openLine('在做的', '!hang'),
+    ].join('\n')
+    await nextCall(record, 'session', 'send', { sessionId: project, text: groupText })
+    const asking = await waitFor('要同意的那个线程自己露出来', async () => (await readProject(page))?.refs.find((r) => r.status === 'waiting-approval'), 20_000, 30)
+    check(asking.text.includes('curl'), `不用展开就看得见它想做什么(${asking.text})`)
+    await clickVisible(page, '[data-testid="thread-refs-head"]')
+    const grouped = await waitFor('展开后四个线程都在', async () => {
+      const refs = (await readProject(page))?.refs ?? []
+      return refs.length === 4 && refs.some((r) => r.status === 'running') && refs.some((r) => r.status === 'completed') ? refs : undefined
+    }, 20_000, 30)
+    check(new Set(grouped.map((r) => r.messageId)).size === 1 && grouped[0].messageId !== before && grouped.some((r) => r.id === threadC), '丙挪到最近写给它的那条消息底下,旧消息不留')
+    await delay(400)
+    await shot(page, '04b-ref-group')
+    const axeGroup = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="thread-refs"]').withTags(axeTags).analyze()
+    check(axeGroup.violations.length === 0, '展开的一组线程 axe 零违例', axeDetail(axeGroup))
+    await clickVisible(page, `[data-testid="thread-ref-allow-${asking.id}"]`)
+    await waitFor('点允许之后它不再等', async () => {
+      const one = (await readProject(page))?.refs.find((r) => r.id === asking.id)
+      return one !== undefined && one.status !== 'waiting-approval'
+    }, 20_000, 30)
+    check(true, '在主聊天里点「允许」,线程接着做')
+    await delay(400)
+    await shot(page, '04c-ref-allowed')
     check(isMsg(await projectLightOf(page, project), 'sessionSidebar.lightAttention'), '甲还卡着:侧栏项目那一行照旧亮点')
 
     process.stdout.write('\n[9/11] ⑥ Esc 两段:翻回看板(焦点落在丙那一行)→ 收起\n')
@@ -396,7 +421,7 @@ async function main() {
       const board = await readBoard(page)
       return board?.find((r) => r.id === threadA)?.status === 'completed' && read.state === 'completed' ? board : undefined
     }, 10_000, 20)
-    check(done.at(-1).id === threadA, '看板上甲沉到底(完成)', JSON.stringify(done.map((r) => `${r.id}:${r.status}`)))
+    check(done.slice(done.findIndex((r) => r.id === threadA)).every((r) => r.status === 'completed'), '看板上甲沉到完成那一档', JSON.stringify(done.map((r) => `${r.id}:${r.status}`)))
     await waitFor('侧栏与开关上的亮点灭了', async () => (await projectLightOf(page, project)) === null && (await readProject(page)).toggleDot === null, 10_000, 20)
     check(true, '标完成之后:侧栏项目那一行与开关上的亮点都灭了')
     await shot(page, '05-marked-done')
@@ -420,8 +445,8 @@ async function main() {
     await delay(300)
     const axeBoard = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="project-drawer"]').withTags(axeTags).analyze()
     check(axeBoard.violations.length === 0, '看板页 axe 零违例', axeDetail(axeBoard))
-    const axeCard = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="thread-tool-card"]').include('[data-testid="project-drawer-toggle"]').withTags(axeTags).analyze()
-    check(axeCard.violations.length === 0, '主聊天里那张卡与顶带那枚开关 axe 零违例', axeDetail(axeCard))
+    const axeCard = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="thread-refs"]').include('[data-testid="project-drawer-toggle"]').withTags(axeTags).analyze()
+    check(axeCard.violations.length === 0, '消息底下的线程与顶带那枚开关 axe 零违例', axeDetail(axeCard))
 
     const wide = await readProject(page)
     await setWindowWidth(app, page, 900)
@@ -440,7 +465,7 @@ async function main() {
       page.evaluate(() => {
         const tab = document.querySelector('[data-testid="topbar-tabs"] [role="tab"][aria-selected="true"]')
         const label = tab?.querySelector('span span:last-child, span > span') ?? null
-        const named = [...(tab?.querySelectorAll('span') ?? [])].find((el) => el.children.length === 0 && (el.textContent ?? '').trim()) ?? label
+        const named = [...(tab?.querySelectorAll('span') ?? [])].filter((el) => el.children.length === 0 && (el.textContent ?? '').trim()).at(-1) ?? label
         const style = named ? getComputedStyle(named) : null
         const tabStyle = tab ? getComputedStyle(tab) : null
         return {
@@ -451,12 +476,12 @@ async function main() {
           fontWeight: style?.fontWeight ?? null,
           underline: style?.textDecorationColor ?? null,
           background: tabStyle?.backgroundColor ?? null,
-          rect: tab ? (() => { const r = tab.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })() : null,
+          rect: named ? (() => { const r = named.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })() : null,
         }
       })
     const title0 = await readTitle()
-    check(title0.renamable && title0.more === 0 && title0.text === '项目 · 己', `顶带左边就是名字「${title0.text}」,没有 ⋯`)
-    check(title0.fontSize === `${LABEL_FS}px` && Number(title0.fontWeight) >= 600, `13px 半粗(${title0.fontSize} / ${title0.fontWeight})`)
+    check(title0.renamable && title0.more === 0 && title0.text === '项目 · 己', `顶带左边目录名之后就是名字「${title0.text}」,没有 ⋯`)
+    check(title0.fontSize === `${TITLE_FS}px` && Number(title0.fontWeight) === 500, `13px 中等字重(${title0.fontSize} / ${title0.fontWeight})`)
     check(/rgba\(0, 0, 0, 0\)|transparent/.test(title0.background ?? ''), `零底色(${title0.background})`)
     await page.mouse.move(title0.rect.x, title0.rect.y)
     const hovered = await waitFor('悬停浮出一条淡线', async () => {
@@ -471,8 +496,7 @@ async function main() {
     })
     await waitFor('原地改名框出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="tab-rename-input"]'))), 5000, 20)
     check(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'tab-rename-input'), '点一下名字:原地变输入框、焦点在框里')
-    // 框一挂上就全选了原名(`ui/inline-edit`),直接打就是换掉它。
-    await page.keyboard.type('项目 · 己(改过)')
+    await page.keyboard.type('(改过)')
     await page.keyboard.press('Enter')
     await waitFor('后端记下新名字', async () => (await nextCall(record, 'session', 'list', {})).items.find((c) => c.id === project)?.title === '项目 · 己(改过)', 10_000, 50)
     await waitFor('顶带与侧栏那一行都换了字', async () => {

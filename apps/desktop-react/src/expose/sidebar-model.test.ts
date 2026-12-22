@@ -53,7 +53,7 @@ const coding = (id: string, dir: string, patch: Partial<SidebarCard> = {}) => ca
 const dir = (path: string, patch: Partial<SidebarDir> = {}): SidebarDir => ({ path, addedAt: null, activeAt: at(24), ...patch })
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id)
 const NO_THREADS = new Map<string, ReadonlyMap<string, SidebarThreadRow>>()
-const row = (id: string, status: SidebarThreadStatus): SidebarThreadRow => ({ id, ordinal: 1, title: id, status, reason: null, summary: null, since: null })
+const row = (id: string, status: SidebarThreadStatus): SidebarThreadRow => ({ id, ordinal: 1, title: id, status, doing: null, wants: null, reason: null, summary: null, since: null })
 
 describe('sidebarModeOf —— 归哪种模式只看种类', () => {
   it('chat 进聊天;coding / project 进编程;带父项目的线程哪儿都不进', () => {

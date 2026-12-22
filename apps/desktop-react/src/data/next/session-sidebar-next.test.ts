@@ -2,11 +2,11 @@ import type { ContractClient } from '@onething/client-next/client-next-client'
 import { ContractError } from '@onething/contract/contract-define'
 import type { SessionCard, SessionContract } from '@onething/contract/session'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
-import type { ThreadsContract } from '@onething/contract/threads'
+import type { TaskContract, TaskRow } from '@onething/contract/task'
 import type { WorkspaceContract } from '@onething/contract/workspace'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NextRecordListener, NextSignalListener, NextStream } from './next-stream'
-import { NextSessionSidebar, foldSidebarCard, normalizeDirPath, patchThreadRow, sidebarCardOf, threadRowOf } from './session-sidebar-next'
+import { NextSessionSidebar, foldSidebarCard, normalizeDirPath, sidebarCardOf, threadDoingOf, threadRowOf, threadStatusOf } from './session-sidebar-next'
 
 
 function raw(id: string, patch: Partial<SessionCard> = {}): SessionCard {
@@ -63,7 +63,11 @@ class FakeStream {
   }
 }
 
-function setup(pages: SessionCard[][], options: { boards?: Record<string, Array<{ id: string; status: string }>> } = {}) {
+function taskRow(id: string, patch: Partial<TaskRow> = {}): TaskRow {
+  return { id, parentId: 'p', sessionId: id, branchId: null, spaceId: 'default', program: 'session', label: id, state: 'sleeping', waitingOn: null, doing: null, end: null, startedAt: 0, endedAt: null, output: null, ...patch }
+}
+
+function setup(pages: SessionCard[][], options: { boards?: Record<string, TaskRow[]> } = {}) {
   const stream = new FakeStream()
   const idles: Array<() => void> = []
   const list = vi.fn(async (input: { cursor?: string }) => {
@@ -90,15 +94,12 @@ function setup(pages: SessionCard[][], options: { boards?: Record<string, Array<
       removeCodingDir: vi.fn(async () => ({ items: [] })),
     },
   }
-  const board = vi.fn(async ({ sessionId }: { sessionId: string }) => ({
-    project: { id: sessionId, title: null },
-    threads: (options.boards?.[sessionId] ?? []).map((t, i) => ({ id: t.id, ordinal: i + 1, title: null, status: t.status, since: null, lastRunOutcome: null })),
-  }))
-  const threads = { queries: { board } }
+  const board = vi.fn(async ({ parentId }: { parentId: string }) => ({ items: options.boards?.[parentId] ?? [] }))
+  const task = { queries: { list: board } }
   const sidebar = new NextSessionSidebar({
     session: async () => session as unknown as ContractClient<SessionContract>,
     workspace: async () => workspace as unknown as ContractClient<WorkspaceContract>,
-    threads: async () => threads as unknown as ContractClient<ThreadsContract>,
+    task: async () => task as unknown as ContractClient<TaskContract>,
     stream: () => stream as unknown as NextStream,
     idle: (run) => idles.push(run),
     refetchWindowMs: 10,
@@ -189,7 +190,7 @@ describe('取:第一页先上,其余页空闲时补', () => {
 
 describe('跟:账本记录按 seq 折进卡片', () => {
   async function started() {
-    const ctx = setup([[raw('a', { lastSeq: 5 }), raw('p', { kind: 'project', workdir: '/w' })]], { boards: { p: [{ id: 't1', status: 'running' }] } })
+    const ctx = setup([[raw('a', { lastSeq: 5 }), raw('p', { kind: 'project', workdir: '/w' })]], { boards: { p: [taskRow('t1', { state: 'running' })] } })
     ctx.sidebar.start()
     await vi.waitFor(() => expect(ctx.state().complete).toBe(true))
     return ctx
@@ -231,32 +232,64 @@ describe('跟:账本记录按 seq 折进卡片', () => {
 })
 
 describe('线程状态', () => {
-  it('每个项目问一次看板;threads.status 信号就地改(带原因),再在合并窗里重拉那个项目的看板;认不出的载荷不理', async () => {
-    const { sidebar, stream, state, board } = setup([[raw('p', { kind: 'project', workdir: '/w' })]], { boards: { p: [{ id: 't1', status: 'running' }] } })
+  it('每个项目问一次进程表的直接子进程,只留会话(调用不算);线程账本里跑起来 / 收场 / 退出这类记录在合并窗里重拉那个项目;别的记录不重拉', async () => {
+    const rows = [taskRow('t1', { state: 'running' }), taskRow('p#1', { program: 'call', sessionId: 'p' })]
+    const { sidebar, stream, state, board } = setup([[raw('p', { kind: 'project', workdir: '/w' }), raw('t1', { kind: 'coding', parentSessionId: 'p', ordinal: 1, title: '线程甲', lastSeq: 3 })]], { boards: { p: rows } })
     sidebar.start()
-    await vi.waitFor(() => expect(state().threads.get('p')?.get('t1')?.status).toBe('running'))
+    await vi.waitFor(() => expect(state().threads.get('p')?.get('t1')).toMatchObject({ status: 'running', ordinal: 1, title: '线程甲' }))
+    expect(state().threads.get('p')?.has('p#1')).toBe(false)
+    expect(board).toHaveBeenCalledWith({ parentId: 'p' })
     expect(board).toHaveBeenCalledTimes(1)
-    stream.signal('threads.status', { projectId: 'p', threadId: 't1', status: 'blocked', reason: '等你定' })
-    expect(state().threads.get('p')?.get('t1')).toMatchObject({ status: 'blocked', reason: '等你定' })
-    stream.signal('threads.status', { projectId: 'p', threadId: 't1', status: 'exploded' })
-    expect(state().threads.get('p')?.get('t1')?.status).toBe('blocked')
-    await vi.waitFor(() => expect(board).toHaveBeenCalledTimes(2))
+    rows[0] = taskRow('t1', { state: 'ended', end: { outcome: 'completed', code: 0, summary: '改好了' }, endedAt: 50 })
+    stream.push('t1', rec(4, 'session/exited', { ok: true, summary: '改好了', by: 'agent' }))
+    await vi.waitFor(() => expect(state().threads.get('p')?.get('t1')).toMatchObject({ status: 'completed', summary: '改好了', since: 50 }))
+    expect(board).toHaveBeenCalledTimes(2)
+    stream.push('t1', rec(5, 'session/pinned', { pinned: true }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(board).toHaveBeenCalledTimes(2)
   })
 
-  it('看板一行:后端那一行换成壳形(没给的格是 null)', () => {
-    expect(threadRowOf({ id: 't', ordinal: 3, title: null, status: 'blocked', reason: '缺钥匙', since: 9, lastRunOutcome: null })).toEqual({
-      id: 't', ordinal: 3, title: null, status: 'blocked', reason: '缺钥匙', summary: null, since: 9,
+  it('进程表一行换成壳的状态:在跑 / 在等 / 退出成功 = 完成 / 退出没成 = 卡住 / 睡着且上一轮失败 = 失败 / 别的睡着 = 空闲', () => {
+    expect(threadStatusOf(taskRow('t', { state: 'running' }))).toBe('running')
+    expect(threadStatusOf(taskRow('t', { state: 'waiting', waitingOn: { kind: 'permission', label: '写文件', since: 1 } }))).toBe('waiting-approval')
+    expect(threadStatusOf(taskRow('t', { state: 'ended', end: { outcome: 'completed', code: 0, summary: null } }))).toBe('completed')
+    expect(threadStatusOf(taskRow('t', { state: 'ended', end: { outcome: 'failed', code: 1, summary: '缺钥匙' } }))).toBe('blocked')
+    expect(threadStatusOf(taskRow('t', { state: 'sleeping', end: { outcome: 'failed', code: null, summary: null } }))).toBe('failed')
+    expect(threadStatusOf(taskRow('t', { state: 'sleeping', end: { outcome: 'completed', code: null, summary: null } }))).toBe('idle')
+  })
+
+  it('threadRowOf:卡住时原因是退出摘要,完成时摘要是退出摘要,起始时刻是退出时刻;编号与标题照卡片', () => {
+    const card = sidebarCardOf(raw('t', { kind: 'coding', ordinal: 2, title: '线程乙' }))
+    expect(threadRowOf(taskRow('t', { state: 'ended', end: { outcome: 'failed', code: 1, summary: '缺钥匙' }, endedAt: 9 }), card)).toEqual({
+      id: 't', ordinal: 2, title: '线程乙', status: 'blocked', doing: null, wants: null, reason: '缺钥匙', summary: null, since: 9,
     })
+    expect(threadRowOf(taskRow('t', { state: 'running' }), undefined)).toEqual({ id: 't', ordinal: 0, title: null, status: 'running', doing: null, wants: null, reason: null, summary: null, since: null })
+  })
+})
+
+describe('线程此刻在做什么、等什么、为什么出错', () => {
+  it('进程表那句原话拆成结构;认不出的不编', () => {
+    expect(threadDoingOf('模型在回答')).toEqual({ kind: 'answering' })
+    expect(threadDoingOf('第 3 次工具调用:bash npm test')).toEqual({ kind: 'tool', tool: 'bash', detail: 'npm test' })
+    expect(threadDoingOf('第 1 次工具调用:todo')).toEqual({ kind: 'tool', tool: 'todo', detail: null })
+    expect(threadDoingOf('别的话')).toBeNull()
+    expect(threadDoingOf(null)).toBeNull()
   })
 
-  it('patchThreadRow:卡住 / 完成记起始时刻(同一状态不重记);别的状态没有起始时刻;摘要只在完成时留;新线程照卡片折', () => {
-    const blocked = patchThreadRow(undefined, { threadId: 't', status: 'blocked', reason: '缺钥匙' }, { ...sidebarCardOf(raw('t', { kind: 'coding', ordinal: 2, title: '线程乙' })) }, 100)
-    expect(blocked).toEqual({ id: 't', ordinal: 2, title: '线程乙', status: 'blocked', reason: '缺钥匙', summary: null, since: 100 })
-    expect(patchThreadRow(blocked, { threadId: 't', status: 'blocked', reason: '还缺' }, undefined, 200).since).toBe(100)
-    const running = patchThreadRow(blocked, { threadId: 't', status: 'running', reason: null }, undefined, 300)
-    expect(running).toMatchObject({ status: 'running', reason: null, since: null })
-    const done = patchThreadRow({ ...blocked, summary: '做完了' }, { threadId: 't', status: 'completed', reason: null }, undefined, 400)
-    expect(done).toMatchObject({ status: 'completed', summary: '做完了', since: 400 })
+  it('等同意写它想做的事;失败写报错', () => {
+    expect(threadRowOf(taskRow('t', { state: 'waiting', doing: '模型在回答', waitingOn: { kind: 'permission', label: '等你批准:删除 a.ts', since: 1 } }), undefined)).toMatchObject({ wants: '删除 a.ts', doing: null })
+    expect(threadRowOf(taskRow('t', { end: { outcome: 'failed', code: null, summary: '连不上' } }), undefined)).toMatchObject({ status: 'failed', reason: '连不上' })
+  })
+
+  it('线程每开始一次工具调用,那一行就地换字,不重拉看板', async () => {
+    const { sidebar, stream, state, board } = setup([[raw('p', { kind: 'project' }), raw('t1', { kind: 'coding', parentSessionId: 'p', ordinal: 1, lastSeq: 3 })]], {
+      boards: { p: [taskRow('t1', { state: 'running', doing: '模型在回答' })] },
+    })
+    sidebar.start()
+    await vi.waitFor(() => expect(state().threads.get('p')?.get('t1')?.doing).toEqual({ kind: 'answering' }))
+    stream.push('t1', rec(4, 'toolCall/call', { runId: 'r', requestIndex: 0, id: 'c', toolId: 'bash', args: { command: 'npm  test' } }))
+    expect(state().threads.get('p')?.get('t1')?.doing).toEqual({ kind: 'tool', tool: 'bash', detail: 'npm test' })
+    expect(board).toHaveBeenCalledTimes(1)
   })
 })
 

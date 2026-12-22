@@ -19,7 +19,7 @@ import { Input } from '../../ui/Input'
 import { SideDrawer } from '../../ui/SideDrawer'
 import { StatusDot } from '../../ui/StatusDot'
 import { Tooltip } from '../../ui/Tooltip'
-import { threadLabel, threadLineOf } from '../project-board-model'
+import { threadLabel } from '../project-board-model'
 import {
   escapeProjectDrawer,
   focusProjectDrawer,
@@ -29,7 +29,7 @@ import {
 } from '../project-drawer'
 import { sidebarErrorText } from '../sidebar-errors'
 import { projectLight, statusesOf } from '../sidebar-model'
-import { BoardList, statusText, ThreadMark, untitledThread, useMinuteClock, useSidebar, useSidebarStarted } from './ProjectView'
+import { BoardList, statusWord, ThreadMark, untitledThread, useSidebar, useSidebarStarted } from './ProjectView'
 import s from './ProjectDrawer.module.css'
 
 /**
@@ -261,9 +261,7 @@ function ThreadPage({
 
 /** 状态块(卡住 / 完成 / 失败;等同意就是流里那张权限卡,不画第二张)。 */
 function ThreadState({ row, t, onReply }: { row: SidebarThreadRow; t: TFn; onReply: () => void }) {
-  const now = useMinuteClock(row.status === 'blocked')
   if (row.status !== 'blocked' && row.status !== 'completed' && row.status !== 'failed') return null
-  const line = threadLineOf(row, now)
   // 完成那一块写**整段**摘要(看板那一行只写第一句);卡住 / 失败写原话。
   const body = row.status === 'completed' ? row.summary?.trim() || null : row.reason?.trim() || null
   const writable = projectThreads() !== undefined
@@ -271,7 +269,7 @@ function ThreadState({ row, t, onReply }: { row: SidebarThreadRow; t: TFn; onRep
     <section className={s.state} data-testid="project-drawer-state" data-status={row.status}>
       <div className={s.stateHead}>
         <ThreadMark status={row.status} t={t} />
-        <span>{statusText(line, t)}</span>
+        <span>{statusWord(row.status, t)}</span>
       </div>
       {body && (
         <p className={s.stateBody} data-testid="project-drawer-state-body">
