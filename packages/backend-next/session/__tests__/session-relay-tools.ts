@@ -78,18 +78,6 @@ class RelayWaitTool extends Tool<Record<string, never>> {
   }
 }
 
-class RelayDeliverTool extends Tool<{ readonly path: string }> {
-  readonly id = 'relay_deliver'
-  readonly description = '扩展工具直接调 ctx.deliver 交一个文件'
-  readonly inputSchema = { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] }
-  readonly effects: readonly string[] = []
-  parse(args: unknown): { path: string } { return { path: this.requireString(args, 'path') } }
-  async run(args: { path: string }, ctx: ToolContext): Promise<ToolResultData> {
-    const delivered = await ctx.deliver({ path: args.path, caption: null })
-    return { text: delivered.path }
-  }
-}
-
 class RelayDangerTool extends Tool<Record<string, never>> {
   readonly id = 'relay_danger'
   readonly description = '要人放行才跑'
@@ -106,7 +94,7 @@ export const relayExtension = defineExtension({
     const gate = { open: () => {}, opened: Promise.resolve(), reach: () => {}, reached: Promise.resolve() }
     gate.opened = new Promise<void>((resolve) => { gate.open = resolve })
     gate.reached = new Promise<void>((resolve) => { gate.reach = resolve })
-    for (const tool of [new RelaySendTool(api), new RelayOpenTool(api), new RelayLaterTool(api, later), new RelayNotifyTool(api), new RelayWaitTool(gate), new RelayDangerTool(), new RelayDeliverTool()]) api.tools.register(tool)
+    for (const tool of [new RelaySendTool(api), new RelayOpenTool(api), new RelayLaterTool(api, later), new RelayNotifyTool(api), new RelayWaitTool(gate), new RelayDangerTool()]) api.tools.register(tool)
     api.stages.transform('settings', ({ identity }) => (identity.id === BOOM_SESSION || identity.id === SILENT_SESSION ? { executor: scriptedExecutor.id } : {}))
     const exports: RelayExports = { api, later, gate }
     return exports

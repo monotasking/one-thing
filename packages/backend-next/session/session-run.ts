@@ -8,7 +8,7 @@ import type { PermissionDesk } from '@onething/backend-next/permission'
 import type { ModelCalls, ModelStreamOutcome } from '@onething/backend-next/provider-call'
 import type { ProviderToolCall } from '@onething/backend-next/provider'
 import type { BlobStore } from '@onething/backend-next/storage'
-import { outsideToolCall, type FileNotice, type Toolkit } from '@onething/backend-next/toolkit'
+import { outsideToolCall, type Toolkit } from '@onething/backend-next/toolkit'
 import type { FoldedSession } from '@onething/contract/session-fold'
 import { resolveIoOf } from './session-attachment-resolve.js'
 import { attachmentInputsOf } from './session-attachments.js'
@@ -53,7 +53,7 @@ export interface RunOptions {
   readonly log: Logger
   readonly clock: Clock
   readonly origin: SessionOrigin
-  readonly postFileNotice: (notice: FileNotice) => Promise<void>
+  readonly exit: (ok: boolean, summary: string) => Promise<void>
   readonly handles: HandleAccess
   readonly yolo: () => boolean
   readonly detachable?: boolean
@@ -175,7 +175,7 @@ export class Run {
   }
 
   private handle(): RunHandle {
-    const { setup, task, recorder, stages, texts, models, toolkit, fold, blobs, log, origin, postFileNotice, handles, yolo } = this.options
+    const { setup, task, recorder, stages, texts, models, toolkit, fold, blobs, log, origin, exit, handles, yolo } = this.options
     const context = this.context()
     const providerId = setup.override.providerId ?? task.settings.providerId
     const modelId = setup.override.modelId ?? task.settings.modelId
@@ -206,9 +206,9 @@ export class Run {
         runBatch: (calls, requestIndex) => toolkit.runBatch(
           calls.map((call) => ({ id: call.id, toolId: call.name, args: call.args, requestIndex })),
           {
-            sessionId: setup.sessionId, spaceId: task.identity.spaceId, runId: this.id, branchId: setup.branchId, origin, detachable: this.options.detachable === true, workdir: task.settings.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
+            sessionId: setup.sessionId, spaceId: task.identity.spaceId, runId: this.id, branchId: setup.branchId, origin, detachable: this.options.detachable === true, workdir: task.settings.workdir, fileWrites: task.identity.kind !== 'project', tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
             loadTools: async (names) => { await recorder.append({ type: 'tools/loaded', data: { names, by: 'model' } }) },
-            postFileNotice,
+            exit,
             handles,
           },
           recorder.toolkit(),

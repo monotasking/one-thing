@@ -217,7 +217,6 @@ describe('项目与线程', () => {
     const chat = await world.sessions.create({})
     const elsewhere = path.join(world.root, 'elsewhere')
     const cases: Array<[string, () => Promise<unknown>, string]> = [
-      ['no-workdir', () => world.sessions.create({ id: 'no-workdir', kind: 'project' }), 'PROJECT_WITHOUT_WORKDIR'],
       ['with-parent', () => world.sessions.create({ id: 'with-parent', kind: 'project', workdir: world.workdir, parentSessionId: project.id }), 'PROJECT_WITH_PARENT'],
       ['chat-child', () => world.sessions.create({ id: 'chat-child', kind: 'chat', parentSessionId: project.id }), 'PARENT_NOT_ALLOWED'],
       ['ghost-parent', () => world.sessions.create({ id: 'ghost-parent', parentSessionId: 'ghost' }), 'PARENT_NOT_FOUND'],

@@ -11,10 +11,10 @@ import type { Spaces } from '@onething/backend-next/space'
 import { parseLedgerText, type Storage } from '@onething/backend-next/storage'
 import { Session, type CompactionInput, type SendInput, type SessionDeps } from './session-commands.js'
 import type { SendResult } from './session-delivery.js'
+import { relativeNames, relativeSource } from './session-relatives.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
 import type { NoticeBoard, NoticeDraft, NoticeTarget } from './session-notices.js'
-import { recoverReplyNotices } from './session-relays.js'
 import { runOneShot } from './session-oneshot.js'
 import { SessionSettings, registerCoreSettings, requireWorkdir, type SettingsChange } from './session-settings.js'
 import type { SettingRow } from '@onething/contract/task'
@@ -50,6 +50,7 @@ export type SessionsListener = (info: SessionAppended) => void
 type SessionsDeps = Omit<SessionDeps, 'index' | 'notices' | 'settings'> & { readonly defaultYolo: () => boolean; readonly spaces: Pick<Spaces, 'requireLive'> }
 
 const TASK_INPUT_RECORDS = new Set<SealedSessionRecord['type']>(['session/configured'])
+const NAME_RECORDS = new Set<SealedSessionRecord['type']>(['session/created', 'session/renamed', 'session/deleted', 'session/exited', 'session/reopened', 'message/user'])
 
 export class Sessions implements NoticeBoard {
   private readonly open_ = new Map<string, Promise<Session>>()
@@ -66,6 +67,15 @@ export class Sessions implements NoticeBoard {
       info: (spaceId, providerId, modelId) => deps.models.info(spaceId, providerId, modelId),
       resolveTools: (selection) => deps.toolkit.resolve(selection),
     })
+    deps.handleSources.registerNamer(relativeNames(() => this.index.list()))
+    deps.handleSources.register(relativeSource({
+      rows: () => this.index.list(),
+      fold: async (id) => (await this.require(id)).fold(),
+      identity: async (id) => (await this.require(id)).task().identity,
+      namesOf: (identity) => deps.handleSources.namesOf(identity),
+      send: async (id, input) => (await this.require(id)).send(input),
+      texts: deps.texts,
+    }))
   }
 
   registerSetting<Value>(setting: SessionSetting<Value>): () => void {
@@ -214,23 +224,6 @@ export class Sessions implements NoticeBoard {
     return this.exists(id) && this.index.get(id)?.meta.deleted !== true
   }
 
-  recoverRelays(): Promise<void> {
-    return recoverReplyNotices({
-      storage: this.storage, log: this.deps.log,
-      rows: () => this.index.list(),
-      records: (id) => this.recordsAsStored(id),
-      reachable: (id) => this.reachable(id),
-      board: this,
-    })
-  }
-
-  private async recordsAsStored(id: string): Promise<readonly SealedSessionRecord[]> {
-    const opened = this.open_.get(id)
-    if (opened !== undefined) return (await opened).records()
-    const text = await fs.readFile(this.storage.pathOf('sessions', id, 'ledger.jsonl'), 'utf8')
-    return parseLedgerText(text).records as SealedSessionRecord[]
-  }
-
   private require(id: string): Promise<Session> {
     this.requireExisting(id)
     return this.open(id)
@@ -261,13 +254,12 @@ export class Sessions implements NoticeBoard {
     if (this.exists(id)) throw new ContractError('SESSION_EXISTS', `会话 ${id} 已经有了(删了的也算);不给 id 就由后端生成`)
     const kind = input.kind ?? (input.workdir === undefined && input.parentSessionId === undefined ? 'chat' : 'coding')
     if (kind === 'project' && input.parentSessionId !== undefined) throw new ContractError('PROJECT_WITH_PARENT', `project 会话不能有父会话(给了 parentSessionId ${input.parentSessionId})`)
-    if (kind === 'project' && input.workdir === undefined) throw new ContractError('PROJECT_WITHOUT_WORKDIR', 'project 会话必须带工作目录')
     const thread = input.parentSessionId === undefined ? null : await this.threadPlace(kind, input.parentSessionId, input.workdir)
     if (thread !== null && input.spaceId !== undefined && input.spaceId !== thread.spaceId) throw new ContractError('THREAD_SPACE_MISMATCH', `线程的空间 ${input.spaceId} 与项目 ${thread.parentSessionId} 的空间 ${thread.spaceId} 不同;spaceId 不写就是项目的`)
     const spaceId = thread === null ? input.spaceId ?? DEFAULT_SPACE_ID : thread.spaceId
     this.deps.spaces.requireLive(spaceId)
     const workdir = thread === null ? input.workdir : thread.workdir
-    if (kind === 'coding' && workdir === undefined) throw new ContractError('CODING_WITHOUT_WORKDIR', 'coding 会话必须带工作目录')
+    if (kind === 'coding' && thread === null && workdir === undefined) throw new ContractError('CODING_WITHOUT_WORKDIR', 'coding 会话必须带工作目录')
     if (kind === 'chat' && workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
     if (workdir !== undefined) await requireWorkdir(workdir)
     if (input.channel !== undefined) requireChannel(input.channel)
@@ -315,6 +307,7 @@ export class Sessions implements NoticeBoard {
           session?.onAppended(info)
           await this.index.update(info)
           if (TASK_INPUT_RECORDS.has(info.record.type)) this.refreshTasks(info.sessionId)
+          if (NAME_RECORDS.has(info.record.type)) this.refreshRelatives(info.sessionId)
           for (const listener of this.listeners) listener(info)
         },
       })
@@ -330,6 +323,12 @@ export class Sessions implements NoticeBoard {
 
   alreadyOpen(id: string): Promise<Session | null> | null {
     return this.open_.get(id)?.catch(() => null) ?? null
+  }
+
+  private refreshRelatives(sessionId: string): void {
+    const parentId = this.index.get(sessionId)?.meta.parentSessionId
+    const relatives = [...(parentId === undefined ? [] : [parentId]), ...this.list({ parent: sessionId }).map((row) => row.meta.id)]
+    for (const id of relatives) void this.alreadyOpen(id)?.then((session) => { session?.task() })
   }
 
   private refreshTasks(sessionId: string): void {

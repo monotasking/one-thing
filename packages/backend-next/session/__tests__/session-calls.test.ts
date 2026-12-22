@@ -81,22 +81,6 @@ describe('调用转到后台、结束时叫醒会话(task-model §2.5、§4.1、
     expect(await lastResult(session)).toContain('ready')
   })
 
-  it('从别处来的活(微信那种)叫醒后照旧回那里:叫醒消息与新的一轮都带起这次调用的那一轮的来源', async () => {
-    world = await buildWorld()
-    const session = await codingSession()
-    const origin = { sessionId: 'wechat-inbox', messageId: 'w1' }
-    world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'sleep 0.2', wait: 0 } }] }, { parts: [{ kind: 'text', text: '起好了' }] }])
-    await session.send({ text: '微信里说的', source: 'ext:wechat', origin })
-    await session.idle()
-    world.fake.script([{ parts: [{ kind: 'text', text: '跑完了' }] }])
-    await finishGathering(session, 1)
-    await waitFor(async () => (await session.records()).filter((r) => r.type === 'run/start').length === 2)
-    await session.idle()
-    const records = await session.records()
-    expect(records.filter((r) => r.type === 'message/user').at(-1)?.data).toMatchObject({ source: 'task', origin })
-    expect(records.filter((r) => r.type === 'run/start').at(-1)?.data).toMatchObject({ origin })
-  })
-
   it('同一时刻结束的几条合成一条叫醒消息', async () => {
     world = await buildWorld()
     const session = await codingSession()
@@ -128,7 +112,7 @@ describe('调用转到后台、结束时叫醒会话(task-model §2.5、§4.1、
     expect(world.calls.find(session.id, 1)?.end?.outcome).toBe('stopped')
   })
 
-  it('按停止:转到后台的照跑;它结束时只写进会话、不开轮,直到用户再说话', async () => {
+  it('按停止:转到后台的照跑;它结束时照样叫醒、开一轮', async () => {
     world = await buildWorld()
     const session = await codingSession()
     world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'sleep 0.4', wait: 0 } }] }, { parts: [{ kind: 'text', text: '想……' }], hangUntilAbort: true }])
@@ -139,15 +123,11 @@ describe('调用转到后台、结束时叫醒会话(task-model §2.5、§4.1、
     expect((await session.idle())?.outcome).toBe('aborted')
     expect(world.calls.find(session.id, 1)?.state).toBe('running')
     const requests = world.fake.requests.length
+    world.fake.script([{ parts: [{ kind: 'text', text: '看到了' }] }])
     await finishGathering(session, 1)
-    await waitFor(async () => (await userMessages(session)).length === 2)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(world.fake.requests.length).toBe(requests)
-    expect((await userMessages(session)).at(-1)?.source).toBe('task')
-    world.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
-    await session.send({ text: '接着' })
+    await waitFor(() => world.fake.requests.length === requests + 1)
     await session.idle()
-    expect(world.fake.requests.length).toBe(requests + 1)
+    expect((await userMessages(session)).at(-1)?.source).toBe('task')
   })
 
   it('按停止时模型还没读到的插话马上开新的一轮;已经读到的不重跑', async () => {

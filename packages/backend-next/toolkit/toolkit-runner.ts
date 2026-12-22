@@ -16,7 +16,7 @@ import { deliverableFile } from './toolkit-deliver.js'
 import { OUTPUT_HANDLE_KIND, type ToolOutputs } from './toolkit-outputs.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
-import { ToolArgsError, type AlwaysOption, type FileNotice, type TableQuestion, type Tool, type ToolContext } from './toolkit-tool.js'
+import { ToolArgsError, type AlwaysOption, type TableQuestion, type Tool, type ToolContext } from './toolkit-tool.js'
 import { toolResultText, toolSpec, toolWords } from './toolkit-tool-words.js'
 import { LoadTool } from './tools/toolkit-tool-load.js'
 
@@ -37,13 +37,14 @@ export interface ToolRunContext {
   readonly origin: SessionOrigin
   readonly detachable: boolean
   readonly workdir: string | null
+  readonly fileWrites: boolean
   readonly tools: readonly string[]
   readonly askPolicy: AskPolicy
   readonly signal: AbortSignal
   readonly stageContext: StageContext
   yolo(): boolean
   loadTools(names: readonly string[]): Promise<void>
-  postFileNotice(notice: FileNotice): Promise<void>
+  exit(ok: boolean, summary: string): Promise<void>
   readonly handles: HandleAccess
 }
 
@@ -74,7 +75,7 @@ interface PreparedCall {
 
 export interface ToolkitOptions {
   readonly coreTools: readonly Tool[]
-  readonly deliverTools: readonly Tool[]
+  readonly threadTools: readonly Tool[]
   readonly texts: ExtensionTexts
   readonly stages: ExtensionHost
   readonly permissions: PermissionDesk
@@ -90,12 +91,13 @@ export class Toolkit {
   private readonly tools = new Map<string, RegisteredTool>()
   private readonly sets = new Map<string, { readonly set: ToolSet; readonly origin: string }>()
   private readonly loader: LoadTool
+  private readonly pickOnly: ReadonlySet<string>
 
   constructor(private readonly options: ToolkitOptions) {
     for (const tool of options.coreTools) this.register(tool, 'core', options.texts)
     this.registerSet({ id: 'local', members: options.coreTools.map((tool) => tool.id) }, 'core')
-    for (const tool of options.deliverTools) this.register(tool, 'core', options.texts)
-    this.registerSet({ id: 'deliver', members: options.deliverTools.map((tool) => tool.id) }, 'core')
+    for (const tool of options.threadTools) this.register(tool, 'core', options.texts)
+    this.pickOnly = new Set(options.threadTools.map((tool) => tool.id))
     this.loader = new LoadTool(this)
     this.register(this.loader, 'core', options.texts)
   }
@@ -121,7 +123,7 @@ export class Toolkit {
   }
 
   residentIds(): readonly string[] {
-    return this.sorted().filter(({ tool }) => tool.tier === 'resident').map(({ tool }) => tool.id)
+    return this.sorted().filter(({ tool }) => tool.tier === 'resident' && !this.pickOnly.has(tool.id)).map(({ tool }) => tool.id)
   }
 
   tierOf(name: string): Tool['tier'] | null {
@@ -222,6 +224,11 @@ export class Toolkit {
         await this.finish(context, recorder, call, { text: err instanceof ToolArgsError ? err.message : String(err) }, false, null)
         continue
       }
+      const refused = tool.refuseArgs(args, context)
+      if (refused !== null) {
+        await this.finish(context, recorder, call, { text: refused }, false, null)
+        continue
+      }
       ready.push({ call, tool, texts, args, footprint: { readOnly: this.options.permissions.isReadOnly(tool.effects), touches } })
     }
     const reviewed = await Promise.all(ready.map(async (item) => {
@@ -302,7 +309,7 @@ export class Toolkit {
       return { ok, ...tool.ending(result, ok) }
     })
     const entry = this.options.calls.add({
-      sessionId: context.sessionId, number: name, label, toolId: tool.id, origin: context.origin, branchId: context.branchId, outputFile: file,
+      sessionId: context.sessionId, number: name, label, toolId: tool.id, branchId: context.branchId, outputFile: file,
       startedAt: life.startedAt, queued: life.queued, ending, stop: () => { life.stop() }, remove: () => life.output.remove(),
     })
     life.whenStarted(entry.started)
@@ -346,7 +353,7 @@ export class Toolkit {
     const { call, tool, texts } = item
     let questions = 0
     return {
-      sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir,
+      sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir, fileWrites: context.fileWrites,
       outputs: this.options.outputs.ofSession(context.sessionId), handles: context.handles, signal: life.signal,
       log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups,
       output: (text) => { life.output.write(text) },
@@ -359,11 +366,8 @@ export class Toolkit {
       clip: async (text) => (await this.clip(context, call, text)).text,
       text: (key, values) => toolResultText(tool, texts, key, values),
       loadTools: (names) => context.loadTools(names),
-      deliver: async (request) => {
-        const attachment = await deliverableFile(context, request.path)
-        await context.postFileNotice({ text: request.caption ?? attachment.name, attachments: [attachment] })
-        return attachment
-      },
+      fileOf: (requested) => deliverableFile(context, requested),
+      exit: (ok, summary) => context.exit(ok, summary),
       askPermission: async (title, effects = tool.effects) => {
         if (life.detached) return 'deny'
         questions += 1

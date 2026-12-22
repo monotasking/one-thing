@@ -125,7 +125,7 @@ const outputs = new ToolOutputs({ sessionsDir: outputsRoot, clock: systemClock, 
 afterAll(async () => { await fs.rm(outputsRoot, { recursive: true, force: true }) })
 
 const toolkitOf = (tools: readonly Tool[], permissions = deskOf(), kept = outputs) => new Toolkit({
-  coreTools: tools, deliverTools: [], texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
+  coreTools: tools, threadTools: [], texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
   permissions, log: noopLogger, clock: systemClock, signals: new SignalBus(), outputs: kept, processGroups: { track: () => () => undefined }, calls: new DetachedCalls({ clock: systemClock, log: noopLogger }),
 })
 
@@ -134,9 +134,9 @@ const openedHandles: HandleDraft[] = []
 const contextWith = (tools: readonly string[], workdir: string | null = '/workdir', yolo: () => boolean = () => false): ToolRunContext => {
   const signal = new AbortController().signal
   return {
-    sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 's', messageId: 'm' }, detachable: true, workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
-    stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo, loadTools: () => Promise.resolve(), postFileNotice: () => Promise.reject(new Error('这里的工具不交文件')),
-    handles: { open: (draft) => { openedHandles.push(draft(openedHandles.length + 1)); return Promise.resolve(openedHandles.length) }, read: () => Promise.resolve(null) },
+    sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 's', messageId: 'm' }, detachable: true, workdir, fileWrites: true, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
+    stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo, loadTools: () => Promise.resolve(), exit: () => Promise.reject(new Error('这里的工具不收场')),
+    handles: { open: (draft) => { openedHandles.push(draft(openedHandles.length + 1)); return Promise.resolve(openedHandles.length) }, read: () => Promise.resolve(null), write: () => Promise.reject(new Error('这里不写名字')) },
   }
 }
 
@@ -416,7 +416,7 @@ describe('权限:卡上的「以后不再问」(always)', () => {
     const desk = deskOf()
     const remembering = new RememberingTool(true)
     const kit = new Toolkit({
-      coreTools: [remembering], deliverTools: [], texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }), permissions: desk,
+      coreTools: [remembering], threadTools: [], texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }), permissions: desk,
       log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, signals: new SignalBus(), outputs, processGroups: { track: () => () => undefined }, calls: new DetachedCalls({ clock: systemClock, log: noopLogger }),
     })
     const always = answering(desk, 'always')

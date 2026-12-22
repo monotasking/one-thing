@@ -10,7 +10,7 @@ import { ASK_HANDLED_REPLY, whichPrompt } from '../wechat-approvals.js'
 import { wechatExtension } from '../wechat-extension.js'
 import { outboxFileOf, type OutboxQueueFile } from '../wechat-outbox.js'
 import { FAKE_OWNER_ID, aesKeyHexOf, textMessage, type FakeIlinkSent } from './wechat-fake-ilink.js'
-import { disposeRig, keep, loggedIn, pump, rig, settle, wechatCards, wechatEvents, wechatLogs, type Rig } from './wechat-rig.js'
+import { answerOnWechat, disposeRig, keep, loggedIn, pump, rig, settle, wechatCards, wechatEvents, wechatLogs, type Rig } from './wechat-rig.js'
 
 afterEach(async () => {
   probe.timeouts.clear()
@@ -76,7 +76,7 @@ async function started(r: Rig): Promise<{ readonly id: string; readonly messageI
 }
 
 describe('微信扩展:把通知发出去', { timeout: SCENARIO_TIMEOUT_MS }, () => {
-  it('别处替微信会话干活:授权提示由结构化字段拼成人话;回 1 允许(记 by ext:wechat)、回执「已允许」,这句不进会话、只在收件账本里;那边的最终回复作为 reply 通知发回,开头一行【来源】;status 照原文发、不压平 Markdown', async () => {
+  it('别处替微信会话干活:授权提示由结构化字段拼成人话;回 1 允许(记 by ext:wechat)、回执「已允许」,这句不进会话、只在收件账本里;那边的回复与别的通知都不自动发回微信', async () => {
     const r = await relayRig()
     const channel = await started(r)
     const work = await workFor(r, channel, '修登录', writeCall('../a.txt', 'A'))
@@ -84,31 +84,26 @@ describe('微信扩展:把通知发出去', { timeout: SCENARIO_TIMEOUT_MS }, ()
     await sentText(r, prompt)
     say(r, 2, '1')
     await sentText(r, '已允许')
-    const reply = `【修登录】\necho(1): ${writeCall('../a.txt', 'A')}`
-    await sentText(r, reply)
+    await work.idle()
     expect(answered(await work.records())).toEqual([{ decision: 'allow', by: 'ext:wechat' }])
     expect(await fs.readFile(path.join(r.w.root, 'a.txt'), 'utf8')).toBe('A')
     expect(await userTexts(r, channel.id)).toEqual(['你好'])
     expect(await wechatEvents(r.w)).toContainEqual(expect.objectContaining({ from: 'wx-1', text: '1', messageId: '2' }))
-    const markdown = '**T1** 卡住了:\n- 要你定用哪个库\n- `pnpm` 还是 `npm`'
-    await probeApi(r).sessions.notify(channel.id, { kind: 'status', text: markdown })
-    await sentText(r, `【微信 · 小王】\n${markdown}`)
-    const sent = texts(r)
-    expect(sent.indexOf(prompt)).toBeLessThan(sent.indexOf('已允许'))
-    expect(sent.indexOf(prompt)).toBeLessThan(sent.indexOf(reply))
-    expect(sent.filter((text) => text === reply)).toHaveLength(1)
+    await probeApi(r).sessions.notify(channel.id, { kind: 'status', text: '**T1** 卡住了' })
+    await settle()
+    expect(texts(r)).toEqual(['echo(1): 你好', prompt, '已允许'])
     expect(wechatLogs(r.logs).join('\n')).not.toMatch(/a\.txt|卡住了|已允许|ctx-/)
   })
 
-  it('file 通知:先发带来源的说明,再按 CDN 流程发附件 —— png 按图片、别的按文件;假 iLink 解开的字节与原文件相同,消息里带的是那次上传得到的下载参数与钥匙;只发给这个会话的对方', async () => {
+  it('写 #微信 带 from:先发说明,再按 CDN 流程发附件 —— png 按图片、别的按文件;假 iLink 解开的字节与原文件相同,消息里带的是那次上传得到的下载参数与钥匙;只发给这个会话的对方', async () => {
     const r = await relayRig()
     const channel = await started(r)
-    await fs.writeFile(path.join(r.w.workdir, 'shot.png'), ONE_PIXEL_PNG)
+    const shot = path.join(r.w.workdir, 'shot.png')
+    const reportPath = path.join(r.w.workdir, 'report.txt')
+    await fs.writeFile(shot, ONE_PIXEL_PNG)
     const report = Buffer.from('第一行\n第二行\n'.repeat(50), 'utf8')
-    await fs.writeFile(path.join(r.w.workdir, 'report.txt'), report)
-    await workFor(r, channel, '截图', '!tool send_file {"path":"shot.png","caption":"做好的截图"}')
-    await pump(r.w, () => media(r).length >= 1)
-    await workFor(r, channel, '报告', '!tool send_file {"path":"report.txt"}')
+    await fs.writeFile(reportPath, report)
+    say(r, 2, [`!tool write ${JSON.stringify({ path: '#微信', from: shot, content: '做好的截图' })}`, `!tool write ${JSON.stringify({ path: '#微信', from: reportPath })}`].join('\n'))
     await pump(r.w, () => media(r).length >= 2)
     const [image, file] = media(r)
     const [imageUpload, fileUpload] = r.fake.uploads
@@ -121,29 +116,30 @@ describe('微信扩展:把通知发出去', { timeout: SCENARIO_TIMEOUT_MS }, ()
     expect(file.media).toMatchObject({ kind: 'file', downloadParam: fileUpload.downloadParam, name: 'report.txt', len: String(report.length) })
     expect(aesKeyHexOf(file.media!.aesKey)).toBe(fileUpload.aesKeyHex)
     const sent = r.fake.sent.map((entry) => entry.media?.kind ?? entry.text)
-    expect(sent.indexOf('【截图】\n做好的截图')).toBe(sent.indexOf('image') - 1)
-    expect(sent.indexOf('【报告】\nreport.txt')).toBe(sent.indexOf('file') - 1)
+    expect(sent.indexOf('做好的截图')).toBe(sent.indexOf('image') - 1)
+    expect(sent.indexOf('report.txt')).toBe(sent.indexOf('file') - 1)
     expect(r.fake.sent.every((entry) => entry.to === 'wx-1')).toBe(true)
+    expect((await r.w.sessions.open(channel.id).then((session) => session.records())).some((record) => record.type === 'permission/asked')).toBe(false)
     expect(wechatLogs(r.logs).join('\n')).not.toMatch(/第一行|shot\.png|做好的截图/)
   })
 
   it('附件到发的时候超过 20MB(在待发里时文件变大了):说明照发,附件不传、丢掉这一条并在 lastError 写清,后面的照发', async () => {
     const r = await relayRig()
-    const channel = await started(r)
+    await started(r)
     const big = path.join(r.w.workdir, 'big.bin')
     await fs.writeFile(big, Buffer.alloc(1_024, 1))
     r.fake.holdSends(503)
-    await workFor(r, channel, '大文件', '!tool send_file {"path":"big.bin"}')
+    say(r, 2, [`!tool write ${JSON.stringify({ path: '#微信', from: big })}`, '!tool read {"path":"#0","offset":1,"limit":1}'].join('\n'))
     await pump(r.w, async () => (await r.wechat.queries.status({})).lastError?.includes('自动重发') === true)
     await fs.truncate(big, 20 * 1024 * 1024 + 1)
     r.fake.holdSends(null)
     await pump(r.w, async () => (await r.wechat.queries.status({})).lastError?.startsWith('文件「big.bin」') === true, { tick: 1_000 })
     expect((await r.wechat.queries.status({})).lastError).toBe(`文件「big.bin」没发出去:big.bin 有 ${20 * 1024 * 1024 + 1} 字节,超过上限 ${20 * 1024 * 1024} 字节`)
-    expect(texts(r)).toContain('【大文件】\nbig.bin')
+    expect(texts(r)).toContain('big.bin')
     expect(r.fake.count('/ilink/bot/getuploadurl')).toBe(0)
     expect(media(r)).toEqual([])
-    say(r, 2, '后面的话')
-    await sentText(r, 'echo(2): 后面的话')
+    say(r, 3, '后面的话')
+    await sentText(r, 'echo(3): 后面的话')
   })
 })
 
@@ -236,6 +232,7 @@ describe('微信扩展:发送落账(端到端)', { timeout: SCENARIO_TIMEOUT_MS 
     const [card] = await wechatCards(r.w, 'wx-1')
     expect((await (await r.w.sessions.open(card.id)).records()).some((record) => record.type.startsWith('ext/wechat'))).toBe(false)
     const reopened = keep(await r.w.reopen())
+    answerOnWechat(reopened)
     const back = { ...r, w: reopened }
     r.fake.holdSends(null)
     say(back, 2, '重启后')
@@ -248,7 +245,7 @@ describe('微信扩展:发送落账(端到端)', { timeout: SCENARIO_TIMEOUT_MS 
 })
 
 describe('微信扩展:重启前后没发完的', { timeout: SCENARIO_TIMEOUT_MS }, () => {
-  it('还在待发里的授权提示:那条请求随停机收场了(那一轮被中止),重启后提示不再发,再回数字答「这条授权已经处理过了」;微信会话自己那一轮在停机时被中止、扩展已经停了没看到,重启后从会话账本补上「这一轮没成:被中止了」', async () => {
+  it('还在待发里的授权提示:那条请求随停机收场了(那一轮被中止),重启后提示不再发,再回数字答「这条授权已经处理过了」;微信会话自己那一轮被中止也不自动发任何话', async () => {
     const r = await relayRig()
     const channel = await started(r)
     r.fake.holdSends(503)
@@ -257,19 +254,17 @@ describe('微信扩展:重启前后没发完的', { timeout: SCENARIO_TIMEOUT_MS
     say(r, 2, '!hang')
     await pump(r.w, async () => (await r.w.sessions.status(channel.id)).running)
     const reopened = keep(await r.w.reopen())
+    answerOnWechat(reopened)
     const back = { ...r, w: reopened }
     r.fake.holdSends(null)
-    await pump(reopened, () => texts(back).includes('这一轮没成:被中止了'))
+    await pump(reopened, async () => answered(await (await reopened.sessions.open(work.id)).records()).length === 1)
     await settle()
     expect(answered(await (await reopened.sessions.open(work.id)).records())).toEqual([{ decision: 'deny', by: 'aborted' }])
-    expect(texts(back).some((text) => text.includes('要写文件'))).toBe(false)
-    expect(texts(back).filter((text) => text === '这一轮没成:被中止了')).toHaveLength(1)
     say(back, 3, '1')
     await pump(reopened, () => texts(back).includes(ASK_HANDLED_REPLY))
+    expect(texts(back).some((text) => text.includes('要写文件'))).toBe(false)
+    expect(texts(back).filter((text) => text !== ASK_HANDLED_REPLY)).toEqual(['echo(1): 你好'])
     expect(await userTexts(back, channel.id)).toEqual(['你好', '!hang'])
-    const again = keep(await reopened.reopen())
-    await pump(again, () => false, { attempts: 12 }).catch(() => undefined)
-    expect(texts({ ...r, w: again }).filter((text) => text === '这一轮没成:被中止了')).toHaveLength(1)
   })
 })
 
@@ -304,24 +299,24 @@ describe('微信扩展:扫码的人与群聊', { timeout: SCENARIO_TIMEOUT_MS },
 })
 
 describe('微信扩展:IM 让 agent 干活(一条龙)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
-  it('微信里一句多行指令:微信会话 project_send 转给项目、项目 thread_open 开线程、线程把文件写进工作目录(不问)再往工作目录外留一份(在微信里批)、send_file、thread_done;微信依次收到「已转给」、项目的回复、授权提示、回执、文件、状态、线程的回复,通知都带来源', async () => {
+  it('微信会话开线程:线程没有工作目录,写文件先在微信里批;线程 write #项目 就在微信会话里开一轮,模型 write #微信 把话发回;线程 exit 后进程表里是结束', async () => {
     const r = await relayRig()
-    const project = await r.w.sessions.create({ kind: 'project', workdir: r.w.workdir, title: '微信项目' })
-    const instructions = [writeCall('wx.txt', '微信里要的文件'), writeCall('../wx.txt', '微信里要的文件'), '!tool send_file {"path":"wx.txt","caption":"做好的文件"}', '!tool thread_done {"summary":"写好并发回去了。细节略。"}'].join('\n')
-    say(r, 1, ['!tool project_send {"project":"微信项目"}', `!tool thread_open ${JSON.stringify({ title: '微信线程', instructions })}`].join('\n'))
-    await sentText(r, '已转给 微信项目,它的回复会自动发回这里')
-    const prompt = `【微信线程】要写文件:${writeTitle('../wx.txt', '微信里要的文件')}。回 1 允许,回 2 拒绝`
-    await sentText(r, prompt)
+    const target = path.join(r.w.workdir, 'wx.txt')
+    const instructions = [writeCall(target, '微信里要的文件'), `!tool write ${JSON.stringify({ path: '#项目', content: '写好了' })}`, '!tool exit {"ok":true,"summary":"写好了。"}'].join('\n')
+    say(r, 1, `!tool thread_open ${JSON.stringify({ title: '微信线程', instructions })}`)
+    await pump(r.w, () => texts(r).some((text) => text.startsWith('【微信线程】要写文件:write ') && text.endsWith('。回 1 允许,回 2 拒绝')))
     say(r, 2, '1')
-    await sentText(r, '【微信线程】\n已记成完成,摘要进了项目的看板。')
-    const sent = texts(r)
-    expect(sent.some((text) => text.startsWith('【微信项目】\n线程 T1 已开'))).toBe(true)
-    for (const text of ['已允许', '【微信线程】\n做好的文件', '【微信线程】\nT1 已完成:写好并发回去了。']) expect(sent.indexOf(text)).toBeGreaterThan(sent.indexOf(prompt))
-    const [file] = media(r)
-    expect(file.media).toMatchObject({ kind: 'file', name: 'wx.txt' })
-    expect(r.fake.uploads.at(-1)?.plain.toString('utf8')).toBe('微信里要的文件')
-    const thread = (await r.w.sessions.children(project.id))[0]
+    await sentText(r, '已允许')
+    await pump(r.w, () => texts(r).some((text) => text.startsWith('echo(2): ') && text.includes('写好了')))
+    expect(await fs.readFile(target, 'utf8')).toBe('微信里要的文件')
+    const [card] = await wechatCards(r.w, 'wx-1')
+    const [thread] = await r.w.sessions.children(card.id)
+    await pump(r.w, async () => (await r.w.sessions.fold(thread.id)).meta.exit !== undefined)
+    const meta = (await r.w.sessions.fold(thread.id)).meta
+    expect((await r.w.sessions.task(thread.id)).settings.workdir).toBeNull()
+    expect(meta.exit).toMatchObject({ ok: true, summary: '写好了。', by: 'agent' })
     expect(answered(await (await r.w.sessions.open(thread.id)).records())).toEqual([{ decision: 'allow', by: 'ext:wechat' }])
+    const sent = texts(r)
     expect(new Set(sent).size).toBe(sent.length)
   })
 })

@@ -9,7 +9,7 @@ import type { SessionLedger } from './session-ledger.js'
 import { NOTICE_SIGNAL } from './session-notices.js'
 import type { Run, RunAbortedBy, RunRead, RunResult } from './session-run.js'
 
-export type MessageSource = 'user' | 'task' | `ext:${string}` | `job:${string}`
+export type MessageSource = 'user' | 'task' | `ext:${string}` | `job:${string}` | `session:${string}`
 
 export interface UserMessageDraft {
   readonly id: string
@@ -75,7 +75,6 @@ export class SessionDelivery {
   private readonly queues = new Map<string, QueuedTurn[]>()
   private arriving: Promise<unknown> = Promise.resolve()
   private closed = false
-  private muted = false
 
   constructor(private readonly deps: SessionDeliveryDeps) {}
 
@@ -88,7 +87,6 @@ export class SessionDelivery {
   startOrJoin(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[], givenRunId: string | undefined): Promise<Arrival> {
     return this.exclusively(async () => {
       if (!this.deps.isLive()) throw new ContractError('SESSION_NOT_FOUND', `会话 ${this.deps.sessionId} 已删除`)
-      if (message.source === 'user' || message.source.startsWith('ext:')) this.muted = false
       const holder = this.places.get(branchId)
       if (givenRunId !== undefined) {
         if (holder !== undefined) throw new SessionBusyError(this.deps.sessionId, branchId, givenRunId)
@@ -106,17 +104,10 @@ export class SessionDelivery {
   wake(message: UserMessageDraft, branchId: string): Promise<Arrival | null> {
     return this.exclusively(async () => {
       if (!this.deps.isLive()) return null
-      if (this.muted) {
-        await this.appendUserMessage(message, branchId, [], null)
-        return null
-      }
       const holder = this.places.get(branchId)
       if (holder === undefined) return { start: await this.start(message, branchId, [], undefined) }
-      if (holder.origin.sessionId === message.origin.sessionId) {
-        await this.appendUserMessage(message, branchId, [], null)
-        return { joined: { messageId: message.id, runId: holder.runId, steered: true, queued: false } }
-      }
-      return { joined: await this.queue(message, branchId, []) }
+      await this.appendUserMessage(message, branchId, [], null)
+      return { joined: { messageId: message.id, runId: holder.runId, steered: true, queued: false } }
     })
   }
 
@@ -177,7 +168,6 @@ export class SessionDelivery {
   }
 
   abort(by: RunAbortedBy, branchId?: string): boolean {
-    if (by === 'user') this.muted = true
     const places = this.placesOf(branchId)
     for (const place of places) {
       place.abortedBy = by
@@ -249,7 +239,7 @@ export class SessionDelivery {
     let latest: FoldedUserMessage | null = null
     for (const message of messages) {
       if (message.role !== 'user' || message.deleted || message.branchId !== place.branchId || message.seq <= after) continue
-      if (message.queuedFor === undefined && message.origin.sessionId === place.origin.sessionId && (wakes || message.source !== 'task')) latest = message
+      if (message.queuedFor === undefined && (wakes || message.source !== 'task')) latest = message
     }
     return latest
   }

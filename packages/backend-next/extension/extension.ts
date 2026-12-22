@@ -17,6 +17,7 @@ export type { DirEntry, FileAccess, FileHead, FileKind, FileStat } from './exten
 export { defaultTextsRoot, loadTexts } from './extension-texts.js'
 export type { ExtensionTexts, TextValues } from './extension-texts.js'
 export type { PickHit, PickOptions, ReadingPack } from '@onething/backend-next/pick'
+export type { HandleNamer, HandleSource, HandleWrite } from '@onething/backend-next/handle'
 export { ExtensionApiError } from './extension-api.js'
 export { ExtensionConflictError, ExtensionPatchError } from './extension-merge.js'
 export { ExtensionOrderError } from './extension-order.js'

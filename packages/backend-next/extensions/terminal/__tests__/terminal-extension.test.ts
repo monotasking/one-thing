@@ -144,10 +144,10 @@ describe('终端扩展(U47 A-4)', () => {
     expect(pathValue.startsWith(`${home}/login-bin:`)).toBe(true)
 
     const ctx: ToolContext = {
-      sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(root, 'outputs'), clock: systemClock, log: noopLogger }).ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null) }, clip: (text: string) => Promise.resolve(text),
+      sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(root, 'outputs'), clock: systemClock, log: noopLogger }).ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null), write: () => Promise.reject(new Error('这里不写名字')) }, clip: (text: string) => Promise.resolve(text),
       signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
       output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: () => { throw new Error('bash 跑的时候不读文字文件') },
-      loadTools: () => Promise.reject(new Error('不加载工具')), askPermission: () => Promise.reject(new Error('不问人')), deliver: () => Promise.reject(new Error('不交文件')),
+      loadTools: () => Promise.reject(new Error('不加载工具')), askPermission: () => Promise.reject(new Error('不问人')), fileOf: () => Promise.reject(new Error('不交文件')), exit: () => Promise.reject(new Error('不收场')), fileWrites: true,
     }
     const result = await bashTool.run(bashTool.parse({ command: 'echo "[$PAGER][$GIT_PAGER]"' }), ctx)
     expect('text' in result ? result.text : result).toBe('[cat][cat]\n[exit 0]')

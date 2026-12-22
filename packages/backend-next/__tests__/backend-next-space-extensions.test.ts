@@ -6,12 +6,9 @@ import { Client, Transport } from '@onething/client-next/client-next'
 import { agentContract } from '@onething/contract/agent'
 import type { JobState } from '@onething/contract/job-fold'
 import type { Workflow } from '@onething/contract/job-records'
-import type { SealedSessionRecord } from '@onething/contract/session-records'
-import type { TurnBlock } from '@onething/contract/stages'
 import { timerContract } from '@onething/contract/timer'
 import { createManualClock } from '@onething/backend-next/clock'
 import { defineExtension, type ExtensionApi, type ExtensionDefinition, type ExtensionStorageSpace } from '@onething/backend-next/extension'
-import type { Session } from '@onething/backend-next/session'
 import { agentExtension } from '../extensions/agent/agent-extension.js'
 import { threadsExtension } from '../extensions/threads/threads-extension.js'
 import { timerExtension } from '../extensions/timer/timer-extension.js'
@@ -26,12 +23,6 @@ afterEach(async () => {
   world = null
 })
 
-const channel = (peer: string) => ({ id: 'im', peer: { kind: 'user' as const, id: peer } })
-const sendCall = (args: Record<string, unknown>): string => `!tool project_send ${JSON.stringify(args)}`
-const runBlocks = (records: readonly SealedSessionRecord[]): readonly TurnBlock[] => records.flatMap((record) => (record.type === 'run/start' ? record.data.environment.blocks : []))
-const projectsBlock = async (session: Session): Promise<string> => String(runBlocks(await session.records()).filter((block) => block.key === 'projects').at(-1)?.text ?? '')
-const toolResults = (records: readonly SealedSessionRecord[]) => records.flatMap((record) => (record.type === 'toolCall/result' ? [{ ok: record.data.ok, text: 'text' in record.data.result ? record.data.result.text : null }] : []))
-
 const peek = (seen: (api: ExtensionApi) => void): ExtensionDefinition => defineExtension({
   manifest: { id: 'peek', name: '看', version: '0', description: '测试用:拿到 api' },
   activate(api) {
@@ -45,12 +36,6 @@ const requestSpaces = (into: Array<[string, string]>): ExtensionDefinition => de
     api.stages.observe('request.after', (request, ctx) => { into.push([request.purpose, ctx.spaceId]) })
   },
 })
-
-async function say(w: World, session: Session, text: string): Promise<void> {
-  await session.send({ text })
-  await session.idle()
-  w.clock.advance(MINUTE)
-}
 
 async function waitFor(condition: () => boolean | Promise<boolean>, attempts = 400): Promise<void> {
   for (let i = 0; i < attempts; i++) {
@@ -84,32 +69,6 @@ describe('§7.2 会话按空间看', () => {
     expect([api!.sessions.spaceOf(home.id), api!.sessions.spaceOf(office.id), api!.sessions.spaceOf(thread.id)]).toEqual(['default', 'work', 'work'])
     expect((await api!.sessions.children(office.id)).map((card) => [card.id, card.spaceId])).toEqual([[thread.id, 'work']])
   })
-
-  it('项目块只列同一个空间的项目;project_send 按标题或会话 id 都对不上别的空间的项目,同一个空间的照常转', async () => {
-    const w = world = await buildWorld({ extensions: [agentExtension, threadsExtension] })
-    await w.spaces.create({ id: 'work', name: '工作' })
-    await w.sessions.create({ kind: 'project', workdir: w.workdir, title: '家里的项目' })
-    const office = await w.sessions.create({ kind: 'project', workdir: w.workdir, title: '公司的项目', spaceId: 'work' })
-    const imHome = await w.sessions.create({ channel: channel('wx-1') })
-    const imWork = await w.sessions.create({ channel: channel('wx-2'), spaceId: 'work' })
-    await say(w, imHome, '有哪些项目')
-    await say(w, imWork, '有哪些项目')
-    expect([(await projectsBlock(imHome)).includes('家里的项目'), (await projectsBlock(imHome)).includes('公司的项目')]).toEqual([true, false])
-    expect([(await projectsBlock(imWork)).includes('公司的项目'), (await projectsBlock(imWork)).includes('家里的项目')]).toEqual([true, false])
-
-    const byId = await w.sessions.create({ channel: channel('wx-3') })
-    await say(w, imHome, sendCall({ project: '公司的项目' }))
-    await say(w, byId, sendCall({ project: office.id }))
-    expect([...toolResults(await imHome.records()), ...toolResults(await byId.records())]).toEqual([
-      { ok: false, text: expect.stringMatching(/^工具执行失败:没有叫 公司的项目 的项目;现有的项目:家里的项目\(/) },
-      { ok: false, text: expect.stringMatching(new RegExp(`^工具执行失败:没有叫 ${office.id} 的项目;现有的项目:家里的项目\\(`)) },
-    ])
-    expect(office.fold().messages).toEqual([])
-
-    await say(w, imWork, sendCall({ project: '公司的项目' }))
-    expect(toolResults(await imWork.records())).toEqual([{ ok: true, text: '已转给 公司的项目,它的回复会自动发回这里' }])
-    await waitFor(() => office.fold().messages.some((message) => message.role === 'user'))
-  }, 20_000)
 })
 
 describe('agent 按空间', () => {

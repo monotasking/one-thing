@@ -55,7 +55,7 @@ afterEach(async () => {
 
 function toolkitOf(tool: Tool): Toolkit {
   return new Toolkit({
-    coreTools: [tool], deliverTools: [], texts, stages: new ExtensionHost({ clock, log: noopLogger, capabilities: [] }),
+    coreTools: [tool], threadTools: [], texts, stages: new ExtensionHost({ clock, log: noopLogger, capabilities: [] }),
     permissions: new PermissionDesk({ clock, log: noopLogger, machine: { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' }, settings: { get: () => ({ defaultYolo: false, commandRules: {} }), patch: () => Promise.resolve() } }),
     log: noopLogger, clock, signals: new SignalBus(), outputs: new ToolOutputs({ sessionsDir: path.join(root, 'sessions'), clock, log: noopLogger }), processGroups: { track: () => () => undefined }, calls,
   })
@@ -64,9 +64,9 @@ function toolkitOf(tool: Tool): Toolkit {
 function contextOf(signal: AbortSignal, detachable = true): ToolRunContext {
   return {
     sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 'wechat', messageId: 'w1' }, detachable, workdir: root, tools: ['slow'],
-    askPolicy: { wait: 'forever', unanswered: 'reject' }, signal, stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo: () => true,
-    loadTools: () => Promise.resolve(), postFileNotice: () => Promise.resolve(),
-    handles: { open: (draft) => { opened.push(draft(opened.length + 1)); return Promise.resolve(opened.length) }, read: () => Promise.resolve(null) },
+    fileWrites: true, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal, stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo: () => true,
+    loadTools: () => Promise.resolve(), exit: () => Promise.resolve(),
+    handles: { open: (draft) => { opened.push(draft(opened.length + 1)); return Promise.resolve(opened.length) }, read: () => Promise.resolve(null), write: () => Promise.reject(new Error('这里不写名字')) },
   }
 }
 
@@ -104,7 +104,7 @@ describe('工具调用有自己的寿命(task-model §2.5)', () => {
     expect(detached?.ok).toBe(true)
     expect(detached?.text).toBe(`还在跑,已 120 秒,记为 #1。结束时会告诉你;输出用 read #1 读。目前的输出:\n${Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n')}`)
     expect(opened).toMatchObject([{ source: { kind: 'call', ref: 's#1' }, label: 'slow {}' }])
-    expect(calls.find('s', 1)).toMatchObject({ state: 'running', toolId: 'slow', origin: { sessionId: 'wechat', messageId: 'w1' }, branchId: 'main' })
+    expect(calls.find('s', 1)).toMatchObject({ state: 'running', toolId: 'slow', branchId: 'main' })
     for (let line = 13; line <= 20; line++) tool.ctx?.output(`line ${line}\r\n`)
     tool.finish('跑完了')
     expect(await endedOf(1)).toEqual({ outcome: 'completed', code: null, summary: '跑完了' })
@@ -164,7 +164,7 @@ describe('工具调用有自己的寿命(task-model §2.5)', () => {
     for (let number = 1; number <= CALLS_PER_SESSION_LIMIT; number++) {
       const ended = { resolve: (_ending: CallEnding) => {} }
       const ending = new Promise<CallEnding>((resolve) => { ended.resolve = resolve })
-      calls.add({ sessionId: 's', number, label: 'x', toolId: 'slow', origin: { sessionId: 's', messageId: 'm' }, branchId: 'main', outputFile: '/x', startedAt: 0, queued: false, ending, stop: () => { ended.resolve({ ok: true, code: null, summary: '' }) }, remove: () => Promise.resolve() })
+      calls.add({ sessionId: 's', number, label: 'x', toolId: 'slow', branchId: 'main', outputFile: '/x', startedAt: 0, queued: false, ending, stop: () => { ended.resolve({ ok: true, code: null, summary: '' }) }, remove: () => Promise.resolve() })
     }
     const tool = new SlowTool()
     const { recorder, results } = recording()

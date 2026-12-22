@@ -1,4 +1,5 @@
-import type { HandleSourceRef } from '@onething/contract/session-records'
+import type { HandleSourceRef, NoticeAttachment } from '@onething/contract/session-records'
+import type { OpenName, TaskIdentity } from '@onething/contract/stages'
 import type { HandlePage, PageRequest } from './handle-page.js'
 
 export const FILE_LINES_DEFAULT_LIMIT = 400
@@ -27,6 +28,12 @@ export interface HandleState {
   readonly values?: Readonly<Record<string, string | number>>
 }
 
+export interface HandleWrite {
+  readonly text: string | null
+  readonly files: readonly NoticeAttachment[]
+  readonly caller: { readonly sessionId: string; readonly runId: string }
+}
+
 export interface HandleSource {
   readonly kind: string
   readonly unit: string
@@ -34,7 +41,14 @@ export interface HandleSource {
   extent(row: HandleRow): Promise<HandleExtent | null>
   read(row: HandleRow, from: number, count: number): Promise<readonly HandleItem[]>
   state?(row: HandleRow): HandleState | null
+  write?(row: HandleRow, input: HandleWrite): Promise<string>
 }
+
+export interface NamedHandle extends OpenName {
+  readonly source: HandleSourceRef
+}
+
+export type HandleNamer = (identity: TaskIdentity) => readonly NamedHandle[]
 
 export interface HandleDraft {
   readonly source: HandleSourceRef
@@ -54,15 +68,19 @@ export interface HandleReading {
 export interface HandleAccess {
   open(draft: (name: number) => HandleDraft): Promise<number>
   read(name: string, request: Omit<PageRequest, 'readThrough'>): Promise<HandleReading | null>
+  write(name: string, input: Omit<HandleWrite, 'caller'>): Promise<string>
 }
 
 export interface HandleSources {
   get(kind: string): HandleSource | null
   register(source: HandleSource): () => void
+  registerNamer(namer: HandleNamer): () => void
+  namesOf(identity: TaskIdentity): readonly NamedHandle[]
 }
 
 export function createHandleSources(initial: readonly HandleSource[]): HandleSources {
   const byKind = new Map<string, HandleSource>()
+  const namers = new Set<HandleNamer>()
   const sources: HandleSources = {
     get: (kind) => byKind.get(kind) ?? null,
     register: (source) => {
@@ -70,6 +88,11 @@ export function createHandleSources(initial: readonly HandleSource[]): HandleSou
       byKind.set(source.kind, source)
       return () => { if (byKind.get(source.kind) === source) byKind.delete(source.kind) }
     },
+    registerNamer: (namer) => {
+      namers.add(namer)
+      return () => { namers.delete(namer) }
+    },
+    namesOf: (identity) => [...namers].flatMap((namer) => namer(identity)),
   }
   for (const source of initial) sources.register(source)
   return sources

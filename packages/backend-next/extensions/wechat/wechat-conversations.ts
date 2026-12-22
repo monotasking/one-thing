@@ -1,8 +1,6 @@
 import { ContractError } from '@onething/contract/contract-define'
 import type { SessionCard } from '@onething/contract/session'
-import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import type { NoticePosted, SealedSessionRecord } from '@onething/contract/session-records'
-import { failureReply, finalTextOf } from '@onething/contract/session-turns'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 import { ASK_HANDLED_REPLY, ASK_REFUSED_REPLY, answeredReply, askPrompt, unknownNumberReply, whichPrompt, type ApprovalVerdict, type WechatApprovals } from './wechat-approvals.js'
 import { WECHAT_NEW_SESSION_KIND, wechatPayloadSchema, type WechatEvent, type WechatPayload } from './wechat-inbound.js'
@@ -19,7 +17,16 @@ type Notice = NoticePosted['data']
 
 type ApprovalAnswer = Exclude<ApprovalVerdict, { readonly kind: 'chat' }>
 
-const WATCHED: ReadonlySet<string> = new Set(['run/end', 'run/rejected', 'notice/posted', 'permission/answered'])
+interface PendingAsk {
+  readonly id: string
+  readonly sessionId: string
+  readonly requestId: string
+  readonly source: string
+  readonly effects: readonly string[]
+  readonly title: string
+}
+
+const WATCHED: ReadonlySet<string> = new Set(['notice/posted', 'permission/asked', 'permission/answered'])
 
 export interface WechatConversationsDeps {
   readonly api: ExtensionApi
@@ -39,19 +46,9 @@ function sessionGone(err: unknown): boolean {
   return err instanceof ContractError && err.code === 'SESSION_NOT_FOUND'
 }
 
-export function sourceOf(from: Notice['from']): string {
+export function sourceOf(from: Pick<Notice['from'], 'title'>): string {
   const title = from.title?.trim() ?? ''
   return title.length === 0 ? DEFAULT_SOURCE : title
-}
-
-export function noticeText(notice: Notice): string {
-  return `【${sourceOf(notice.from)}】\n${notice.text}`
-}
-
-export function noticeDrafts(notice: Notice): OutboxDraft[] {
-  const attachments = notice.kind === 'file' ? notice.attachments ?? [] : []
-  if (attachments.length === 0) return [{ kind: 'text', id: `notice:${notice.id}`, text: noticeText(notice) }]
-  return attachments.map((file, index): OutboxDraft => ({ kind: 'file', id: `notice:${notice.id}:${index}`, caption: index === 0 ? noticeText(notice) : '', file }))
 }
 
 export class WechatConversations {
@@ -129,40 +126,37 @@ export class WechatConversations {
       await this.deps.approvals.close(sessionId, record.data.requestId)
       return
     }
-    const peer = await this.peerOf(sessionId)
-    if (peer === null) return
+    const card = await this.cardOf(sessionId)
+    const peer = card?.channel?.peer.id
+    if (card === null || peer === undefined) return
     const through = this.deps.state.relayedThrough(sessionId)
     if (through !== null && record.seq <= through) return
-    await this.relay(sessionId, peer, record)
+    const pending = this.pendingOf(card, record)
+    if (pending !== null) await this.relay(peer, pending)
     await this.deps.state.setRelayed(sessionId, record.seq)
   }
 
-  private async relay(sessionId: string, peer: string, record: SealedSessionRecord): Promise<void> {
-    if (record.type === 'notice/posted') {
-      await this.relayNotice(peer, record.data)
-      return
+  private pendingOf(card: SessionCard, record: SealedSessionRecord): PendingAsk | null {
+    if (record.type === 'permission/asked') {
+      return { id: `ask:${card.id}:${record.data.requestId}`, sessionId: card.id, requestId: record.data.requestId, source: sourceOf({ title: card.title ?? undefined }), effects: record.data.effects, title: record.data.title }
     }
-    if (record.type !== 'run/end' && record.type !== 'run/rejected') return
-    const reply = await this.replyOf(sessionId, record)
-    if (reply !== null) await this.deps.outbox.enqueue(peer, { kind: 'text', id: `run:${sessionId}:${record.data.runId}`, text: reply })
+    if (record.type !== 'notice/posted' || record.data.kind !== 'permission') return null
+    const notice = record.data
+    if (notice.requestId === undefined) {
+      this.deps.api.log.warn('wechat permission notice without request id, skipped')
+      return null
+    }
+    return { id: `notice:${notice.id}`, sessionId: notice.from.sessionId, requestId: notice.requestId, source: sourceOf(notice.from), effects: notice.effects ?? [], title: notice.text }
   }
 
-  private async relayNotice(peer: string, notice: Notice): Promise<void> {
+  private async relay(peer: string, pending: PendingAsk): Promise<void> {
     const { api, approvals, outbox } = this.deps
-    if (notice.kind !== 'permission') {
-      for (const draft of noticeDrafts(notice)) await outbox.enqueue(peer, draft)
-      return
-    }
-    if (notice.requestId === undefined) {
-      api.log.warn('wechat permission notice without request id, skipped')
-      return
-    }
-    const { ask, numbered } = await approvals.add(peer, { sessionId: notice.from.sessionId, requestId: notice.requestId, source: sourceOf(notice.from), effects: notice.effects ?? [], title: notice.text })
+    const { ask, numbered } = await approvals.add(peer, { sessionId: pending.sessionId, requestId: pending.requestId, source: pending.source, effects: pending.effects, title: pending.title })
     if (ask.closed) {
       api.log.info('wechat ask already answered, prompt not sent')
       return
     }
-    await outbox.enqueue(peer, { kind: 'text', id: `notice:${notice.id}`, text: askPrompt(ask, numbered), ask: { sessionId: ask.sessionId, requestId: ask.requestId } })
+    await outbox.enqueue(peer, { kind: 'text', id: pending.id, text: askPrompt(ask, numbered), ask: { sessionId: ask.sessionId, requestId: ask.requestId } })
   }
 
   private async answer(peer: string, verdict: ApprovalAnswer): Promise<string> {
@@ -187,23 +181,8 @@ export class WechatConversations {
     return answered ? answeredReply(decision) : ASK_HANDLED_REPLY
   }
 
-  private async replyOf(sessionId: string, record: SealedSessionRecord): Promise<string | null> {
-    if (record.type === 'run/rejected') return failureReply(record.data.reason)
-    if (record.type !== 'run/end') return null
-    if (record.data.outcome === 'aborted') return failureReply('被中止了')
-    if (record.data.outcome === 'failed') return failureReply(record.data.error?.message ?? '原因不明')
-    const message = (await this.deps.api.sessions.get(sessionId)).messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant' && m.id === record.data.runId)
-    const text = message === undefined ? '' : finalTextOf(message)
-    if (text.trim().length === 0) {
-      this.deps.api.log.info('wechat reply empty, nothing sent', { sessionId, runId: record.data.runId })
-      return null
-    }
-    return text
-  }
-
-  private async peerOf(sessionId: string): Promise<string | null> {
-    const card = (await this.deps.api.sessions.list({ channel: { id: WECHAT_CHANNEL } })).find((c) => c.id === sessionId)
-    return card?.channel?.peer.id ?? null
+  private async cardOf(sessionId: string): Promise<SessionCard | null> {
+    return (await this.deps.api.sessions.list({ channel: { id: WECHAT_CHANNEL } })).find((c) => c.id === sessionId) ?? null
   }
 
   private cardsOf(peerId: string, spaceId: string): Promise<readonly SessionCard[]> {
@@ -213,7 +192,7 @@ export class WechatConversations {
   private async open(payload: WechatPayload): Promise<string> {
     const { api } = this.deps
     const { id, spaceId } = await this.deps.landing.create(async (spaceId) => (await api.sessions.create({
-      kind: 'chat',
+      kind: 'project',
       spaceId,
       title: `微信 · ${payload.name ?? payload.from}`,
       channel: { peer: { kind: 'user', id: payload.from, ...(payload.name === undefined ? {} : { name: payload.name }) } },

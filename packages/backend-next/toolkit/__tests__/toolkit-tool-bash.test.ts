@@ -29,7 +29,7 @@ afterEach(async () => {
 
 function countingHandles(): ToolContext['handles'] {
   const opened = { last: 0 }
-  return { open: (draft) => { opened.last += 1; draft(opened.last); return Promise.resolve(opened.last) }, read: () => Promise.resolve(null) }
+  return { open: (draft) => { opened.last += 1; draft(opened.last); return Promise.resolve(opened.last) }, read: () => Promise.resolve(null), write: () => Promise.reject(new Error('这里不写名字')) }
 }
 
 interface Run {
@@ -44,7 +44,7 @@ function context(patch: Partial<ToolContext> = {}): Run {
     signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
     output: (text) => { live.push(text) }, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const),
     text: () => { throw new Error('bash 跑的时候不读文字文件') },
-    loadTools: () => Promise.reject(new Error('bash 不加载工具')), askPermission: () => Promise.reject(new Error('bash 不在跑到一半时问人')), deliver: () => Promise.reject(new Error('bash 不交文件')),
+    loadTools: () => Promise.reject(new Error('bash 不加载工具')), askPermission: () => Promise.reject(new Error('bash 不在跑到一半时问人')), fileOf: () => Promise.reject(new Error('bash 不交文件')), exit: () => Promise.reject(new Error('不收场')), fileWrites: true,
     ...patch,
   }
   return { ctx, live }

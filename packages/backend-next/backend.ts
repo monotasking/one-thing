@@ -27,7 +27,7 @@ import { SignalBus } from '@onething/backend-next/signal'
 import { Spaces, spaceRoutes } from '@onething/backend-next/space'
 import { Storage } from '@onething/backend-next/storage'
 import { TaskTable, taskRoutes } from '@onething/backend-next/task'
-import { CORE_TOOLS, DELIVER_TOOLS, TOOLKIT_TEXT_FILES, ToolOutputs, Toolkit, outputHandleSource } from '@onething/backend-next/toolkit'
+import { CORE_TOOLS, THREAD_TOOLS, TOOLKIT_TEXT_FILES, ToolOutputs, Toolkit, outputHandleSource } from '@onething/backend-next/toolkit'
 import { backendRoutes } from './backend-routes.js'
 
 export interface AssembleOptions {
@@ -130,7 +130,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const coreTexts = await loadTexts({ dir: defaultTextsRoot(), names: [...TOOLKIT_TEXT_FILES, ...SESSION_TEXT_FILES], files: nodeFileAccess, log: log.child('texts'), onChanged: () => { sessions.invalidate() } })
   const outputs = new ToolOutputs({ sessionsDir: storage.pathOf('sessions'), clock, log: log.child('tool-outputs') })
   const toolkit = new Toolkit({
-    coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, texts: coreTexts, stages: host, permissions, log: log.child('toolkit'), clock, signals,
+    coreTools: CORE_TOOLS, threadTools: THREAD_TOOLS, texts: coreTexts, stages: host, permissions, log: log.child('toolkit'), clock, signals,
     outputs, processGroups: { track: (pgid) => processes.trackGroup(pgid) }, calls,
   })
   const executors = new ExecutorRegistry([localExecutor])
@@ -146,9 +146,10 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const extensionScopes = new ExtensionSpaceScopes({ log: log.child('extension-spaces') })
   spaces.registerContent({ name: 'extensions', open: (spaceId) => extensionScopes.openSpace(spaceId), remove: (spaceId) => extensionScopes.closeSpace(spaceId) })
+  const handleSources = createHandleSources([outputHandleSource(), callHandleSource(calls)])
   const sessions = await Sessions.open(storage, {
     spaces,
-    stages: host, texts: coreTexts, models, toolkit, permissions, executors, signals, calls, outputs, handleSources: createHandleSources([outputHandleSource(), callHandleSource(calls)]), defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
+    stages: host, texts: coreTexts, models, toolkit, permissions, executors, signals, calls, outputs, handleSources, defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
     defaultYolo: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID).defaultYolo,
   })
@@ -164,7 +165,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
-    spaces: extensionScopes, providers, providerHooks, credentials, balances, logins, http, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker, permissions,
+    spaces: extensionScopes, providers, providerHooks, credentials, balances, logins, http, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker, permissions, handles: handleSources,
     jobs: {
       start: (workflow, input, startOptions) => jobs.commands.start(workflow, input, startOptions),
       get: async (jobId) => (await jobs.get(jobId)).job,
@@ -202,7 +203,6 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   http.mount(taskRoutes(tasks), [taskContract])
   http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])
   await host.activateAll()
-  await sessions.recoverRelays()
   await jobs.recoverAll()
   void outputs.sweep()
   if (options.http !== false) {
@@ -215,7 +215,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
 async function wakeFor(sessions: Sessions, finished: readonly DetachedCall[], log: Logger): Promise<void> {
   const groups = new Map<string, DetachedCall[]>()
   for (const call of finished) {
-    const key = `${call.origin.sessionId}\u0000${call.branchId}`
+    const key = `${call.sessionId}\u0000${call.branchId}`
     groups.set(key, [...(groups.get(key) ?? []), call])
   }
   for (const group of groups.values()) {
@@ -223,7 +223,7 @@ async function wakeFor(sessions: Sessions, finished: readonly DetachedCall[], lo
     const latest = group[group.length - 1]
     try {
       const session = await sessions.open(first.sessionId)
-      await session.wake(group.map((call) => ({ number: call.number, label: call.label, ending: call.end?.summary ?? null })), latest.origin, latest.branchId)
+      await session.wake(group.map((call) => ({ number: call.number, label: call.label, ending: call.end?.summary ?? null })), latest.branchId)
     } catch (err) {
       log.warn('session was not woken after detached calls ended', { sessionId: first.sessionId, numbers: group.map((call) => call.number), err })
     }

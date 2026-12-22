@@ -14,7 +14,7 @@ const RETIRED = [
   { pattern: /\b(?:transform|transformSync|observe)\(\s*['"]environment['"]/g, instead: '阶段 settings 与 memory' },
   { pattern: /\.commands\.set(?:Model|Yolo|Workdir)\b/g, instead: '命令 session.configure,set 里写 model / yolo / workdir' },
   { pattern: /\btype:\s*['"]session\/(?:workdir|model|yolo)-changed['"]/g, productOnly: true, instead: '记录 session/configured(旧记录只读不写)' },
-  { pattern: /\bhistory_read\b/g, instead: '读主聊天用 read #0,读线程用 thread_read { thread, fromMessageId }' },
+  { pattern: /\bhistory_read\b/g, instead: '读主聊天用 read #0,读线程用 read #T<n>' },
   { pattern: /contract\/background\b|\bbackgroundContract\b/g, instead: '转到后台的调用在进程表里:task.list 的 call 行,停用 task.stop、清用 task.clear' },
   { pattern: /['"]background\.output['"]/g, instead: '调用的输出写进 outputs 里的文件(task 行的 output),模型用 read #号 读' },
   { pattern: /\bBackgroundCommands\b|\bBackgroundCommandFact\b/g, instead: 'process/process-calls.ts 的 DetachedCalls 与 contract/stages.ts 的 CallFact' },

@@ -7,16 +7,6 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { CommandRules, PermissionTable } from '@onething/backend-next/permission'
 import type { SessionOutputs } from './toolkit-outputs.js'
 
-export interface FileNotice {
-  readonly text: string
-  readonly attachments: readonly NoticeAttachment[]
-}
-
-export interface DeliveryRequest {
-  readonly path: string
-  readonly caption: string | null
-}
-
 export interface ToolContext {
   readonly sessionId: string
   readonly spaceId: string
@@ -24,6 +14,7 @@ export interface ToolContext {
   readonly callId: string
   readonly origin: SessionOrigin
   readonly workdir: string | null
+  readonly fileWrites: boolean
   readonly outputs: SessionOutputs
   readonly handles: HandleAccess
   readonly signal: AbortSignal
@@ -38,7 +29,8 @@ export interface ToolContext {
   text(key: string, values?: TextValues): string
   loadTools(names: readonly string[]): Promise<void>
   askPermission(title: string, effects?: readonly string[]): Promise<PermissionDecision>
-  deliver(request: DeliveryRequest): Promise<NoticeAttachment>
+  fileOf(path: string): Promise<NoticeAttachment>
+  exit(ok: boolean, summary: string): Promise<void>
 }
 
 export interface TableQuestion {
@@ -87,6 +79,10 @@ export abstract class Tool<Args = unknown> {
   abstract run(args: Args, ctx: ToolContext): Promise<ToolResultData>
 
   refusal(_workdir: string | null): string | null {
+    return null
+  }
+
+  refuseArgs(_args: Args, _place: Pick<ToolContext, 'workdir' | 'fileWrites'>): string | null {
     return null
   }
 

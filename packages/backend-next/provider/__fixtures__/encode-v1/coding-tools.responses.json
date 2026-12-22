@@ -1,6 +1,6 @@
 {
   "model": "m",
-  "instructions": "你是写代码的助手:先读再改,只改要改的那几行,改完跑测试。\n\n<tool-usage>\n[bash]\n- 每次都是新的 bash,从工作目录起跑,没有输入;调用之间 cd 和变量不保留。\n- 输出太长时只给头尾,完整输出存成文件,结果里给路径。\n- 命令不会因为跑得久被杀。等 120 秒还没完就转到后台:结果里给一个号 #N 和目前的输出,命令照跑,结束时会告诉你;输出用 read #N 读,要停用 stop。\n- wait 是这一次愿意等几秒(最多 600),不会自己结束的命令(开发服务器、watch)传 wait: 0,马上拿到号。\n- 命令结束时它起的其他进程会被清掉。\n\n[read]\npath 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。\n按行分页:offset 从 1 数,limit 缺省 400 行;一页另有 32KB 上限,先到哪个停在哪。\n每行前面是行号加一个 tab,不是文件内容。\n末尾一行说到没到文件末尾,没到就写着下一页的 offset。\n超过 2000 字符的行截断并注明总长;目录答「用 bash 的 ls」,二进制文件只答大小。\n读 #号:#0 按条(用户一句话,或你的一步),#1 这些按行;不写 offset 从上次读到的地方接着读,写 offset 只看不动位置,负数是最后几条。文件真叫 #1 就写 ./#1。\n\n[write]\n整份覆盖:content 就是写完后文件的全部内容,没有追加,也没有局部替换。\npath 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。文件不在就新建,缺的父目录一并建。\n改已有文件:先 read 读全,再整份写回;没改的部分照抄,read 加的行号不要抄进去。\n</tool-usage>\n\n<project-instructions>\n# 规矩\n测试用 vitest。\n</project-instructions>",
+  "instructions": "你是写代码的助手:先读再改,只改要改的那几行,改完跑测试。\n\n<tool-usage>\n[bash]\n- 每次都是新的 bash,从工作目录起跑,没有输入;调用之间 cd 和变量不保留。\n- 输出太长时只给头尾,完整输出存成文件,结果里给路径。\n- 命令不会因为跑得久被杀。等 120 秒还没完就转到后台:结果里给一个号 #N 和目前的输出,命令照跑,结束时会告诉你;输出用 read #N 读,要停用 stop。\n- wait 是这一次愿意等几秒(最多 600),不会自己结束的命令(开发服务器、watch)传 wait: 0,马上拿到号。\n- 命令结束时它起的其他进程会被清掉。\n\n[read]\npath 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。\n按行分页:offset 从 1 数,limit 缺省 400 行;一页另有 32KB 上限,先到哪个停在哪。\n每行前面是行号加一个 tab,不是文件内容。\n末尾一行说到没到文件末尾,没到就写着下一页的 offset。\n超过 2000 字符的行截断并注明总长;目录答「用 bash 的 ls」,二进制文件只答大小。\n读 #号:#0 按条(用户一句话,或你的一步),#1 这些按行;不写 offset 从上次读到的地方接着读,写 offset 只看不动位置,负数是最后几条。文件真叫 #1 就写 ./#1。\n\n[write]\n写文件:content 是文件的全部内容;path 相对工作目录或写绝对路径。改已有文件先 read 读全再整份写回,不抄行号。\n写 #名字(列在环境块里):content 是话,from 是交过去的文件,对方马上处理;写 #0 加 from 把文件放进对话。\n</tool-usage>\n\n<project-instructions>\n# 规矩\n测试用 vitest。\n</project-instructions>",
   "input": [
     {
       "type": "message",
@@ -108,28 +108,6 @@
     },
     {
       "type": "function",
-      "name": "send_file",
-      "description": "把工作目录里的一个文件交给发起这一轮的人(这一轮是从别的会话转来的活时,文件交回那个会话):path 相对工作目录,caption 是附带的一句话,不给就用文件名。只交普通文件,最大 20MB,解析符号链接后要仍在工作目录里;这一轮是本会话自己发起的就没有人可交,会被拒。",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string",
-            "description": "相对工作目录的路径"
-          },
-          "caption": {
-            "type": "string",
-            "description": "附带的一句话,不给就用文件名"
-          }
-        },
-        "required": [
-          "path"
-        ]
-      },
-      "strict": false
-    },
-    {
-      "type": "function",
       "name": "stop",
       "description": "停掉一个转到后台的调用(连同它起的整组进程)。id 写它的号,比如 #3。停掉的调用结束时不会再告诉你。",
       "parameters": {
@@ -148,21 +126,24 @@
     {
       "type": "function",
       "name": "write",
-      "description": "把文本整份写进一个文件,没有就建。",
+      "description": "写文件(整份覆盖),或写给一个 #名字。",
       "parameters": {
         "type": "object",
         "properties": {
           "path": {
             "type": "string",
-            "description": "相对工作目录的路径,或绝对路径"
+            "description": "路径或 #名字"
           },
           "content": {
             "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "要交过去的文件"
           }
         },
         "required": [
-          "path",
-          "content"
+          "path"
         ]
       },
       "strict": false

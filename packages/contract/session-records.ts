@@ -94,6 +94,8 @@ export type SessionConfigured = Rec<'session/configured', {
   readonly by: SettingBy
 }>
 export type SessionPinned = Rec<'session/pinned', { readonly pinned: boolean }>
+export type SessionExited = Rec<'session/exited', { readonly ok: boolean; readonly summary: string; readonly by: 'agent' | 'user' }>
+export type SessionReopened = Rec<'session/reopened', { readonly by: 'user' }>
 
 export type SessionCompacted = Rec<'session/compacted', { readonly throughMessageId: string; readonly summary: Inline; readonly by: `ext:${string}`; readonly reason?: string }>
 
@@ -104,7 +106,7 @@ export type MessageUser = Rec<'message/user', {
   readonly branchId: string
   readonly content: Inline
   readonly attachments: readonly Attachment[]
-  readonly source: 'user' | 'task' | `ext:${string}` | `job:${string}`
+  readonly source: 'user' | 'task' | `ext:${string}` | `job:${string}` | `session:${string}`
   readonly origin?: SessionOrigin
   readonly queuedFor?: string
 }>
@@ -237,7 +239,7 @@ export type ExtRecord = Rec<`ext/${string}`, unknown>
 
 export type SessionRecord =
   | LedgerOpened
-  | SessionCreated | SessionRenamed | SessionArchived | SessionDeleted | SessionWorkdirChanged | SessionModelChanged | SessionYoloChanged | SessionConfigured | SessionPinned | SessionCompacted
+  | SessionCreated | SessionRenamed | SessionArchived | SessionDeleted | SessionWorkdirChanged | SessionModelChanged | SessionYoloChanged | SessionConfigured | SessionPinned | SessionExited | SessionReopened | SessionCompacted
   | BranchCreated
   | MessageUser | MessageDeleted
   | RunStart | RunRejected | RunEnd | RunStageChanged
@@ -254,7 +256,7 @@ export type SealedSessionRecord = SessionRecord & { readonly seq: number; readon
 
 export const SESSION_RECORD_TYPES = [
   'ledger/opened',
-  'session/created', 'session/renamed', 'session/archived', 'session/deleted', 'session/workdir-changed', 'session/model-changed', 'session/yolo-changed', 'session/configured', 'session/pinned', 'session/compacted',
+  'session/created', 'session/renamed', 'session/archived', 'session/deleted', 'session/workdir-changed', 'session/model-changed', 'session/yolo-changed', 'session/configured', 'session/pinned', 'session/exited', 'session/reopened', 'session/compacted',
   'branch/created',
   'message/user', 'message/deleted',
   'run/start', 'run/rejected', 'run/end', 'run/stage-changed',

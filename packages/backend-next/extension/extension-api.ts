@@ -22,6 +22,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { ApiKeySource, ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace, Sealed, StorageGate } from '@onething/backend-next/storage'
 import { currentToolCall, outsideToolCall, type Tool, type ToolSelection, type ToolSet } from '@onething/backend-next/toolkit'
+import type { HandleNamer, HandleSource, HandleSources } from '@onething/backend-next/handle'
 import type { ChildHandle, ProcessRow, PtyHandle, PtyOptions, SpawnOptions, WorkerHandle, RunOptions, RunOutcome } from '@onething/backend-next/process'
 import type { PickHit, PickOptions, ReadingPack } from '@onething/backend-next/pick'
 import { canRead, type PermissionTable } from '@onething/backend-next/permission'
@@ -405,6 +406,7 @@ export interface ExtensionCollections {
   readonly jobs: JobCollection
   readonly pick: PickCollection
   readonly permissions: PermissionTables
+  readonly handles: HandleSources
 }
 
 export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
@@ -423,6 +425,7 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly settings: ExtensionSettingsApi
   readonly ledger: LedgerAccess
   readonly tools: { register(tool: Tool): () => void; registerSet(set: ToolSet): () => void; resolve(selection: readonly string[]): ToolSelection }
+  readonly handles: { registerSource(source: HandleSource): () => void; registerNamer(namer: HandleNamer): () => void }
   readonly models: ExtensionModelsApi
   readonly sessions: ExtensionSessionsApi<T>
   readonly signals: SignalEmitter
@@ -847,6 +850,23 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       },
       resolve: (selection) => wiring.collections().tools.resolve(selection),
     },
+    handles: {
+      registerSource: (source) => {
+        const unregister = wiring.collections().handles.register(source)
+        wiring.onDispose(unregister)
+        return unregister
+      },
+      registerNamer: (namer) => {
+        const collections = wiring.collections()
+        const unregister = collections.handles.registerNamer(namer)
+        wiring.onDispose(unregister)
+        collections.sessions.invalidate()
+        return () => {
+          unregister()
+          collections.sessions.invalidate()
+        }
+      },
+    },
     pick: {
       registerReadingPack: (pack) => {
         const unregister = wiring.collections().pick.registerReadingPack(pack, origin)
@@ -881,11 +901,12 @@ async function requireChannelOrigin(wiring: ExtensionApiWiring, sessions: Sessio
   const permission = folded.permissions.find((p) => p.requestId === requestId)
   if (permission === undefined) throw new ExtensionApiError(`会话 ${sessionId} 里没有权限请求 ${requestId}`)
   const run = folded.messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant' && m.id === permission.runId)
-  const originSessionId = run?.origin.sessionId ?? null
-  const channel = originSessionId === null ? null : (await sessions.fold(originSessionId).catch(() => null))?.meta.channel ?? null
-  if (channel === null || !wiring.channels.includes(channel.id)) {
-    throw new ExtensionApiError(`扩展 ${wiring.id} 不能答权限请求 ${requestId}:这一轮的来源会话 ${originSessionId ?? '(不明)'} ${channel === null ? '不是渠道会话' : `是渠道 ${channel.id} 的会话`},只有声明了那个渠道的扩展能经渠道答`)
+  const candidates = [...new Set([sessionId, folded.meta.parentSessionId, run?.origin.sessionId].filter((id): id is string => id !== undefined))]
+  for (const id of candidates) {
+    const channel = id === sessionId ? folded.meta.channel : (await sessions.fold(id).catch(() => null))?.meta.channel
+    if (channel !== undefined && wiring.channels.includes(channel.id)) return
   }
+  throw new ExtensionApiError(`扩展 ${wiring.id} 不能答权限请求 ${requestId}:会话 ${sessionId}、它的父会话与这一轮的来源会话都不是渠道 ${wiring.channels.join(', ')} 的会话,只有声明了那个渠道的扩展能经渠道答`)
 }
 
 async function noticeAttachmentsOf(extensionId: string, attachments: NonNullable<ExtensionNotice['attachments']>): Promise<NoticeAttachment[]> {

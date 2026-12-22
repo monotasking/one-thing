@@ -78,6 +78,12 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
     const input = c.req.valid('json')
     return c.json(await (await open(input.sessionId)).pin(input.pinned))
   })
+  app.post('/api/session/exit', zValidator('json', commands.exit.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    await (await open(input.sessionId)).exitAsThread(input.ok, input.summary ?? '', 'user')
+    return c.json({ exited: true as const })
+  })
+  app.post('/api/session/reopen', zValidator('json', commands.reopen.input, invalidInput), async (c) => c.json({ reopened: await (await open(c.req.valid('json').sessionId)).reopen() }))
   app.post('/api/session/delete', zValidator('json', commands.delete.input, invalidInput), async (c) => c.json(await sessions.delete(c.req.valid('json').sessionId)))
   app.post('/api/session/list', zValidator('json', queries.list.input, invalidInput), (c) => c.json(listPage(sessions, picker, c.req.valid('json'))))
   app.post('/api/session/get', zValidator('json', queries.get.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).fold()))

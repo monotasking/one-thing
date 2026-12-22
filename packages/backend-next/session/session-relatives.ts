@@ -1,0 +1,70 @@
+import type { FoldedMeta, FoldedSession } from '@onething/contract/session-fold'
+import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
+import type { TaskIdentity } from '@onething/contract/stages'
+import type { ExtensionTexts } from '@onething/backend-next/extension'
+import type { HandleNamer, HandleSource, HandleWrite, NamedHandle } from '@onething/backend-next/handle'
+import { CONVERSATION_DEFAULT_LIMIT, conversationSource, SESSION_HANDLES_TEXT_FILE } from './session-handles.js'
+import type { SessionIndexRow } from './session-index.js'
+import type { MessageSource, SendResult } from './session-delivery.js'
+
+export const RELATIVE_KIND = 'session'
+export const PARENT_NAME = '项目'
+
+export interface RelativeSend {
+  readonly text: string
+  readonly attachments: readonly { readonly path: string }[]
+  readonly source: MessageSource
+}
+
+export interface RelativesDeps {
+  readonly rows: () => readonly SessionIndexRow[]
+  readonly fold: (sessionId: string) => Promise<FoldedSession>
+  readonly identity: (sessionId: string) => Promise<TaskIdentity>
+  readonly namesOf: (identity: TaskIdentity) => readonly NamedHandle[]
+  readonly send: (sessionId: string, input: RelativeSend) => Promise<SendResult>
+  readonly texts: ExtensionTexts
+}
+
+export function threadName(ordinal: number | undefined): string {
+  return `T${ordinal ?? '?'}`
+}
+
+export function relativeNames(rows: () => readonly SessionIndexRow[]): HandleNamer {
+  return (identity) => {
+    const live = rows().filter((row) => !row.meta.deleted)
+    const parent = identity.parentId === null ? null : live.find((row) => row.meta.id === identity.parentId) ?? null
+    const children = live.filter((row) => row.meta.parentSessionId === identity.id).sort((a, b) => (a.meta.ordinal ?? 0) - (b.meta.ordinal ?? 0))
+    return [
+      ...(parent === null ? [] : [{ name: PARENT_NAME, label: `project "${parent.meta.title ?? parent.meta.id}"`, read: false, write: true, state: null, source: { kind: RELATIVE_KIND, ref: parent.meta.id } }]),
+      ...children.map((row) => ({ name: threadName(row.meta.ordinal), label: `thread "${row.meta.title ?? row.meta.id}"`, read: true, write: true, state: exitState(row.meta), source: { kind: RELATIVE_KIND, ref: row.meta.id } })),
+    ]
+  }
+}
+
+function exitState(meta: FoldedMeta): string | null {
+  if (meta.exit === undefined) return null
+  return `${meta.exit.ok ? 'exited ok' : 'exited, could not finish'}: ${meta.exit.summary.split('\n')[0]}`
+}
+
+export function relativeSource(deps: RelativesDeps): HandleSource {
+  const source = async (ref: string): Promise<HandleSource> => conversationSource(await deps.fold(ref), ROOT_BRANCH_ID)
+  return {
+    kind: RELATIVE_KIND,
+    unit: '条',
+    defaultLimit: CONVERSATION_DEFAULT_LIMIT,
+    extent: async (row) => (await source(row.source.ref)).extent(row),
+    read: async (row, from, count) => (await source(row.source.ref)).read(row, from, count),
+    write: async (row, input) => written(deps, row.name, row.source.ref, input),
+  }
+}
+
+async function written(deps: RelativesDeps, name: string, targetId: string, input: HandleWrite): Promise<string> {
+  const say = (key: string): string => deps.texts.section(SESSION_HANDLES_TEXT_FILE, key, { name })
+  if ((input.text ?? '').trim().length === 0 && input.files.length === 0) throw new Error(say('session-empty'))
+  const target = await deps.identity(targetId)
+  const callerName = deps.namesOf(target).find((entry) => entry.source.kind === RELATIVE_KIND && entry.source.ref === input.caller.sessionId)?.name ?? input.caller.sessionId
+  const header = deps.texts.section(SESSION_HANDLES_TEXT_FILE, 'written-header', { name: callerName })
+  const text = [header, ...(input.text === null ? [] : [input.text])].join('\n')
+  const sent = await deps.send(targetId, { text, attachments: input.files.map((file) => ({ path: file.path })), source: `session:${input.caller.sessionId}` })
+  return say(sent.steered ? 'session-steered' : sent.queued ? 'session-queued' : 'session-started')
+}

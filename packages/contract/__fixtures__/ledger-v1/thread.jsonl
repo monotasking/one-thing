@@ -5,3 +5,6 @@
 {"seq": 5, "time": 7004, "type": "part/end", "data": {"runId": "r1", "requestIndex": 0, "partIndex": 0, "kind": "text", "content": "连接池上限是 5,高峰时排队超时。", "startedAt": 7003, "endedAt": 7004}}
 {"seq": 6, "time": 7005, "type": "request/response", "data": {"runId": "r1", "requestIndex": 0, "usage": {"inputTokens": 40, "outputTokens": 12}, "finish": "stop"}}
 {"seq": 7, "time": 7006, "type": "run/end", "data": {"runId": "r1", "outcome": "completed"}}
+{"seq": 8, "time": 7007, "type": "session/exited", "data": {"ok": true, "summary": "连接池上限调到 20,压测不再超时。", "by": "agent"}}
+{"seq": 9, "time": 7008, "type": "session/reopened", "data": {"by": "user"}}
+{"seq": 10, "time": 7009, "type": "session/exited", "data": {"ok": false, "summary": "要改线上配置,等人拍。", "by": "user"}}

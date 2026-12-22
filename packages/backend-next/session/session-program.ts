@@ -22,7 +22,7 @@ export function sessionProgram(sessions: SessionProgramSource): TaskProgram {
       for (const { meta } of sessions.list()) {
         if (meta.deleted) continue
         const session = await sessions.alreadyOpen(meta.id)
-        const own = session === null ? [sleepingRow(meta)] : sessionRowsOf(session.fold())
+        const own = session === null ? [closedRow(meta)] : sessionRowsOf(session.fold())
         if (!meta.archived || own.some((row) => row.state !== 'sleeping')) rows.push(...own)
       }
       return rows
@@ -53,9 +53,23 @@ function branchRowOf(fold: FoldedSession, branchId: string): TaskRow {
   const own = branchId === ROOT_BRANCH_ID ? base : { ...base, id: `${meta.id}/${branchId}`, parentId: meta.id }
   const run = fold.messages.filter((message): message is FoldedAssistantMessage => message.role === 'assistant' && message.branchId === branchId).at(-1)
   if (meta.deleted) return { ...own, state: 'ended', end: endOf(run), endedAt: meta.updatedAt }
+  if (branchId === ROOT_BRANCH_ID && run?.status !== 'streaming') {
+    const exited = exitedRow(own, meta)
+    if (exited !== null) return exited
+  }
   if (run === undefined || run.status !== 'streaming') return { ...own, end: endOf(run) }
   const waitingOn = waitingOnOf(fold, run)
   return { ...own, state: waitingOn === null ? 'running' : 'waiting', waitingOn, doing: doingOf(run) }
+}
+
+function closedRow(meta: FoldedMeta): TaskRow {
+  const row = sleepingRow(meta)
+  return exitedRow(row, meta) ?? row
+}
+
+function exitedRow(row: TaskRow, meta: FoldedMeta): TaskRow | null {
+  if (meta.exit === undefined) return null
+  return { ...row, state: 'ended', end: { outcome: meta.exit.ok ? 'completed' : 'failed', code: meta.exit.ok ? 0 : 1, summary: meta.exit.summary }, endedAt: meta.exit.time }
 }
 
 function sleepingRow(meta: FoldedMeta): TaskRow {

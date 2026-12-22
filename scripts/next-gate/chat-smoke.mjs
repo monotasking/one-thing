@@ -78,7 +78,6 @@ const children = (pid) => { const r = spawnSync('pgrep', ['-P', String(pid)], { 
 const executableOf = (pid) => (process.platform === 'linux' ? readlinkSync(`/proc/${pid}/exe`) : spawnSync('lsof', ['-a', '-p', String(pid), '-d', 'txt', '-Fn'], { encoding: 'utf8' }).stdout.split('\n').find((line) => line.startsWith('n'))?.slice(1))
 function watchStream(discovery) {
   const controller = new AbortController()
-  const signals = []
   const jobFrames = []
   let markReady = () => {}
   const ready = new Promise((resolve) => { markReady = resolve })
@@ -94,12 +93,11 @@ function watchStream(discovery) {
         if (data.length === 0) continue
         const frame = JSON.parse(data)
         if (frame.kind === 'ready') markReady()
-        if (frame.kind === 'signal' && frame.name === 'threads.status') signals.push(frame.payload)
         if (frame.kind === 'job') jobFrames.push(frame)
       }
     }
   })().catch(() => { markReady() })
-  return { ready, signals, jobFrames, stop: () => { controller.abort(); return pump } }
+  return { ready, jobFrames, stop: () => { controller.abort(); return pump } }
 }
 
 try {
@@ -212,10 +210,10 @@ try {
     check('⑤ 不带 --workdir 建的会话 kind=chat、workdir 空、一轮 completed', plain.code === 0 && plainCard?.meta?.kind === 'chat' && plainCard?.meta?.settings?.workdir === undefined && recordsOf(plain.lines).at(-1)?.data.outcome === 'completed', `code=${plain.code} meta=${JSON.stringify(plainCard?.meta)}`)
     const plainRecipe = (cli('session', 'ledger', `sessionId=${plainId}`).lines[0]?.records ?? []).find((r) => r.type === 'request/recipe')
     const plainTools = (plainRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
-    check('⑤ chat 会话那一轮的工具段为空(agent 扩展的内置 chat 缺省 agent 不挑工具)', JSON.stringify(plainTools) === JSON.stringify([]), JSON.stringify(plainTools))
+    check('⑤ chat 会话那一轮的工具段只有内置 chat 缺省 agent 挑的网络那几只:deep_search, ocr, web_fetch, web_search', JSON.stringify(plainTools) === JSON.stringify(['deep_search', 'ocr', 'web_fetch', 'web_search']), JSON.stringify(plainTools))
     const codingRecipe = (cli('session', 'ledger', `sessionId=${sessionId}`).lines[0]?.records ?? []).find((r) => r.type === 'request/recipe')
     const codingTools = (codingRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
-    check('⑤ coding 会话那一轮的工具段是内置 coding 缺省 agent 挑的 local 与 deliver 两个集合、按 id 排序:bash, read, send_file, write(还没有按需工具,挑了的 tools_load 不进面)', JSON.stringify(codingTools) === JSON.stringify(['bash', 'read', 'send_file', 'write']), JSON.stringify(codingTools))
+    check('⑤ coding 会话那一轮的工具段是内置 coding 缺省 agent 挑的 local 与网络集合加核心常驻的 stop、按 id 排序(还没有按需工具,挑了的 tools_load 不进面)', JSON.stringify(codingTools) === JSON.stringify(['bash', 'deep_search', 'ocr', 'read', 'stop', 'web_fetch', 'web_search', 'write']), JSON.stringify(codingTools))
     const rejected = cli('session', 'create', 'kind=coding')
     check('⑤ coding 不带 workdir 被拒:退出码 1、错误码 CODING_WITHOUT_WORKDIR、列表里没有多出会话', rejected.code === 1 && rejected.lines[0]?.error?.code === 'CODING_WITHOUT_WORKDIR' && cli('session', 'list').lines[0]?.items?.every((item) => item.kind === 'chat' || item.kind === 'coding'), rejected.raw)
     const switched = cli('chat', '--coding', '修一下登录', '--workdir', path.relative(process.cwd(), workdir))
@@ -396,31 +394,31 @@ try {
       const projectId = cli('session', 'create', 'kind=project', `workdir=${workdir}`, 'title=冒烟项目').lines[0]?.id
       const opened = cli('chat', '--session', projectId, '!tool thread_open {"title":"修登录","instructions":"看附件"}')
       const openResult = recordsOf(opened.lines).find((r) => r.type === 'toolCall/result')
-      const boardOf = () => cli('threads', 'board', `sessionId=${projectId}`).lines[0]
-      const t1 = boardOf()?.threads?.find((row) => row.ordinal === 1)
-      check('⑦ project 会话里 thread_open:工具 ok、结果带短号 T1 与会话 id、提醒不用等;看板里有 T1', opened.code === 0 && openResult?.data.ok === true && t1 !== undefined && openResult.data.result.text.includes('T1') && openResult.data.result.text.includes(t1.id) && openResult.data.result.text.includes('不用等'), `${JSON.stringify(openResult?.data)}\n${opened.raw.slice(-400)}`)
+      const childrenOf = () => cli('task', 'list', `parentId=${projectId}`).lines[0]?.items ?? []
+      const threadCards = () => (cli('session', 'list').lines[0]?.items ?? []).filter((c) => c.parentSessionId === projectId)
+      const t1 = threadCards().find((c) => c.ordinal === 1)
+      check('⑦ project 会话里 thread_open:工具 ok、结果写 #T1、提醒不用等;进程表里项目底下有 T1', opened.code === 0 && openResult?.data.ok === true && t1 !== undefined && openResult.data.result.text.includes('#T1') && openResult.data.result.text.includes('不用等') && childrenOf().some((row) => row.id === t1.id), `${JSON.stringify(openResult?.data)}\n${opened.raw.slice(-400)}`)
       const projectRecipe = (cli('session', 'ledger', `sessionId=${projectId}`).lines[0]?.records ?? []).find((r) => r.type === 'request/recipe')
       const projectTools = (projectRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
-      check('⑦ project 会话那一轮的工具段是内置 project agent 挑的:有 thread_open 与 read,不含 write / bash', projectTools.includes('thread_open') && projectTools.includes('read') && !projectTools.includes('write') && !projectTools.includes('bash'), JSON.stringify(projectTools))
-      const t1Signals = () => stream.signals.filter((s) => s.threadId === t1?.id).map((s) => s.status)
-      await waitUntil(() => t1Signals().lastIndexOf('idle') > t1Signals().indexOf('running') && t1Signals().includes('running'))
-      const row = boardOf()?.threads?.find((r) => r.ordinal === 1)
-      check('⑦ T1 先 running 后 idle:SSE 上的 threads.status 依次有 running、idle,看板最后是 idle', row?.status === 'idle' && t1Signals().indexOf('running') >= 0 && t1Signals().lastIndexOf('idle') > t1Signals().indexOf('running'), `${JSON.stringify(row)} ${JSON.stringify(t1Signals())}`)
-      const blocked = cli('chat', '--session', t1?.id, '!tool thread_blocked {"reason":"要你定用哪个库"}')
-      const blockedRow = boardOf()?.threads?.find((r) => r.ordinal === 1)
-      await waitUntil(() => stream.signals.some((s) => s.threadId === t1?.id && s.status === 'blocked'))
-      check('⑦ 在 T1 里 thread_blocked:看板 T1 为 blocked 带原因、SSE 上有 blocked 信号', blocked.code === 0 && blockedRow?.status === 'blocked' && blockedRow.reason === '要你定用哪个库' && stream.signals.some((s) => s.threadId === t1?.id && s.status === 'blocked' && s.reason === '要你定用哪个库'), `${JSON.stringify(blockedRow)} ${JSON.stringify(stream.signals)}\n${blocked.raw.slice(-400)}`)
+      check('⑦ project 会话那一轮的工具段是内置 project agent 挑的:read、thread_open、write 加网络那几只,不含 bash', JSON.stringify(projectTools) === JSON.stringify(['deep_search', 'ocr', 'read', 'thread_open', 'web_fetch', 'web_search', 'write']), JSON.stringify(projectTools))
+      const t1Row = () => childrenOf().find((row) => row.id === t1?.id)
+      await waitUntil(() => t1Row()?.state === 'sleeping')
+      check('⑦ T1 跑完那一轮后在进程表里睡着(sleeping)', t1Row()?.state === 'sleeping', JSON.stringify(t1Row()))
+      const blocked = cli('chat', '--session', t1?.id, '!tool exit {"ok":false,"summary":"要你定用哪个库"}')
+      const blockedRow = t1Row()
+      const t1Records = cli('session', 'ledger', `sessionId=${t1?.id}`).lines[0]?.records ?? []
+      check('⑦ 在 T1 里 exit 没成:进程表 T1 为 ended、failed、带原因;账本有 session/exited(by agent)', blocked.code === 0 && blockedRow?.state === 'ended' && blockedRow.end?.outcome === 'failed' && blockedRow.end.summary === '要你定用哪个库' && t1Records.some((r) => r.type === 'session/exited' && r.data.ok === false && r.data.by === 'agent'), `${JSON.stringify(blockedRow)}\n${blocked.raw.slice(-400)}`)
       const t2Id = cli('session', 'create', 'kind=coding', `parentSessionId=${projectId}`, 'title=补测试').lines[0]?.id
-      const done = cli('chat', '--session', t2Id, '!tool thread_done {"summary":"补好了。三条都过。"}')
-      const doneRow = boardOf()?.threads?.find((r) => r.id === t2Id)
-      check('⑦ 在 T2 里 thread_done:看板 T2 为 completed 带摘要', done.code === 0 && doneRow?.ordinal === 2 && doneRow.status === 'completed' && doneRow.summary === '补好了。三条都过。', `${JSON.stringify(doneRow)}\n${done.raw.slice(-400)}`)
-      const reopened = cli('threads', 'setStatus', `threadId=${t2Id}`, 'state=reopened')
-      check('⑦ threads setStatus reopened:T2 回到 idle', reopened.code === 0 && reopened.lines[0]?.thread?.status === 'idle', reopened.raw)
+      const done = cli('chat', '--session', t2Id, '!tool exit {"ok":true,"summary":"补好了。三条都过。"}')
+      const doneRow = childrenOf().find((row) => row.id === t2Id)
+      check('⑦ 在 T2 里 exit 成了:进程表 T2 为 ended、completed、带摘要', done.code === 0 && doneRow?.state === 'ended' && doneRow.end?.outcome === 'completed' && doneRow.end.summary === '补好了。三条都过。', `${JSON.stringify(doneRow)}\n${done.raw.slice(-400)}`)
+      const reopened = cli('session', 'reopen', `sessionId=${t2Id}`)
+      check('⑦ session reopen:T2 回到 sleeping', reopened.code === 0 && reopened.lines[0]?.reopened === true && childrenOf().find((row) => row.id === t2Id)?.state === 'sleeping', reopened.raw)
       const strayChat = cli('chat', '!tool thread_open {"title":"x","instructions":"y"}')
       const strayResult = recordsOf(strayChat.lines).find((r) => r.type === 'toolCall/result')
       check('⑦ chat 会话里 thread_open:工具结果 ok=false、轮照常收场', strayChat.code === 0 && strayResult?.data.ok === false && recordsOf(strayChat.lines).at(-1)?.data.outcome === 'completed', `${JSON.stringify(strayResult?.data)}\n${strayChat.raw.slice(-400)}`)
-      const notProject = cli('threads', 'board', `sessionId=${t2Id}`)
-      check('⑦ 对线程查看板:退出码 1、错误码 NOT_A_PROJECT', notProject.code === 1 && notProject.lines[0]?.error?.code === 'NOT_A_PROJECT', notProject.raw)
+      const notThread = cli('session', 'exit', `sessionId=${projectId}`, 'ok=true')
+      check('⑦ 对项目 session exit:退出码 1、错误码 NOT_A_THREAD', notThread.code === 1 && notThread.lines[0]?.error?.code === 'NOT_A_THREAD', notThread.raw)
     } finally {
       stream.stop()
     }
@@ -1205,6 +1203,8 @@ try {
       const wechatSessions = () => cli('session', 'list', '--input', JSON.stringify({ channel: { id: 'wechat' } })).lines[0]?.items ?? []
       const wechatEvents = () => (cli('inbox', 'list', 'limit=200').lines[0]?.items ?? []).filter((record) => record.type === 'event/received' && record.data.source === 'ext:wechat')
       const wechatStatus = () => cli('wechat', 'status').lines[0]
+      const wxSay = (text, from) => `!tool write ${JSON.stringify(from === undefined ? { path: '#微信', content: text } : { path: '#微信', content: text, from })}\n!tool read {"path":"#0","offset":1,"limit":1}`
+      const userTexts = (id) => (cli('session', 'ledger', `sessionId=${id}`).lines[0]?.records ?? []).filter((r) => r.type === 'message/user').map((r) => JSON.stringify(r.data.content))
       const storeFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? storeFiles(path.join(dir, entry.name)) : [path.join(dir, entry.name)]))
       env.ONETHING_NEXT_WECHAT_ILINK_BASE = ilinkBase
       cli('backend', 'stop')
@@ -1234,49 +1234,53 @@ try {
         `${JSON.stringify(wechatEvents())}\n${JSON.stringify(wechatSessions())}`)
       const allowed = cli('settings', 'patch', 'id=wechat', 'patch={"allowlist":["wx-smoke"]}')
       const longText = `${'长'.repeat(1500)}。${'短'.repeat(800)}`
-      await ilinkControl({ deliver: [wechatMessage(2, longText)] })
+      await ilinkControl({ deliver: [wechatMessage(2, wxSay(longText))] })
       const firstReply = await pollFor(() => (sentToWechat().length >= 2 ? sentToWechat() : null))
       const firstSessions = wechatSessions()
       const firstSession = firstSessions[0]
-      check('⑯ 把联系人加进白名单再投一条(2300 多字):收件账本有这一条,建了一个渠道为微信的 chat 会话(标题「微信 · 冒烟联系人」);假服务商的回显经 sendmessage 发回、带那条消息的 context_token、按 2000 字分成两段(在句号处切)',
-        allowed.code === 0 && wechatEvents().length === 1 && firstSessions.length === 1 && firstSession?.kind === 'chat' && firstSession.title === '微信 · 冒烟联系人'
+      check('⑯ 把联系人加进白名单再投一条(2300 多字):收件账本有这一条,建了一个渠道为微信的项目会话(标题「微信 · 冒烟联系人」);模型 write #微信 的那段话经 sendmessage 发回、带那条消息的 context_token、按 2000 字分成两段(在句号处切),这一轮最后那段话不发',
+        allowed.code === 0 && wechatEvents().length === 1 && firstSessions.length === 1 && firstSession?.kind === 'project' && firstSession.title === '微信 · 冒烟联系人'
           && firstSession.channel?.id === 'wechat' && firstSession.channel.peer.id === 'wx-smoke'
           && firstReply?.length === 2 && firstReply.every((entry) => entry.to === 'wx-smoke' && entry.contextToken === 'smoke-ctx-2' && entry.bearer === true)
-          && firstReply.map((entry) => entry.text).join('') === `echo(1): ${longText}` && firstReply[0].text.endsWith('。') && firstReply.every((entry) => Array.from(entry.text).length <= 2000),
+          && firstReply.map((entry) => entry.text).join('') === longText && firstReply[0].text.endsWith('。') && firstReply.every((entry) => Array.from(entry.text).length <= 2000),
         `${JSON.stringify(firstSessions)}\n${JSON.stringify((firstReply ?? sentToWechat()).map((entry) => ({ ...entry, text: `${entry.text.slice(0, 20)}…(${entry.text.length})` })))}`)
       await ilinkControl({ deliver: [wechatMessage(3, '新会话')] })
       const opened = await pollFor(() => sentToWechat().find((entry) => entry.text === '已开新会话') ?? null)
-      await ilinkControl({ deliver: [wechatMessage(4, '新会话之后的一句')] })
-      const intoNew = await pollFor(() => sentToWechat().find((entry) => entry.text.includes('新会话之后的一句')) ?? null)
+      await ilinkControl({ deliver: [wechatMessage(4, wxSay('新会话之后的一句'))] })
+      const intoNew = await pollFor(() => sentToWechat().find((entry) => entry.text === '新会话之后的一句') ?? null)
       const twoSessions = wechatSessions()
       const newest = twoSessions.find((card) => card.id !== firstSession?.id)
-      check('⑯ 再投「新会话」:回「已开新会话」(带那条的 context_token),另起一个会话、旧的留着;后续消息进新会话(回显计数从 1 起)',
-        opened?.contextToken === 'smoke-ctx-3' && twoSessions.length === 2 && newest !== undefined && intoNew?.text === 'echo(1): 新会话之后的一句' && intoNew.contextToken === 'smoke-ctx-4',
+      check('⑯ 再投「新会话」:回「已开新会话」(带那条的 context_token),另起一个会话、旧的留着;后续消息进新会话',
+        opened?.contextToken === 'smoke-ctx-3' && twoSessions.length === 2 && newest !== undefined && intoNew?.contextToken === 'smoke-ctx-4' && userTexts(newest.id).some((t) => t.includes('新会话之后的一句')) && !userTexts(firstSession?.id).some((t) => t.includes('新会话之后的一句')),
         `${JSON.stringify(twoSessions)}\n${JSON.stringify(sentToWechat().slice(2))}`)
+      const sentBeforeDesktop = sentToWechat().length
       const desktop = cli('chat', '--session', newest?.id, '桌面上打的一句')
-      const desktopReply = await pollFor(() => sentToWechat().find((entry) => entry.text === 'echo(2): 桌面上打的一句') ?? null)
-      check('⑯ 在桌面(CLI chat --session <微信会话>)打一句:这一轮 completed,模型的回复也发回微信(带对方最近一条消息的 context_token),桌面打的那句本身没发',
-        desktop.code === 0 && recordsOf(desktop.lines).at(-1)?.data.outcome === 'completed' && desktopReply?.contextToken === 'smoke-ctx-4' && !sentToWechat().some((entry) => entry.text === '桌面上打的一句'),
+      await sleep(1_000)
+      const silent = sentToWechat().length === sentBeforeDesktop
+      const desktopWrite = cli('chat', '--session', newest?.id, wxSay('桌面上让它写的一句'))
+      const desktopReply = await pollFor(() => sentToWechat().find((entry) => entry.text === '桌面上让它写的一句') ?? null)
+      check('⑯ 在桌面(CLI chat --session <微信会话>)打一句:这一轮 completed,模型没写 #微信 就什么都不发(不自动回);再让它 write #微信,那句发回微信(带对方最近一条消息的 context_token)',
+        desktop.code === 0 && recordsOf(desktop.lines).at(-1)?.data.outcome === 'completed' && silent && desktopWrite.code === 0 && desktopReply?.contextToken === 'smoke-ctx-4' && !sentToWechat().some((entry) => entry.text.includes('桌面上打的一句')),
         `${desktop.raw.slice(-400)}\n${JSON.stringify(sentToWechat().slice(-2))}`)
       const wechatTask = cli('task', 'describe', `id=${newest?.id}`).lines[0]
       const wechatRecipe = (cli('session', 'ledger', `sessionId=${newest?.id}`).lines[0]?.records ?? []).filter((r) => r.type === 'request/recipe').at(-1)
       const wechatTools = (wechatRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
-      check('⑯ 这个会话走 agent 的 channel 那一格:设置里没有任何本机工具、只有 project_send,channel 是微信;最近一次请求的工具段也只有 project_send',
-        JSON.stringify(wechatTask?.settings?.tools) === '["project_send"]' && newest?.channel?.id === 'wechat' && wechatRecipe !== undefined && JSON.stringify(wechatTools) === '["project_send"]',
+      check('⑯ 这个会话走 agent 的 channel 那一格:设置里没有 bash 与本机工具集合,channel 是微信;最近一次请求的工具段与项目相同:read、thread_open、write 加网络那几只',
+        Array.isArray(wechatTask?.settings?.tools) && !wechatTask.settings.tools.includes('bash') && !wechatTask.settings.tools.includes('local') && newest?.channel?.id === 'wechat' && wechatRecipe !== undefined && JSON.stringify(wechatTools) === '["deep_search","ocr","read","thread_open","web_fetch","web_search","write"]',
         `${JSON.stringify({ tools: wechatTask?.settings?.tools, channel: newest?.channel })} ${JSON.stringify(wechatTools)}`)
       cli('spaces', 'create', 'id=smoke-wx', 'name=微信空间')
       const wxSpaceSet = cli('settings', 'patch', 'id=wechat', 'patch={"space":"smoke-wx"}')
-      await ilinkControl({ deliver: [wechatMessage(5, '换空间之后的一句')] })
-      const intoSpace = await pollFor(() => sentToWechat().find((entry) => entry.text.includes('换空间之后的一句')) ?? null)
+      await ilinkControl({ deliver: [wechatMessage(5, wxSay('换空间之后的一句'))] })
+      const intoSpace = await pollFor(() => sentToWechat().find((entry) => entry.text === '换空间之后的一句') ?? null)
       const spacedWechat = cli('session', 'list', '--input', JSON.stringify({ channel: { id: 'wechat' }, spaceId: 'smoke-wx' })).lines[0]?.items ?? []
       const statusInSpace = wechatStatus()
       const wxBack = cli('settings', 'patch', 'id=wechat', 'patch={"space":"default"}')
-      await ilinkControl({ deliver: [wechatMessage(6, '换回来之后的一句')] })
-      const backReply = await pollFor(() => sentToWechat().find((entry) => entry.text.includes('换回来之后的一句')) ?? null)
+      await ilinkControl({ deliver: [wechatMessage(6, wxSay('换回来之后的一句'))] })
+      const backReply = await pollFor(() => sentToWechat().find((entry) => entry.text === '换回来之后的一句') ?? null)
       const wxSpaceDeleted = cli('spaces', 'delete', '--space', 'smoke-wx')
-      check('⑯ wechat.space 改成新空间 smoke-wx 当场生效:同一位联系人下一句进 smoke-wx 里新建的会话(回显从 1 数起),status.space 是它;改回 default 又进他在缺省空间的那个会话(回显接着数)',
-        wxSpaceSet.code === 0 && intoSpace?.text === 'echo(1): 换空间之后的一句' && spacedWechat.length === 1 && spacedWechat[0].channel?.peer?.id === 'wx-smoke' && statusInSpace?.space === 'smoke-wx' && statusInSpace.spaceProblem === null
-          && wxBack.code === 0 && backReply?.text === 'echo(3): 换回来之后的一句' && wxSpaceDeleted.code === 0,
+      check('⑯ wechat.space 改成新空间 smoke-wx 当场生效:同一位联系人下一句进 smoke-wx 里新建的会话,status.space 是它;改回 default 又进他在缺省空间的那个会话',
+        wxSpaceSet.code === 0 && intoSpace !== null && spacedWechat.length === 1 && userTexts(spacedWechat[0].id).some((t) => t.includes('换空间之后的一句')) && spacedWechat[0].channel?.peer?.id === 'wx-smoke' && statusInSpace?.space === 'smoke-wx' && statusInSpace.spaceProblem === null
+          && wxBack.code === 0 && backReply !== null && userTexts(newest?.id).some((t) => t.includes('换回来之后的一句')) && wxSpaceDeleted.code === 0,
         JSON.stringify({ intoSpace, spacedWechat, statusInSpace, backReply, sent: sentToWechat().slice(-3) }))
       const loggedOutWechat = cli('wechat', 'logout')
       const afterLogout = wechatStatus()
@@ -1298,8 +1302,6 @@ try {
       const countOf = (text) => ownerTexts().filter((sent) => sent === text).length
       const outboxFiles = () => { const dir = path.join(store, 'ext', 'wechat', 'truth'); return existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith('outbox-')).map((name) => JSON.parse(readFileSync(path.join(dir, name), 'utf8'))) : [] }
       const wxRoot = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-wxproject-'))
-      const wxProjectDir = path.join(wxRoot, 'project')
-      mkdirSync(wxProjectDir)
       try {
         const relogin = cli('wechat', 'login')
         const relogged = await pollFor(() => { const s = wechatStatus(); return s?.loggedIn === true && s.polling === true ? s : null })
@@ -1307,68 +1309,73 @@ try {
         check('⑱ 再扫一次码登录:扫码那位(假 iLink 给的 ilink_user_id smoke-owner)自动进了 wechat.allowlist(原有的 wx-smoke 不动),status 的白名单计数含他',
           relogin.code === 0 && relogged?.allowlist === 2 && JSON.stringify(wechatSettings?.allowlist) === '["wx-smoke","smoke-owner"]',
           `${JSON.stringify(relogged)}\n${JSON.stringify(wechatSettings)}`)
-        const wxProject = cli('session', 'create', 'kind=project', `workdir=${wxProjectDir}`, 'title=微信项目').lines[0]?.id
-        const wxInstructions = ['!tool write {"path":"wx.txt","content":"微信里要的文件"}', '!tool write {"path":"../wx.txt","content":"微信里要的文件"}', '!tool send_file {"path":"wx.txt","caption":"做好的文件"}', '!tool thread_done {"summary":"写好并发回去了。细节略。"}'].join('\n')
-        const wxOrder = ['!tool project_send {"project":"微信项目"}', `!tool thread_open ${JSON.stringify({ title: '微信线程', instructions: wxInstructions })}`].join('\n')
-        const forwardedText = '已转给 微信项目,它的回复会自动发回这里'
-        const prompt1 = '【微信线程】要写文件:write {"path":"../wx.txt","content":"微信里要的文件"}。回 1 允许,回 2 拒绝'
-        await ilinkControl({ deliver: [ownerMessage(11, wxOrder)] })
-        await pollFor(() => countOf(prompt1) === 1, 30_000)
+        const wxFile = path.join(wxRoot, 'wx.txt')
+        const wxInstructions = [
+          `!tool write ${JSON.stringify({ path: wxFile, content: '微信里要的文件' })}`,
+          '!tool write {"path":"#项目","content":"写好了,文件在 wx.txt"}',
+          '!tool exit {"ok":true,"summary":"写好了。细节略。"}',
+        ].join('\n')
+        const isPrompt = (text, source) => text.startsWith(`【${source}】`) && text.endsWith('回 1 允许,回 2 拒绝')
+        const promptsFrom = (source) => ownerTexts().filter((text) => isPrompt(text, source))
+        await ilinkControl({ deliver: [ownerMessage(11, `!tool thread_open ${JSON.stringify({ title: '微信线程', instructions: wxInstructions })}`)] })
+        await pollFor(() => promptsFrom('微信线程').length === 1, 30_000)
         const ownerChat = wechatSessions().find((card) => card.channel?.peer.id === 'smoke-owner')
-        check('⑱ 扫码人不用手动加白名单,在微信里发一句多行指令:微信会话 C 调 project_send 转给项目「微信项目」,微信先收到 C 的「已转给 微信项目,…」;P 用 thread_open 开出线程 T1,T1 把文件写进工作目录(不问)再往工作目录外留一份,微信接着收到授权提示「【微信线程】要写文件:…。回 1 允许,回 2 拒绝」',
-          typeof wxProject === 'string' && ownerChat !== undefined && countOf(forwardedText) === 1 && ownerTexts().indexOf(forwardedText) < ownerTexts().indexOf(prompt1)
-            && toOwner().every((entry) => entry.bearer === true && entry.contextToken === 'smoke-owner-ctx-11'),
-          JSON.stringify(ownerTexts()))
+        const wxThreadCard = (cli('session', 'list').lines[0]?.items ?? []).find((card) => card.parentSessionId === ownerChat?.id && card.title === '微信线程')
+        const wxThreadTask = cli('task', 'describe', `id=${wxThreadCard?.id}`).lines[0]
+        check('⑱ 扫码人不用手动加白名单,在微信里发一句:微信会话 C(带渠道的项目、没有工作目录)直接 thread_open 开出线程 T1(也没有工作目录);T1 往绝对路径写文件要授权,微信收到「【微信线程】要写文件:…。回 1 允许,回 2 拒绝」;C 那一轮最后的话没发到微信',
+          ownerChat?.kind === 'project' && wxThreadCard !== undefined && (wxThreadTask?.settings?.workdir ?? null) === null
+            && JSON.stringify(ownerTexts()) === JSON.stringify(promptsFrom('微信线程')) && toOwner().every((entry) => entry.bearer === true && entry.contextToken === 'smoke-owner-ctx-11'),
+          `${JSON.stringify(ownerTexts())}\n${JSON.stringify(wxThreadTask?.settings)}`)
         await ilinkControl({ hold: 503 })
         await ilinkControl({ deliver: [ownerMessage(12, '1')] })
-        const wxThread = await pollFor(() => cli('threads', 'board', `sessionId=${wxProject}`).lines[0]?.threads?.find((row) => row.title === '微信线程' && row.status === 'completed'), 30_000)
-        const threadReplyPosted = await pollFor(() => wxLedger(ownerChat?.id).some((r) => r.type === 'notice/posted' && r.data.kind === 'reply' && r.data.from.sessionId === wxThread?.id), 30_000)
-        await pollFor(() => ilinkLog().filter((entry) => entry.kind === 'send-held').length >= 2, 20_000)
-        const firstAnswers = wxLedger(wxThread?.id).filter((r) => r.type === 'permission/answered')
+        const wxThreadRow = await pollFor(() => (cli('task', 'list', `parentId=${ownerChat?.id}`).lines[0]?.items ?? []).find((row) => row.id === wxThreadCard?.id && row.state === 'ended'), 30_000)
+        const toldProject = await pollFor(() => userTexts(ownerChat?.id).some((t) => t.includes('#T1 写给你') && t.includes('写好了,文件在 wx.txt')), 30_000)
+        await pollFor(() => ilinkLog().filter((entry) => entry.kind === 'send-held').length >= 1, 20_000)
+        await sleep(1_500)
+        const firstAnswers = wxLedger(wxThreadCard?.id).filter((r) => r.type === 'permission/answered')
         const heldTexts = outboxFiles().flatMap((queue) => queue.pending.map((entry) => (entry.kind === 'text' ? entry.text : `file:${entry.file.name}:${entry.caption}`)))
-        const caption = '【微信线程】\n做好的文件'
-        const statusText = '【微信线程】\nT1 已完成:写好并发回去了。'
-        const replyText = '【微信线程】\n已记成完成,摘要进了项目的看板。'
-        check('⑱ 回 1 后 T1 接着跑完(T1 的 permission/answered 记 decision allow、by ext:wechat;「1」这句没进会话 C);此时假 iLink 的 sendmessage 卡在 HTTP 503,回执、文件、状态与 T1 的回复都还在待发队列文件里(一人一个 outbox-*.json),微信一条都没收到',
-          wxThread !== undefined && threadReplyPosted === true && JSON.stringify(firstAnswers.map((r) => [r.data.decision, r.data.by])) === '[["allow","ext:wechat"]]'
+        check('⑱ 回 1 后 T1 接着跑完(permission/answered 记 allow、by ext:wechat;「1」这句没进会话 C);T1 write #项目 进了 C(带「[#T1 写给你]」)、exit 后进程表里 T1 是 ended completed;此时 sendmessage 卡在 HTTP 503,待发队列里只有回执「已允许」 —— T1 的话与 C 的回复都不自动发',
+          wxThreadRow?.end?.outcome === 'completed' && toldProject === true && JSON.stringify(firstAnswers.map((r) => [r.data.decision, r.data.by])) === '[["allow","ext:wechat"]]'
             && !wxLedger(ownerChat?.id).some((r) => r.type === 'message/user' && r.data.content === '1')
-            && ['已允许', statusText, replyText, `file:wx.txt:${caption}`].every((text) => heldTexts.includes(text)) && !ownerTexts().includes('已允许'),
-          `${JSON.stringify(heldTexts)}\n${JSON.stringify(ownerTexts())}`)
+            && JSON.stringify(heldTexts) === '["已允许"]' && !ownerTexts().includes('已允许'),
+          `${JSON.stringify(heldTexts)}\n${JSON.stringify(ownerTexts())}\n${JSON.stringify(wxThreadRow)}`)
         const stoppedForRestart = cli('backend', 'stop')
         const restartedWechat = cli('backend', 'start')
         await ilinkControl({ hold: null })
-        const afterRestart = await pollFor(() => (['已允许', caption, statusText, replyText].every((text) => countOf(text) === 1) && toOwner().some((entry) => entry.media !== null) ? ownerTexts() : null), 60_000)
+        const afterRestart = await pollFor(() => (countOf('已允许') === 1 ? ownerTexts() : null), 60_000)
         await sleep(1_500)
-        const fileSend = toOwner().find((entry) => entry.media !== null)
+        check('⑱ 重启后端(backend stop / start)再放开 sendmessage:待发里的「已允许」照发、只一次,之前发过的授权提示没重发,队列清空',
+          stoppedForRestart.code === 0 && restartedWechat.code === 0 && afterRestart !== null && promptsFrom('微信线程').length === 1 && countOf('已允许') === 1 && outboxFiles().every((queue) => queue.pending.length === 0),
+          JSON.stringify(ownerTexts()))
+        const caption = '做好的文件'
+        await ilinkControl({ deliver: [ownerMessage(13, wxSay(caption, wxFile))] })
+        const fileSend = await pollFor(() => toOwner().find((entry) => entry.media !== null) ?? null, 30_000)
+        await sleep(1_500)
         const fileUpload = ilinkLog().find((entry) => entry.kind === 'upload' && entry.download === fileSend?.media.download)
-        const fileBytes = existsSync(path.join(wxProjectDir, 'wx.txt')) ? readFileSync(path.join(wxProjectDir, 'wx.txt')) : null
+        const fileBytes = existsSync(wxFile) ? readFileSync(wxFile) : null
         const sentOrder = toOwner().map((entry) => (entry.media === null ? entry.text : 'media'))
-        check('⑱ 在两条通知之间重启后端(backend stop / start),放开 sendmessage:重启后待发里的回执「已允许」、文件说明、状态与 T1 的回复照发、各只一次,之前发过的「已转给」与授权提示没重发;通知开头都有来源一行【微信线程】;状态在回复之前',
-          stoppedForRestart.code === 0 && restartedWechat.code === 0 && afterRestart !== null && countOf(forwardedText) === 1 && countOf(prompt1) === 1
-            && sentOrder.indexOf(caption) + 1 === sentOrder.indexOf('media') && sentOrder.indexOf(statusText) < sentOrder.indexOf(replyText) && sentOrder.indexOf(prompt1) < sentOrder.indexOf('已允许')
-            && outboxFiles().every((queue) => queue.pending.length === 0),
-          JSON.stringify(sentOrder))
-        check('⑱ 文件消息:file_item 带 wx.txt 与明文字节数,引用的是那次上传的下载参数、aes_key 解出的是那次上传的钥匙;假 iLink 用那把钥匙解开 CDN 收到的密文,与项目目录里的 wx.txt 逐字节相同;getuploadurl 带对方 id 与机器人令牌',
-          fileSend?.media.type === 4 && fileSend.media.name === 'wx.txt' && fileSend.media.len === String(fileBytes?.length) && fileUpload !== undefined
+        check('⑱ 在微信里让 C write #微信 带 from(工作目录外的绝对路径,read 读得到就不问):先发说明「做好的文件」紧接着发文件;file_item 带 wx.txt 与明文字节数,aes_key 解出的是那次上传的钥匙,假 iLink 解开 CDN 收到的密文与 wx.txt 逐字节相同;getuploadurl 带对方 id 与机器人令牌',
+          sentOrder.indexOf(caption) + 1 === sentOrder.indexOf('media') && promptsFrom('微信 · 扫码人').length === 0
+            && fileSend?.media.type === 4 && fileSend.media.name === 'wx.txt' && fileSend.media.len === String(fileBytes?.length) && fileUpload !== undefined
             && Buffer.from(fileSend.media.aesKey, 'base64').toString('ascii') === fileUpload.aeskey && fileBytes !== null && Buffer.from(fileUpload.plain, 'base64').equals(fileBytes)
             && fileUpload.to === 'smoke-owner' && ilinkLog().filter((entry) => entry.kind === 'getuploadurl').every((entry) => entry.bearer === true && entry.to === 'smoke-owner' && entry.mediaType === 3),
-          `${JSON.stringify(fileSend)}\n${JSON.stringify(fileUpload && { ...fileUpload, plain: fileUpload.plain.length })}`)
-        const prompt2 = '【微信线程】要写文件:write {"path":"../wx2.txt","content":"第二份"}。回 1 允许,回 2 拒绝'
-        const wxFollow = ['!tool project_send {"project":"微信项目"}', `!tool thread_send ${JSON.stringify({ thread: 'T1', text: ['!tool write {"path":"../wx2.txt","content":"第二份"}', '!tool thread_done {"summary":"第二份也写好了。"}'].join('\n') })}`].join('\n')
-        await ilinkControl({ deliver: [ownerMessage(13, wxFollow)] })
-        await pollFor(() => countOf(prompt2) === 1, 30_000)
-        await ilinkControl({ deliver: [ownerMessage(14, '1 1')] })
+          `${JSON.stringify(sentOrder)}\n${JSON.stringify(fileSend)}\n${JSON.stringify(fileUpload && { ...fileUpload, plain: fileUpload.plain.length })}`)
+        const sensitiveFile = path.join(store, 'smoke-sensitive.txt')
+        writeFileSync(sensitiveFile, '店里的东西')
+        const ownAnswersNow = () => wxLedger(ownerChat?.id).filter((r) => r.type === 'permission/answered').map((r) => [r.data.decision, r.data.by])
+        await ilinkControl({ deliver: [ownerMessage(14, `!tool read ${JSON.stringify({ path: sensitiveFile })}\n!tool read {"path":"#0","offset":1,"limit":1}`)] })
+        await pollFor(() => promptsFrom(ownerChat?.title ?? '').length === 1, 30_000)
+        await ilinkControl({ deliver: [ownerMessage(15, '1 1')] })
         const expiredReply = await pollFor(() => countOf('这条授权已经处理过了') === 1, 20_000)
-        const stillWaiting = wxLedger(wxThread?.id).filter((r) => r.type === 'permission/answered').length === 1
-        await ilinkControl({ deliver: [ownerMessage(15, '1')] })
-        const secondDone = await pollFor(() => countOf('【微信线程】\nT1 已完成:第二份也写好了。') === 1 && countOf('已允许') === 2, 30_000)
-        const allAnswers = wxLedger(wxThread?.id).filter((r) => r.type === 'permission/answered').map((r) => [r.data.decision, r.data.by])
-        check('⑱ 重启之后再经微信给 T1 派一件要授权的事(project_send → P 的 thread_send → T1):微信收到第二条授权提示(只有它在等,不带编号);回过期的编号「1 1」答「这条授权已经处理过了」、T1 照旧在等;再回 1 才放行(by ext:wechat),T1 写完推回状态',
-          expiredReply === true && stillWaiting && secondDone === true && JSON.stringify(allAnswers) === '[["allow","ext:wechat"],["allow","ext:wechat"]]' && existsSync(path.join(wxRoot, 'wx2.txt')),
-          `${JSON.stringify(ownerTexts())}\n${JSON.stringify(allAnswers)}`)
+        const stillWaiting = ownAnswersNow().length === 0
+        await ilinkControl({ deliver: [ownerMessage(16, '1')] })
+        const secondDone = await pollFor(() => (countOf('已允许') === 2 && wxLedger(ownerChat?.id).some((r) => r.type === 'toolCall/result' && r.data.ok === true && JSON.stringify(r.data.result).includes('店里的东西')) ? true : null), 30_000)
+        check('⑱ C 自己读本后端 store 里的文件(敏感区,要问):微信收到 C 自己的授权提示(来源是 C 的标题);回过期的编号「1 1」答「这条授权已经处理过了」、照旧在等;再回 1 才放行(by ext:wechat),读到了内容',
+          expiredReply === true && stillWaiting && secondDone === true && JSON.stringify(ownAnswersNow()) === '[["allow","ext:wechat"]]',
+          `${JSON.stringify(ownerTexts())}\n${JSON.stringify(ownAnswersNow())}`)
         const relayBackendLog = existsSync(path.join(store, 'log', 'backend.log')) ? readFileSync(path.join(store, 'log', 'backend.log'), 'utf8') : ''
         check('⑱ 后端日志里没有令牌、context_token、消息正文与文件内容',
-          relayBackendLog.includes('"wechat message sent"') && !relayBackendLog.includes(wechatToken) && !/smoke-owner-ctx-|微信里要的文件|做好的文件|第二份|已转给|这条授权已经处理过了/.test(relayBackendLog),
+          relayBackendLog.includes('"wechat message sent"') && !relayBackendLog.includes(wechatToken) && !/smoke-owner-ctx-|微信里要的文件|做好的文件|店里的东西|写好了,文件在|这条授权已经处理过了/.test(relayBackendLog),
           relayBackendLog.split('\n').filter((line) => /wechat/.test(line)).slice(-10).join('\n'))
         cli('wechat', 'logout')
       } finally {
@@ -1380,58 +1387,21 @@ try {
       rmSync(wechatDir, { recursive: true, force: true })
     }
 
-    const relayAgentDir = cli('agent', 'list').lines[0]?.dir
-    mkdirSync(relayAgentDir, { recursive: true })
-    writeFileSync(path.join(relayAgentDir, 'smoke-relay.md'), '---\nname: smoke-relay\nkind: chat\ntools: projects\n---\n冒烟用的转发 agent:要在项目里办的事用 project_send 转过去。\n')
-    const relayReloaded = cli('agent', 'reload')
-    const relayActivated = cli('agent', 'activate', 'kind=chat', 'name=smoke-relay')
-    try {
+    {
       const relayLedger = (id) => cli('session', 'ledger', `sessionId=${id}`).lines[0]?.records ?? []
-      const finalText = (message) => {
-        const texts = (message?.parts ?? []).filter((part) => part.kind === 'text' && typeof part.content === 'string')
-        const last = texts.at(-1)?.requestIndex
-        return texts.filter((part) => part.requestIndex === last).map((part) => part.content).join('')
-      }
       const relayProjectId = cli('session', 'create', 'kind=project', `workdir=${workdir}`, 'title=转发项目').lines[0]?.id
-      const relayText = [
-        '!tool project_send {"project":"转发项目"}',
-        `!tool thread_open ${JSON.stringify({ title: '转发线程', instructions: '!tool thread_done {"summary":"转发线程做完了。细节略。"}' })}`,
-      ].join('\n')
-      const relayChat = cli('chat', '--title', '转发冒烟', relayText)
-      const relayChatId = relayChat.lines.find((l) => l?.kind === 'session')?.sessionId
-      const relayRecords = recordsOf(relayChat.lines)
-      const relayUser = relayRecords.find((r) => r.type === 'message/user')
-      const relaySent = relayRecords.find((r) => r.type === 'toolCall/result')
-      const projectsBlock = relayRecords.find((r) => r.type === 'run/start')?.data.environment.blocks.find((block) => block.key === 'projects')?.text
-      check('⑰ 一只测试 agent 文件(kind chat、tools: projects)激活到 chat 那一格,桌面上的 chat 会话 C 里调 project_send:工具 ok、答「已转给 转发项目,它的回复会自动发回这里」;这一轮 run/start 的环境块里有 projects 块列着转发项目',
-        relayReloaded.code === 0 && relayActivated.code === 0 && relayChat.code === 0 && relaySent?.data.ok === true && relaySent.data.result.text === '已转给 转发项目,它的回复会自动发回这里'
-          && typeof projectsBlock === 'string' && projectsBlock.includes(`转发项目(${workdir})`),
-        `${relayActivated.raw}\n${relayChat.raw.slice(-600)}\n${JSON.stringify(projectsBlock)}`)
-      const projectUser = await pollFor(() => relayLedger(relayProjectId).find((r) => r.type === 'message/user'))
-      check('⑰ 项目 P 收到的那条用户消息是 C 的原话,origin 是 C 里那句话',
-        projectUser?.data.content === relayText && projectUser.data.origin?.sessionId === relayChatId && projectUser.data.origin.messageId === relayUser?.data.id,
-        JSON.stringify(projectUser?.data))
-      const noticeIn = (kind, from) => relayLedger(relayChatId).find((r) => r.type === 'notice/posted' && r.data.kind === kind && r.data.from.sessionId === from)
-      const projectNotice = await pollFor(() => noticeIn('reply', relayProjectId))
-      const projectReply = (cli('session', 'get', `sessionId=${relayProjectId}`).lines[0]?.messages ?? []).find((m) => m.role === 'assistant')
-      check('⑰ P 这一轮跑完:C 的账本里出现 notice/posted { kind: reply },正文是 P 的最终回复',
-        projectReply?.status === 'completed' && finalText(projectReply).length > 0 && projectNotice?.data.text === finalText(projectReply),
-        `${JSON.stringify(projectNotice?.data)}\n${finalText(projectReply)}`)
-      const relayThread = await pollFor(() => cli('threads', 'board', `sessionId=${relayProjectId}`).lines[0]?.threads?.find((row) => row.ordinal === 1))
-      const threadCreated = relayLedger(relayThread?.id).find((r) => r.type === 'session/created')
-      check('⑰ P 用 thread_open 开出的线程 T1 的 session/created.origin 也是 C',
-        relayThread?.title === '转发线程' && threadCreated?.data.origin?.sessionId === relayChatId && threadCreated.data.origin.messageId === relayUser?.data.id,
-        JSON.stringify(threadCreated?.data))
-      const threadStatus = await pollFor(() => noticeIn('status', relayThread?.id))
-      const threadNotice = await pollFor(() => noticeIn('reply', relayThread?.id))
-      const threadReply = (cli('session', 'get', `sessionId=${relayThread?.id}`).lines[0]?.messages ?? []).find((m) => m.role === 'assistant')
-      check('⑰ T1 调 thread_done 后 C 收到 status 通知「T1 已完成:转发线程做完了。」(from 是 T1);T1 跑完 C 直接收到它的 reply 通知,正文是 T1 的最终回复',
-        threadStatus?.data.text === 'T1 已完成:转发线程做完了。' && threadStatus.data.from.by === 'ext:threads'
-          && threadReply?.status === 'completed' && threadNotice?.data.text === finalText(threadReply),
-        `${JSON.stringify(threadStatus?.data)}\n${JSON.stringify(threadNotice?.data)}`)
-    } finally {
-      cli('agent', 'activate', 'kind=chat', 'name=null')
-      rmSync(path.join(relayAgentDir, 'smoke-relay.md'), { force: true })
+      const threadSteps = ['!tool write {"path":"#项目","content":"转发线程做完了。"}', '!tool exit {"ok":true,"summary":"转发线程做完了。细节略。"}'].join('\n')
+      const relayOpen = cli('chat', '--session', relayProjectId, `!tool thread_open ${JSON.stringify({ title: '转发线程', instructions: threadSteps })}`)
+      const relayThread = (cli('session', 'list').lines[0]?.items ?? []).find((card) => card.parentSessionId === relayProjectId && card.title === '转发线程')
+      const threadEnded = await pollFor(() => (cli('task', 'list', `parentId=${relayProjectId}`).lines[0]?.items ?? []).find((row) => row.id === relayThread?.id && row.state === 'ended'), 30_000)
+      const written = await pollFor(() => relayLedger(relayProjectId).find((r) => r.type === 'message/user' && JSON.stringify(r.data.content).includes('#T1 写给你')), 30_000)
+      const handled = await pollFor(() => (relayLedger(relayProjectId).some((r) => r.type === 'run/end' && r.data.outcome === 'completed' && r.seq > (written?.seq ?? Infinity)) ? true : null), 30_000)
+      const notices = relayLedger(relayProjectId).filter((r) => r.type === 'notice/posted')
+      const threadRecords = relayLedger(relayThread?.id)
+      check('⑰ 项目里 thread_open 开出 T1,T1 write #项目:项目收到一条带「[#T1 写给你]」的用户消息(项目在跑就并进那一轮,不在跑就开一轮),之后有一轮 completed;T1 exit 后进程表里是 ended completed、账本有 session/exited;项目账本里没有任何自动抄送的 notice',
+        relayOpen.code === 0 && relayThread !== undefined && threadEnded?.end?.outcome === 'completed' && JSON.stringify(written?.data.content ?? '').includes('转发线程做完了。')
+          && handled === true && notices.length === 0 && threadRecords.some((r) => r.type === 'session/exited' && r.data.ok === true),
+        `${JSON.stringify(written?.data)}\nnotices=${JSON.stringify(notices.map((r) => r.data.kind))}\n${relayOpen.raw.slice(-400)}`)
     }
 
     const deepseekDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-deepseek-'))

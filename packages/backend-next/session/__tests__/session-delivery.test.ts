@@ -41,7 +41,7 @@ async function callFrom(w: World, from: string, tool: string, args: Record<strin
 }
 
 describe('话送进一个会话', () => {
-  it('账本逐条:插话并进当前轮,别处来的排成下一轮,通知只放着不起轮;每一轮的回复抄回各自的来源', async () => {
+  it('账本逐条:插话并进当前轮,别处来的排成下一轮,通知只放着不起轮;回复不抄回来源(要回话由模型自己 write)', async () => {
     const w = world = await buildWorld({ extensions: [relayExtension] })
     for (const id of ['C', 'D']) await w.sessions.create({ id })
     const s = await w.sessions.create({ id: 'S' })
@@ -64,7 +64,6 @@ describe('话送进一个会话', () => {
       '开始 第二轮 因为 C 的活',
       '结束 第二轮 completed',
     ])
-    expect((await ledgerLines(await w.sessions.open('C'), names)).at(-1)).toBe('通知 reply 来自 S:core')
-    expect((await ledgerLines(await w.sessions.open('D'), names)).filter((line) => line.startsWith('通知'))).toEqual([])
+    for (const id of ['C', 'D']) expect((await ledgerLines(await w.sessions.open(id), names)).filter((line) => line.startsWith('通知'))).toEqual([])
   }, 20_000)
 })

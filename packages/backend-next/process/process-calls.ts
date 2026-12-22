@@ -1,4 +1,3 @@
-import type { SessionOrigin } from '@onething/contract/session-records'
 import type { CallFact } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
@@ -24,7 +23,6 @@ export interface DetachedCall {
   readonly number: number
   readonly label: string
   readonly toolId: string
-  readonly origin: SessionOrigin
   readonly branchId: string
   readonly outputFile: string
   readonly startedAt: number
@@ -38,7 +36,6 @@ export interface CallLaunch {
   readonly number: number
   readonly label: string
   readonly toolId: string
-  readonly origin: SessionOrigin
   readonly branchId: string
   readonly outputFile: string
   readonly startedAt: number
@@ -75,7 +72,7 @@ export class DetachedCalls {
   add(launch: CallLaunch): { started(): void } {
     const { sessionId, number } = launch
     const row: DetachedCall = {
-      sessionId, number, label: launch.label, toolId: launch.toolId, origin: launch.origin, branchId: launch.branchId, outputFile: launch.outputFile,
+      sessionId, number, label: launch.label, toolId: launch.toolId, branchId: launch.branchId, outputFile: launch.outputFile,
       startedAt: launch.startedAt, state: launch.queued ? 'queued' : 'running', end: null, endedAt: null,
     }
     const entry: Entry = { row, launch, stopped: false, settled: launch.ending.then((ending) => { this.markEnded(entry, ending) }) }

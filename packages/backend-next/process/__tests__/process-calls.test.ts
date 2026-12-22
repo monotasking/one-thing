@@ -24,7 +24,7 @@ function fakeCall(sessionId: string, number: number, patch: Partial<CallLaunch> 
   let stops = 0
   let removes = 0
   const launch: CallLaunch = {
-    sessionId, number, label: `sleep ${number}`, toolId: 'bash', origin: { sessionId, messageId: 'm1' }, branchId: 'main', outputFile: `/out/${sessionId}-${number}.log`,
+    sessionId, number, label: `sleep ${number}`, toolId: 'bash', branchId: 'main', outputFile: `/out/${sessionId}-${number}.log`,
     startedAt: clock.now(), queued: false, ending,
     stop: () => { stops += 1; resolve({ ok: true, code: null, summary: 'signal SIGKILL' }) },
     remove: () => { removes += 1; return Promise.resolve() },

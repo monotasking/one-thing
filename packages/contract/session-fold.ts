@@ -25,6 +25,7 @@ export interface FoldedMeta {
   readonly origin?: SessionOrigin
   readonly settings: FoldedSettings
   readonly loadedTools?: readonly string[]
+  readonly exit?: FoldedExit
   readonly pinned: boolean
   readonly archived: boolean
   readonly deleted: boolean
@@ -47,6 +48,13 @@ export interface FoldedMeta {
    */
   readonly lastUserMessageAt?: number | null
   readonly ledgerVersion: number
+}
+
+export interface FoldedExit {
+  readonly ok: boolean
+  readonly summary: string
+  readonly by: 'agent' | 'user'
+  readonly time: number
 }
 
 export interface FoldedBranch {
@@ -188,7 +196,13 @@ export function fold(state: FoldedSession, record: SealedSessionRecord, options:
    * 「账本最后被写」的时刻(它在别处有用,比如诊断),但列表排序读的是这一格。
    */
   if (record.type === 'message/user') meta.lastUserMessageAt = record.time
-  return { ...next, lastSeq: record.seq, meta }
+  return { ...next, lastSeq: record.seq, meta: record.type === 'message/user' ? withoutExit(meta) : meta }
+}
+
+function withoutExit(meta: FoldedMeta): FoldedMeta {
+  if (meta.exit === undefined) return meta
+  const { exit: _exit, ...rest } = meta
+  return rest
 }
 
 function withSettings(state: FoldedSession, set: Readonly<Record<string, unknown>>, clear: readonly string[], by: SettingBy): FoldedSession {
@@ -251,6 +265,10 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return withSettings(state, record.data.set ?? {}, record.data.clear ?? [], record.data.by)
     case 'session/pinned':
       return { ...state, meta: { ...state.meta, pinned: record.data.pinned } }
+    case 'session/exited':
+      return { ...state, meta: { ...state.meta, exit: { ok: record.data.ok, summary: record.data.summary, by: record.data.by, time: record.time } } }
+    case 'session/reopened':
+      return { ...state, meta: withoutExit(state.meta) }
     case 'session/compacted':
       return { ...state, compactions: [...state.compactions, { throughMessageId: record.data.throughMessageId, summary: record.data.summary, seq: record.seq, time: record.time }] }
     case 'branch/created':

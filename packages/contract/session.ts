@@ -148,7 +148,7 @@ const attachmentInputSchema = z.union([
 export const sessionContract = defineContract('session', '会话:建(落在某个空间里,建时定下、不能挪)、开分支、发消息、重试(从一条用户消息开新分支再答一次)、中止、答权限卡、改设置(模型、思考、权限、工作目录、工具……)、加载按需工具,改名、归档、置顶、删除;读会话列表(可按空间筛)、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复、进了 blobs/ 的大内容。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
   commands: {
     create: {
-      description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。spaceId 是会话落在哪个空间(spaces.list 里的 id),不给就是缺省空间 default;不在清单里拒(SPACE_NOT_FOUND),正在删的拒(SPACE_DELETING)。线程的空间跟项目走:spaceId 不写就是项目的,写了必须相同(THREAD_SPACE_MISMATCH)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)。settings 是建时就填好的设置,格子与 session.configure 的 set 相同(workdir 除外,它有自己的参数):有一格不合法就整个不建。没填 yolo 又不是线程的,设置 permissions.defaultYolo 开着就记成开,来源写明是新建时的缺省;之后再改那个缺省,不影响已经建好的会话',
+      description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir(线程除外),chat 不许带;project 可以不带 workdir(没有目录的项目只读,它的线程也没有目录),不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。spaceId 是会话落在哪个空间(spaces.list 里的 id),不给就是缺省空间 default;不在清单里拒(SPACE_NOT_FOUND),正在删的拒(SPACE_DELETING)。线程的空间跟项目走:spaceId 不写就是项目的,写了必须相同(THREAD_SPACE_MISMATCH)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)。settings 是建时就填好的设置,格子与 session.configure 的 set 相同(workdir 除外,它有自己的参数):有一格不合法就整个不建。没填 yolo 又不是线程的,设置 permissions.defaultYolo 开着就记成开,来源写明是新建时的缺省;之后再改那个缺省,不影响已经建好的会话',
       input: z.strictObject({ id: z.string().regex(SESSION_ID_PATTERN).optional(), kind: sessionKindSchema.optional(), spaceId: z.string().min(1).optional(), title: z.string().optional(), workdir: z.string().optional(), parentSessionId: z.string().min(1).optional(), settings: z.record(z.string().min(1), z.unknown()).optional() }),
       output: z.object({ id: z.string() }),
     },
@@ -196,6 +196,16 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       description: '置顶或取消置顶:记 session/pinned,答切完的值;和现在一样不记。置顶记在会话自己的账本里,各端看到的一样;session.list 按最近更新排时置顶的排在前面(两段里各自仍按最近更新排),给 parent 列线程时照旧只按序号排',
       input: z.object({ sessionId: z.string().min(1), pinned: z.boolean() }),
       output: z.object({ pinned: z.boolean() }),
+    },
+    exit: {
+      description: '用户把一个线程标成办完(ok true)或办不下去(ok false),和线程自己调 exit 一样:记 session/exited(by user),进程表里它那一行成 ended,summary 写进 end.summary。不是线程(没有父会话)的拒 NOT_A_THREAD。再对它说一句话,或者 reopen,它就不再算退出',
+      input: z.object({ sessionId: z.string().min(1), ok: z.boolean(), summary: z.string().optional() }),
+      output: z.object({ exited: z.literal(true) }),
+    },
+    reopen: {
+      description: '撤掉一个线程的退出(用户点了「重开」):记 session/reopened,进程表里它回到按事实推的状态。没退出的不记,答 reopened false',
+      input: sessionIdInput,
+      output: z.object({ reopened: z.boolean() }),
     },
     delete: {
       description: '删会话(软删除):记 session/deleted。账本与文件都留在磁盘上,查询(get、ledger 这些)照旧读得到;session.list 不再列它,命令对它一律答 SESSION_NOT_FOUND,它的 id 也不能再拿来建会话。有轮在跑时先以 user 中止(每条在跑的分支记 run/end aborted),排着队的轮不再起,收场之后才记删除;删完这个会话的后台命令整组杀掉、工具的临时目录删掉。项目里还有没删的线程时整条拒(SESSION_HAS_CHILDREN,先删线程)。答 aborted:删之前有没有正在跑的轮被中止',
@@ -286,6 +296,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
     SESSION_RUNNING: '有轮在跑,要等它收场或先中止:换工作目录时是这个会话的任何一轮;重试与开分支时是那条消息所在分支(从开头开的看根分支)上的那一轮,details 带 branchId 与 runId',
     CHANNEL_NO_BRANCH: '带渠道的会话(卡片 channel 不为 null,接微信这类 IM 的)不能重试、不能开分支:渠道里只有一条对话,另开分支的回答不知道该不该发回去',
     TITLE_EMPTY: '标题去掉首尾空白后是空的',
+    NOT_A_THREAD: '这个会话不是线程(没有父会话),没有退出这回事',
     MODEL_NOT_FOUND: '模型列表(models.list)里没有这个服务商的这个模型',
     WORKDIR_FOLLOWS_PROJECT: '线程的工作目录永远跟项目的,不能单独换',
     SESSION_EXISTS: '这个 id 的会话已经有了(删了的也算);不给 id 就由后端生成',
@@ -303,9 +314,8 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
     THINKING_LEVEL_NOT_DECLARED: '这个模型没有声明这一档思考',
     TOOL_NOT_ON_DEMAND: '常驻工具与只含常驻工具的集合不用加载',
     YOLO_FOLLOWS_PROJECT: '线程没有自己的 YOLO 开关,永远跟项目的;要切就切项目',
-    CODING_WITHOUT_WORKDIR: 'coding 会话必须带工作目录',
+    CODING_WITHOUT_WORKDIR: 'coding 会话必须带工作目录(项目里的线程除外:它跟项目,项目没有工作目录它也没有)',
     CHAT_WITH_WORKDIR: 'chat 会话不带工作目录;要工作目录就建 coding 会话',
-    PROJECT_WITHOUT_WORKDIR: 'project 会话必须带工作目录',
     PROJECT_WITH_PARENT: 'project 会话不能有父会话',
     PARENT_NOT_ALLOWED: '只有 coding 会话能带 parentSessionId(项目里的线程是 coding 会话)',
     PARENT_NOT_FOUND: '父会话不存在或已删除',

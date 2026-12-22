@@ -131,7 +131,7 @@ describe('mcp 扩展:连接与登记', () => {
     expect(card).toEqual({ id: 'srv', name: '演示', enabled: true, status: 'connected', error: null, tools: ['mcp__srv__echo', 'mcp__srv__add'] })
     expect(resolve(['mcp:srv'])).toEqual({ tools: ['mcp__srv__add', 'mcp__srv__echo'], unknown: [] })
     const coding = await w.sessions.create({ workdir: w.workdir })
-    expect(coding.task().settings.tools).toEqual(['bash', 'read', 'send_file', 'stop', 'tools_load', 'write'])
+    expect(coding.task().settings.tools).toEqual(['bash', 'read', 'stop', 'tools_load', 'write'])
     expect(mcpBlock(coding)).toBe('演示: connected, 2 tools (set mcp:srv): mcp__srv__echo, mcp__srv__add')
     expect(mcpBlock(before)).toBe('演示: connected, 2 tools (set mcp:srv): mcp__srv__echo, mcp__srv__add')
 
@@ -141,7 +141,7 @@ describe('mcp 扩展:连接与登记', () => {
     await chat.send({ text: '在吗' })
     await chat.idle()
     const specs = w.fake.requests[0].tools
-    expect(specs.map((t) => t.name)).toEqual(['bash', 'mcp__srv__add', 'mcp__srv__echo', 'read', 'send_file', 'stop', 'tools_load', 'write'])
+    expect(specs.map((t) => t.name)).toEqual(['bash', 'mcp__srv__add', 'mcp__srv__echo', 'read', 'stop', 'tools_load', 'write'])
     expect(specs.find((t) => t.name === 'mcp__srv__echo')).toMatchObject({ description: '回显 text', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } })
     expect(specs.find((t) => t.name === 'mcp__srv__add')?.description).toBe('演示 的 add')
   })
@@ -157,10 +157,10 @@ describe('mcp 扩展:连接与登记', () => {
     expect(chat.task().settings.tools).toEqual([])
     expect(mcpBlock(chat)).toBeNull()
     const coding = await w.sessions.create({ workdir: w.workdir })
-    expect(coding.task().settings.tools).toEqual(['bash', 'read', 'send_file', 'stop', 'tools_load', 'write'])
+    expect(coding.task().settings.tools).toEqual(['bash', 'read', 'stop', 'tools_load', 'write'])
     expect(mcpBlock(coding)).toBe('srv: connected, 1 tool (set mcp:srv): mcp__srv__echo')
     await coding.loadTools(['mcp:srv'])
-    expect(coding.task().settings.tools).toEqual(['bash', 'mcp__srv__echo', 'read', 'send_file', 'stop', 'tools_load', 'write'])
+    expect(coding.task().settings.tools).toEqual(['bash', 'mcp__srv__echo', 'read', 'stop', 'tools_load', 'write'])
   })
 
   it('tools/list_changed 之后按差集:加一只、删一只,集合跟着变,环境重算、发 mcp.status', async () => {

@@ -95,14 +95,14 @@ describe('微信扩展:收消息', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(wechatLogs(r.logs).join('\n')).not.toMatch(/悄悄话|wx-stranger/)
   })
 
-  it('白名单里的联系人发一句:先记进收件账本(去重键消息 id),再建一个渠道为微信的 chat 会话(标题「微信 · 名字」),模型的回复经 sendmessage 发回、带那条消息的 context_token;游标存下来,下一次 getupdates 带它', async () => {
+  it('白名单里的联系人发一句:先记进收件账本(去重键消息 id),再建一个渠道为微信的 project 会话(没有工作目录,标题「微信 · 名字」),模型写 #微信 的话经 sendmessage 发回、带那条消息的 context_token;游标存下来,下一次 getupdates 带它', async () => {
     const r = await rig()
     await loggedIn(r)
     r.fake.deliver([textMessage(7, 'wx-1', '你好')])
     await pump(r.w, () => r.fake.sent.length >= 1)
     expect(await wechatEvents(r.w)).toEqual([{ from: 'wx-1', name: '小王', text: '你好', messageId: '7' }])
     const cards = await wechatCards(r.w)
-    expect(cards.map((card) => [card.kind, card.title, card.channel])).toEqual([['chat', '微信 · 小王', { id: 'wechat', peer: { kind: 'user', id: 'wx-1', name: '小王' } }]])
+    expect(cards.map((card) => [card.kind, card.title, card.channel])).toEqual([['project', '微信 · 小王', { id: 'wechat', peer: { kind: 'user', id: 'wx-1', name: '小王' } }]])
     expect(r.fake.sent).toEqual([{ to: 'wx-1', contextToken: 'ctx-7', text: 'echo(1): 你好' }])
     const record = (await r.w.inbox.read()).find((entry) => entry.type === 'event/received')
     expect(record?.type === 'event/received' ? record.data.dedupeKey : null).toBe('7')
@@ -361,27 +361,29 @@ describe('微信扩展:新会话落在哪个空间', { timeout: SCENARIO_TIMEOUT
 })
 
 describe('微信扩展:发回复', { timeout: SCENARIO_TIMEOUT_MS }, () => {
-  it('每一轮收场都把模型的回复发回对方,包括桌面上打字触发的那一轮;桌面打的那句不发;这一轮失败就发「这一轮没成:<原因>」', async () => {
+  it('回复只靠模型写 #微信:微信来的那轮写了就发;桌面上打字的那轮模型写 #微信 也发、桌面打的那句本身不发;这一轮失败什么都不自动发', async () => {
     const r = await rig()
     await loggedIn(r)
-    r.w.fake.script([{ parts: [{ kind: 'text', text: '微信那轮的回答' }] }, { parts: [{ kind: 'text', text: '桌面那轮的回答' }] }, { fail: { name: 'ProviderHttpError', message: '服务商答 503。稍后再试' } }])
+    r.say('微信那轮的回答', '桌面那轮的回答')
     r.fake.deliver([textMessage(1, 'wx-1', '微信里问的')])
     await pump(r.w, () => r.fake.sent.length >= 1)
     const [card] = await wechatCards(r.w, 'wx-1')
     const session = await r.w.sessions.open(card.id)
     await session.send({ text: '桌面上打的' })
     await pump(r.w, () => r.fake.sent.length >= 2)
+    r.w.fake.respond(null)
+    r.w.fake.script([{ fail: { name: 'ProviderHttpError', message: '服务商答 503。稍后再试' } }])
     await session.send({ text: '再问一句' })
-    await pump(r.w, () => r.fake.sent.length >= 3)
-    expect(r.fake.sent.map((entry) => [entry.contextToken, entry.text])).toEqual([['ctx-1', '微信那轮的回答'], ['ctx-1', '桌面那轮的回答'], ['ctx-1', '这一轮没成:服务商答 503']])
-    expect(r.fake.sent.some((entry) => entry.text.includes('桌面上打的'))).toBe(false)
+    expect((await session.idle())?.outcome).toBe('failed')
+    await settle()
+    expect(r.fake.sent.map((entry) => [entry.contextToken, entry.text])).toEqual([['ctx-1', '微信那轮的回答'], ['ctx-1', '桌面那轮的回答']])
   })
 
   it('回复超过 2000 字分段发、段间至少 1 秒;ret -2 按 3 秒 × 次数退避,第 4 次还是 -2 就记 lastError、留在待发里 3 秒后重发,重发成了只发一次', async () => {
     const r = await rig()
     await loggedIn(r)
     const long = `${'甲'.repeat(1990)}\n${'乙'.repeat(1990)}\n${'丙'.repeat(100)}`
-    r.w.fake.script([{ parts: [{ kind: 'text', text: long }] }])
+    r.say(long)
     r.fake.sendRets([-2, -2])
     r.fake.deliver([textMessage(1, 'wx-1', '说长一点')])
     await pump(r.w, () => r.fake.count('/ilink/bot/sendmessage') >= 1)
@@ -402,7 +404,7 @@ describe('微信扩展:发回复', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     await pump(r.w, () => r.fake.sent.length >= 3, { tick: 100 })
     expect(r.fake.sent.map((entry) => entry.text)).toEqual([`${'甲'.repeat(1990)}\n`, `${'乙'.repeat(1990)}\n`, '丙'.repeat(100)])
     expect(r.fake.sent.map((entry) => entry.text).join('')).toBe(long)
-    r.w.fake.script([{ parts: [{ kind: 'text', text: '被限流的回复' }] }])
+    r.say('被限流的回复')
     r.fake.sendRets([-2, -2, -2, -2])
     r.fake.deliver([textMessage(2, 'wx-1', '再来')])
     await pump(r.w, async () => (await r.wechat.queries.status({})).lastError !== null)
@@ -438,22 +440,22 @@ describe('微信扩展:假 iLink 改道', { timeout: SCENARIO_TIMEOUT_MS }, () =
 })
 
 describe('微信扩展:不带本机工具', { timeout: SCENARIO_TIMEOUT_MS }, () => {
-  it('微信会话走 agent 的 channel 那一格:没有任何本机工具,只有 project_send,哪怕用户给 chat 换了一只挑 local 集合的 agent;同一台后端里普通 chat 会话照样有 bash / read / write', async () => {
+  it('微信会话走 agent 的 channel 那一格:工具是开线程、读与写 #名字,没有 bash,哪怕用户给 project 换了一只挑 local 集合的 agent;同一台后端里普通项目会话用那只 agent', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-wechat-agent-'))
     const agents = path.join(root, 'store', 'ext', 'agent', 'truth')
     await fs.mkdir(agents, { recursive: true })
-    await fs.writeFile(path.join(agents, 'tooly.md'), '---\nname: tooly\nkind: chat\ntools: local\n---\n你什么都能干。\n')
+    await fs.writeFile(path.join(agents, 'tooly.md'), '---\nname: tooly\nkind: project\ntools: local\n---\n你什么都能干。\n')
     const r = await rig({ root, extensions: [agentExtension, threadsExtension, wechatExtension] })
-    await r.w.settings.patch('agent', { active: { chat: 'tooly', coding: null, project: null, thread: null, channel: null } }, 'default')
+    await r.w.settings.patch('agent', { active: { chat: null, coding: null, project: 'tooly', thread: null, channel: null } }, 'default')
     await loggedIn(r)
     r.fake.deliver([textMessage(1, 'wx-1', '帮我 ls 一下')])
     await pump(r.w, () => r.fake.sent.length >= 1)
     const [card] = await wechatCards(r.w, 'wx-1')
     const environment = await r.w.sessions.task(card.id)
-    expect(environment).toMatchObject({ identity: { channel: { id: 'wechat' } }, settings: { tools: ['project_send'] } })
+    expect(environment).toMatchObject({ identity: { channel: { id: 'wechat' } }, settings: { tools: ['read', 'thread_open', 'write'] } })
     expect(environment).not.toHaveProperty('noTools')
-    expect(r.w.fake.requests.at(-1)?.tools.map((tool) => tool.name)).toEqual(['project_send'])
-    const plain = await r.w.sessions.create({ title: '普通聊天' })
+    expect(r.w.fake.requests.at(-1)?.tools.map((tool) => tool.name)).toEqual(['read', 'thread_open', 'write'])
+    const plain = await r.w.sessions.create({ kind: 'project', workdir: r.w.workdir, title: '普通项目' })
     expect(plain.task().settings.tools).toEqual(['bash', 'read', 'stop', 'write'])
   })
 })

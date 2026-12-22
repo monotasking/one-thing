@@ -29,8 +29,8 @@ const probeTools = defineExtension({
   },
 })
 
-const RESIDENT_SURFACE = ['bash', 'read', 'send_file', 'stop', 'tools_load', 'write']
-const LOADED_SURFACE = ['bash', 'probe_a', 'probe_b', 'read', 'send_file', 'stop', 'tools_load', 'write']
+const RESIDENT_SURFACE = ['bash', 'read', 'stop', 'tools_load', 'write']
+const LOADED_SURFACE = ['bash', 'probe_a', 'probe_b', 'read', 'stop', 'tools_load', 'write']
 
 let world: World | null = null
 afterEach(async () => {
@@ -41,7 +41,7 @@ afterEach(async () => {
 describe('按需工具的加载', () => {
   it('登记表里没有按需工具时 tools_load 不进面;有了才进,按需工具本身不进', async () => {
     const plain = world = await buildWorld()
-    expect((await plain.sessions.create({ workdir: plain.workdir })).task().settings.tools).toEqual(['bash', 'read', 'send_file', 'stop', 'write'])
+    expect((await plain.sessions.create({ workdir: plain.workdir })).task().settings.tools).toEqual(['bash', 'read', 'stop', 'write'])
     await plain.dispose()
     const probed = world = await buildWorld({ extensions: [probeTools] })
     expect((await probed.sessions.create({ workdir: probed.workdir })).task().settings.tools).toEqual(RESIDENT_SURFACE)
@@ -121,7 +121,7 @@ describe('按需工具的加载', () => {
     await session.loadTools(['probe'])
     expect(session.task().settings.tools).toEqual(LOADED_SURFACE)
     await w.host.deactivate('probe-tools')
-    expect(session.task().settings.tools).toEqual(['bash', 'read', 'send_file', 'stop', 'write'])
+    expect(session.task().settings.tools).toEqual(['bash', 'read', 'stop', 'write'])
     const warnings = lines.map((line) => JSON.parse(line) as Record<string, unknown>).filter((row) => row.level === 'warn' && row.msg === 'loaded tools are no longer registered')
     expect(warnings).toHaveLength(1)
     expect(warnings[0]).toMatchObject({ sessionId: session.id, unknown: ['probe'] })
@@ -129,7 +129,7 @@ describe('按需工具的加载', () => {
     w.fake.script([{ parts: [{ kind: 'text', text: '还能聊' }] }])
     await session.send({ text: '在吗' })
     expect((await session.idle())?.outcome).toBe('completed')
-    expect(w.fake.requests[0].tools.map((t) => t.name)).toEqual(['bash', 'read', 'send_file', 'stop', 'write'])
+    expect(w.fake.requests[0].tools.map((t) => t.name)).toEqual(['bash', 'read', 'stop', 'write'])
   })
 
   it('session.loadTools 经 HTTP:落账 by user、答累加去重保序的全部名字;名字不存在答 TOOL_NOT_FOUND、常驻的答 TOOL_NOT_ON_DEMAND,都不落账', async () => {

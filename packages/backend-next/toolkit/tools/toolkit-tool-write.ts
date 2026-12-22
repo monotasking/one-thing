@@ -1,27 +1,64 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { ToolResultData } from '@onething/contract/stages'
+import { canonicalPath, canRead } from '@onething/backend-next/permission'
 import { FileTool } from '../toolkit-file-tool.js'
-import type { ToolContext } from '../toolkit-tool.js'
+import type { TableQuestion, ToolContext } from '../toolkit-tool.js'
 
-export class WriteTool extends FileTool<{ path: string; content: string }> {
+const HANDLE_PATH = /^#(\S+)$/
+
+interface WriteArgs {
+  readonly path: string
+  readonly handle: string | null
+  readonly content: string | null
+  readonly from: string | null
+}
+
+export class WriteTool extends FileTool<WriteArgs> {
   readonly id = 'write'
   readonly textFile = 'toolkit/tools/toolkit-tool-write.md'
-  readonly inputSchema = { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] }
+  readonly inputSchema = { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' }, from: { type: 'string' } }, required: ['path'] }
   readonly effects = ['fs_write']
   protected readonly access = 'write'
 
-  parse(args: unknown): { path: string; content: string } {
-    const content = (args as Record<string, unknown> | null)?.content
-    if (typeof content !== 'string') throw this.argsError('content 要是字符串')
-    return { path: this.requireString(args, 'path'), content }
+  parse(args: unknown): WriteArgs {
+    const record = (args as Record<string, unknown> | null) ?? {}
+    const target = this.requireString(args, 'path')
+    const handle = HANDLE_PATH.exec(target)?.[1] ?? null
+    const content = record.content
+    const from = record.from
+    if (content !== undefined && typeof content !== 'string') throw this.argsError('content 要是字符串')
+    if (from !== undefined && (typeof from !== 'string' || from.length === 0)) throw this.argsError('from 要是文件路径')
+    if (handle === null && typeof content !== 'string') throw this.argsError('写文件要给 content(写完后文件的全部内容)')
+    if (handle === null && from !== undefined) throw this.argsError('from 只用在写 #名字 时交文件;写文件请给 content')
+    if (handle !== null && content === undefined && from === undefined) throw this.argsError(`写 #${handle} 要给 content 或 from`)
+    return { path: target, handle, content: typeof content === 'string' ? content : null, from: typeof from === 'string' ? from : null }
   }
 
-  async run(args: { path: string; content: string }, ctx: ToolContext): Promise<ToolResultData> {
+  override async touches(args: WriteArgs, ctx: Pick<ToolContext, 'workdir'>): Promise<readonly string[]> {
+    return args.handle === null ? super.touches(args, ctx) : [`handle:${args.handle}`]
+  }
+
+  override async insideTable(args: WriteArgs, question: TableQuestion): Promise<boolean> {
+    if (args.handle === null) return super.insideTable(args, question)
+    if (args.from === null) return true
+    return canRead(question.table, await canonicalPath(this.resolve(question.workdir, args.from)))
+  }
+
+  override refuseArgs(args: WriteArgs, place: Pick<ToolContext, 'workdir' | 'fileWrites'>): string | null {
+    return args.handle === null && !place.fileWrites ? '这个会话只读,不能写文件;要改文件请开线程去做' : null
+  }
+
+  async run(args: WriteArgs, ctx: ToolContext): Promise<ToolResultData> {
+    if (args.handle !== null) {
+      const files = args.from === null ? [] : [await ctx.fileOf(args.from)]
+      return { text: await ctx.handles.write(args.handle, { text: args.content, files }) }
+    }
+    const content = args.content ?? ''
     const absolute = this.resolve(ctx.workdir, args.path)
     await fs.mkdir(path.dirname(absolute), { recursive: true })
-    await fs.writeFile(absolute, args.content)
-    return { text: `已写 ${args.path}(${Buffer.byteLength(args.content, 'utf8')} 字节)` }
+    await fs.writeFile(absolute, content)
+    return { text: `已写 ${args.path}(${Buffer.byteLength(content, 'utf8')} 字节)` }
   }
 }
 

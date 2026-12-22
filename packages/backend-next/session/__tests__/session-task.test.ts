@@ -9,7 +9,7 @@ import { SessionTaskState, type TaskInputs } from '../session-task.js'
 const meta = (patch: Partial<FoldedMeta> = {}): FoldedMeta => ({
   id: 's', kind: 'chat', spaceId: 'default', title: null, settings: {}, pinned: false, archived: false, deleted: false, createdAt: 1, updatedAt: 1, ledgerVersion: 1, ...patch,
 })
-const inputs = (patch: Partial<TaskInputs> = {}): TaskInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-flash' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], projectYolo: null, calls: [], ...patch })
+const inputs = (patch: Partial<TaskInputs> = {}): TaskInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-flash' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], projectYolo: null, calls: [], names: [], ...patch })
 const noOnDemandTools = { withLoaded: (picked: readonly string[]) => ({ tools: picked, unknown: [] }), resolve: (picked: readonly string[]) => ({ tools: picked, unknown: [] }) }
 const noThinking = (): null => null
 const settings = new SessionSettings()

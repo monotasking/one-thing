@@ -30,8 +30,8 @@ let fake: FakeProviderExports['provider']
 let logLines: string[]
 const agentsDir = () => path.join(root, 'store', 'ext', 'agent', 'truth')
 const settingsFile = () => path.join(root, 'store', 'settings.json')
-const PROJECT_REQUEST_TOOLS = ['read', 'send_file', 'thread_open', 'thread_read', 'thread_send']
-const CODING_TOOLS = ['bash', 'read', 'send_file', 'stop', 'write']
+const PROJECT_REQUEST_TOOLS = ['read', 'thread_open', 'write']
+const CODING_TOOLS = ['bash', 'read', 'stop', 'write']
 const ALL_KINDS = ['chat', 'coding', 'project', 'thread', 'channel']
 const warnings = (msg: string): Record<string, unknown>[] => logLines.map((line) => JSON.parse(line) as Record<string, unknown>).filter((row) => row.level === 'warn' && row.msg === msg)
 async function assemble(): Promise<void> {
@@ -60,7 +60,7 @@ describe('agent 定义扩展', () => {
     await fs.rm(root, { recursive: true, force: true })
   })
 
-  it('两只内置缺省:coding 会话 system 以编码规矩开头、请求的工具是 local 与 deliver 两个集合 bash / read / send_file / write(登记表里没有按需工具,挑了的 tools_load 也不进面);chat 会话 system 就是聊天规矩、请求不带工具、没有 <tool-usage>', async () => {
+  it('两只内置缺省:coding 会话 system 以编码规矩开头、请求的工具是 local 集合 bash / read / stop / write(登记表里没有按需工具,挑了的 tools_load 也不进面);chat 会话 system 就是聊天规矩、请求不带工具、没有 <tool-usage>', async () => {
     const coding = await backend.sessions.create({ workdir: root })
     expect(coding.task().settings.tools).toEqual(CODING_TOOLS)
     expect(coding.task().memory.system.map((s) => [s.id, s.text, s.order])).toEqual([['agent', CODING_INSTRUCTIONS, -100]])
@@ -79,16 +79,16 @@ describe('agent 定义扩展', () => {
     expect(fake.requests[1].tools).toEqual([])
   })
 
-  it('agent.list 先列五只内置(builtin 为真、file 为空、带模型拿到的指令原文)再列目录里的;五格 active 都是 null;没装 threads 扩展时 project / thread / projects 三个集合进 unknown', async () => {
+  it('agent.list 先列五只内置(builtin 为真、file 为空、带模型拿到的指令原文)再列目录里的;五格 active 都是 null;没装 threads 扩展时 project 集合进 unknown', async () => {
     expect(await client.of(agentContract).queries.list({})).toEqual({
       dir: agentsDir(),
       active: { chat: null, coding: null, project: null, thread: null, channel: null },
       agents: [
         { name: 'chat', builtin: true, file: null, kinds: ['chat'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: CHAT_INSTRUCTIONS, problems: [] },
-        { name: 'coding', builtin: true, file: null, kinds: ['coding'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: CODING_INSTRUCTIONS, problems: [] },
-        { name: 'project', builtin: true, file: null, kinds: ['project'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['project', 'read', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'project', 'web_fetch', 'web_search'], instructions: PROJECT_INSTRUCTIONS, problems: [] },
-        { name: 'thread', builtin: true, file: null, kinds: ['thread'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'thread', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'thread', 'web_fetch', 'web_search'], instructions: THREAD_INSTRUCTIONS, problems: [] },
-        { name: 'channel', builtin: true, file: null, kinds: ['channel'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['projects', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'projects', 'web_fetch', 'web_search'], instructions: CHANNEL_INSTRUCTIONS, problems: [] },
+        { name: 'coding', builtin: true, file: null, kinds: ['coding'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: CODING_INSTRUCTIONS, problems: [] },
+        { name: 'project', builtin: true, file: null, kinds: ['project'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['project', 'read', 'write', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'project', 'web_fetch', 'web_search'], instructions: PROJECT_INSTRUCTIONS, problems: [] },
+        { name: 'thread', builtin: true, file: null, kinds: ['thread'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: THREAD_INSTRUCTIONS, problems: [] },
+        { name: 'channel', builtin: true, file: null, kinds: ['channel'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['project', 'read', 'write', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'project', 'web_fetch', 'web_search'], instructions: CHANNEL_INSTRUCTIONS, problems: [] },
         { name: 'coder', builtin: false, file: path.join(agentsDir(), 'coder.md'), kinds: ALL_KINDS, providerId: 'fake', modelId: 'fake-counted', thinking: null, skills: null, tools: ['read', 'write'], unknown: [], instructions: '你是写代码的助手,只改要改的那几行。', problems: [] },
       ],
     })
@@ -362,8 +362,8 @@ describe('agent 定义扩展', () => {
     const broken: AgentDefinition = { ...mine, name: 'broken', problems: ['kind 不认识:x'] }
     const files = new Map([['mine', mine], ['broken', broken]])
     const pick = (kind: AgentKind, name: string | null) => selectAgent({ kind, own: null, active: { chat: null, coding: null, project: null, thread: null, channel: null, [kind]: name }, files, builtins: BUILTIN_AGENTS })
-    const codingPick = ['local', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search']
-    const threadPick = ['local', 'thread', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search']
+    const codingPick = ['local', 'tools_load', 'web_search', 'web_fetch', 'deep_search']
+    const threadPick = ['local', 'tools_load', 'web_search', 'web_fetch', 'deep_search']
     expect(pick('coding', 'mine')).toEqual({ definition: mine, tools: codingPick, from: 'space', refusedOwn: null, fallback: null })
     expect(pick('coding', null)).toEqual({ definition: BUILTIN_AGENTS.coding, tools: codingPick, from: 'builtin', refusedOwn: null, fallback: null })
     expect(pick('chat', 'mine')).toEqual({ definition: BUILTIN_AGENTS.chat, tools: ['web_search', 'web_fetch', 'deep_search'], from: 'builtin', refusedOwn: null, fallback: { name: 'mine', reason: 'kind-mismatch' } })
@@ -371,9 +371,9 @@ describe('agent 定义扩展', () => {
     expect(pick('coding', 'gone')).toEqual({ definition: BUILTIN_AGENTS.coding, tools: codingPick, from: 'builtin', refusedOwn: null, fallback: { name: 'gone', reason: 'missing' } })
     expect(pick('thread', null)).toEqual({ definition: BUILTIN_AGENTS.thread, tools: threadPick, from: 'builtin', refusedOwn: null, fallback: null })
     expect(pick('thread', 'mine')).toEqual({ definition: BUILTIN_AGENTS.thread, tools: threadPick, from: 'builtin', refusedOwn: null, fallback: { name: 'mine', reason: 'kind-mismatch' } })
-    expect(pick('project', null)).toEqual({ definition: BUILTIN_AGENTS.project, tools: ['project', 'read', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], from: 'builtin', refusedOwn: null, fallback: null })
-    expect(pick('channel', null)).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['projects', 'web_search', 'web_fetch', 'deep_search'], from: 'builtin', refusedOwn: null, fallback: null })
-    expect(pick('channel', 'mine')).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['projects', 'web_search', 'web_fetch', 'deep_search'], from: 'builtin', refusedOwn: null, fallback: { name: 'mine', reason: 'kind-mismatch' } })
+    expect(pick('project', null)).toEqual({ definition: BUILTIN_AGENTS.project, tools: ['project', 'read', 'write', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], from: 'builtin', refusedOwn: null, fallback: null })
+    expect(pick('channel', null)).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['project', 'read', 'write', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], from: 'builtin', refusedOwn: null, fallback: null })
+    expect(pick('channel', 'mine')).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['project', 'read', 'write', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], from: 'builtin', refusedOwn: null, fallback: { name: 'mine', reason: 'kind-mismatch' } })
   })
 
   it('parseAgentFile:没有 frontmatter 时名字取文件名、全文是指令、五种都能用;字段缺省为空;tools 与 kind 逗号分开,kind 里不认识的词进 problems', () => {
@@ -402,16 +402,16 @@ describe('agent 扩展的项目两只内置:project 给主聊天、thread 给线
   const worldAgentsDir = (): string => path.join(world.root, 'store', 'ext', 'agent', 'truth')
   const agentClient = () => new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(agentContract)
 
-  it('线程自己挑了工具也还带着 thread_done 与 thread_blocked', async () => {
+  it('线程自己挑了工具也还带着 exit', async () => {
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     const thread = await world.sessions.create({ parentSessionId: project.id, settings: { tools: ['read'] } })
-    expect(thread.task().settings.tools).toEqual(['read', 'thread_blocked', 'thread_done'])
+    expect(thread.task().settings.tools).toEqual(['exit', 'read'])
     const alone = await world.sessions.create({ workdir: world.workdir, settings: { tools: ['read'] } })
     expect(alone.task().settings.tools).toEqual(['read'])
   })
 
   it('kind: thread 的用户定义只能激活到 thread 那一格(激活到 coding 是 AGENT_KIND_MISMATCH),激活后只换线程(带父的 coding 会话):不带父的 coding、project、chat 会话照旧内置那只', async () => {
-    await fs.writeFile(path.join(worldAgentsDir(), 'worker.md'), '---\nname: worker\nkind: thread\ntools: read, thread\n---\n你是只读的线程。\n')
+    await fs.writeFile(path.join(worldAgentsDir(), 'worker.md'), '---\nname: worker\nkind: thread\ntools: read\n---\n你是只读的线程。\n')
     const agent = agentClient()
     await agent.commands.reload({})
     expect((await agent.queries.list({})).agents.find((a) => a.name === 'worker')).toMatchObject({ kinds: ['thread'], problems: [] })
@@ -421,7 +421,7 @@ describe('agent 扩展的项目两只内置:project 给主聊天、thread 给线
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     const thread = await world.sessions.create({ parentSessionId: project.id })
     expect(thread.task().memory.system.map((s) => s.text)).toEqual(['你是只读的线程。'])
-    expect(thread.task().settings.tools).toEqual(['read', 'thread_blocked', 'thread_done'])
+    expect(thread.task().settings.tools).toEqual(['exit', 'read'])
     expect((await world.sessions.create({ workdir: world.workdir })).task().memory.system.map((s) => s.text)).toEqual([CODING_INSTRUCTIONS])
     expect(project.task().memory.system.map((s) => s.text)).toEqual([PROJECT_INSTRUCTIONS])
     expect((await world.sessions.create({})).task().memory.system.map((s) => s.text)).toEqual([CHAT_INSTRUCTIONS])
@@ -430,69 +430,49 @@ describe('agent 扩展的项目两只内置:project 给主聊天、thread 给线
     expect(thread.task().memory.system.map((s) => s.text)).toEqual([THREAD_INSTRUCTIONS])
   })
 
-  it('channel 一格:渠道会话(不论种类)选到内置 channel —— 聊天软件里的规矩、不提具体渠道、工具只有 project_send;普通 chat 会话照旧内置 chat;kind: channel 的用户文件只能激活到 channel 那一格,激活后只换渠道会话', async () => {
-    await fs.writeFile(path.join(worldAgentsDir(), 'relay.md'), '---\nname: relay\nkind: channel\ntools: projects, read\n---\n转发的。\n')
+  it('channel 一格:渠道会话(不论种类)选到内置 channel —— 聊天软件里的规矩、不提具体渠道、工具与项目相同(开线程、读、写 #名字);普通 chat 会话照旧内置 chat;kind: channel 的用户文件只能激活到 channel 那一格,激活后只换渠道会话', async () => {
+    await fs.writeFile(path.join(worldAgentsDir(), 'relay.md'), '---\nname: relay\nkind: channel\ntools: project, read\n---\n转发的。\n')
     const agent = agentClient()
     await agent.commands.reload({})
     const im = await world.sessions.create({ channel: { id: 'im', peer: { kind: 'user', id: 'p1' } } })
     const plain = await world.sessions.create({})
     expect(im.task().memory.system.map((s) => s.text)).toEqual([CHANNEL_INSTRUCTIONS])
-    expect(CHANNEL_INSTRUCTIONS).toContain('project_send')
-    expect(CHANNEL_INSTRUCTIONS).not.toContain('微信')
-    expect(im.task().settings.tools).toEqual(['project_send'])
+    expect(CHANNEL_INSTRUCTIONS).toContain('thread_open')
+    expect(im.task().settings.tools).toEqual(['read', 'thread_open', 'write'])
     expect(plain.task().memory.system.map((s) => s.text)).toEqual([CHAT_INSTRUCTIONS])
     expect(plain.task().settings.tools).toEqual([])
     await expect(agent.commands.activate({ kind: 'chat', name: 'relay' })).rejects.toMatchObject({ code: 'AGENT_KIND_MISMATCH' })
     expect(await agent.commands.activate({ kind: 'channel', name: 'relay' })).toEqual({ active: { chat: null, coding: null, project: null, thread: null, channel: 'relay' } })
     expect(im.task().memory.system.map((s) => s.text)).toEqual(['转发的。'])
-    expect(im.task().settings.tools).toEqual(['project_send', 'read'])
+    expect(im.task().settings.tools).toEqual(['read', 'thread_open'])
     expect(plain.task().memory.system.map((s) => s.text)).toEqual([CHAT_INSTRUCTIONS])
     expect(plain.task().settings.tools).toEqual([])
   })
 
-  it('激活到 thread 那一格:工具挑选展开后缺 thread_done 或 thread_blocked 答 AGENT_THREAD_TOOLS_MISSING(消息写明缺哪只、建议加 thread 集合),设置不动;只缺一只也拒;不写 tools 沿用内置 thread 的挑选,照常激活', async () => {
-    await fs.writeFile(path.join(worldAgentsDir(), 'reader.md'), '---\nname: reader\nkind: thread\ntools: local\n---\n只读。\n')
-    await fs.writeFile(path.join(worldAgentsDir(), 'half.md'), '---\nname: half\nkind: thread\ntools: local, thread_done\n---\n只会报完成。\n')
-    await fs.writeFile(path.join(worldAgentsDir(), 'plain.md'), '---\nname: plain\nkind: thread\n---\n照内置挑工具。\n')
-    const agent = agentClient()
-    await agent.commands.reload({})
-    const none = { chat: null, coding: null, project: null, thread: null, channel: null }
-    const reader = await agent.commands.activate({ kind: 'thread', name: 'reader' }).catch((err: unknown) => err)
-    expect(reader).toMatchObject({ code: 'AGENT_THREAD_TOOLS_MISSING' })
-    expect((reader as Error).message).toContain('缺 thread_done、thread_blocked')
-    expect((reader as Error).message).toContain('加 thread 集合')
-    const half = await agent.commands.activate({ kind: 'thread', name: 'half' }).catch((err: unknown) => err)
-    expect(half).toMatchObject({ code: 'AGENT_THREAD_TOOLS_MISSING' })
-    expect((half as Error).message).toContain('缺 thread_blocked;')
-    expect((await agent.queries.list({})).active).toEqual(none)
-    expect(await agent.commands.activate({ kind: 'thread', name: 'plain' })).toEqual({ active: { ...none, thread: 'plain', channel: null } })
-  })
-
-  it('project 会话:system 以项目规矩开头,请求的工具是 project 集合加 read 与 send_file,不带 write / bash', async () => {
+  it('project 会话:system 以项目规矩开头,请求的工具是 project 集合加 read 与 write(只能写 #名字),不带 bash', async () => {
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     await project.send({ text: '你好' })
     await project.idle()
     expect(project.task().memory.system.map((s) => [s.id, s.text, s.order])).toEqual([['agent', PROJECT_INSTRUCTIONS, -100]])
     expect(world.fake.requests[0].system.startsWith(`${PROJECT_INSTRUCTIONS}\n\n<tool-usage>\n`)).toBe(true)
     expect(toolNames(0)).toEqual(PROJECT_REQUEST_TOOLS)
-    expect(toolNames(0)).not.toContain('write')
     expect(toolNames(0)).not.toContain('bash')
   })
 
-  it('线程(带父的 coding 会话):system 以线程规矩开头,工具是 local 三只加 send_file 与 thread_blocked / thread_done;thread_done 调得到,线程账本里记下 ext/threads/status', async () => {
+  it('线程(带父的 coding 会话):system 以线程规矩开头,工具是 local 四只加 exit;exit 调得到,账本里记下 session/exited', async () => {
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     const thread = await world.sessions.create({ parentSessionId: project.id, title: '修登录' })
-    await thread.send({ text: '!tool thread_done {"summary":"改好了。测试都过。"}' })
+    await thread.send({ text: '!tool exit {"ok":true,"summary":"改好了。测试都过。"}' })
     await thread.idle()
     expect(thread.task().memory.system.map((s) => [s.id, s.text])).toEqual([['agent', THREAD_INSTRUCTIONS]])
     expect(world.fake.requests[0].system.startsWith(`${THREAD_INSTRUCTIONS}\n\n<tool-usage>\n`)).toBe(true)
-    expect(toolNames(0)).toEqual(['bash', 'read', 'send_file', 'stop', 'thread_blocked', 'thread_done', 'write'])
+    expect(toolNames(0)).toEqual(['bash', 'exit', 'read', 'stop', 'write'])
     const records = await thread.records()
     expect(records.filter((r) => r.type === 'toolCall/result').map((r) => (r.data as { ok: boolean }).ok)).toEqual([true])
-    expect(records.filter((r) => r.type === 'ext/threads/status').map((r) => r.data)).toEqual([{ state: 'completed', summary: '改好了。测试都过。', by: 'agent' }])
+    expect(records.filter((r) => r.type === 'session/exited').map((r) => r.data)).toEqual([{ ok: true, summary: '改好了。测试都过。', by: 'agent' }])
   })
 
-  it('不带父的 coding 会话照旧是内置 coding:编码规矩、工具是 local 三只加 send_file', async () => {
+  it('不带父的 coding 会话照旧是内置 coding:编码规矩、工具是 local 四只', async () => {
     const coding = await world.sessions.create({ workdir: world.workdir })
     await coding.send({ text: '看看仓库' })
     await coding.idle()

@@ -14,11 +14,17 @@
     "archived": false,
     "deleted": false,
     "createdAt": 7001,
-    "updatedAt": 7006,
+    "updatedAt": 7009,
     "lastUserMessageAt": 7002,
     "ledgerVersion": 1,
     "parentSessionId": "project",
-    "ordinal": 1
+    "ordinal": 1,
+    "exit": {
+      "ok": false,
+      "summary": "要改线上配置,等人拍。",
+      "by": "user",
+      "time": 7009
+    }
   },
   "branches": {
     "main": {
@@ -75,19 +81,19 @@
         "inputTokens": 40,
         "outputTokens": 12
       },
-      "finish": "stop",
       "requests": 1,
       "readThrough": [],
       "error": null,
       "rejectedReason": null,
-      "deleted": false
+      "deleted": false,
+      "finish": "stop"
     }
   ],
   "notices": [],
   "permissions": [],
   "compactions": [],
-  "ext": {},
-  "lastSeq": 7,
   "handles": {},
-  "readThrough": {}
+  "readThrough": {},
+  "ext": {},
+  "lastSeq": 10
 }

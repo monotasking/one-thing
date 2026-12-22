@@ -3,6 +3,7 @@ import path from 'node:path'
 import { vi } from 'vitest'
 import { Client, Transport, type ContractClient } from '@onething/client-next/client-next'
 import type { SessionCard } from '@onething/contract/session'
+import type { ModelMessage } from '@onething/contract/stages'
 import { wechatContract, type WechatStatus } from '@onething/contract/wechat'
 import { createStderrLogger } from '@onething/backend-next/logging'
 import { buildWorld, type World, type WorldOptions } from '../../../session/__tests__/session-world.js'
@@ -18,6 +19,7 @@ export interface Rig {
   readonly wechat: ContractClient<typeof wechatContract>
   readonly signals: WechatStatus[]
   readonly logs: string[]
+  say(...texts: string[]): void
 }
 
 export type RigOptions = Partial<WorldOptions> & { readonly keyring?: 'file' | 'none' }
@@ -46,7 +48,8 @@ export async function rig({ keyring, ...options }: RigOptions = {}): Promise<Rig
   const address = w.address!
   const signals: WechatStatus[] = []
   w.signals.on(WECHAT_STATUS_SIGNAL, (payload) => { signals.push(payload as WechatStatus) })
-  return { w, fake, wechat: new Client(new Transport({ baseUrl: address.baseUrl, token: address.token })).of(wechatContract), signals, logs }
+  const say = answerOnWechat(w)
+  return { w, fake, wechat: new Client(new Transport({ baseUrl: address.baseUrl, token: address.token })).of(wechatContract), signals, logs, say }
 }
 
 export async function pump(w: World, condition: () => boolean | Promise<boolean>, { tick = 250, attempts = 400 } = {}): Promise<void> {
@@ -98,4 +101,21 @@ export async function textsUnder(dir: string): Promise<ReadonlyArray<{ readonly 
     const complete = texts.filter((entry) => entry !== null)
     if (complete.length === files.length) return complete
   }
+}
+
+const isToolResult = (message: ModelMessage): boolean => message.content.some((part) => part.kind === 'tool_result')
+const textOf = (message: ModelMessage): string => message.content.map((part) => (part.kind === 'text' ? part.text : '')).join('')
+
+export function answerOnWechat(w: World): (...texts: string[]) => void {
+  const queued: string[] = []
+  w.fake.respond((request) => {
+    const last = request.messages.at(-1)
+    if (last === undefined || last.role !== 'user' || isToolResult(last)) return undefined
+    if (!request.tools.some((tool) => tool.name === 'write')) return undefined
+    const text = textOf(last)
+    if (text.trimStart().startsWith('!')) return undefined
+    const n = request.messages.filter((message) => message.role === 'user' && !isToolResult(message)).length
+    return { toolCalls: [{ id: `wechat-say-${n}`, name: 'write', args: { path: '#微信', content: queued.shift() ?? `echo(${n}): ${text}` } }] }
+  })
+  return (...texts) => { queued.push(...texts) }
 }

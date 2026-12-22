@@ -6,7 +6,7 @@ import type { MemorySources, RequestPreview, SessionBlob, SessionBudget, Session
 import { isRef, type Attachment, type Inline, type Ref } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, ownSettings, ownWorkdir, ownYolo, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
-import { appendable, type CallFact, type ModelChoice, type ModelMessage, type TurnOverride, type TurnSetup, type SessionTask } from '@onething/contract/stages'
+import { appendable, type CallFact, type ModelChoice, type ModelMessage, type OpenName, type TurnOverride, type TurnSetup, type SessionTask } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { HandleSources } from '@onething/backend-next/handle'
 import type { ExtensionHost, ExtensionTexts } from '@onething/backend-next/extension'
@@ -167,7 +167,11 @@ export class Session {
   }
 
   task(): SessionTask {
-    return this.taskState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], projectYolo: this.projectYolo(), calls: this.deps.calls.facts(this.id) })
+    return this.taskState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], projectYolo: this.projectYolo(), calls: this.deps.calls.facts(this.id), names: this.openNames() })
+  }
+
+  private openNames(): readonly OpenName[] {
+    return this.deps.handleSources.namesOf(identityOf(this.state.meta)).map(({ source: _source, ...name }) => name)
   }
 
   memorySources(): MemorySources {
@@ -307,6 +311,19 @@ export class Session {
     if (!this.isLive()) throw new ContractError('SESSION_NOT_FOUND', `会话 ${this.id} 已删除`)
   }
 
+  async exitAsThread(ok: boolean, summary: string, by: 'agent' | 'user'): Promise<void> {
+    this.requireLive()
+    if (this.state.meta.parentSessionId === undefined) throw new ContractError('NOT_A_THREAD', `会话 ${this.id} 不是线程(没有父会话),没有退出这回事`)
+    await this.ledger.append({ type: 'session/exited', data: { ok, summary, by } })
+  }
+
+  async reopen(): Promise<boolean> {
+    this.requireLive()
+    if (this.state.meta.exit === undefined) return false
+    await this.ledger.append({ type: 'session/reopened', data: { by: 'user' } })
+    return true
+  }
+
   private requireNoThreads(): void {
     /*
      * **按序号排**,不用索引给的顺序(2026-10-27):那句报错要念成 T1、T2…,
@@ -370,9 +387,10 @@ export class Session {
     return 'start' in placed ? this.startTurn(placed.start, message, override) : placed.joined
   }
 
-  async wake(calls: readonly WakeCall[], origin: SessionOrigin, branchId: string): Promise<void> {
+  async wake(calls: readonly WakeCall[], branchId: string): Promise<void> {
     if (calls.length === 0) return
-    const message: UserMessageDraft = { id: randomUUID(), content: wakeText(this.deps.texts, calls), source: 'task', origin }
+    const id = randomUUID()
+    const message: UserMessageDraft = { id, content: wakeText(this.deps.texts, calls), source: 'task', origin: { sessionId: this.id, messageId: id } }
     const placed = await this.delivery.wake(message, Object.hasOwn(this.state.branches, branchId) ? branchId : ROOT_BRANCH_ID)
     if (placed !== null && 'start' in placed) await this.startTurn(placed.start, message, {})
   }
@@ -442,8 +460,12 @@ export class Session {
     const run = new Run({
       setup, task, recorder, stages: this.deps.stages, texts: this.deps.texts, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
       executors: this.deps.executors, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
-      origin: place.origin, postFileNotice: (notice) => this.relays.file(place.origin, place.runId, notice), yolo: () => this.yolo(), thinking: this.deps.thinking,
-      handles: sessionHandles({ fold: () => this.state, branchId: place.branchId, sources: this.deps.handleSources, reserve: this.reserveHandle, append: async (record) => { await recorder.append(record) } }),
+      origin: place.origin, exit: (ok, summary) => this.exitAsThread(ok, summary, 'agent'), yolo: () => this.yolo(), thinking: this.deps.thinking,
+      handles: sessionHandles({
+        fold: () => this.state, branchId: place.branchId, sources: this.deps.handleSources, reserve: this.reserveHandle, append: async (record) => { await recorder.append(record) },
+        identity: () => this.task().identity, runId: place.runId, texts: this.deps.texts,
+        postFiles: (text, files) => this.postNotice(undefined, { kind: 'file', from: { sessionId: this.id, runId: place.runId, by: 'core' }, text: text ?? files.map((file) => file.name).join('、'), attachments: files }),
+      }),
       release: (end, result, read) => this.delivery.finish(place, result, end, read),
       detachable: true,
     })

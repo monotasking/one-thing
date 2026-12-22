@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { ownModel, ownSettings, ownWorkdir, ownYolo, type FoldedMeta } from '@onething/contract/session-fold'
-import { appendable, type CallFact, type MemoryStage, type ModelChoice, type SessionTask, type SettingPreset, type SettingSource, type SettingsStage, type TaskIdentity, type TaskMemory, type TaskOpen, type TaskSettings, type ThinkingLevel } from '@onething/contract/stages'
+import { appendable, type CallFact, type MemoryStage, type ModelChoice, type OpenName, type SessionTask, type SettingPreset, type SettingSource, type SettingsStage, type TaskIdentity, type TaskMemory, type TaskOpen, type TaskSettings, type ThinkingLevel } from '@onething/contract/stages'
 import type { SettingRow } from '@onething/contract/task'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -18,6 +18,7 @@ export interface TaskInputs {
   readonly loadedTools: readonly string[]
   readonly projectYolo: boolean | null
   readonly calls: readonly CallFact[]
+  readonly names: readonly OpenName[]
 }
 
 export type ThinkingOf = (spaceId: string, providerId: string, modelId: string) => ThinkingLevel | null
@@ -96,7 +97,7 @@ export class SessionTaskState {
     const context: StageContext = { sessionId: meta.id, spaceId: meta.spaceId, runId: null, signal: new AbortController().signal, log: this.options.log }
     const writtenBy = new Map<string, string>()
     const { settings, pickedTools } = this.settingsOf(inputs, identity, context, writtenBy)
-    const open: TaskOpen = { calls: inputs.calls }
+    const open: TaskOpen = { calls: inputs.calls, names: inputs.names }
     const memory = this.memoryOf({ identity, settings, pickedTools, open, ext, system: appendable(), turn: appendable() }, context, writtenBy)
     this.lastSources = new Map([...writtenBy].map(([field, id]) => [field, `ext:${id}`]))
     return Object.freeze({ identity, settings, open, memory, ext, inputsHash })

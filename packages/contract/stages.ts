@@ -94,8 +94,17 @@ export interface TaskSettings {
   readonly values: Readonly<Record<string, unknown>>
 }
 
+export interface OpenName {
+  readonly name: string
+  readonly label: string
+  readonly read: boolean
+  readonly write: boolean
+  readonly state: string | null
+}
+
 export interface TaskOpen {
   readonly calls: readonly CallFact[]
+  readonly names: readonly OpenName[]
 }
 
 export interface TaskMemory {
