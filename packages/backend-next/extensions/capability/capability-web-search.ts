@@ -12,6 +12,7 @@ export interface WebSearchRequest {
   readonly query: string
   readonly count?: number
   readonly needContent?: boolean
+  readonly signal: AbortSignal
 }
 
 export interface WebSearchResult {

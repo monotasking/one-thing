@@ -18,7 +18,7 @@ describe('deepseek ocr provider', () => {
       pages: [{ index: 0, text: '第一页', finish_reason: 'stop' }, { index: 1, text: '第二页', finish_reason: 'length' }],
     }), { status: 200 }))
     const impl = createDeepSeekOcrProvider().create('s1', ports(fetchMock as unknown as typeof fetch))
-    const result = await impl.recognize({ data: new Uint8Array([1, 2]), filename: 'doc.pdf', purpose: 'text_recognition' })
+    const result = await impl.recognize({ data: new Uint8Array([1, 2]), filename: 'doc.pdf', purpose: 'text_recognition', signal: new AbortController().signal })
     expect(result).toEqual({
       pageCount: 2,
       pages: [{ index: 0, text: '第一页', finishReason: 'stop' }, { index: 1, text: '第二页', finishReason: 'length' }],
@@ -34,6 +34,6 @@ describe('deepseek ocr provider', () => {
 
   it('200 + error body 也算失败', async () => {
     const impl = createDeepSeekOcrProvider().create('s1', ports((async () => new Response('{"error":{"message":"OCR did not finish in time"}}', { status: 200 })) as unknown as typeof fetch))
-    await expect(impl.recognize({ data: new Uint8Array(), filename: 'a.pdf', purpose: 'text_recognition' })).rejects.toThrow(/did not finish in time/)
+    await expect(impl.recognize({ data: new Uint8Array(), filename: 'a.pdf', purpose: 'text_recognition', signal: new AbortController().signal })).rejects.toThrow(/did not finish in time/)
   })
 })

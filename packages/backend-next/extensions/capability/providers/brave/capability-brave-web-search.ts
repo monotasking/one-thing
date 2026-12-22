@@ -32,6 +32,7 @@ export function createBraveWebSearchProvider(): CapabilityProvider<WebSearchProv
           if (request.count !== undefined) params.set('count', String(Math.min(request.count, 20)))
           const response = await ports.fetch('webSearch')(`${SEARCH_URL}?${params.toString()}`, {
             headers: { Accept: 'application/json', 'X-Subscription-Token': apiKey },
+            signal: request.signal,
           })
           if (!response.ok) {
             const body = await response.text().catch(() => '')

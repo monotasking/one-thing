@@ -21,7 +21,7 @@ describe('deepseek web_search provider', () => {
       }],
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
     const impl = createDeepSeekWebSearchProvider().create('s1', ports(fetchMock as unknown as typeof fetch))
-    const results = await impl.search({ query: 'DeepSeek V4', count: 5, needContent: true })
+    const results = await impl.search({ query: 'DeepSeek V4', count: 5, needContent: true, signal: new AbortController().signal })
     expect(results).toHaveLength(1)
     expect(results[0]).toMatchObject({ title: 'DeepSeek V4', url: 'https://example.com/v4', snippet: 'snippet', siteName: 'Example' })
     expect(results[0].providerData).toMatchObject({ authority: 3, rerankScore: 2.4, summary: 'summary' })
@@ -34,12 +34,12 @@ describe('deepseek web_search provider', () => {
   it('缺凭证时直接报错，不发请求', async () => {
     const fetchMock = vi.fn() as unknown as typeof fetch
     const impl = createDeepSeekWebSearchProvider().create('s1', ports(fetchMock, ''))
-    await expect(impl.search({ query: 'x' })).rejects.toThrow(/credential is missing/)
+    await expect(impl.search({ query: 'x', signal: new AbortController().signal })).rejects.toThrow(/credential is missing/)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('HTTP 错误带 status 与 body', async () => {
     const impl = createDeepSeekWebSearchProvider().create('s1', ports((async () => new Response('bad request', { status: 400 })) as unknown as typeof fetch))
-    await expect(impl.search({ query: 'x' })).rejects.toThrow(/400 bad request/)
+    await expect(impl.search({ query: 'x', signal: new AbortController().signal })).rejects.toThrow(/400 bad request/)
   })
 })

@@ -13,6 +13,7 @@ export interface OcrRequest {
   readonly filename: string
   readonly mimeType?: string
   readonly purpose: 'text_recognition' | 'rich_layout_recognition'
+  readonly signal: AbortSignal
 }
 
 export interface OcrPage {

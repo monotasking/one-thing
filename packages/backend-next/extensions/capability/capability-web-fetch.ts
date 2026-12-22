@@ -10,6 +10,7 @@ export const WEB_FETCH_CAPABILITY: CapabilityManifest = {
 
 export interface WebFetchRequest {
   readonly url: string
+  readonly signal: AbortSignal
 }
 
 export interface FetchedPage {

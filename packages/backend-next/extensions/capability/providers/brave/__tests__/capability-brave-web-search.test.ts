@@ -21,7 +21,7 @@ describe('brave web_search provider', () => {
       }] },
     }), { status: 200 }))
     const impl = createBraveWebSearchProvider().create('s1', ports(fetchMock as unknown as typeof fetch))
-    const results = await impl.search({ query: 'electron memory', count: 30 })
+    const results = await impl.search({ query: 'electron memory', count: 30, signal: new AbortController().signal })
     expect(results[0]).toMatchObject({ title: 'Electron docs', url: 'https://electronjs.org/docs', snippet: 'docs', siteName: 'Electron' })
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toContain('q=electron+memory')
@@ -32,12 +32,12 @@ describe('brave web_search provider', () => {
   it('缺配置的 key 时不发请求', async () => {
     const fetchMock = vi.fn() as unknown as typeof fetch
     const impl = createBraveWebSearchProvider().create('s1', ports(fetchMock, ''))
-    await expect(impl.search({ query: 'x' })).rejects.toThrow(/Brave Search API key is missing/)
+    await expect(impl.search({ query: 'x', signal: new AbortController().signal })).rejects.toThrow(/Brave Search API key is missing/)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('HTTP 错误带 status', async () => {
     const impl = createBraveWebSearchProvider().create('s1', ports((async () => new Response('rate limited', { status: 429 })) as unknown as typeof fetch))
-    await expect(impl.search({ query: 'x' })).rejects.toThrow(/429 rate limited/)
+    await expect(impl.search({ query: 'x', signal: new AbortController().signal })).rejects.toThrow(/429 rate limited/)
   })
 })

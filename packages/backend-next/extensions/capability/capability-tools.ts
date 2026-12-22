@@ -86,6 +86,7 @@ export class CapabilityWebSearchTool extends Tool<WebSearchArgs> {
       query: args.query,
       ...(args.count !== undefined ? { count: args.count } : {}),
       ...(args.needContent !== undefined ? { needContent: args.needContent } : {}),
+      signal: ctx.signal,
     }
     const results = await resolved.impl.search(request)
     return { text: renderSearchResults(results) }
@@ -121,7 +122,7 @@ export class CapabilityWebFetchTool extends Tool<WebFetchArgs> {
       ports: this.deps.ports,
       selection: selectionOf(this.deps.settings(ctx.spaceId).webFetch),
     })
-    const page = await resolved.impl.fetchPage({ url: args.url })
+    const page = await resolved.impl.fetchPage({ url: args.url, signal: ctx.signal })
     const header = page.title ? `# ${page.title}\n\n${page.url}\n\n` : `${page.url}\n\n`
     return { text: page.markdown.trim().length > 0 ? `${header}${page.markdown}` : `${header}页面没有可读正文。` }
   }
@@ -170,6 +171,7 @@ export class CapabilityOcrTool extends FileTool<OcrArgs> {
       filename: path.basename(file),
       mimeType: OCR_MIME[path.extname(file).toLowerCase()],
       purpose: 'text_recognition',
+      signal: ctx.signal,
     })
     return { text: renderOcr(result.pages) }
   }

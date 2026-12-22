@@ -22,6 +22,7 @@ export function createDeepSeekWebFetchProvider(): CapabilityProvider<WebFetchPro
           if (!apiKey) throw new Error('DeepSeek credential is missing in this space')
           const response = await ports.fetch('webFetch')(FETCH_URL, {
             method: 'POST',
+            signal: request.signal,
             headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ url: request.url }),
           })

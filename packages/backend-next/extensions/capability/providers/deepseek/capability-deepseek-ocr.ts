@@ -31,6 +31,7 @@ export function createDeepSeekOcrProvider(): CapabilityProvider<OcrProvider> {
           form.append('file', new Blob([request.data], { type: request.mimeType ?? 'application/octet-stream' }), request.filename)
           const response = await ports.fetch('ocr')(OCR_URL, {
             method: 'POST',
+            signal: request.signal,
             headers: { Authorization: `Bearer ${apiKey}` },
             body: form,
           })

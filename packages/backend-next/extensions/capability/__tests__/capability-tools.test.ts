@@ -6,6 +6,7 @@ import type { ToolContext } from '@onething/backend-next/extension'
 import { CapabilityOcrTool, CapabilityWebFetchTool, CapabilityWebSearchTool, type CapabilityToolDeps } from '../capability-tools.js'
 import { nodeFileAccess } from '../../../extension/extension-files.js'
 import type { CapabilityPorts } from '../capability-types.js'
+import { createBuiltinCapabilityRegistry } from '../capability-providers.js'
 import { selectionOf } from '../capability-settings.js'
 
 function textOf(result: { readonly text?: unknown; readonly ref?: unknown }): string {
@@ -19,7 +20,7 @@ const ports: CapabilityPorts = {
 }
 
 function ctx(spaceId = 's1'): ToolContext {
-  return { spaceId } as ToolContext
+  return { spaceId, signal: new AbortController().signal } as ToolContext
 }
 
 describe('capability tools', () => {
@@ -39,7 +40,7 @@ describe('capability tools', () => {
     expect(resolve).toHaveBeenCalledWith(expect.objectContaining({
       capabilityId: 'web_search', spaceId: 's1', selection: { provider: 'deepseek' },
     }))
-    expect(search).toHaveBeenCalledWith({ query: 'q', count: 3 })
+    expect(search).toHaveBeenCalledWith({ query: 'q', count: 3, signal: expect.any(AbortSignal) })
   })
 
   it('web_fetch 把标题与正文交给模型', async () => {
@@ -68,10 +69,48 @@ describe('capability tools', () => {
         files: nodeFileAccess,
       }
       const tool = new CapabilityOcrTool(deps)
-      const result = await tool.run(tool.parse({ path: 'page.png' }), { spaceId: 's1', workdir: root } as ToolContext)
+      const result = await tool.run(tool.parse({ path: 'page.png' }), { spaceId: 's1', workdir: root, signal: new AbortController().signal } as ToolContext)
       expect(textOf(result)).toContain('[第 1 页]')
       expect(textOf(result)).toContain('第二页')
       expect(recognize).toHaveBeenCalledWith(expect.objectContaining({ filename: 'page.png', mimeType: 'image/png' }))
+    } finally {
+      await fs.rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it.each([
+    ['web_search', 'deepseek'],
+    ['web_search', 'brave'],
+    ['web_fetch', 'deepseek'],
+    ['ocr', 'deepseek'],
+  ] as const)('%s（%s）：点停止时立刻断开还没答完的请求', async (toolId, provider) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'capability-abort-'))
+    try {
+      await fs.writeFile(path.join(root, 'page.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+      let sent: RequestInit | undefined
+      const neverAnswers = ((_url: string, init: RequestInit) => {
+        sent = init
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => { reject(init.signal?.reason) }, { once: true })
+        })
+      }) as unknown as typeof fetch
+      const deps: CapabilityToolDeps = {
+        registry: createBuiltinCapabilityRegistry(),
+        ports: { async credential() { return 'KEY' }, fetch: () => neverAnswers },
+        settings: () => ({ webSearch: provider, webFetch: 'auto', ocr: 'auto', braveApiKey: 'KEY' }),
+        files: nodeFileAccess,
+      }
+      const stop = new AbortController()
+      const context = { spaceId: 's1', workdir: root, signal: stop.signal } as ToolContext
+      const start = {
+        web_search: () => { const tool = new CapabilityWebSearchTool(deps); return tool.run(tool.parse({ query: 'q' }), context) },
+        web_fetch: () => { const tool = new CapabilityWebFetchTool(deps); return tool.run(tool.parse({ url: 'https://a.example' }), context) },
+        ocr: () => { const tool = new CapabilityOcrTool(deps); return tool.run(tool.parse({ path: 'page.png' }), context) },
+      }
+      const settled = expect(start[toolId]()).rejects.toThrow(/abort/i)
+      await vi.waitFor(() => { expect(sent?.signal).toBe(stop.signal) })
+      stop.abort()
+      await settled
     } finally {
       await fs.rm(root, { recursive: true, force: true })
     }
