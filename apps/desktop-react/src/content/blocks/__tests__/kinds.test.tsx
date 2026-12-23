@@ -105,6 +105,22 @@ describe('P1 六块上屏', () => {
     expect(screen.getByLabelText('复制源码')).toBeTruthy()
   })
 
+  it('代码全量画出:超高也不裁断、不给展开钮', async () => {
+    const proto = HTMLElement.prototype
+    const scroll = vi.spyOn(proto, 'scrollHeight', 'get').mockReturnValue(4000)
+    const client = vi.spyOn(proto, 'clientHeight', 'get').mockReturnValue(320)
+    try {
+      const source = Array.from({ length: 200 }, (_, i) => `line ${i}`).join('\n')
+      const { container } = draw({ kind: 'code', lang: 'ts', source, closed: true })
+      await act(async () => undefined)
+      expect(container.querySelector('pre')?.textContent).toContain('line 199')
+      expect(screen.queryByText('展开')).toBeNull()
+    } finally {
+      scroll.mockRestore()
+      client.mockRestore()
+    }
+  })
+
   it('表格:列头复制列、行头复制行、右上角复制 + 更多(下载与导出)', () => {
     const { container } = draw({
       kind: 'table',
