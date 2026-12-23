@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
+import { GIT_SWITCH_TIMEOUT_MS } from '@onething/contract/git'
 import type { ExtensionApi, RunOptions, RunOutcome } from '@onething/backend-next/extension'
 import type { GitLocation } from './git-locate.js'
 
@@ -12,6 +13,10 @@ export const GIT_ENV: Readonly<Record<string, string>> = {
 }
 
 export const GIT_SAFE_CONFIG: readonly string[] = ['-c', 'core.fsmonitor=false', '-c', 'diff.autoRefreshIndex=false', '-c', 'core.quotepath=false', '-c', 'color.ui=false']
+
+export const GIT_WRITE_ENV: Readonly<Record<string, string>> = { GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' }
+
+export const GIT_WRITE_CONFIG: readonly string[] = ['-c', 'core.quotepath=false', '-c', 'color.ui=false']
 
 export interface GitRepo {
   readonly root: string
@@ -46,8 +51,16 @@ export class GitTool {
     return location.git
   }
 
-  async run(cwd: string, args: readonly string[], options: Omit<RunOptions, 'cwd' | 'env'> = {}): Promise<RunOutcome> {
-    const outcome = await this.runCommand(await this.binary(), [...GIT_SAFE_CONFIG, ...args], { ...options, cwd, env: GIT_ENV })
+  run(cwd: string, args: readonly string[], options: Omit<RunOptions, 'cwd' | 'env'> = {}): Promise<RunOutcome> {
+    return this.execute(cwd, GIT_SAFE_CONFIG, args, { ...options, env: GIT_ENV })
+  }
+
+  write(cwd: string, args: readonly string[]): Promise<RunOutcome> {
+    return this.execute(cwd, GIT_WRITE_CONFIG, args, { timeoutMs: GIT_SWITCH_TIMEOUT_MS, env: GIT_WRITE_ENV })
+  }
+
+  private async execute(cwd: string, config: readonly string[], args: readonly string[], options: Omit<RunOptions, 'cwd'>): Promise<RunOutcome> {
+    const outcome = await this.runCommand(await this.binary(), [...config, ...args], { ...options, cwd })
     if (outcome.startError !== null) throw new ContractError('GIT_FAILED', `git 起不来:${outcome.startError}`, { args: [...args] })
     if (outcome.timedOut) throw new ContractError('GIT_FAILED', `git ${args[0]} 超时`, { args: [...args] })
     return outcome

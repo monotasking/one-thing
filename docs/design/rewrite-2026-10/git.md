@@ -1,6 +1,6 @@
-# git(只读):status、diff、改动之前的全文(10-23)
+# git:status、diff、改动之前的全文(10-23),提交历史、分支、切换与新建分支(12-23)
 
-状态:用户 10-23 拍定范围(交接 U47 A-5:「git 扩展只读(status / diff / 改动前全文;每轮结束与手动刷新,不监听文件)」),**已落地,未提交**。新扩展 `git`(`extensions/git/`)+ 契约 `git`;核心只长了一个通用原语 `api.process.run`(§6)。10-25 status 加两侧的增删行数与合计(§8),顺手修了工作区那一侧的 `diff` 会写回索引的问题(§2),扩展内改动、核心零改动,未提交。
+状态:用户 10-23 拍定范围(交接 U47 A-5:「git 扩展只读(status / diff / 改动前全文;每轮结束与手动刷新,不监听文件)」),**已落地,未提交**。新扩展 `git`(`extensions/git/`)+ 契约 `git`;核心只长了一个通用原语 `api.process.run`(§6)。12-23 用户定了 Git 面板的样子,加提交历史、分支、提交详情,并把「只读」放开两项:切换分支、新建分支(§9)。10-25 status 加两侧的增删行数与合计(§8),顺手修了工作区那一侧的 `diff` 会写回索引的问题(§2),扩展内改动、核心零改动,未提交。
 
 ## 1. 契约 `git`(`packages/contract/git.ts`)
 
@@ -82,3 +82,35 @@ hermes-agent 慢在 git 的 `refresh` 一步(`GIT_TRACE2_PERF` 量出来 0.45 �
 - **类型上可缺**:`stagedLines` / `unstagedLines` / `lineTotals` 在 zod 里是 `.optional()`,新后端总是给;可缺只是为了已经手写 `GitStatusEntry` / `GitStatus` 形状的代码(壳的测试夹具)照样编过,壳接上之后可以收紧成必填。
 - **也算「变了」**:行数进了 status 的指纹,文件还是 `modified`、只是行数变了,一轮结束时照样发 `git.changed`(改动面的 ± 要跟着变)。
 - **性能**(10-25,本机,node 24,git 2.52,机器很忙、load 约 9–11):start-electron 87 条改动(49 个没跟踪),带行数的 `readStatus`(含 `rev-parse`、两次 numstat、读没跟踪的文件)中位 57ms;同一时刻光跑 `git status` 中位 38ms。
+
+## 9. 提交历史与分支(12-23,用户拍定)
+
+Git 面板(左分支、中提交图、右提交详情)与标题栏的分支按钮要的数据。用户 12-23 选定三栏的样子,并答「一起做」:切换分支、新建分支也做。**写操作只有这两条**,提交、暂存、拉取、推送、合并、删除分支都没有。
+
+| 查询 | 入参 | 答 |
+| --- | --- | --- |
+| `refs` | `sessionId` | `{ root, head { branch, oid }, main, refs, truncated }`;每条 `{ ref, name, kind, oid, upstream, ahead, behind, upstreamGone, committedAt, worktree, merged }`,`kind` 是 `branch / remote / tag`,`ahead / behind` 和它的上游比(没有上游为 `null`),`merged` 是已经并进 `main` |
+| `log` | `sessionId`、`ref?`、`search?`、`author?`、`since?`、`until?`、`path?`、`skip?`、`limit?` | `{ commits, next }`;每条 `{ oid, parents, subject, author, authoredAt, committedAt }`,`next` 是下一页的 `skip`,没有了为 `null` |
+| `authors` | `sessionId` | `{ authors }`,给筛选用 |
+| `commit` | `sessionId`、`oid` | 上面那一条加 `message`、`authorEmail`、`committer`、`containedIn`(所在分支的短名) |
+| `changes` | `sessionId`、`target`、`from?` | `{ base, target, files, truncated }`;`target` 是提交、分支或 `worktree`(没提交的改动);给 `from` 时从两边分开的地方比 |
+| `patch` | `sessionId`、`base`、`target`、`path`、`from?` | 一个文件的 hunk,形状和 `diff` 一样 |
+
+| 命令 | 入参 | 答 |
+| --- | --- | --- |
+| `switchBranch` | `sessionId`、`ref`(全名) | 新的 `refs`;给远程分支时建一条跟踪它的本地分支再切过去,已经有同名的就切同名的 |
+| `createBranch` | `sessionId`、`name`、`from`、`switch?`(缺省真) | 新的 `refs` |
+
+新错误码:`REVISION_NOT_FOUND`、`BRANCH_EXISTS`、`BRANCH_IN_USE`(在另一个 worktree 里检出,`details.worktree`)、`INVALID_BRANCH_NAME`、`LOCAL_CHANGES`(没提交的改动会被盖掉,`details.files`)。
+
+- **`main` 是哪条**:先认 `origin/HEAD` 指着的那条的本地同名分支,没有就按 `main`、`master` 找,都没有答 `null`。
+- **不列别的工具的引用**:只读 `refs/heads`、`refs/remotes`、`refs/tags`;`refs/t3/*` 这类存档点不出现,`log` 不给 `ref` 时也只从这三类出发。
+- **次序是拓扑序**(`--topo-order`):提交图按这个次序画,子提交一定在父提交前面。
+- **提交说明会很长**:列表里的标题截到 300 字(本仓库最长一条 4800 多字),全文在 `commit` 里。
+- **写操作不强来**:切换不带 `--force`、不自动存改动。会盖掉没提交的改动时 git 自己拒绝,答 `LOCAL_CHANGES` 与那几个文件;目标分支在另一个 worktree 里检出时答 `BRANCH_IN_USE`,界面改成「打开它所在的目录」。
+- **写操作照用户的仓库配置跑**:`post-checkout` 这类钩子照跑,和用户在终端里切换一样;读操作仍然什么都不跑(§2)。
+- **`git.changed` 的范围变宽**:分支、标签、HEAD 变了也发;切换与新建成功后当场发。
+
+性能(12-23,本机,start-electron 2102 个提交、100 多条引用):`refs` 29ms,`log` 200 条 22ms、1000 条 33ms,搜索 40ms,按路径 33ms,`authors` 37ms,`commit` 21ms,`changes` 24ms(没提交的 54ms),一份 `patch` 9ms。没有在更大的仓库上量过。
+
+**界面**(`apps/desktop-react`):面板与看改动的标签在 `src/content/git/`,数据在 `src/data/git-source.ts`(接后端的是 `src/data/next/git-next.ts`)。提交图的泳道由 `git-graph.ts` 算,主线占最左一条;有搜索 / 作者 / 时间 / 路径筛选时不画连线,因为中间的提交不在列表里。长列表是 `src/ui/VirtualList.tsx`。真窗口门 `npm run gate:next-git`:离屏窗口、临时仓库(一千五百多笔、三个作者、合并、标签、另一个工作树),走一遍看历史、搜索、右键新建、标题栏切换、切换会盖掉改动时不动文件、引用到对话。

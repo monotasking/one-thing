@@ -1,5 +1,6 @@
 import { GIT_STATUS_MAX_ENTRIES, GIT_STATUS_TIMEOUT_MS, type GitBranch, type GitChange, type GitConflict, type GitStatus, type GitStatusEntry } from '@onething/contract/git'
 import { linesOf, parseNumstat, NUMSTAT_ARGS, type SensitiveCheck } from './git-lines.js'
+import { refsDigest } from './git-refs.js'
 import type { GitTool } from './git-run.js'
 
 const CHANGE_BY_LETTER: Readonly<Record<string, GitChange>> = { M: 'modified', A: 'added', D: 'deleted', R: 'renamed', C: 'copied', T: 'typechange' }
@@ -27,7 +28,7 @@ function fieldsThenPath(record: string, fieldCount: number): { readonly fields: 
   return { fields, path: record.slice(at) }
 }
 
-const changeOf = (letter: string): GitChange | null => CHANGE_BY_LETTER[letter] ?? null
+export const changeOf = (letter: string): GitChange | null => CHANGE_BY_LETTER[letter] ?? null
 
 export function parsePorcelainV2(output: Buffer, maxEntries = GIT_STATUS_MAX_ENTRIES): ParsedStatus {
   const records = output.toString('utf8').split('\0')
@@ -90,6 +91,7 @@ const fingerprint = (status: GitStatus): string => JSON.stringify([status.root, 
 
 export class GitStatuses {
   private readonly latest = new Map<string, GitStatus>()
+  private readonly prints = new Map<string, string>()
   private readonly queues = new Map<string, Promise<unknown>>()
 
   constructor(
@@ -107,10 +109,12 @@ export class GitStatuses {
 
   refresh(sessionId: string, workdir: string): Promise<GitStatus> {
     const run = async (): Promise<GitStatus> => {
-      const previous = this.latest.get(workdir)
       const next = await readStatus(this.tool, workdir, this.now(), await this.sensitive())
+      const print = `${fingerprint(next)}\n${await refsDigest(this.tool, next.root)}`
+      const same = this.prints.get(workdir) === print
       this.latest.set(workdir, next)
-      if (previous === undefined || fingerprint(previous) !== fingerprint(next)) this.changed(sessionId, next)
+      this.prints.set(workdir, print)
+      if (!same) this.changed(sessionId, next)
       return next
     }
     const queued = (this.queues.get(workdir) ?? Promise.resolve()).catch(() => {}).then(run)

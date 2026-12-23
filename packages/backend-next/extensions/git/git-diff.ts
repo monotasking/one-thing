@@ -53,17 +53,21 @@ export interface DiffRequest {
   readonly from: string | null
 }
 
-async function isUntracked(tool: GitTool, root: string, file: string): Promise<boolean> {
+export async function isUntracked(tool: GitTool, root: string, file: string): Promise<boolean> {
   const listed = await tool.check(root, ['ls-files', '-z', '--others', '--exclude-standard', '--', file])
   return listed.stdout.toString('utf8').split('\0').includes(file)
+}
+
+export async function readNewFile(tool: GitTool, root: string, file: string, maxBytes: number): Promise<ReturnType<typeof parseUnifiedDiff> & { readonly truncated: boolean }> {
+  const outcome = await tool.run(root, [...DIFF_ARGS, '--no-index', '--', '/dev/null', file], { maxOutputBytes: maxBytes })
+  if (outcome.exitCode !== 0 && outcome.exitCode !== 1 && !outcome.overflowed) throw new ContractError('GIT_FAILED', firstLineOf(outcome.stderr) || 'git diff --no-index 失败', { path: file })
+  return { ...parseUnifiedDiff(outcome.stdout.toString('utf8')), truncated: outcome.overflowed }
 }
 
 export async function readDiff(tool: GitTool, root: string, request: DiffRequest): Promise<GitDiff> {
   const base = { path: request.path, from: request.from, staged: request.staged }
   if (!request.staged && request.from === null && (await isUntracked(tool, root, request.path))) {
-    const outcome = await tool.run(root, [...DIFF_ARGS, '--no-index', '--', '/dev/null', request.path], { maxOutputBytes: GIT_DIFF_MAX_BYTES })
-    if (outcome.exitCode !== 0 && outcome.exitCode !== 1 && !outcome.overflowed) throw new ContractError('GIT_FAILED', firstLineOf(outcome.stderr) || 'git diff --no-index 失败', { path: request.path })
-    return { ...base, untracked: true, ...parseUnifiedDiff(outcome.stdout.toString('utf8')), truncated: outcome.overflowed }
+    return { ...base, untracked: true, ...(await readNewFile(tool, root, request.path, GIT_DIFF_MAX_BYTES)) }
   }
   const args = [...DIFF_ARGS, ...(request.staged ? ['--cached'] : []), ...(request.from === null ? ['--no-renames'] : ['-M']), '--', ...(request.from === null ? [] : [request.from]), request.path]
   const outcome = await tool.check(root, args, { maxOutputBytes: GIT_DIFF_MAX_BYTES })
