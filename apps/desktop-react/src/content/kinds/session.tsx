@@ -18,12 +18,13 @@ import { useExposeStore } from '../../expose/store'
 import { sidebarErrorText } from '../../expose/sidebar-errors'
 import { sessionSidebar } from '../../data/sessions-sidebar'
 import { notify } from '../../services/notify'
+import { sessionHomeOf } from '../session-home'
 import { NEW_SESSION_KEY, SESSION_KIND, sessionIdOfRef } from '../session-ref'
 import { dropComposerDraft } from '../../composer/drafts'
 import { disposeComposerStore } from '../../composer/store'
 import { Composer } from '../../composer/components/Composer'
-import { SessionAsideFrame, SessionAsideToggles } from '../session-asides-index'
-import type { ContentRef, StripAccessoryProps } from '../../workbench/kinds'
+import { SessionAsideFrame } from '../session-asides-index'
+import type { ContentRef } from '../../workbench/kinds'
 import s from './ChatLeaf.module.css'
 
 
@@ -148,9 +149,10 @@ function SessionIdentity({
   const session = findSession(sessions, sessionId)
   const text = session?.title ?? tr('topbar.newSession')
   const { cwd, pending, pick, canPick } = useBindWorkdir(sessionId)
-  const choosable = session !== undefined && canPick
+  const homed = sessionHomeOf(sessionId) !== null
+  const choosable = !homed && session !== undefined && canPick
   const chooseLabel = tr('composer.workdirUnset')
-  const crumb = cwd ? projectNameOf(cwd) : choosable ? chooseLabel : undefined
+  const crumb = homed ? undefined : cwd ? projectNameOf(cwd) : choosable ? chooseLabel : undefined
   const crumbTip = cwd ? tr('composer.workdir', { path: cwd }) : undefined
   const id = refId(contentRef)
   useEffect(() => {
@@ -162,10 +164,6 @@ function SessionIdentity({
   }, [id, text, crumb, choosable, chooseLabel, crumbTip, pending, pick])
   useEffect(() => () => useLiveTitleStore.getState().setLiveTitle(id, null), [id])
   return null
-}
-
-function SessionAccessory({ contentRef }: StripAccessoryProps) {
-  return <SessionAsideToggles sessionId={sessionIdOfRef(contentRef) ?? ''} />
 }
 
 export function seedSessionKey(): string {
@@ -186,13 +184,13 @@ registerContentKind(
     },
     tabCrumb: (ref) => {
       const id = sessionIdOfRef(ref) ?? ''
+      if (sessionHomeOf(id) !== null) return undefined
       const projectDir = id ? findSession(currentSessions(), id)?.projectId : null
       return projectDir ? projectNameOf(projectDir) : undefined
     },
     icon: () => 'MessagesSquare',
     render: (ref) => <SessionLeaf contentRef={ref} />,
     focusInto: 'composer',
-    accessory: () => SessionAccessory,
     rename: {
       can: (ref) => Boolean(sessionIdOfRef(ref)),
       commit: (ref, name) => {

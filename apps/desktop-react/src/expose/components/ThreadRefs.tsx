@@ -7,7 +7,8 @@ import { useT, type TFn } from '../../i18n'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { useFlipHeight } from '../../ui/flip-height'
 import { Tooltip } from '../../ui/Tooltip'
-import { focusProjectDrawer, useProjectDrawer, useProjectDrawerStore } from '../project-drawer'
+import { openThread } from '../open-thread'
+import { useShownSession } from '../use-shown-session'
 import { squadText, threadLine, threadTitle, threadWord } from '../thread-ref-text'
 import {
   requestShown,
@@ -18,14 +19,14 @@ import {
   type ThreadRefItem,
 } from '../thread-refs-model'
 import { useSidebar, useSidebarStarted } from './ProjectView'
-import { ThreadFace, ThreadRefRow, type OpenThread } from './ThreadRefRow'
+import { ThreadFace, ThreadRefRow } from './ThreadRefRow'
 import s from './ThreadRefs.module.css'
 
 export function ThreadRefs({ sessionId, refs, streaming }: MessageRefsProps) {
   const t = useT()
   useSidebarStarted()
   const rows = useSidebar((st) => st.threads.get(sessionId))
-  const view = useProjectDrawer(sessionId)
+  const isShown = useShownSession()
   const report = useGeometryReport()
   const rootRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
@@ -39,13 +40,6 @@ export function ThreadRefs({ sessionId, refs, streaming }: MessageRefsProps) {
   const reported = useCallback(
     (next: boolean) => report.toggle({ el: rootRef.current, open: next, durationMs: currentMotionTier() === 'none' ? 0 : CARD_FLIP_MS }),
     [report],
-  )
-  const openThread: OpenThread = useCallback(
-    (threadId, focus) => {
-      useProjectDrawerStore.getState().showThread(sessionId, threadId)
-      focusProjectDrawer(sessionId, focus)
-    },
-    [sessionId],
   )
   const ask = useCallback(
     (key: string) => {
@@ -64,7 +58,7 @@ export function ThreadRefs({ sessionId, refs, streaming }: MessageRefsProps) {
         <>
           <div className={s.squad}>
             {layout.squad.map((item) => (
-              <SquadMember key={item.key} item={item} asking={item.key === asking} t={t} onOpen={openThread} onAsk={ask} />
+              <SquadMember key={item.key} item={item} asking={item.key === asking} t={t} onAsk={ask} />
             ))}
             {layout.unseen > 0 && <span className={s.unseen}>{t('threadRefs.unseen', { n: layout.unseen })}</span>}
           </div>
@@ -84,9 +78,8 @@ export function ThreadRefs({ sessionId, refs, streaming }: MessageRefsProps) {
               item={item}
               asking={item.key === asking}
               lively={!crowded}
-              current={view.open && item.row !== null && view.thread === item.row.id}
+              current={item.row !== null && isShown(item.row.id)}
               t={t}
-              onOpen={openThread}
               onAsk={ask}
             />
           ))}
@@ -106,13 +99,11 @@ function SquadMember({
   item,
   asking,
   t,
-  onOpen,
   onAsk,
 }: {
   item: ThreadRefItem
   asking: boolean
   t: TFn
-  onOpen: OpenThread
   onAsk: (key: string) => void
 }) {
   const { row, status } = item
@@ -124,7 +115,7 @@ function SquadMember({
   const press = () => {
     if (row === null) return
     if (needs && !asking) onAsk(item.key)
-    else onOpen(row.id, 'auto')
+    else openThread(row.id)
   }
   return (
     <Tooltip content={line === null ? title : `${title} · ${line}`}>

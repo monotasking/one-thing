@@ -117,6 +117,7 @@ import {
   ShieldCheck,
   ShieldOff,
   Workflow,
+  SquareKanban,
   Bold,
   Italic,
   Underline,
@@ -242,6 +243,7 @@ const REGISTRY: Record<string, LucideIcon> = {
   Trash2,
   GitBranch,
   Workflow,
+  SquareKanban,
 }
 
 export function resolveIcon(name: string): LucideIcon {
@@ -361,6 +363,7 @@ export {
   PanelBottomClose,
   PanelBottomOpen,
   GitBranch,
+  MessagesSquare,
   ShieldCheck,
   ShieldOff,
   Clock,

@@ -7,13 +7,11 @@ import { AsyncButton } from '../../ui/AsyncButton'
 import { Buddy } from '../../ui/Buddy'
 import { Button } from '../../ui/Button'
 import { ButtonBase } from '../../ui/ButtonBase'
-import type { ProjectDrawerFocus } from '../project-drawer'
+import { openThread } from '../open-thread'
 import { threadRefAction, threadRefActionKey, type ThreadRefAction } from '../thread-ref-actions'
 import { threadLine, threadMood, threadTitle, threadWord } from '../thread-ref-text'
 import { threadRefClass, type ThreadRefItem, type ThreadRefStatus } from '../thread-refs-model'
 import s from './ThreadRefs.module.css'
-
-export type OpenThread = (threadId: string, focus: ProjectDrawerFocus) => void
 
 export function ThreadFace({ status, still }: { status: ThreadRefStatus; still: boolean }) {
   const mood = threadMood(status)
@@ -31,7 +29,6 @@ export const ThreadRefRow = memo(function ThreadRefRow({
   lively,
   current,
   t,
-  onOpen,
   onAsk,
 }: {
   projectId: string
@@ -40,7 +37,6 @@ export const ThreadRefRow = memo(function ThreadRefRow({
   lively: boolean
   current: boolean
   t: TFn
-  onOpen: OpenThread
   onAsk: (key: string) => void
 }) {
   const { row, status } = item
@@ -53,7 +49,7 @@ export const ThreadRefRow = memo(function ThreadRefRow({
   const press = () => {
     if (row === null) return
     if (needs && !asking) onAsk(item.key)
-    else onOpen(row.id, 'auto')
+    else openThread(row.id)
   }
   return (
     <div className={s.thread} data-testid={`thread-ref-${id}`} data-status={status} data-asking={asking || undefined}>
@@ -76,14 +72,14 @@ export const ThreadRefRow = memo(function ThreadRefRow({
       {asking && row !== null && (
         <>
           {original !== null && <p className={s.original}>{original}</p>}
-          <RequestActions key={`${row.status}:${row.wants}`} projectId={projectId} row={row} t={t} onOpen={onOpen} />
+          <RequestActions key={`${row.status}:${row.wants}`} projectId={projectId} row={row} t={t} />
         </>
       )}
     </div>
   )
 })
 
-function RequestActions({ projectId, row, t, onOpen }: { projectId: string; row: SidebarThreadRow; t: TFn; onOpen: OpenThread }) {
+function RequestActions({ projectId, row, t }: { projectId: string; row: SidebarThreadRow; t: TFn }) {
   const shownAt = useRef(0)
   useLayoutEffect(() => {
     shownAt.current = performance.now()
@@ -127,7 +123,7 @@ function RequestActions({ projectId, row, t, onOpen }: { projectId: string; row:
             variant="secondary"
             className={s.act}
             data-testid={`thread-ref-reply-${row.id}`}
-            onClick={guarded(() => onOpen(row.id, 'reply'))}
+            onClick={guarded(() => openThread(row.id))}
           >
             {t('projectView.reply')}
           </Button>

@@ -60,6 +60,8 @@ export const WORKSPACE_ITEM_ID = 'workspace'
  */
 export const TASKS_ITEM_ID = 'tasks'
 
+export const BOARD_ITEM_ID = 'board'
+
 /**
  * 「所有应用」这块管理瓦的 id。与上面四个同一条理由不许各写各的字面量:
  * 它被内容表、Dock(它自己那一格永远在)、以及真机门(gate:a11y 第四屏)三处引用。
@@ -203,6 +205,16 @@ export const STAGE_ITEMS: StageItemSpec[] = [
     defaultPlacement: { kind: 'edge', side: 'bottom' },
     // 已接上新后端(S4-d,`data/next/terminal-next.ts`):说的是 `terminal` 那份契约。
     requires: 'terminal',
+  },
+  {
+    id: BOARD_ITEM_ID,
+    titleKey: 'item.board',
+    level: 'space',
+    dockGroup: 'session',
+    icon: 'SquareKanban',
+    defaultPlacement: { kind: 'edge', side: 'right' },
+    requires: 'session',
+    nextOnly: true,
   },
   /*
    * **「浏览器」从一块面降格成启动瓦**(B2,方案 §2.2-4;与「终端」那一行逐字

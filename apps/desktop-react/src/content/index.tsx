@@ -14,10 +14,12 @@ import { MemoryPanel } from './memory/MemoryPanel'
 import { TodoPanel } from './todo/TodoPanel'
 import { TodoStripHeader } from './todo/TodoHeader'
 import { TasksPanel } from '../tasks/TasksPanel'
+import { BoardPanel } from '../expose/components/BoardPanel'
 import type { ComponentType } from 'react'
 import type { StripHeaderProps } from '../workbench/kinds'
 import {
   APPS_ITEM_ID,
+  BOARD_ITEM_ID,
   NOTIFICATIONS_ITEM_ID,
   SESSIONS_ITEM_ID,
   SETTINGS_ITEM_ID,
@@ -33,6 +35,7 @@ const RENDERERS: Record<string, () => ReactNode> = {
   memory: MemoryPanel,
   [NOTIFICATIONS_ITEM_ID]: NotificationsPanel,
   [TASKS_ITEM_ID]: TasksPanel,
+  [BOARD_ITEM_ID]: BoardPanel,
   [SESSIONS_ITEM_ID]: ExposeView,
   [WORKSPACE_ITEM_ID]: WorkspaceOverview,
   [APPS_ITEM_ID]: AppsPanel,

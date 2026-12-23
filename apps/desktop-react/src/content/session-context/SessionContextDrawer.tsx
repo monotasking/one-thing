@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronRight, X } from '../../components/icons'
 import { thinkingLabel, thinkingRungOf } from '../../composer/transitions'
 import { useCurrentModelSelection, useModelWindow, useProviderOptions, useThinkingState } from '../../data/models-source'
 import { permissionModeBackend, type PermissionMode } from '../../data/permission-mode'
 import { sessionContextBackend, type ContextRow, type ContextToolGroup, type SessionContextSlot, type SessionContextView } from '../../data/session-context'
-import { useProjectDrawer, useProjectDrawerStore } from '../../expose/project-drawer'
-import { useHasThreadBoard } from '../../expose/components/ProjectView'
 import { FocusScope } from '../../focus/FocusScope'
 import { formatQuantity } from '../../format/quantity'
 import { useT, type TFn } from '../../i18n'
@@ -221,23 +219,10 @@ function Body({ sessionId, slot, t }: { sessionId: string; slot: SessionContextS
   )
 }
 
-function useOneSideDrawer(sessionId: string, open: boolean): void {
-  const hasBoard = useHasThreadBoard(sessionId)
-  const projectOpen = useProjectDrawer(sessionId).open && hasBoard
-  const last = useRef({ open, projectOpen })
-  useEffect(() => {
-    const before = last.current
-    last.current = { open, projectOpen }
-    if (open && !before.open && projectOpen) useProjectDrawerStore.getState().close(sessionId)
-    else if (projectOpen && !before.projectOpen && open) closeSessionContext(sessionId)
-  }, [sessionId, open, projectOpen])
-}
-
 function Drawer({ sessionId, slot }: { sessionId: string; slot: SessionContextSlot }) {
   const t = useT()
   const open = useSessionContextOpen(sessionId)
   const rootRef = useRef<HTMLElement | null>(null)
-  useOneSideDrawer(sessionId, open)
   const onEscape = useCallback(() => escapeSessionContext(sessionId), [sessionId])
   const restingTarget = useCallback(() => rootRef.current?.querySelector<HTMLElement>('[data-testid="session-context-close"]') ?? null, [])
   const title = t('sessionContext.title')

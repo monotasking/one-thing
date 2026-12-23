@@ -51,6 +51,7 @@ import { startCredentialsLock } from './data/credentials-lock-source'
 import { startBackendHost } from './data/backend-host-source'
 import { startNavigateBridge } from './data/next/navigate-next'
 import { startTaskAttention } from './tasks/tasks-attention'
+import { startBoardAttention } from './expose/board-attention'
 import { startStage, useStageStore } from './stage/store'
 import { startSessionStatus } from './data/session-status'
 import { startSpinClock } from './ui/spin-clock'
@@ -259,6 +260,7 @@ const STARTUP: readonly StartupItem[] = [
   { requires: 'spaces', start: () => void useWorkspaceStore.getState().load() },
   // 有任务在等你确认:Dock 上「任务」瓦亮点 + 一条提醒(10-26)。只有新后端有流程;旧后端下数据层答 undefined,这一句什么都不起。
   { requires: 'job', start: () => startTaskAttention() },
+  { requires: 'session', start: () => startBoardAttention() },
   /*
    * **「后退 / 前进」的遥控器**(2026-12-02):壳向后端报到、报「此刻在看哪一格」,
    * 后端把 `navigate.back` / `forward` 推回来时调 `navigateBack()` / `navigateForward()`

@@ -4,7 +4,6 @@ import {
   boardRows,
   firstSentence,
   needsAttention,
-  threadLabel,
   threadLineOf,
   threadMarkOf,
 } from './project-board-model'
@@ -107,11 +106,5 @@ describe('threadLineOf', () => {
         detail: null,
       })
     }
-  })
-})
-
-describe('threadLabel', () => {
-  it('短号写成 T<n>', () => {
-    expect(threadLabel(3)).toBe('T3')
   })
 })

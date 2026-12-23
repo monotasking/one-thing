@@ -4,8 +4,7 @@ import { LAND_MS } from '../components/motion'
 import s from './SideDrawer.module.css'
 
 /**
- * **聊天右边那条能收没的抽屉**(10-26 从项目抽屉里抬进库:第二个消费者「这一轮给 AI 带了什么」出现的那一天;
- * 项目抽屉的来历在 `expose/components/ProjectDrawer.tsx`)。
+ * **聊天右边那条能收没的抽屉**(消费者:「这一轮给 AI 带了什么」)。
  *
  * 它只是一副外壳:宽 0 ↔ `--side-drawer-w`,收着时零宽、零边框(「关上就不占地方,连一条边框都没有」);身子定宽贴着
  * 外壳左边,外壳长出来的那一段里是被「露出来」的,字不跟着折行;身子同时淡入、从右边移进 `--side-drawer-shift`。

@@ -37,10 +37,10 @@ export function switchSidebarMode(mode: SidebarMode): void {
     if (state?.complete || card?.archived) useSessionSidebarUi.getState().forgetOpen(target)
     return
   }
-  // 线程不进侧栏,但它是编程模式里打开过的那一条(从项目里点进去的),照样回到它。
   if ((card.parentId !== null ? 'coding' : sidebarModeOf(card)) !== mode) return
-  if (useExposeStore.getState().currentSessionId === target) return
-  useExposeStore.getState().enterSession(target, { quiet: true })
+  const listed = card.parentId ?? target
+  if (useExposeStore.getState().currentSessionId === listed) return
+  useExposeStore.getState().enterSession(listed, { quiet: true })
 }
 
 export function SessionModeTabs({ placement }: { placement: 'strip' | 'inline' }) {

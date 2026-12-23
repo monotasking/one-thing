@@ -1,10 +1,14 @@
 import { handOverComposerDraft, hasComposerDraft } from '../composer/drafts'
 import { markFirstScreenPending } from '../data/first-screen'
 import { useSessionOpenMode } from '../data/session-open-mode'
+import { sideOfRegion } from '../stage/placement'
+import { useStageStore, viewport } from '../stage/store'
+import { canNailShelf } from '../stage/transitions'
 import { CENTER_REGION } from '../workbench/regions'
 import { regionOfLeafIn, useWorkbenchStore } from '../workbench/store'
 import { leavesOf, previewIndexOf, seatOfRefIn } from '../workbench/tree'
 import { flattenContent, partsOfContent, refId } from '../workbench/kinds'
+import { sessionHomeOf } from './session-home'
 import { parkSessionSwap } from './session-park'
 import { sessionSplitGroupOf } from './session-pairs'
 import {
@@ -29,7 +33,7 @@ export function enterSessionInWorkbench(sessionId: string): string | null {
     store.activateTab(seat.leafId, seat.index)
     return seat.leafId
   }
-  const host = focusSessionLeafOf(store.regions, store.focusLeafId)
+  const host = focusSessionLeafOf(store.regions, store.focusLeafId, takesOrdinarySession)
   if (host) {
     const region = regionOfLeafIn(store.regions, host.id)
     if (region && openIntoSessionLeaf(host, region, ref, useSessionOpenMode.getState().mode)) {
@@ -38,6 +42,28 @@ export function enterSessionInWorkbench(sessionId: string): string | null {
   }
   store.openRef(ref, { region: CENTER_REGION })
   return useWorkbenchStore.getState().focusLeafId
+}
+
+export function openSessionAtHome(sessionId: string): boolean {
+  const home = sessionHomeOf(sessionId)
+  const side = home === null ? null : sideOfRegion(home)
+  if (home === null || side === null) return false
+  const store = useWorkbenchStore.getState()
+  const ref = sessionRefOf(sessionId)
+  const host = focusSessionLeafOf(store.regions, store.focusLeafId, (leaf, region) => !takesOrdinarySession(leaf, region))
+  const region = host && regionOfLeafIn(store.regions, host.id)
+  if (host && region) {
+    markFirstScreenPending(sessionId)
+    return openIntoSessionLeaf(host, region, ref, useSessionOpenMode.getState().mode)
+  }
+  if (!canNailShelf(useStageStore.getState(), side, viewport())) return false
+  markFirstScreenPending(sessionId)
+  useStageStore.getState().placeRef(ref, home)
+  return true
+}
+
+function takesOrdinarySession(leaf: PaneLeafNode, region: string): boolean {
+  return region === CENTER_REGION || sessionHomeOf(leafSessionOf(leaf) ?? '') === null
 }
 
 export function openSessionGroup(ids: readonly [string, string]): string | null {
@@ -126,7 +152,7 @@ export function promoteSessionSeat(sessionId: string): void {
 
 export function openNewSessionPlaceholder(): (() => void) | null {
   const store = useWorkbenchStore.getState()
-  const host = focusSessionLeafOf(store.regions, store.focusLeafId)
+  const host = focusSessionLeafOf(store.regions, store.focusLeafId, takesOrdinarySession)
   const current = host ? leafSessionTabOf(host) : null
   if (!host || !current) return null
   const placeholder = sessionRefOf('')
@@ -166,13 +192,14 @@ export function focusSessionSeat(): { region: string; leafId: string } | null {
 function focusSessionLeafOf(
   regions: Readonly<Record<string, PaneNode>>,
   focusLeafId: string | null,
+  accepts: (leaf: PaneLeafNode, region: string) => boolean = () => true,
 ): PaneLeafNode | null {
   if (focusLeafId) {
     for (const region of regionReadOrder(regions)) {
       const tree = regions[region]
       if (!tree) continue
       for (const leaf of leavesOf(tree)) {
-        if (leaf.id === focusLeafId && leafSessionOf(leaf) !== null) return leaf
+        if (leaf.id === focusLeafId && leafSessionOf(leaf) !== null && accepts(leaf, region)) return leaf
       }
     }
   }
@@ -180,7 +207,7 @@ function focusSessionLeafOf(
     const tree = regions[region]
     if (!tree) continue
     for (const leaf of leavesOf(tree)) {
-      if (leafSessionOf(leaf) !== null) return leaf
+      if (leafSessionOf(leaf) !== null && accepts(leaf, region)) return leaf
     }
   }
   return null

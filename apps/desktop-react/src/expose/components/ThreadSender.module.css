@@ -10,10 +10,11 @@
   text-decoration: underline;
 }
 
-.ordinal {
+.icon {
   flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
   color: var(--text-3);
-  font-variant-numeric: tabular-nums;
 }
 
 .title {

@@ -260,29 +260,16 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     if (complete && listedDirs) useSessionSidebarUi.getState().rememberDirOrder(spaceId, dirOrder)
   }, [complete, listedDirs, spaceId, dirOrder])
 
-  // 两种模式各记各的上次打开:聊天区换了会话就记到它那一种上(线程记到编程上)。
   useEffect(() => {
     if (!currentSessionId) return
     const card = cards.get(currentSessionId)
     if (!card) return
     const of: SidebarMode | null = card.parentId !== null ? 'coding' : sidebarModeOf(card)
-    if (of) useSessionSidebarUi.getState().rememberOpen(of, currentSessionId)
+    if (of) useSessionSidebarUi.getState().rememberOpen(of, card.parentId ?? currentSessionId)
   }, [currentSessionId, cards])
 
-  /*
-   * 选中 = 聊天区在看的那一条。
-   *
-   * **先看它自己在不在列表里**(2026-10-27,用户:「我在 bugfix 这个会话里,active 却
-   * 落在另一个 item 上」)。原来这里无条件取 `parentId` —— 那条规矩来自「线程不进
-   * 侧栏,所以选中它的项目」;但现在项目下的线程**就在列表里**(`start-electron` 那一组
-   * 底下那几行),于是你在 bugfix 里打字、列表亮的却是父项目,而 bugfix 自己一声不响。
-   *
-   * 判据:**这条会话自己能上屏,就选它自己**;它不在(项目还没展开、或它被折叠起来)
-   * 才退到父项目 —— 那时也确实是那个组在你眼前。
-   */
   const selectedId = useMemo(() => {
     if (!currentSessionId) return null
-    if (cards.has(currentSessionId)) return currentSessionId
     return cards.get(currentSessionId)?.parentId ?? currentSessionId
   }, [currentSessionId, cards])
 

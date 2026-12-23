@@ -61,6 +61,10 @@
   cursor: pointer;
 }
 
+.ref[data-ref-kind='thread'] {
+  white-space: normal;
+}
+
 .refIcon {
   display: inline-block;
   width: var(--refchip-icon);

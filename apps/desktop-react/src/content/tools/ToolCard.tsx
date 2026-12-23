@@ -8,6 +8,8 @@ import { Buddy } from '../../ui/Buddy'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { useFlipHeight } from '../../ui/flip-height'
 import { Tooltip } from '../../ui/Tooltip'
+import { MentionChip } from '../blocks/inline/MentionChip'
+import { wholeMention } from '../inline-mentions'
 import type { BlockCtx } from '../blocks/registry'
 import { useGeometryReport } from '../geometry-report'
 import type {
@@ -647,7 +649,7 @@ function ToolRowFace({
       <Icon className={s.toolIcon} strokeWidth={1.75} aria-hidden="true" />
       
       <Tooltip content={renderTitleTip(row.title, home)}>
-        <span className={s.toolName}>{row.name}</span>
+        <span className={s.toolName}><ToolName name={row.name} /></span>
       </Tooltip>
       {(summary || streaming) && (
         <span className={s.toolSummary}>
@@ -659,6 +661,11 @@ function ToolRowFace({
       {right}
     </>
   )
+}
+
+function ToolName({ name }: { name: string }) {
+  const mention = wholeMention(name)
+  return mention === null ? <>{name}</> : <MentionChip match={mention} plain />
 }
 
 function ToolRightText({

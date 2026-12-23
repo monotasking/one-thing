@@ -1,4 +1,4 @@
-import '../expose/components/project-asides'
+import '../expose/components/thread-parts'
 import './session-context/session-context-asides'
 
-export { SessionAsideFrame, SessionAsideToggles } from './session-asides'
+export { SessionAsideFrame } from './session-asides'

@@ -9,7 +9,9 @@ vi.mock('../../data/sessions-sidebar', () => ({ sessionSidebar: () => holder.bac
 vi.mock('../../data/project-threads', () => ({ projectThreads: () => holder.threads }))
 
 const { ThreadRefs } = await import('./ThreadRefs')
-const { useProjectDrawerStore } = await import('../project-drawer')
+const { useExposeStore } = await import('../store')
+const { sessionRefOf, sessionShownIn } = await import('../../content/session-ref')
+const { useWorkbenchStore } = await import('../../workbench/store')
 
 const ref = (ordinal: number): MessageRef =>
   ({
@@ -38,7 +40,8 @@ beforeEach(() => {
   const real = performance.now.bind(performance)
   clock.ahead = 0
   vi.spyOn(performance, 'now').mockImplementation(() => real() + clock.ahead)
-  useProjectDrawerStore.setState({ bySession: {} })
+  useWorkbenchStore.getState().reset()
+  useExposeStore.setState({ enterSession: (id) => useWorkbenchStore.getState().openRef(sessionRefOf(id), { region: 'edge:right' }) })
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -71,13 +74,13 @@ describe('ThreadRefs', () => {
     expect(screen.getByTestId('thread-ref-s1').textContent!.match(/python deploy\.py/g)).toHaveLength(1)
   })
 
-  it('点一行:抽屉翻到那个线程;受阻的「回复」也是', () => {
+  it('点一行:进那个线程的会话;受阻的「回复」也是', () => {
     board(row(1, { status: 'blocked', reason: '缺账号' }))
     draw(1)
     expect(screen.getByTestId('thread-ref-s1').textContent).toContain('缺账号')
     settle()
     fireEvent.click(screen.getByTestId('thread-ref-reply-s1'))
-    expect(useProjectDrawerStore.getState().bySession.proj).toMatchObject({ open: true, thread: 's1' })
+    expect(sessionShownIn(useWorkbenchStore.getState().regions, 's1')).toBe(true)
     expect(screen.getByTestId('thread-ref-open-s1').getAttribute('aria-current')).toBe('true')
   })
 
@@ -127,7 +130,7 @@ describe('ThreadRefs', () => {
     expect(asking()).toEqual(['s3'])
     fireEvent.click(screen.getByTestId('thread-ref-open-s1'))
     expect(asking()).toEqual(['s1'])
-    expect(useProjectDrawerStore.getState().bySession.proj?.thread ?? null).toBeNull()
+    expect(useWorkbenchStore.getState().regions['edge:right']).toBeUndefined()
   })
 
   it('刚换上来的那一下点不动,过半秒才认', () => {

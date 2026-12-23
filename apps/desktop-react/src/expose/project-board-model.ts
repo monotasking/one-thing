@@ -1,4 +1,4 @@
-import type { SidebarThreadRow, SidebarThreadStatus } from '../data/sessions-sidebar'
+import type { SidebarCard, SidebarThreadRow, SidebarThreadStatus } from '../data/sessions-sidebar'
 
 
 /** 状态的先后(小的在上)。 */
@@ -64,5 +64,6 @@ export function threadLineOf(row: SidebarThreadRow): ThreadLine {
   return { status: row.status, detail }
 }
 
-/** 短号的写法。 */
-export const threadLabel = (ordinal: number) => `T${ordinal}`
+export function boardOwnerOf(cards: ReadonlyMap<string, SidebarCard>, sessionId: string): string {
+  return cards.get(sessionId)?.parentId ?? sessionId
+}

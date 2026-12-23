@@ -258,7 +258,7 @@ describe('Dock 分隔线的分组:逐字同今天(拍点 1)', () => {
    *   workspace settings apps」—— 那是一次用户可感知的变化,而缺省 = 保持旧行为。
    */
   it('两组的成员与次序,与 09-10 之前一字不差', () => {
-    expect(SESSION_ITEMS.map((i) => i.id)).toEqual(['files', 'diff', 'terminal'])
+    expect(SESSION_ITEMS.map((i) => i.id)).toEqual(['files', 'diff', 'terminal', 'board'])
     expect(GLOBAL_ITEMS.map((i) => i.id)).toEqual([
       // 2026-09-13:`providers` 那一块瓦退役(模型服务并进设置页),所以这张名单
       // 短了一格。**次序与别的成员一个字没动** —— 这一条钉的是「改一块瓦不许

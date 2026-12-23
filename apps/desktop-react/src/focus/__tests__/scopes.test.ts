@@ -45,8 +45,6 @@ const ALL_IDS: readonly FocusScopeId[] = [
   // 一格内嵌浏览器(B2,2026-09-12)。
   'browser',
   'dock',
-  // 项目会话右边那条抽屉(10-25 方案一)。
-  'projectDrawer',
   // 拼贴树里的一片叶(W1)。
   'leaf',
   'stage-layer',

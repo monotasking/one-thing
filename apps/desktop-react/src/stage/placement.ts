@@ -131,7 +131,7 @@ function rememberLanding(deps: PlacementDeps, id: string): void {
   remember(deps, id, { kind: 'edge', side, index: panelIndexOf(region, id) })
 }
 
-function sideOfRegion(region: RegionId): ShelfSide | null {
+export function sideOfRegion(region: RegionId): ShelfSide | null {
   const side = region.startsWith('edge:') ? (region.slice(5) as ShelfSide) : null
   return side && SHELF_SIDES.includes(side) ? side : null
 }

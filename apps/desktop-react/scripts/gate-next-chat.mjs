@@ -1212,7 +1212,7 @@ async function stepHiddenBGroup({ page, record }) {
   const { contracts } = await nextCall(record, 'backend', 'status', {})
   check(['git', 'workspace', 'terminal', 'session'].every((id) => contracts.includes(id)), `backend.status 答的契约清单里挂着 git / workspace / terminal / session(${contracts.join(' / ')})`)
   const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser']
-  const KEPT_TILES = ['sessions', 'terminal', 'diff', 'files', 'workspace', 'tasks', 'notifications', 'settings', 'apps']
+  const KEPT_TILES = ['sessions', 'terminal', 'diff', 'files', 'workspace', 'tasks', 'board', 'notifications', 'settings', 'apps']
   const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
   const KEPT_PAGES = ['general', 'models', 'extensions', 'connectors', 'appearance', 'dock', 'open', 'network', 'permissions', 'usage', 'workspace', 'keymap']
   const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)

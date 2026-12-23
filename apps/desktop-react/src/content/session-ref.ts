@@ -56,7 +56,8 @@ export function currentSessionOf(
 ): string {
   const focused = leafOf(regions, focusLeafId)
   if (focused) {
-    const mine = leafSessionOf(focused)
+    const inCenter = findLeaf(regions[CENTER_REGION], focused.id) !== null
+    const mine = inCenter || leafShowsSession(regions, focusLeafId) ? leafSessionOf(focused) : null
     if (mine !== null) return mine
   }
   for (const region of regionReadOrder(regions)) {

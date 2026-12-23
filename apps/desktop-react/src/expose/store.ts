@@ -12,6 +12,7 @@ import {
   bindNewSessionRef,
   enterSessionInWorkbench,
   openNewSessionPlaceholder,
+  openSessionAtHome,
 } from '../content/session-open'
 import { sessionRefOf } from '../content/session-ref'
 import { sessionGroupsOf } from '../content/session-pairs'
@@ -31,6 +32,7 @@ import {
 } from '../workspace/per-space'
 import { DEFAULT_SPACE_ID } from '../workspace/types'
 import { formOf } from '../stage/transitions'
+import { refId } from '../workbench/kinds'
 import { useWorkbenchStore } from '../workbench/store'
 import { ALL_SCOPE } from './scopes'
 import { sidebarErrorText } from './sidebar-errors'
@@ -255,8 +257,8 @@ let creating = false
  *
  * 架子 / 浮窗那两形不走这里(判词在调用点上):那时输入框不是它自己的。
  */
-function focusComposerAfterCommit(): void {
-  activateScopeAfterCommit('composer', { reason: 'open' })
+function focusComposerAfterCommit(owner?: string): void {
+  activateScopeAfterCommit('composer', { owner, reason: 'open' })
 }
 
 /**
@@ -536,20 +538,16 @@ export const useExposeStore = create<ExposeStore>()(
          * **不新开、不顶替**正是这一格要的:一条已经摆在右架子上的会话,点它
          * 不该在中央区再开一格,更不该把中央区正看着的那条顶掉。
          */
-        const where = useStageStore.getState().summonRef(sessionRefOf(sessionId), 'reveal')
+        const reveal = () => useStageStore.getState().summonRef(sessionRefOf(sessionId), 'reveal')
+        const where = reveal() ?? (openSessionAtHome(sessionId) ? reveal() : null)
         if (where === null) enterSessionInWorkbench(sessionId)
         /*
          * 「开会话 → 焦点进它的输入面板」(§3.5 规则 2)。落在这一层而不是各个
          * 入口上,理由与这个函数头上那句话逐字相同:**进会话的唯一编排点**——
          * 卡上单击、Quick Look 里的 ↵、检索面里的一行、建完一条新会话,四条路
          * 都从这儿过。输入面板还没挂起来时它答 false,什么都不做。
-         *
-         * **切到架子 / 浮窗里那一条时不送**(W7-p 裁定 6):焦点刚由召唤送进了
-         * 那格内容自己(`focusIntoRefAfterCommit`),这里再抢一次就会把它拽回
-         * 中央区那台聊天的输入框 —— 用户点的是右架子里那条会话,键盘却落在
-         * 别处。中央区那一形照旧送:那时输入框正是它自己的。
          */
-        if (!quiet && (where === null || where === 'center')) focusComposerAfterCommit()
+        if (!quiet) focusComposerAfterCommit(where === null || where === 'center' ? undefined : refId(sessionRefOf(sessionId)))
         /*
          * 进了会话,消息流成了「此刻要看的东西」。
          *

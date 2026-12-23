@@ -15,7 +15,7 @@
  *    `permission/waived by yolo`;**键盘**:焦点从输入框一路 Tab 走到药丸(焦点环亮着)、↵ 切回「先问我」→ 账本又一条
  *    `session/configured`;再发 `!tool bash` → 出卡 → 允许一次 → 跑了;
  *  ③ **别处切了**(另一扇窗、CLI 走的是同一个契约):经契约 `session.configure` 开 / 关,药丸跟着变(报毫秒);
- *  ④ **线程**:打开项目 → 抽屉看板点那个线程 → 线程页回复框旁边那颗药丸写项目此刻那一档、`aria-disabled`、悬停「跟着项目:
+ *  ④ **线程**:打开项目 → 看板上点那个线程 → 线程会话输入框里那颗药丸写项目此刻那一档、`aria-disabled`、悬停「跟着项目:
  *    在项目的主聊天里切」,点了什么都不发(两本账都没多记录);契约直接切线程答 `YOLO_FOLLOWS_PROJECT`;在项目主聊天的药丸上
  *    切成「直接动手」→ 线程那颗跟着变、后端线程环境 yolo 为真;切回来跟着回来;
  *  ⑤ 药丸站在屏上时扫一遍 axe(主聊天那颗与线程那颗);页面没有未捕获的异常。
@@ -75,7 +75,7 @@ function check(ok, label, detail = '') {
 /* ── 页面里的读数 ─────────────────────────────────────────────────────────── */
 
 /**
- * 活动那一层的两颗药丸(主聊天输入框里那颗、项目抽屉线程页里那颗)与模型药丸:身份、字、几格声明、几何、图标色、底色。
+ * 当前会话输入框里那颗药丸与模型药丸:身份、字、几格声明、几何、图标色、底色。
  * 看不见的(停靠池里的叶在 `inert` 层里)不算。另交提示色解析出来的 rgb,图标色拿它比。
  */
 const readPills = (page) =>
@@ -104,7 +104,7 @@ const readPills = (page) =>
         outline: getComputedStyle(pill).outlineStyle,
       }
     }
-    const pills = [...document.querySelectorAll('[data-pane-on] [data-testid="permission-pill"]')].filter(visible)
+    const pills = [...document.querySelectorAll('[data-shelf] [data-pane-on] [data-testid="permission-pill"]'), ...document.querySelectorAll('[data-pane-on] [data-testid="permission-pill"]')].filter(visible)
     const model = [...document.querySelectorAll('[data-pane-on] [data-testid="composer-model-pill"]')].find(visible)
     const probe = document.createElement('span')
     probe.style.color = 'var(--warn)'
@@ -114,33 +114,31 @@ const readPills = (page) =>
     const muted = getComputedStyle(probe).color
     probe.remove()
     return {
-      main: describe(pills.find((el) => !el.closest('[data-testid="project-drawer"]'))),
-      drawer: describe(pills.find((el) => el.closest('[data-testid="project-drawer"]'))),
+      main: describe(pills[0]),
       model: model ? rect(model) : null,
       warn,
       muted,
     }
   })
 
-/** 点一颗药丸(JS click,不动真光标),等下一帧再读它。`where` = main / drawer。 */
-const clickPill = (page, where) =>
-  page.evaluate(async (which) => {
-    const pills = [...document.querySelectorAll('[data-pane-on] [data-testid="permission-pill"]')].filter((el) => !el.closest('[inert]') && el.getBoundingClientRect().width > 0)
-    const pill = pills.find((el) => (which === 'drawer') === Boolean(el.closest('[data-testid="project-drawer"]')))
+/** 点当前会话的药丸(JS click,不动真光标),等下一帧再读它。 */
+const clickPill = (page) =>
+  page.evaluate(async () => {
+    const pill = [...document.querySelectorAll('[data-shelf] [data-pane-on] [data-testid="permission-pill"]'), ...document.querySelectorAll('[data-pane-on] [data-testid="permission-pill"]')].find((el) => !el.closest('[inert]') && el.getBoundingClientRect().width > 0)
     if (!(pill instanceof HTMLElement)) return null
     const before = pill.getAttribute('data-permission-mode')
     const clickedAt = performance.now()
     pill.click()
     await new Promise((resolve) => requestAnimationFrame(() => resolve()))
     return { before, after: pill.getAttribute('data-permission-mode'), ms: performance.now() - clickedAt, same: pill.isConnected }
-  }, where)
+  })
 
 /** 悬停一颗药丸(CDP 鼠标,只进这扇窗),等提示出现,读它的字;再把鼠标挪开。 */
-async function hoverTip(page, where) {
-  // 等它停稳(抽屉开 / 翻页有一段动画,量到一半的矩形会让指针落空)。
+async function hoverTip(page) {
+  // 等它停稳(量到一半的矩形会让指针落空)。
   let last = null
-  const box = await waitFor(`${where} 那颗药丸停稳`, async () => {
-    const rect = (await readPills(page))[where]?.rect ?? null
+  const box = await waitFor('药丸停稳', async () => {
+    const rect = (await readPills(page)).main?.rect ?? null
     const same = rect && last && rect.left === last.left && rect.top === last.top
     last = rect
     return same ? rect : undefined
@@ -151,16 +149,15 @@ async function hoverTip(page, where) {
     const el = document.elementFromPoint(px, py)
     return el?.closest('[data-testid="permission-pill"]') ? null : `${el?.tagName}.${el?.className}`
   }, [x, y])
-  if (hit) throw new Error(`指针落在 ${hit} 上,不是 ${where} 那颗药丸`)
+  if (hit) throw new Error(`指针落在 ${hit} 上,不是那颗药丸`)
   await page.mouse.move(x, y)
-  // 读**这颗药丸自己**的那条提示(出现期间它的 aria-describedby 指着它)—— 别处可能还挂着一条(焦点进抽屉时「‹」那一条)。
-  const text = await waitFor('提示出现', () => page.evaluate((which) => {
-    const pill = [...document.querySelectorAll('[data-pane-on] [data-testid="permission-pill"]')]
-      .filter((el) => !el.closest('[inert]') && el.getBoundingClientRect().width > 0)
-      .find((el) => (which === 'drawer') === Boolean(el.closest('[data-testid="project-drawer"]')))
+  // 读**这颗药丸自己**的那条提示(出现期间它的 aria-describedby 指着它)。
+  const text = await waitFor('提示出现', () => page.evaluate(() => {
+    const pill = [...document.querySelectorAll('[data-shelf] [data-pane-on] [data-testid="permission-pill"]'), ...document.querySelectorAll('[data-pane-on] [data-testid="permission-pill"]')]
+      .find((el) => !el.closest('[inert]') && el.getBoundingClientRect().width > 0)
     const id = pill?.getAttribute('aria-describedby')
     return id ? document.getElementById(id)?.textContent ?? null : null
-  }, where), 3000, 30)
+  }), 3000, 30)
   return text
 }
 async function unhover(page) {
@@ -177,7 +174,7 @@ async function startSampler(page) {
     window.__permSampler = sampler
     const tick = () => {
       if (!sampler.running) return
-      const pill = [...document.querySelectorAll('[data-pane-on] [data-testid="permission-pill"]')].find((el) => !el.closest('[inert]') && !el.closest('[data-testid="project-drawer"]'))
+      const pill = [...document.querySelectorAll('[data-shelf] [data-pane-on] [data-testid="permission-pill"]'), ...document.querySelectorAll('[data-pane-on] [data-testid="permission-pill"]')].find((el) => !el.closest('[inert]'))
       sampler.modes.push(pill?.getAttribute('data-permission-mode') ?? 'absent')
       if (document.querySelector('[data-pane-on] [data-permission-card]')) sampler.cards += 1
       requestAnimationFrame(tick)
@@ -317,7 +314,7 @@ async function main() {
     check(true, `草稿药丸读的是设置的缺省:改成直接动手 ${readings.draftDefaultMs}ms 跟上,改回 ${Date.now() - flipped}ms 跟上`)
 
     const before = (await nextCall(record, 'session', 'list', {})).items.map((c) => c.id)
-    const draftClick = await clickPill(page, 'main')
+    const draftClick = await clickPill(page)
     check(draftClick?.before === 'ask' && draftClick.after === 'direct' && draftClick.same, `点一下 → 下一帧就是「直接动手」(${Math.round(draftClick?.ms ?? -1)}ms,同一个节点)`)
     await new Promise((resolve) => setTimeout(resolve, 300))
     const afterToggle = (await nextCall(record, 'session', 'list', {})).items.map((c) => c.id)
@@ -376,12 +373,12 @@ async function main() {
       `模型 ${JSON.stringify(ask0.model)} · 权限 ${JSON.stringify(ask0.main.rect)}`,
     )
     check(ask0.main.iconColor === ask0.muted, `「先问我」时图标与字同灰(${ask0.main.iconColor})`)
-    const askTip = await hoverTip(page, 'main')
+    const askTip = await hoverTip(page)
     check(isMsg(askTip, 'composer.permissionName'), `悬停只写它叫什么:「${askTip}」`)
     await shot(page, '03-coding-ask-tooltip', '[data-pane-on] [data-testid="composer-panel"]')
     await unhover(page)
 
-    const codingClick = await clickPill(page, 'main')
+    const codingClick = await clickPill(page)
     check(codingClick?.after === 'direct', `点一下 → 下一帧就是「直接动手」(${Math.round(codingClick?.ms ?? -1)}ms)`)
     await waitFor('账本记了 session/configured', async () => yoloChanges(await ledgerOf(record, coding)).join() === 'true', 10_000, 30)
     check(true, '账本记了一条 session/configured {yolo: true}')
@@ -391,7 +388,7 @@ async function main() {
     }, 2000, 30)
     check(direct0.main.iconColor === direct0.warn && direct0.main.iconColor !== direct0.muted, `「直接动手」时只有图标上提示色(${direct0.main.iconColor})`)
     check(direct0.main.background === ask0.main.background, `底色不变(${direct0.main.background})`)
-    const directTip = await hoverTip(page, 'main')
+    const directTip = await hoverTip(page)
     check(isMsg(directTip, 'composer.permissionName'), `「直接动手」时悬停照旧只写「${directTip}」`)
     await shot(page, '04-coding-direct-tooltip', '[data-pane-on] [data-testid="composer-panel"]')
     await unhover(page)
@@ -458,24 +455,44 @@ async function main() {
     process.stdout.write('\n[7/7] ④ 线程跟着项目 ⑤ axe\n')
     await ensureOverview(page, `session-row-${project}`)
     await clickTestId(page, `session-row-${project}`)
-    await waitFor('项目主聊天的药丸与抽屉看板', async () => {
-      const pills = await readPills(page)
-      const row = await page.evaluate((id) => Boolean([...document.querySelectorAll(`[data-testid="project-board-row-${id}"]`)].find((el) => !el.closest('[inert]'))), thread)
-      return pills.main?.mode === 'ask' && row
-    }, 20_000, 30)
-    await page.evaluate((id) => [...document.querySelectorAll(`[data-testid="project-board-row-${id}"]`)].find((el) => !el.closest('[inert]'))?.click(), thread)
-    const onThread = await waitFor('抽屉翻到线程页,回复框旁边那颗药丸', async () => (await readPills(page)).drawer ?? undefined, 20_000, 30)
+    await waitFor('项目主聊天的药丸', async () => (await readPills(page)).main?.mode === 'ask', 20_000, 30)
+    await clickTestId(page, 'dock-tile-board')
+    const showBoard = async () => {
+      if (await page.evaluate(() => [...document.querySelectorAll('[data-testid="project-board"]')].some((el) => !el.closest('[inert]') && el.getBoundingClientRect().width > 0))) return
+      await clickTestId(page, 'dock-tile-board')
+    }
+    const goThread = async () => {
+      await showBoard()
+      await waitFor('看板上点那个线程', () => page.evaluate((id) => {
+        const row = [...document.querySelectorAll(`[data-testid="project-board-row-${id}"]`)].find((el) => !el.closest('[inert]'))
+        row?.click()
+        return Boolean(row)
+      }, thread), 20_000, 30)
+      return waitFor('线程输入框里那颗药丸', async () => {
+        const pill = (await readPills(page)).main
+        return pill?.follows === 'true' ? pill : undefined
+      }, 20_000, 30)
+    }
+    const goProject = async () => {
+      await showBoard()
+      await clickTestId(page, 'project-board-owner')
+      return waitFor('回到项目主聊天', async () => {
+        const pill = (await readPills(page)).main
+        return pill && pill.follows !== 'true' ? pill : undefined
+      }, 20_000, 30)
+    }
+    const onThread = await goThread()
     check(
-      onThread.mode === 'ask' && onThread.disabled === 'true' && onThread.follows === 'true' && isMsg(onThread.text, 'composer.permissionAsk'),
+      onThread.mode === 'ask' && onThread.disabled === 'true' && isMsg(onThread.text, 'composer.permissionAsk'),
       `线程那颗写项目此刻那一档「${onThread.text}」、aria-disabled、跟着项目`,
     )
-    const followTip = await hoverTip(page, 'drawer')
+    const followTip = await hoverTip(page)
     check(isMsg(followTip, 'composer.permissionFollowsProject'), `悬停:「${followTip}」`)
-    await shot(page, '06-thread-follows-tooltip', '[data-pane-on] [data-testid="project-drawer"]')
+    await shot(page, '06-thread-follows-tooltip')
     await unhover(page)
     const threadLedger0 = (await ledgerOf(record, thread)).length
     const projectLedger0 = (await ledgerOf(record, project)).length
-    const threadClick = await clickPill(page, 'drawer')
+    const threadClick = await clickPill(page)
     await new Promise((resolve) => setTimeout(resolve, 400))
     check(
       threadClick?.after === 'ask' && (await ledgerOf(record, thread)).length === threadLedger0 && (await ledgerOf(record, project)).length === projectLedger0,
@@ -483,34 +500,30 @@ async function main() {
     )
     const refused = await nextCall(record, 'session', 'configure', { sessionId: thread, set: { yolo: true } }).then(() => null, (error) => String(error.message))
     check(Boolean(refused?.includes('YOLO_FOLLOWS_PROJECT')), '契约直接切线程:答 YOLO_FOLLOWS_PROJECT')
+    const axePills = async (label) => {
+      const axe = await new AxeBuilder({ page })
+        .setLegacyMode(true)
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'])
+        .include('[data-pane-on] [data-testid="permission-pill"]')
+        .analyze()
+      check(axe.violations.length === 0, `${label} axe 零违例(过了 ${axe.passes.length} 条规则)`, axe.violations.map((v) => `${v.id}:${v.nodes.map((n) => n.target).join(' ')}`).join(', '))
+    }
+    await axePills('线程那颗(跟着项目)')
 
-    const projectClick = await clickPill(page, 'main')
+    await goProject()
+    const projectClick = await clickPill(page)
     check(projectClick?.after === 'direct', '在项目主聊天的药丸上切成「直接动手」')
-    // 线程那颗是乐观地跟着翻的(同一下点击里就翻了),后端那一头另等它落账。
-    await waitFor('线程那颗跟着变', async () => (await readPills(page)).drawer?.mode === 'direct', 10_000, 10)
+    await axePills('主聊天那颗(能切)')
     await waitFor('后端项目账本记了 {yolo: true}、线程的设置跟着项目', async () => {
       const { settings } = await nextCall(record, 'task', 'describe', { id: thread })
       return settings.yolo === true && yoloChanges(await ledgerOf(record, project)).join() === 'true'
     }, 10_000, 30)
-    check(!yoloChanges(await ledgerOf(record, thread)).length, '线程那颗跟着变成「直接动手」;后端线程的设置 yolo 为真,记录只记在项目上')
+    check((await goThread()).mode === 'direct' && !yoloChanges(await ledgerOf(record, thread)).length, '线程那颗跟着变成「直接动手」;后端线程的设置 yolo 为真,记录只记在项目上')
     await shot(page, '07-project-direct-thread-follows')
-    const axe = await new AxeBuilder({ page })
-      .setLegacyMode(true)
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'])
-      .include('[data-pane-on] [data-testid="permission-pill"]')
-      .analyze()
-    for (const violation of axe.violations) {
-      process.stdout.write(`      [${violation.impact}] ${violation.id} —— ${violation.help}\n`)
-      for (const node of violation.nodes.slice(0, 4)) process.stdout.write(`        ${node.target.join(' ')}\n`)
-    }
-    check(axe.violations.length === 0, `两颗药丸(主聊天那颗能切、线程那颗跟着项目)axe 零违例(过了 ${axe.passes.length} 条规则)`)
-    await clickPill(page, 'main')
-    await waitFor('切回来,线程那颗跟着回来', async () => {
-      const pills = await readPills(page)
-      return pills.main?.mode === 'ask' && pills.drawer?.mode === 'ask'
-    }, 10_000, 10)
+    await goProject()
+    await clickPill(page)
     await waitFor('项目账本又记一条 {yolo: false}', async () => yoloChanges(await ledgerOf(record, project)).join() === 'true,false', 10_000, 30)
-    check(true, '切回「先问我」:项目账本又记一条,线程那颗跟着回来')
+    check((await goThread()).mode === 'ask', '切回「先问我」:项目账本又记一条,线程那颗跟着回来')
 
     check(pageErrors.length === 0, `页面没有未捕获的异常${pageErrors.length ? `:${pageErrors.slice(0, 2).join(' | ')}` : ''}`)
   } finally {

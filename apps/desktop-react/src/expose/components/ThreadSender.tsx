@@ -1,8 +1,8 @@
+import { GitBranch } from '../../components/icons'
 import type { MessageSenderProps } from '../../content/message-senders'
 import { useT } from '../../i18n'
 import { ButtonBase } from '../../ui/ButtonBase'
-import { threadLabel } from '../project-board-model'
-import { focusProjectDrawer, useProjectDrawerStore } from '../project-drawer'
+import { openThread } from '../open-thread'
 import { untitledThread, useSidebar, useSidebarStarted } from './ProjectView'
 import s from './ThreadSender.module.css'
 
@@ -13,13 +13,9 @@ export function ThreadSender({ sessionId, senderId }: MessageSenderProps) {
   const card = useSidebar((st) => st.cards.get(senderId))
   const title = row?.title ?? card?.title ?? untitledThread(t)
   if (row === undefined) return <span className={s.title}>{title}</span>
-  const open = () => {
-    useProjectDrawerStore.getState().showThread(sessionId, senderId)
-    focusProjectDrawer(sessionId, 'auto')
-  }
   return (
-    <ButtonBase className={s.sender} data-testid="sent-message-open" onClick={open}>
-      <span className={s.ordinal}>{threadLabel(row.ordinal)}</span>
+    <ButtonBase className={s.sender} data-testid="sent-message-open" onClick={() => openThread(senderId)}>
+      <GitBranch className={s.icon} strokeWidth={1.75} aria-hidden="true" />
       <span className={s.title}>{title}</span>
     </ButtonBase>
   )

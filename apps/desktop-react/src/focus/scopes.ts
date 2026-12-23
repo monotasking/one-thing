@@ -355,16 +355,8 @@ export const FOCUS_SCOPES: Readonly<Record<FocusScopeId, FocusScopeSpec>> = {
   browser: { id: 'browser', kind: 'region', labelKey: 'item.browser', answers: BROWSER_ANSWERS },
   dock: { id: 'dock', kind: 'region', labelKey: 'dock.label' },
   /*
-   * 项目会话右边那条抽屉(10-25 方案一:看板 + 就地看线程)。一条会话一份实例,owner = 那条项目会话的 id。
-   * **三件声明**:落点由实例答(看板页是第一行 / 线程页是返回钮 / 点了「回复」是回复框);认 Esc,两段 ——
-   * 先从线程页翻回看板,再收起抽屉(实例侧 `onEscape`);没有局部键。行为档是 `region`:它不是浮层,是聊天
-   * 旁边一块与聊天并列的面,Tab 走得出去,也没有「点外面就关」。
-   */
-  projectDrawer: { id: 'projectDrawer', kind: 'region', labelKey: 'focus.scope.projectDrawer' },
-  /*
    * 聊天右边那条「上下文明细」抽屉(10-26,读数环 →「明细」开出来)。一条会话一份实例,owner = 那条会话的 id。
-   * **三件声明**:落点是收起钮(实例答);认 Esc = 收起(实例侧 `onEscape`);没有局部键。行为档 `region`,与项目抽屉
-   * 同一条判词:它是聊天旁边一块并列的面,Tab 走得出去,没有「点外面就关」。
+   * **三件声明**:落点是收起钮(实例答);认 Esc = 收起(实例侧 `onEscape`);没有局部键。行为档 `region`:它是聊天旁边一块并列的面,Tab 走得出去,没有「点外面就关」。
    */
   sessionContext: { id: 'sessionContext', kind: 'region', labelKey: 'sessionContext.title' },
   /*
