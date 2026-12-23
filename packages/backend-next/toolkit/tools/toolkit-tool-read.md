@@ -83,10 +83,6 @@ path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝�
 
 [{{title}}:第 {{from}}–{{to}} {{unit}},后面还有到第 {{last}} {{unit}};用 offset={{next}} 继续{{state}}]
 
-# result handle-clipped
-
-…[这一条共 {{bytes}} 字节,太长,只给了前面]
-
 # result state-running
 
 ,还在跑

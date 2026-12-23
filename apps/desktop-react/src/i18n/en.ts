@@ -735,6 +735,7 @@ export const en: Record<MessageKey, string> = {
   'projectView.reopening': 'Reopening…',
   'projectView.replyPlaceholder': 'Reply to {name}…',
   'projectView.replyLabel': 'Reply to {name}',
+  'chat.sentFinished': 'finished a turn',
   'projectView.setStatusFailed': "Couldn't change the thread",
   'projectView.unavailable': "Threads aren't available here",
 

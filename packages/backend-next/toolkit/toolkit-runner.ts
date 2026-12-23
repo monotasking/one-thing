@@ -11,7 +11,7 @@ import { CALLS_PER_SESSION_LIMIT, CALL_HANDLE_KIND, callRef, type DetachedCalls 
 import { inlineText } from '@onething/contract/shapes'
 import { CallLife } from './toolkit-call-life.js'
 import { runInToolCall } from './toolkit-call-scope.js'
-import { TOOL_RESULT_INLINE_LIMIT_BYTES, headAndTail } from './toolkit-clip.js'
+import { clipToFile } from './toolkit-clip.js'
 import { deliverableFile } from './toolkit-deliver.js'
 import { OUTPUT_HANDLE_KIND, type ToolOutputs } from './toolkit-outputs.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
@@ -389,23 +389,14 @@ export class Toolkit {
     return { result: capped, ok, decision }
   }
 
-  private async clip(context: ToolRunContext, call: ToolCallInput, text: string): Promise<{ readonly text: string; readonly fullBytes?: number }> {
-    const bytes = Buffer.byteLength(text, 'utf8')
-    if (bytes <= TOOL_RESULT_INLINE_LIMIT_BYTES) return { text }
+  private clip(context: ToolRunContext, call: ToolCallInput, text: string): Promise<{ readonly text: string; readonly fullBytes?: number }> {
     const { sessionId } = context
-    const file = await this.options.outputs.save(sessionId, call.id, text).catch((err: unknown) => {
-      this.options.log.warn('full tool output could not be saved', { sessionId, callId: call.id, err })
-      return null
+    return clipToFile(text, {
+      save: () => this.options.outputs.save(sessionId, call.id, text),
+      open: (file) => context.handles.open(() => ({ source: { kind: OUTPUT_HANDLE_KIND, ref: file }, label: this.phrase('output-label', { tool: call.toolId }), file })),
+      phrase: (key, values) => this.phrase(key, values),
+      log: this.options.log.child(call.id),
     })
-    const name = file === null ? null : await context.handles.open(() => ({ source: { kind: OUTPUT_HANDLE_KIND, ref: file }, label: this.phrase('output-label', { tool: call.toolId }), file })).catch((err: unknown) => {
-      this.options.log.warn('full tool output got no handle', { sessionId, callId: call.id, err })
-      return null
-    })
-    const omittedLine = (omitted: number): string => {
-      if (file === null) return this.phrase('clipped-unsaved', { bytes: omitted })
-      return name === null ? this.phrase('clipped-file', { bytes: omitted, path: file }) : this.phrase('clipped', { bytes: omitted, name, path: file })
-    }
-    return { text: headAndTail(text, omittedLine), fullBytes: bytes }
   }
 
   private phrase(key: string, values?: TextValues): string {

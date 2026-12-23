@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs'
 import { SESSION_ID_PATTERN, type SessionCard, type SessionStatus } from '@onething/contract/session'
 import { messagesOnBranch } from '@onething/contract/session-branch'
 import { ownWorkdir, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
+import type { Inline } from '@onething/contract/shapes'
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
@@ -201,6 +202,12 @@ export class Sessions implements NoticeBoard {
 
   async send(id: string, input: SendInput): Promise<SendResult> {
     return (await this.require(id)).send(input)
+  }
+
+  async textOf(id: string, content: Inline): Promise<string> {
+    if (typeof content === 'string') return content
+    const blob = await (await this.require(id)).blob(content.ref.hash)
+    return 'text' in blob ? blob.text : ''
   }
 
   async status(id: string): Promise<SessionStatus> {

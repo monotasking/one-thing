@@ -23,6 +23,7 @@ import {
   projectedBranchesOf,
   projectedCompareOf,
   projectedTranslationOf,
+  projectedSenderOf,
   projectedTurnStartOf,
   type LedgerNotice,
   type ProjectedBranches,
@@ -36,6 +37,7 @@ import { resolveIcon } from '../components/icons'
 import { CARD_FLIP_MS, currentMotionTier } from '../components/motion'
 import { ButtonBase } from '../ui/ButtonBase'
 import { assembleMessage } from './assemble'
+import { messageSender } from './message-senders'
 import { ownRefsOf, placeRefs, type MessageRef, type MessageRefPlacement } from './message-refs'
 import { RowElementBook } from './row-elements'
 import { RowHeightObserver, rowHeightsOf } from './row-heights'
@@ -49,6 +51,7 @@ import { MessageActions } from './message/MessageActions'
 import { BranchSwitch } from './message/BranchSwitch'
 import { MessageChrome } from './message/MessageChrome'
 import { MessageRefs } from './message/MessageRefs'
+import { SentMessage } from './message/SentMessage'
 import { StopNotice } from './message/StopNotice'
 import { TranslationNote } from './message/TranslationNote'
 import { TurnEditor, UserTurnActions } from './message/UserTurn'
@@ -243,7 +246,10 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
         message.id,
         [message, flash, t, sessionId, rowRef, intrinsic],
         () => {
-        const row = (
+        const sender = messageSender() === undefined ? undefined : projectedSenderOf(message)
+        const row = sender !== undefined ? (
+          <SentRow key={message.id} message={message} sender={sender} sessionId={sessionId} flash={flash} rowRef={rowRef} intrinsicHeight={intrinsic} />
+        ) : (
           <UserBubble
             key={message.id}
             t={t}
@@ -767,6 +773,28 @@ const UserBubble = memo(function UserBubble({
     </article>
   )
 })
+
+function SentRow({ message, sender, sessionId, flash, rowRef, intrinsicHeight }: {
+  message: ProjectedMessage
+  sender: string
+  sessionId: string
+  flash: boolean
+  rowRef?: RefCallback<HTMLElement>
+  intrinsicHeight?: number
+}) {
+  const intrinsicStyle = useIntrinsicStyle(intrinsicHeight)
+  const branches = projectedBranchesOf(message)
+  return (
+    <article ref={rowRef} className={[s.row, 'typeset', flash && s.flash].filter(Boolean).join(' ')} style={intrinsicStyle} data-message-id={message.id} data-role="session">
+      <SentMessage sessionId={sessionId} messageId={message.id} senderId={sender} text={message.content} attachments={messageAttachmentMetadata(message)} />
+      {branches && (
+        <div className={turn.foot} data-slot="chrome">
+          <BranchSwitch sessionId={sessionId} branches={branches} />
+        </div>
+      )}
+    </article>
+  )
+}
 
 function agentNoticeRow(notice: AgentNotice): ReactElement {
   return (

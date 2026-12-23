@@ -7,17 +7,13 @@ export interface PageRequest {
   readonly budgetBytes: number
 }
 
-export interface PagedItem extends HandleItem {
-  readonly fullBytes: number | null
-}
-
 export type HandlePage =
   | { readonly kind: 'gone' }
   | { readonly kind: 'nothing'; readonly extent: HandleExtent; readonly from: number; readonly skipped: number }
   | {
     readonly kind: 'items'
     readonly extent: HandleExtent
-    readonly items: readonly PagedItem[]
+    readonly items: readonly HandleItem[]
     readonly skipped: number
     readonly through: number | null
   }
@@ -40,22 +36,13 @@ function startOf(extent: HandleExtent, request: PageRequest): number {
   return request.offset < 0 ? extent.last + request.offset + 1 : request.offset
 }
 
-function fitted(items: readonly HandleItem[], budgetBytes: number): PagedItem[] {
-  const kept: PagedItem[] = []
+function fitted(items: readonly HandleItem[], budgetBytes: number): HandleItem[] {
+  const kept: HandleItem[] = []
   let used = 0
   for (const item of items) {
-    const bytes = Buffer.byteLength(item.text, 'utf8') + 1
-    if (used + bytes <= budgetBytes) {
-      kept.push({ ...item, fullBytes: null })
-      used += bytes
-      continue
-    }
-    if (kept.length === 0) kept.push({ number: item.number, text: clipBytes(item.text, budgetBytes), fullBytes: bytes - 1 })
-    break
+    used += Buffer.byteLength(item.text, 'utf8') + 1
+    if (kept.length > 0 && used > budgetBytes) break
+    kept.push(item)
   }
   return kept
-}
-
-function clipBytes(text: string, bytes: number): string {
-  return Buffer.from(text, 'utf8').subarray(0, bytes).toString('utf8').replace(/�+$/, '')
 }

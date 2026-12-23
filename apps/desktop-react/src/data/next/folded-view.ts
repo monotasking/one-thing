@@ -698,6 +698,8 @@ function asksOf(permissions: readonly FoldedPermission[]): Asks {
   return asks
 }
 
+const SESSION_SOURCE = 'session:'
+
 function projectUser(message: FoldedUserMessage, extras: ViewExtras): ProjectedMessage {
   return {
     id: message.id,
@@ -705,6 +707,7 @@ function projectUser(message: FoldedUserMessage, extras: ViewExtras): ProjectedM
     content: textOf(message.content, extras),
     timestamp: message.time,
     eventSeq: message.seq,
+    ...(message.source.startsWith(SESSION_SOURCE) ? { sentBy: message.source.slice(SESSION_SOURCE.length) } : {}),
     ...(message.attachments.length > 0 ? { attachments: message.attachments.map((attachment, index) => attachmentOf(message.id, attachment, index)) } : {}),
   }
 }

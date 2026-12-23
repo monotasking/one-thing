@@ -43,6 +43,6 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
     } catch (err) {
       throw new Error(`线程 #${name} 已建(会话 id ${id}),指令没发出去:${err instanceof Error ? err.message : String(err)};用 write #${name} 把指令补发过去,不要再开一个线程`)
     }
-    return { text: `线程 #${name} 已开,指令已发过去,它在后台自己跑。它有话会写给你,收场时环境块里它那一行会写明;不用等。要补充或改方向就 write #${name},要看它做到哪就 read #${name}。` }
+    return { text: `线程 #${name} 已开,指令已发过去,它在后台自己跑,不用等:它做完会叫醒你。要补充或改方向就 write #${name},要看它做到哪就 read #${name}。` }
   }
 }

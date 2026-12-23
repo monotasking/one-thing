@@ -152,6 +152,10 @@ export function projectedTurnStartOf(message: ProjectedMessage): boolean {
   return message.turnStart === true
 }
 
+export function projectedSenderOf(message: ProjectedMessage): string | undefined {
+  return typeof message.sentBy === 'string' ? message.sentBy : undefined
+}
+
 export interface ProjectedMessage {
   id: string
   role: 'user' | 'assistant' | 'error' | 'system'

@@ -227,7 +227,7 @@ function BlockActions({
   )
 }
 
-function ClampedBody({ t, children }: { t: TFn; children: ReactNode }) {
+export function ClampedBody({ t, children }: { t: TFn; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   const [overflows, setOverflows] = useState(false)

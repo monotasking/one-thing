@@ -14,7 +14,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionReply, PermissionRequest } from '@onething/backend-next/permission'
 import type { InFlightPart, ModelCalls } from '@onething/backend-next/provider-call'
 import type { SignalBus } from '@onething/backend-next/signal'
-import type { ToolOutputs, Toolkit } from '@onething/backend-next/toolkit'
+import { clipToFile, OUTPUT_HANDLE_KIND, TOOLKIT_RUNNER_TEXT_FILE, type ToolOutputs, type Toolkit } from '@onething/backend-next/toolkit'
 import { resolveAttachments, resolveIoOf } from './session-attachment-resolve.js'
 import { attachmentInputsOf, prepareAttachments, rejectUnsupportedByModel, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
 import { changedBlocks } from './session-context-update.js'
@@ -53,7 +53,7 @@ export interface SessionDeps {
   readonly texts: ExtensionTexts
   readonly models: ModelCalls
   readonly toolkit: Toolkit
-  readonly outputs: Pick<ToolOutputs, 'read' | 'removeUnrecordedSession'>
+  readonly outputs: Pick<ToolOutputs, 'read' | 'save' | 'removeUnrecordedSession'>
   readonly permissions: PermissionDesk
   readonly executors: ExecutorRegistry
   readonly signals: SignalBus
@@ -71,6 +71,7 @@ export interface SessionDeps {
 
 export interface SendInput {
   readonly text: Inline
+  readonly clipAs?: string
   readonly attachments?: readonly AttachmentInput[]
   readonly messageId?: string
   readonly source?: MessageSource
@@ -382,9 +383,24 @@ export class Session {
     const attachments = await prepareAttachments(input.attachments ?? [], path.join(this.ledger.dir, SESSION_FILES_DIR))
     this.requireModelSees(attachments, override)
     const id = input.messageId ?? randomUUID()
-    const message: UserMessageDraft = { id, content: input.text, source: input.source ?? 'user', origin: input.origin ?? { sessionId: this.id, messageId: id } }
+    const message: UserMessageDraft = { id, content: await this.clipped(id, input), source: input.source ?? 'user', origin: input.origin ?? { sessionId: this.id, messageId: id } }
     const placed = await this.delivery.startOrJoin(message, branchId, attachments, input.runId)
     return 'start' in placed ? this.startTurn(placed.start, message, override) : placed.joined
+  }
+
+  private async clipped(messageId: string, { text, clipAs }: SendInput): Promise<Inline> {
+    if (clipAs === undefined || typeof text !== 'string') return text
+    const { text: kept } = await clipToFile(text, {
+      save: () => this.deps.outputs.save(this.id, messageId, text),
+      open: async (file) => {
+        const name = this.reserveHandle()
+        await this.ledger.append({ type: 'handle/opened', data: { name, source: { kind: OUTPUT_HANDLE_KIND, ref: file }, label: clipAs, file, from: null, note: null } })
+        return name
+      },
+      phrase: (key, values) => this.deps.texts.section(TOOLKIT_RUNNER_TEXT_FILE, key, values),
+      log: this.deps.log,
+    })
+    return kept
   }
 
   async wake(calls: readonly WakeCall[], branchId: string): Promise<void> {

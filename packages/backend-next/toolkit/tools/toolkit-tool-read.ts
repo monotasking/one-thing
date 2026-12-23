@@ -93,8 +93,7 @@ export class ReadTool extends FileTool<ReadArgs> {
     const width = String(page.items[page.items.length - 1].number).length
     const body = page.items.map((item) => {
       const text = item.text.split('\n').map((line) => (line.length > READ_MAX_LINE_CHARS ? `${line.slice(0, READ_MAX_LINE_CHARS)}${ctx.text('result line-truncated', { chars: line.length })}` : line)).join('\n\t')
-      const clipped = item.fullBytes === null ? '' : ctx.text('result handle-clipped', { bytes: item.fullBytes })
-      return `${String(item.number).padStart(width)}\t${text}${clipped}`
+      return `${String(item.number).padStart(width)}\t${text}`
     }).join('\n')
     const from = page.items[0].number
     const to = page.items[page.items.length - 1].number

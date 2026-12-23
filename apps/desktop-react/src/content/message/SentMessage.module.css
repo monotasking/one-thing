@@ -1,0 +1,36 @@
+.sent {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--sp-1);
+  border-radius: var(--r-bubble);
+  background: var(--surface-1);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}
+
+.sent > * {
+  margin-block: 0;
+}
+
+.note {
+  flex: none;
+  color: var(--text-3);
+}
+
+.body {
+  min-width: 0;
+  margin-block-start: calc(-1 * var(--sp-3));
+}
+
+.body > :first-child {
+  margin-block-start: 0;
+}

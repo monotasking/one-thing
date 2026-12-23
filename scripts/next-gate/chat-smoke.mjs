@@ -213,7 +213,7 @@ try {
     check('⑤ chat 会话那一轮的工具段只有内置 chat 缺省 agent 挑的网络那几只:deep_search, ocr, web_fetch, web_search', JSON.stringify(plainTools) === JSON.stringify(['deep_search', 'ocr', 'web_fetch', 'web_search']), JSON.stringify(plainTools))
     const codingRecipe = (cli('session', 'ledger', `sessionId=${sessionId}`).lines[0]?.records ?? []).find((r) => r.type === 'request/recipe')
     const codingTools = (codingRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
-    check('⑤ coding 会话那一轮的工具段是内置 coding 缺省 agent 挑的 local 与网络集合加核心常驻的 stop、按 id 排序(还没有按需工具,挑了的 tools_load 不进面)', JSON.stringify(codingTools) === JSON.stringify(['bash', 'deep_search', 'ocr', 'read', 'stop', 'web_fetch', 'web_search', 'write']), JSON.stringify(codingTools))
+    check('⑤ coding 会话那一轮的工具段是内置 coding 缺省 agent 挑的 local 与网络集合加核心常驻的 stop、按 id 排序(还没有按需工具,挑了的 tools_load 不进面)', JSON.stringify(codingTools) === JSON.stringify(['bash', 'deep_search', 'ocr', 'read', 'stop', 'thread_open', 'web_fetch', 'web_search', 'write']), JSON.stringify(codingTools))
     const rejected = cli('session', 'create', 'kind=coding')
     check('⑤ coding 不带 workdir 被拒:退出码 1、错误码 CODING_WITHOUT_WORKDIR、列表里没有多出会话', rejected.code === 1 && rejected.lines[0]?.error?.code === 'CODING_WITHOUT_WORKDIR' && cli('session', 'list').lines[0]?.items?.every((item) => item.kind === 'chat' || item.kind === 'coding'), rejected.raw)
     const switched = cli('chat', '--coding', '修一下登录', '--workdir', path.relative(process.cwd(), workdir))

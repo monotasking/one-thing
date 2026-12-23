@@ -216,6 +216,10 @@ async function settleDrawer(page) {
   return readProject(page)
 }
 
+async function sentRowsOf(page, sender) {
+  return page.evaluate((id) => [...document.querySelectorAll(`[data-testid="sent-message"][data-sender="${id}"]`)].filter((el) => !el.closest('[inert]')).map((el) => ({ text: el.textContent ?? '', role: el.closest('article')?.dataset.role, open: Boolean(el.querySelector('[data-testid="sent-message-open"]')) })), sender)
+}
+
 async function main() {
   const run = createGateRun()
   try {
@@ -360,14 +364,16 @@ async function main() {
     const before = (await readProject(page)).refs.find((r) => r.id === threadC).messageId
     const openLine = (title, instructions) => `!tool thread_open ${JSON.stringify({ title, instructions })}`
     const groupText = [
-      `!tool write ${JSON.stringify({ path: '#T3', content: '顺便补测试' })}`,
       openLine('要同意的', `!tool bash ${JSON.stringify({ command: 'curl -s http://127.0.0.1:9/' })}`),
-      openLine('做完的', `!tool exit ${JSON.stringify({ ok: true, summary: '都过了。' })}`),
       openLine('在做的', '!hang'),
+      openLine('做完的', '!stream 60 50'),
+      `!tool write ${JSON.stringify({ path: '#T3', content: '顺便补测试' })}`,
     ].join('\n')
     await nextCall(record, 'session', 'send', { sessionId: project, text: groupText })
     const asking = await waitFor('要同意的那个线程自己露出来', async () => (await readProject(page))?.refs.find((r) => r.status === 'waiting-approval'), 20_000, 30)
     check(asking.text.includes('curl'), `不用展开就看得见它想做什么(${asking.text})`)
+    const finished = await waitFor('做完的停下来', async () => (await nextCall(record, 'task', 'list', { parentId: project })).items.find((t) => t.state === 'sleeping' && ![threadA, threadB, threadC].includes(t.id) && t.end?.outcome === 'completed')?.id, 20_000, 50)
+    await nextCall(record, 'session', 'exit', { sessionId: finished, ok: true, summary: '都过了。' })
     const grouped = await waitFor('四个线程一行一个都在', async () => {
       const refs = (await readProject(page))?.refs ?? []
       return refs.length === 4 && refs.some((r) => r.status === 'running') && refs.some((r) => r.status === 'completed') ? refs : undefined
@@ -445,6 +451,11 @@ async function main() {
     await delay(300)
     const axeBoard = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="project-drawer"]').withTags(axeTags).analyze()
     check(axeBoard.violations.length === 0, '看板页 axe 零违例', axeDetail(axeBoard))
+    const firstSent = await sentRowsOf(page, threadC)
+    check(firstSent[0]?.role === 'session' && firstSent[0].open && firstSent[0].text.includes('T3') && !firstSent[0].text.includes('[#T3'), `线程写来的消息单独一种样子、点得开,不露出给模型看的来路行(${firstSent[0]?.text})`)
+    await shot(page, '05b-thread-report')
+    const axeSent = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="sent-message"]').withTags(axeTags).analyze()
+    check(axeSent.violations.length === 0, '线程消息 axe 零违例', axeDetail(axeSent))
     const axeCard = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="thread-refs"]').include('[data-testid="project-drawer-toggle"]').withTags(axeTags).analyze()
     check(axeCard.violations.length === 0, '消息底下的线程与顶带那枚开关 axe 零违例', axeDetail(axeCard))
 
@@ -532,6 +543,7 @@ async function main() {
     await settleDrawer(page)
     await shot(page, '09-coding-board')
     check(true, '点开关打开看板,里面是辛')
+    check((await sentRowsOf(page, codingThread)).length === 1, '编程会话的线程写来的消息也是单独一种样子')
     await page.evaluate((id) => {
       const row = [...document.querySelectorAll(`[data-testid="session-row-${id}"]`)].find((el) => !el.closest('[inert]'))
       const r = row.getBoundingClientRect()

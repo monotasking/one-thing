@@ -12,6 +12,7 @@ import type { JobState } from '@onething/contract/job-fold'
 import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
 import type { ModelMessage, RequestParams, SessionTask } from '@onething/contract/stages'
 import type { Usage } from '@onething/contract/session-records'
+import type { Inline } from '@onething/contract/shapes'
 import { STAGES, type Stage } from '@onething/contract/stages'
 import type { CredentialFault, CredentialsStatus } from '@onething/contract/credentials'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
@@ -214,7 +215,8 @@ export interface SessionFacts {
   compact(sessionId: string, compaction: SessionCompaction & { readonly branchId: string; readonly by: `ext:${string}` }): Promise<void>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
   create(input: SessionCreateInput & { readonly channel?: SessionChannel; readonly origin?: SessionOrigin }): Promise<{ readonly id: string }>
-  send(sessionId: string, input: { readonly text: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}`; readonly origin?: SessionOrigin }): Promise<SessionSendResult>
+  textOf(sessionId: string, content: Inline): Promise<string>
+  send(sessionId: string, input: { readonly text: string; readonly clipAs?: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}` | `session:${string}`; readonly origin?: SessionOrigin }): Promise<SessionSendResult>
   /** 跑一轮**不带会话**的 loop：不建会话、不落账本、不落 blob。 */
   runOneShot(input: OneShotInput): Promise<OneShotResult>
   postNotice(to: { readonly sessionId: string }, notice: NoticeFacts): Promise<void>
@@ -291,7 +293,8 @@ export interface ExtensionSessionsApi<T extends ExtensionTier = 'builtin'> {
   compact<S extends OpenToView<T, string>>(sessionId: S, compaction: SessionCompaction & { readonly branchId?: string }): Promise<void>
   rename(sessionId: string, title: string): Promise<void>
   create(input: ExtensionSessionCreateInput): Promise<{ readonly id: string }>
-  send(sessionId: string, text: string, options?: { readonly attachments?: SessionSendAttachments }): Promise<SessionSendResult>
+  textOf(sessionId: string, content: Inline): Promise<string>
+  send(sessionId: string, text: string, options?: { readonly attachments?: SessionSendAttachments; readonly from?: string; readonly clipAs?: string }): Promise<SessionSendResult>
   /** 跑一轮**不带会话**的 loop：不建会话、不落账本、不落 blob。 */
   runOneShot(input: OneShotInput): Promise<OneShotResult>
   notify(sessionId: string, notice: ExtensionNotice): Promise<void>
@@ -709,10 +712,12 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         return wiring.collections().sessions.send(sessionId, {
           text,
           ...(options?.attachments === undefined ? {} : { attachments: options.attachments }),
-          source: `ext:${wiring.id}`,
+          ...(options?.clipAs === undefined ? {} : { clipAs: options.clipAs }),
+          source: options?.from === undefined ? `ext:${wiring.id}` : `session:${options.from}`,
           ...(call === null ? {} : { origin: call.origin }),
         })
       },
+      textOf: (sessionId, content) => wiring.collections().sessions.textOf(sessionId, content),
       runOneShot: (input) => wiring.collections().sessions.runOneShot({
         ...input,
         source: input.source ?? `ext:${wiring.id}`,

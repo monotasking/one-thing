@@ -865,6 +865,7 @@ export const zh = {
   'projectView.reopening': '正在重开…',
   'projectView.replyPlaceholder': '回复 {name}…',
   'projectView.replyLabel': '回复 {name}',
+  'chat.sentFinished': '这一轮做完了',
   'projectView.setStatusFailed': '线程的状态没改成',
   'projectView.unavailable': '这里用不了线程',
 

@@ -51,13 +51,13 @@ describe('读一页(打开表的翻页)', () => {
     expect(await readPage(rolled, row, request({ readThrough: 4 }))).toMatchObject({ skipped: 3, through: 9 })
   })
 
-  it('一页按字节封顶:装不下的那条不给;第一条就装不下时截到封顶,fullBytes 记原长', async () => {
+  it('一页按字节封顶:装不下的那条不给;第一条就装不下时整条给,由工具结果的封顶去截', async () => {
     const wide = listSource(['a'.repeat(40), 'b'.repeat(40), 'c'.repeat(40)])
     const page = await readPage(wide, row, request({ budgetBytes: 90 }))
     expect(numbers(page)).toEqual([1, 2])
     expect(page).toMatchObject({ through: 2 })
     const clipped = await readPage(listSource(['字'.repeat(100)]), row, request({ budgetBytes: 31 }))
-    expect(clipped).toMatchObject({ kind: 'items', items: [{ number: 1, text: '字'.repeat(10), fullBytes: 300 }], through: 1 })
+    expect(clipped).toMatchObject({ kind: 'items', items: [{ number: 1, text: '字'.repeat(100) }], through: 1 })
   })
 
   it('来源说它没了:答 gone', async () => {
