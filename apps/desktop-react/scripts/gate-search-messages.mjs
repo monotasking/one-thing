@@ -771,7 +771,7 @@ async function main() {
             maxTop: Math.max(0, scroll.scrollHeight - scroll.clientHeight),
             deltaPx: Number(
               (node.getBoundingClientRect().top - scroll.getBoundingClientRect().top).toFixed(2)),
-            pill: Boolean(document.querySelector('[data-testid="chat-follow-pill"]')),
+            follow: scroll.getAttribute('data-follow'),
           })
         }
         ch.port2.postMessage(0)
@@ -798,9 +798,8 @@ async function main() {
       + `${clamped ? `;或已经顶在物理边界(${settled.top} / max ${settled.maxTop})` : ''}`,
     )
     assert(
-      settled.gap <= 2 ? !settled.pill : settled.pill,
-      `落位之后跟随档:gap ${settled.gap}px → ${settled.gap <= 2 ? 'pinned(丸不在场)' : 'browsing(丸在场)'}`
-      + `,实得丸${settled.pill ? '在场' : '不在场'}`,
+      settled.follow === (settled.gap <= 2 ? 'pinned' : 'browsing'),
+      `落位之后跟随档:gap ${settled.gap}px,实得 ${settled.follow}`,
     )
     // 面板收回 Dock:与点会话行同一个手感。
     await waitFor('面板收回 Dock 了', () =>

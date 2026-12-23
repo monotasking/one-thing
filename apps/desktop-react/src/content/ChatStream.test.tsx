@@ -676,15 +676,25 @@ describe('跟随丸', () => {
     expect(screen.queryByTestId('chat-follow-pill')).toBeNull()
   })
 
-  it('浏览中但下面什么都没长 —— 离底当帧就画「回到底部」,点了回底', async () => {
+  it('离底超过半屏、下面什么都没长 —— 画「回到底部」,点了回底', async () => {
     const ref = await mountWithRef(LEDGER)
     await scrollUp(ref.current!)
-    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 回到底部')
+    expect(screen.getByTestId('chat-follow-pill').getAttribute('aria-label')).toBe('回到底部')
     await act(async () => {
       fireEvent.click(screen.getByTestId('chat-follow-pill'))
     })
-    expect(screen.queryByTestId('chat-follow-pill')).toBeNull()
     await waitFor(() => expect(ref.current!.scrollTop).toBeGreaterThanOrEqual(HEIGHT - VIEWPORT))
+  })
+
+  it('离底不到半屏、下面什么都没长 —— 不画', async () => {
+    const ref = await mountWithRef(LEDGER)
+    const el = ref.current!
+    el.scrollTop = HEIGHT - VIEWPORT - 60
+    await act(async () => {
+      fireEvent.scroll(el)
+    })
+    expect(el.getAttribute('data-follow')).toBe('browsing')
+    expect(screen.queryByTestId('chat-follow-pill')).toBeNull()
   })
 
   it('浏览中自己发了一条 = 丸说「已发送」,而且不滚', async () => {
@@ -694,7 +704,7 @@ describe('跟随丸', () => {
     await act(async () => {
       sessionSource().getState().send('再问一句')
     })
-    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 已发送')
+    expect(screen.getByTestId('chat-follow-pill').getAttribute('aria-label')).toBe('已发送,回到最新')
     expect(el.scrollTop).toBe(0)
   })
 
@@ -704,7 +714,7 @@ describe('跟随丸', () => {
     await act(async () => {
       sessionSource().getState().send('再问一句')
     })
-    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 已发送')
+    expect(screen.getByTestId('chat-follow-pill').getAttribute('aria-label')).toBe('已发送,回到最新')
 
     await act(async () => {
       sessionSource().setState({ activeMessageId: 'a2', lastDeltaAt: T0 + 1 })
@@ -716,7 +726,7 @@ describe('跟随丸', () => {
     await act(async () => {
       sessionSource().setState({ activeMessageId: undefined, lastDeltaAt: undefined })
     })
-    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 回到最新')
+    expect(screen.getByTestId('chat-follow-pill').getAttribute('aria-label')).toBe('有新回复,回到最新')
   })
 
   it('没有活消息时 lastDeltaAt 变化不算回复到达(「已发送」原样留着)', async () => {
@@ -728,7 +738,7 @@ describe('跟随丸', () => {
     await act(async () => {
       sessionSource().setState({ activeMessageId: undefined, lastDeltaAt: T0 + 9 })
     })
-    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 已发送')
+    expect(screen.getByTestId('chat-follow-pill').getAttribute('aria-label')).toBe('已发送,回到最新')
   })
 
   it('只有 lastActivityAt 在动(工具跑着)不算回复到达 —— 「已发送」原样留着', async () => {
@@ -737,7 +747,7 @@ describe('跟随丸', () => {
     await act(async () => {
       sessionSource().getState().send('再问一句')
     })
-    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 已发送')
+    expect(screen.getByTestId('chat-follow-pill').getAttribute('aria-label')).toBe('已发送,回到最新')
 
     await act(async () => {
       sessionSource().setState({ activeMessageId: 'a2', lastActivityAt: T0 + 7_000 })
@@ -745,10 +755,10 @@ describe('跟随丸', () => {
     await act(async () => {
       sessionSource().setState({ activeMessageId: undefined, lastActivityAt: undefined })
     })
-    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 已发送')
+    expect(screen.getByTestId('chat-follow-pill').getAttribute('aria-label')).toBe('已发送,回到最新')
   })
 
-  it('点丸 = 回到底 + 丸当场卸载(不等滚动动画)', async () => {
+  it('点丸 = 回到底,丸不再说「已发送」', async () => {
     const ref = await mountWithRef(LEDGER)
     const el = ref.current!
     await scrollUp(el)
@@ -758,7 +768,7 @@ describe('跟随丸', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('chat-follow-pill'))
     })
-    expect(screen.queryByTestId('chat-follow-pill')).toBeNull()
+    expect(screen.queryByTestId('chat-follow-pill')?.getAttribute('aria-label')).not.toBe('已发送,回到最新')
     await waitFor(() => expect(el.scrollTop).toBe(HEIGHT - VIEWPORT))
   })
 

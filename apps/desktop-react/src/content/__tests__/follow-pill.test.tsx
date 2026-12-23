@@ -1,11 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { FollowPill } from '../FollowPill'
-import { FOLLOW_PINNED, type FollowState } from '../follow'
-import { liveRegionText, resetLiveRegions } from '../../ui/a11y/live-region'
+import { FOLLOW_RETURN_OFFER_MS } from '../../components/motion'
 import { useStageStore } from '../../stage/store'
+import { liveRegionText, resetLiveRegions } from '../../ui/a11y/live-region'
+import { FollowPill, type FollowPillProps } from '../FollowPill'
 
-const browsing = (unseen: FollowState['unseen']): FollowState => ({ mode: 'browsing', unseen })
+const nothing = () => undefined
+
+const pillWith = (props: Partial<FollowPillProps>) => (
+  <FollowPill face={undefined} onJump={nothing} onReturn={nothing} onForget={nothing} {...props} />
+)
+
+const pill = () => screen.getByTestId('chat-follow-pill')
+
+const announced = async () => {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0))
+  })
+  return liveRegionText('polite')
+}
 
 beforeEach(() => {
   useStageStore.setState({ locale: 'zh' })
@@ -13,109 +26,100 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   resetLiveRegions()
 })
 
-describe('三张脸', () => {
-  it('回复正在流 = 三个点,一个字不写(09-04 用户定)', () => {
-    render(<FollowPill follow={browsing('reply')} streaming onJump={() => undefined} />)
-    const pill = screen.getByTestId('chat-follow-pill')
-    expect(pill.textContent).toBe('')
-    expect(pill.getAttribute('aria-label')).toBe('正在生成,回到最新')
-    expect(pill.querySelector('[aria-hidden="true"]')?.childElementCount).toBe(3)
+describe('样子', () => {
+  it.each([
+    ['far', '回到底部'],
+    ['sent', '已发送,回到最新'],
+    ['reply', '有新回复,回到最新'],
+    ['streaming', '正在生成,回到最新'],
+    ['return', '返回刚才的位置'],
+  ] as const)('%s 只画图标,名字是「%s」', (face, name) => {
+    render(pillWith({ face }))
+    expect(pill().tagName).toBe('BUTTON')
+    expect(pill().textContent).toBe('')
+    expect(pill().getAttribute('aria-label')).toBe(name)
   })
 
-  it('自己发了一条、回复还没开始 = 「↓ 已发送」,名字与看得见的字逐字相同', () => {
-    render(<FollowPill follow={browsing('sent')} streaming={false} onJump={() => undefined} />)
-    const pill = screen.getByTestId('chat-follow-pill')
-    expect(pill.textContent).toBe('↓ 已发送')
-    expect(pill.getAttribute('aria-label')).toBe('↓ 已发送')
+  it('只有生成中画弧线', () => {
+    const view = render(pillWith({ face: 'streaming' }))
+    expect(view.container.querySelector('[data-spin]')).not.toBeNull()
+    view.rerender(pillWith({ face: 'reply' }))
+    expect(view.container.querySelector('[data-spin]')).toBeNull()
   })
 
-  it('流收场了、下面还有没看的 = 「↓ 回到最新」', () => {
-    render(<FollowPill follow={browsing('reply')} streaming={false} onJump={() => undefined} />)
-    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 回到最新')
-  })
-
-  it('生成中盖过 unseen —— 刚发出去就开始流,画的仍是三个点', () => {
-    render(<FollowPill follow={browsing('sent')} streaming onJump={() => undefined} />)
-    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('')
-  })
-})
-
-describe('挂不挂', () => {
-  it('pinned 一律不画', () => {
-    const { container } = render(
-      <FollowPill follow={FOLLOW_PINNED} streaming onJump={() => undefined} />,
-    )
-    expect(container.innerHTML).toBe('')
-  })
-
-  it('browsing 但下面什么都没长 —— 也画,脸是「回到底部」(2026-11-14:离了底就该有回底的钮)', () => {
-    render(<FollowPill follow={browsing('none')} streaming={false} onJump={() => undefined} />)
-    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 回到底部')
-  })
-
-  it('browsing 且在生成、下面还没长 —— 当帧就画三个点,不等下一段回复', () => {
-    render(<FollowPill follow={browsing('none')} streaming onJump={() => undefined} />)
-    expect(screen.getByTestId('chat-follow-pill').getAttribute('aria-label')).toBe('正在生成,回到最新')
+  it('换样子时还是同一颗按钮', () => {
+    const view = render(pillWith({ face: 'far' }))
+    const first = pill()
+    view.rerender(pillWith({ face: 'return' }))
+    expect(pill()).toBe(first)
   })
 })
 
-describe('无障碍:播报一次,不挂 aria-live', () => {
-  it('挂载播报一句;换脸不重播(脸换了,事实没换)', async () => {
-    const view = render(
-      <FollowPill follow={browsing('sent')} streaming={false} onJump={() => undefined} />,
-    )
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0))
-    })
-    expect(liveRegionText('polite')).toBe('↓ 已发送')
-
-    view.rerender(<FollowPill follow={browsing('reply')} streaming={false} onJump={() => undefined} />)
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0))
-    })
-    expect(liveRegionText('polite')).toBe('↓ 已发送')
+describe('在不在场', () => {
+  it('从来没出现过时什么都不画', () => {
+    expect(render(pillWith({})).container.innerHTML).toBe('')
   })
 
-  it('人自己翻上去(下面没长东西)不播报;等下面长出东西再说那一句', async () => {
-    const view = render(
-      <FollowPill follow={browsing('none')} streaming={false} onJump={() => undefined} />,
-    )
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0))
-    })
-    expect(liveRegionText('polite')).toBe('')
-
-    view.rerender(<FollowPill follow={browsing('reply')} streaming={false} onJump={() => undefined} />)
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0))
-    })
-    expect(liveRegionText('polite')).toBe('↓ 回到最新')
-  })
-
-  it('丸自己不挂 aria-live —— 流式每帧一句会念疯', () => {
-    const { container } = render(
-      <FollowPill follow={browsing('reply')} streaming onJump={() => undefined} />,
-    )
-    expect(container.querySelector('[aria-live]')).toBeNull()
+  it('收起当场就不是按钮了,只剩一个不接事件的淡出影子', () => {
+    const view = render(pillWith({ face: 'far' }))
+    view.rerender(pillWith({}))
+    expect(screen.queryByTestId('chat-follow-pill')).toBeNull()
+    expect(view.container.querySelector('button')).toBeNull()
+    expect(view.container.querySelector('[data-face="far"]')?.getAttribute('aria-hidden')).toBe('true')
   })
 })
 
-describe('交互', () => {
-  it('点它 = 把回底交给外面(这一件自己不碰滚动)', () => {
-    let jumped = 0
-    render(<FollowPill follow={browsing('reply')} streaming={false} onJump={() => (jumped += 1)} />)
-    fireEvent.click(screen.getByTestId('chat-follow-pill'))
-    expect(jumped).toBe(1)
+describe('播报', () => {
+  it('有新东西时说一次,换样子不重说', async () => {
+    const view = render(pillWith({ face: 'sent' }))
+    expect(await announced()).toBe('已发送,回到最新')
+    view.rerender(pillWith({ face: 'reply' }))
+    expect(await announced()).toBe('已发送,回到最新')
+    expect(view.container.querySelector('[aria-live]')).toBeNull()
   })
 
-  it('它是一颗真按钮(键盘可达 / 四态随 ui/Button 走,不自绘)', () => {
-    render(<FollowPill follow={browsing('reply')} streaming={false} onJump={() => undefined} />)
-    const pill = screen.getByTestId('chat-follow-pill')
-    expect(pill.tagName).toBe('BUTTON')
-    expect(pill.getAttribute('type')).toBe('button')
-    expect(pill.className).toMatch(/_pill_/)
+  it('自己翻上去不播报,等下面长出东西再说', async () => {
+    const view = render(pillWith({ face: 'far' }))
+    expect(await announced()).toBe('')
+    view.rerender(pillWith({ face: 'reply' }))
+    expect(await announced()).toBe('有新回复,回到最新')
+  })
+})
+
+describe('按下去', () => {
+  it('平时回到底,能返回时返回', () => {
+    const onJump = vi.fn()
+    const onReturn = vi.fn()
+    const view = render(pillWith({ face: 'far', onJump, onReturn }))
+    fireEvent.click(pill())
+    expect([onJump.mock.calls.length, onReturn.mock.calls.length]).toEqual([1, 0])
+    view.rerender(pillWith({ face: 'return', onJump, onReturn }))
+    fireEvent.click(pill())
+    expect([onJump.mock.calls.length, onReturn.mock.calls.length]).toEqual([1, 1])
+  })
+
+  it('「返回」到点就收;指针在上面动过就重新计时', () => {
+    vi.useFakeTimers()
+    const onForget = vi.fn()
+    render(pillWith({ face: 'return', onForget }))
+    vi.advanceTimersByTime(FOLLOW_RETURN_OFFER_MS - 1)
+    fireEvent.pointerMove(pill())
+    vi.advanceTimersByTime(FOLLOW_RETURN_OFFER_MS - 1)
+    expect(onForget).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(onForget).toHaveBeenCalledTimes(1)
+  })
+
+  it('别的样子不计时', () => {
+    vi.useFakeTimers()
+    const onForget = vi.fn()
+    render(pillWith({ face: 'far', onForget }))
+    fireEvent.pointerMove(pill())
+    vi.advanceTimersByTime(FOLLOW_RETURN_OFFER_MS * 2)
+    expect(onForget).not.toHaveBeenCalled()
   })
 })

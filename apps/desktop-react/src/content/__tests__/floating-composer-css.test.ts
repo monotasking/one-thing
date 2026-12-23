@@ -104,11 +104,11 @@ describe('③ 胶囊与下方一行', () => {
   })
 })
 
-describe('④ 丸落在气口正中', () => {
-  it('丸的 bottom = 输入框实高 + 气口一半 − 丸高一半', () => {
-    expect(block(pill, '.slot')).toMatch(
-      /bottom:\s*calc\(var\(--composer-h\) \+ var\(--composer-gap\) \/ 2 - var\(--btn-sm\) \/ 2\)/,
-    )
+describe('④ 回到底部按钮离输入框 12px', () => {
+  it('按钮的 bottom = 输入框实高 + 12px', () => {
+    expect(block(pill, '.slot')).toMatch(/bottom:\s*calc\(var\(--composer-h\) \+ var\(--follow-pill-gap\)\)/)
+    expect(tokens).toMatch(/--follow-pill-gap:\s*var\(--sp-3\)/)
+    expect(tokens).toMatch(/--sp-3:\s*12px/)
   })
 
   it('丸那条带也不接事件 —— 它横跨整个聊天区', () => {

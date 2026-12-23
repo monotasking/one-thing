@@ -95,6 +95,8 @@ export function followReturnMs(): number {
   return FOLLOW_RETURN_MS_BY_TIER[currentMotionTier()]
 }
 
+export const FOLLOW_RETURN_OFFER_MS = 5000
+
 export const MUSIC_SPIN_UP_MS = 900
 export const MUSIC_SPIN_DOWN_MS = 1600
 

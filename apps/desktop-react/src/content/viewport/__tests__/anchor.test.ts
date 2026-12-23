@@ -67,7 +67,7 @@ describe('进场', () => {
     port.applyTo = 400
     anchor.enter('s1', { hasElement: true, hasMessages: true })
     expect(port.writes).toEqual([{ top: 400, cause: 'restore' }])
-    expect(follows.at(-1)).toEqual({ mode: 'browsing', unseen: 'none' })
+    expect(follows.at(-1)).toMatchObject({ mode: 'browsing', unseen: 'none' })
     expect(saved).toEqual([{ sessionId: 's1', anchor: undefined }])
   })
 
@@ -213,10 +213,10 @@ describe('丸:长出来的那一截在不在视口下面', () => {
     anchor.beginObserving()
     port.scrollTo(0)
     anchor.onScroll('s1', true)
-    expect(follows.at(-1)).toEqual({ mode: 'browsing', unseen: 'none' })
+    expect(follows.at(-1)).toMatchObject({ mode: 'browsing', unseen: 'none' })
     port.geometry.scrollHeight = 1400
     anchor.onResize(grew(1400), 's1')
-    expect(follows.at(-1)).toEqual({ mode: 'browsing', unseen: 'reply' })
+    expect(follows.at(-1)).toMatchObject({ mode: 'browsing', unseen: 'reply' })
   })
 
   it('browsing + 长在视口上面(gap 不变)→ 不点亮', () => {
@@ -238,7 +238,7 @@ describe('「是谁离的底」', () => {
     anchor.enter('s1', { hasElement: true, hasMessages: true })
     port.scrollTo(100)
     anchor.onScroll('s1', true)
-    expect(follows.at(-1)).toEqual({ mode: 'browsing', unseen: 'none' })
+    expect(follows.at(-1)).toMatchObject({ mode: 'browsing', unseen: 'none' })
   })
 
   it('gap 张开但位置没往回走(内容自己长的)→ pinned 不动', () => {
@@ -267,7 +267,7 @@ describe('一格意图窗口(G 线 P2-c 合一)', () => {
     port.geometry.scrollHeight = 1400
     anchor.onResize(grew(1400), 's1')
     expect(port.writes).toEqual([])
-    expect(follows.at(-1)).toEqual({ mode: 'browsing', unseen: 'none' })
+    expect(follows.at(-1)).toMatchObject({ mode: 'browsing', unseen: 'none' })
     state.now += 221
     port.geometry.scrollHeight = 1500
     anchor.onResize(grew(1500), 's1')
@@ -579,7 +579,7 @@ describe('收起到一半被打断', () => {
 
   it('中途来了 `tail-growth`:折叠窗在场时整段早退,不贴底、不判丸', () => {
     const { port, anchor, follows } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 0 } })
-    anchor.dispatch({ type: 'scrolled', gap: 700 })
+    anchor.dispatch({ type: 'scrolled', gap: 700, view: 300 })
     follows.length = 0
     anchor.reportUserToggle({ open: false, durationMs: 180, block: block(120, 40, [40]) })
     port.writes.length = 0
@@ -615,16 +615,16 @@ describe('跳转(`jump`)', () => {
     const { port, anchor, follows } = setup()
     anchor.reportJump({ top: 200 })
     expect(port.writes).toEqual([{ top: 200, cause: 'jump' }])
-    expect(follows.at(-1)).toEqual({ mode: 'browsing', unseen: 'none' })
+    expect(follows.at(-1)).toMatchObject({ mode: 'browsing', unseen: 'none' })
   })
 
   it('落在底 → pinned', () => {
     const { port, anchor, follows } = setup({ geometry: { scrollTop: 200 } })
-    anchor.dispatch({ type: 'scrolled', gap: 500 })
+    anchor.dispatch({ type: 'scrolled', gap: 500, view: 300 })
     expect(follows.at(-1)?.mode).toBe('browsing')
     anchor.reportJump({ top: 700 })
     expect(port.writes).toEqual([{ top: 700, cause: 'jump' }])
-    expect(follows.at(-1)).toEqual({ mode: 'pinned', unseen: 'none' })
+    expect(follows.at(-1)).toMatchObject({ mode: 'pinned', unseen: 'none' })
   })
 
   it('落点**夹进** [0, maxScroll] —— 越界的跳转落在底,不是落在一个不存在的位置', () => {
@@ -714,5 +714,50 @@ describe('出字期间的跟随缓冲', () => {
     grow(made, 1100)
     expect(made.anchor.gliding).toBe(false)
     expect(made.port.gapNow()).toBe(0)
+  })
+})
+
+describe('点完能返回', () => {
+  const SPOT = { messageId: 'm1', offset: -12 }
+
+  function jumpedFrom(top: number) {
+    const all = setup({ geometry: { scrollHeight: 3000, clientHeight: 300, scrollTop: top } })
+    all.anchor.dispatch({ type: 'scrolled', gap: all.port.gapNow(), view: 300 })
+    all.port.anchor = SPOT
+    all.anchor.jumpToBottom()
+    return all
+  }
+
+  it('跳过超过一屏才能返回', () => {
+    expect(jumpedFrom(400).follows.at(-1)).toMatchObject({ mode: 'pinned', canReturn: true })
+    expect(jumpedFrom(2500).follows.at(-1)).toMatchObject({ mode: 'pinned', canReturn: false })
+  })
+
+  it('返回落在刚才那一行,并且进入浏览', () => {
+    const { port, anchor, follows } = jumpedFrom(400)
+    port.scrollTo(2700)
+    port.applyTo = 400
+    anchor.returnToReading()
+    expect(port.top).toBe(400)
+    expect(follows.at(-1)).toMatchObject({ mode: 'browsing', far: true, canReturn: false })
+  })
+
+  it('那一行已经不在了就只收掉「返回」,不动位置', () => {
+    const { port, anchor, follows } = jumpedFrom(400)
+    port.scrollTo(2700)
+    port.applyAnswer = false
+    anchor.returnToReading()
+    expect(port.top).toBe(2700)
+    expect(follows.at(-1)).toMatchObject({ mode: 'pinned', canReturn: false })
+  })
+
+  it('过期之后不能再返回', () => {
+    const { port, anchor, follows } = jumpedFrom(400)
+    port.scrollTo(2700)
+    port.applyTo = 400
+    anchor.forgetReading()
+    anchor.returnToReading()
+    expect(port.top).toBe(2700)
+    expect(follows.at(-1)).toMatchObject({ mode: 'pinned', canReturn: false })
   })
 })

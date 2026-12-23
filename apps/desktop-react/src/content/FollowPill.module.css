@@ -2,18 +2,79 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--composer-h) + var(--composer-gap) / 2 - var(--btn-sm) / 2);
+  bottom: calc(var(--composer-h) + var(--follow-pill-gap));
   z-index: var(--z-sticky);
   display: flex;
   justify-content: center;
   pointer-events: none;
   visibility: var(--follow-pill-visibility, visible);
 }
+
 .backing {
-  pointer-events: auto;
-  display: inline-flex;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--icon-btn-md);
+  height: var(--icon-btn-md);
   border-radius: var(--r-full);
-  background: var(--surface-2);
-  box-shadow: var(--sh-1);
-  animation: var(--kf-float-in) var(--dur-enter) var(--ease-out);
+  background: var(--surface-3);
+  box-shadow: 0 0 0 var(--bw-1) var(--line-1), var(--elev-pop);
+  pointer-events: auto;
+  transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out);
+}
+
+@starting-style {
+  .backing {
+    opacity: 0;
+    transform: translateY(var(--follow-pill-rise));
+  }
+}
+
+.leaving {
+  opacity: 0;
+  color: var(--text-3);
+  pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease);
+}
+
+@starting-style {
+  .leaving {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.arrow svg,
+.leavingArrow {
+  transition: transform var(--dur-icon-move) var(--ease-icon-move);
+}
+
+.leavingArrow {
+  width: var(--icon-btn-glyph);
+  height: var(--icon-btn-glyph);
+}
+
+[data-face='return'] svg {
+  transform: rotate(180deg);
+}
+
+.arc {
+  position: absolute;
+  inset: 0;
+  border: var(--spinner-w) solid transparent;
+  border-top-color: var(--accent);
+  border-radius: var(--r-full);
+  pointer-events: none;
+  transform: rotate(var(--spin-angle, 0deg));
+}
+
+.unseen {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--status-dot);
+  height: var(--status-dot);
+  border-radius: var(--r-full);
+  background: var(--accent);
+  pointer-events: none;
 }

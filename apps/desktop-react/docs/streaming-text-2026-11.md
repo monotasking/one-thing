@@ -157,7 +157,8 @@ token 唯一产地)。
 | 最多落后 | 约 6 行,快到时缩短缓冲时间追上 | `FOLLOW_ROOM_LINES` |
 | 新字淡入 | 500ms | `--dur-streaming-text` |
 | 上边渐隐 | 2 行,只在出字且跟随时 | `--follow-edge-lines` |
-| 回到最新 | 320ms(calm 160,none 0) | `FOLLOW_RETURN_MS_BY_TIER` |
+| 回到最新、返回刚才的位置 | 320ms(calm 160,none 0) | `FOLLOW_RETURN_MS_BY_TIER` |
+| 「返回」留多久 | 5 秒,指针在按钮上动过就重新计 | `FOLLOW_RETURN_OFFER_MS` |
 
 - 一次要移动超过一屏、或者窗口尺寸变了,直接到底,不滑。
 - 写完后一秒内还在放的字继续走缓冲(`TAIL_DRAIN_MS`)。

@@ -163,7 +163,7 @@ describe('源文本:上折是高度过渡,落位排在「那一发回来了」�
   })
 
   it('发送与重试落到置顶线走的是**同一段插值**(一个产地)', () => {
-    expect([...anchorSrc.matchAll(/new Slide\(/g)]).toHaveLength(1)
+    expect([...anchorSrc.matchAll(/this\.#slide = new Slide\(/g)]).toHaveLength(1)
     expect([...anchorSrc.matchAll(/this\.#slide\.to\(target\)/g)]).toHaveLength(2)
   })
 })

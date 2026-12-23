@@ -127,6 +127,10 @@
   --icon-moved: translateX(var(--icon-move-far));
 }
 
+.ink :global(.lucide-arrow-down) > * {
+  --icon-moved: translateY(var(--icon-move));
+}
+
 .ink :global(.lucide-play) > * {
   --icon-moved: translateX(var(--icon-move));
 }

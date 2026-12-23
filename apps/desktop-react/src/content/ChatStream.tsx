@@ -70,6 +70,7 @@ import { messageAttachmentMetadata } from '../data/message-attachments'
 import type { MessageAttachmentMetadata } from '../data/message-attachments'
 import type { UserContentPart } from './user-message'
 import { FocusScope } from '../focus/FocusScope'
+import { followFace } from './follow'
 import { FollowPill } from './FollowPill'
 import s from './ChatStream.module.css'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '../ui/Empty'
@@ -161,6 +162,8 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
   const {
     follow,
     jumpToBottom,
+    returnToReading,
+    forgetReading,
     onScrollWithFollow,
     report: geometryReport,
     noteRowHeight,
@@ -411,9 +414,11 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
         
         
         <FollowPill
-          follow={follow}
-          streaming={activeMessageId !== undefined}
+          key={sessionId}
+          face={followFace(follow, activeMessageId !== undefined)}
           onJump={jumpToBottom}
+          onReturn={returnToReading}
+          onForget={forgetReading}
         />
         </>
         </GeometryReportContext.Provider>

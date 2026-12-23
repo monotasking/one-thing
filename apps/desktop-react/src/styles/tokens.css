@@ -573,6 +573,8 @@
   --msg-intrinsic-h: 240px;
   --msg-gap: var(--sp-5);
   --composer-gap: 40px;
+  --follow-pill-gap: var(--sp-3);
+  --follow-pill-rise: var(--sp-1-5);
   --composer-h: 0px;
   --send-line: 24px;
   --follow-edge-lines: 2;

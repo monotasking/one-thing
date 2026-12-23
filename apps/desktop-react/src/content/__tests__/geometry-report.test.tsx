@@ -132,6 +132,6 @@ describe('geometry-report:人说了要去哪', () => {
     expect(port).toMatch(/behavior === 'smooth' && typeof el\.scrollTo === 'function'/)
     const anchor = shellSrc('../viewport/anchor.ts')
     expect(anchor).toMatch(/this\.#port\.setTop\(landing, 'jump', \{ behavior: jump\.behavior \}\)/)
-    expect(anchor).toMatch(/this\.dispatch\(\{ type: 'scrolled', gap \}\)/)
+    expect(anchor).toMatch(/this\.#noteScrolled\(gap\)/)
   })
 })

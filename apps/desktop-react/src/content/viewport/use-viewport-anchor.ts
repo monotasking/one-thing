@@ -27,6 +27,8 @@ export function useViewportAnchor(options: {
 }): {
   follow: FollowState
   jumpToBottom: () => void
+  returnToReading: () => void
+  forgetReading: () => void
   onScrollWithFollow: () => void
   report: GeometryReport
   seatActive: boolean
@@ -139,6 +141,8 @@ export function useViewportAnchor(options: {
   })
 
   const jumpToBottom = useCallback(() => anchor.jumpToBottom(), [anchor])
+  const returnToReading = useCallback(() => anchor.returnToReading(), [anchor])
+  const forgetReading = useCallback(() => anchor.forgetReading(), [anchor])
   const noteRowHeight = useCallback(
     (rowId: string, height: number, width: number) => anchor.noteRowHeight(rowId, height, width),
     [anchor],
@@ -196,6 +200,8 @@ export function useViewportAnchor(options: {
   return {
     follow,
     jumpToBottom,
+    returnToReading,
+    forgetReading,
     onScrollWithFollow,
     report,
     seatActive,
