@@ -69,9 +69,10 @@ interface DialogProps {
   showClose?: boolean
   /** 没有可见标题时的无障碍名。 */
   label?: string
+  restingTarget?: () => HTMLElement | null
 }
 
-export function Dialog({ open, onClose, title, children, footer, label, description, showClose = true }: DialogProps) {
+export function Dialog({ open, onClose, title, children, footer, label, description, showClose = true, restingTarget }: DialogProps) {
   const t = useT()
   const titleId = useId()
   const descriptionId = useId()
@@ -101,7 +102,7 @@ export function Dialog({ open, onClose, title, children, footer, label, descript
         * 本身)—— 从前那句 `panel.focus()` 的等价声明式说法。
         * `onEscape` 答 true:这一下归我,别再往外传(不认领的话同一下 Esc 会顺手
         * 把对话框底下那块面也收掉 —— 用户想退的只有一层)。 */}
-      <FocusScope scope="dialog" activateOnMount onEscape={() => (onClose(), true)}>
+      <FocusScope scope="dialog" activateOnMount restingTarget={restingTarget} onEscape={() => (onClose(), true)}>
         {({ scopeProps }) => (
           <div
             {...scopeProps}

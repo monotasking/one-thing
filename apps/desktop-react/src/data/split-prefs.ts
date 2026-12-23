@@ -14,9 +14,14 @@ export const FILES_SPLIT_ID = 'files'
 
 export const CHANGES_SPLIT_ID = 'changes'
 
+export const GIT_TREE_SPLIT_ID = 'git-tree'
+export const GIT_DETAIL_SPLIT_ID = 'git-detail'
+
 export const DEFAULT_SPLIT_RATIOS: Record<string, number> = {
   [FILES_SPLIT_ID]: 45,
   [CHANGES_SPLIT_ID]: 32,
+  [GIT_TREE_SPLIT_ID]: 22,
+  [GIT_DETAIL_SPLIT_ID]: 75,
 }
 
 export const SPLIT_MIN = 15

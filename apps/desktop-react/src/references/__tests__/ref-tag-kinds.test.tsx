@@ -432,6 +432,11 @@ describe('不变量:段 → 句子 → 段,往返不变', () => {
       { kind: 'linkRef', href: 'https://e.com/spec' },
       { kind: 'linkRef', href: 'https://e.com/spec', title: 'RFC 9110 §15' },
     ],
+    git: [
+      { kind: 'gitRef', rev: 'worktree', label: '' },
+      { kind: 'gitRef', rev: 'refs/heads/main', label: 'main' },
+      { kind: 'gitRef', rev: '0123456789abcdef0123456789abcdef01234567', label: '修正 "引号" & 符号' },
+    ],
     tool: [
       { kind: 'tool', name: 'mcp:github' },
       { kind: 'tool', name: 'mcp__github__issues_list' },

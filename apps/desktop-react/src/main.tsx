@@ -42,6 +42,7 @@ import './content/terminal-launcher'
 import './content/browser-launcher'
 /* 「改动」面:那块瓦也是启动瓦(正本 `docs/changes-panel-2026-09.md` §3.2)。 */
 import './content/diff-launcher'
+import './content/git-launcher'
 import { startWorkbench, useWorkbenchStore } from './workbench/store'
 import { startFocusLeafMemory } from './workbench/focus-leaf-memory'
 import { startNavigateHistory } from './workbench/navigate-history'

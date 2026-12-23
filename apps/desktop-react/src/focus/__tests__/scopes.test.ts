@@ -25,6 +25,7 @@ const ALL_IDS: readonly FocusScopeId[] = [
   'files',
   // 「改动」面(正本 `apps/desktop-react/docs/changes-panel-2026-09.md` §3.4)。
   'diff',
+  'git',
   'composer',
   'search',
   'expose',
@@ -64,7 +65,7 @@ const ALL_IDS: readonly FocusScopeId[] = [
 ]
 
 describe('FOCUS_SCOPES 封闭表', () => {
-  it('32 格(待办两格是第 28 / 29 格,项目抽屉是第 30 格,上下文明细是第 31 格,可搜索的下拉是第 32 格),一格不多一格不少', () => {
+  it('33 格(待办两格是第 28 / 29 格,项目抽屉是第 30 格,上下文明细是第 31 格,可搜索的下拉是第 32 格,提交历史是第 33 格),一格不多一格不少', () => {
     expect(FOCUS_SCOPE_LIST.map((s) => s.id).sort()).toEqual([...ALL_IDS].sort())
   })
 

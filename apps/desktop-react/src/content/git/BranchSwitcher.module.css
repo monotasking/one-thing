@@ -1,0 +1,46 @@
+.place {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  -webkit-app-region: no-drag;
+}
+
+.name {
+  max-width: var(--git-branch-max);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--chrome-icon-btn);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-ctl);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  -webkit-app-region: no-drag;
+}
+
+.button:hover,
+.button[aria-expanded='true'] {
+  background: var(--st-hover);
+  color: var(--text-1);
+}
+
+.icon {
+  flex: none;
+  width: var(--icon-xs-glyph);
+  height: var(--icon-xs-glyph);
+}
+
+.find {
+  width: 100%;
+}
+
+.menu {
+  max-width: var(--git-menu-max);
+}

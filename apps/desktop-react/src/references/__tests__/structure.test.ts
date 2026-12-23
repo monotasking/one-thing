@@ -67,6 +67,7 @@ const KIND_WORDS = [
   'skillRef',
   'promptRef',
   'linkRef',
+  'gitRef',
 ]
 
 /** 引号里的那几个字 —— 一个种类 id 字面量。 */
@@ -144,6 +145,7 @@ describe('② 注册表', () => {
       'attachment',
       // B2:出处。只从助手那边来(`<ref type="reference" href="…"/>`)。
       'reference',
+      'git',
     ])
   })
 

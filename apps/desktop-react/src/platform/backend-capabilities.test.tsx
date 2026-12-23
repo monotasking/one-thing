@@ -33,7 +33,7 @@ const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser']
 /** 已接上新后端的(说真契约)与壳本地的(什么都不要)。 */
 const WIRED_TILES = ['sessions', 'terminal', 'diff', 'files', 'workspace']
 /** 只有新后端才有的瓦(`nextOnly`):旧后端下不画,新后端下看它要的那份契约。 */
-const NEXT_ONLY_TILES = ['tasks', 'board']
+const NEXT_ONLY_TILES = ['tasks', 'board', 'git']
 const KEPT_TILES = [...WIRED_TILES, 'notifications', 'settings', 'apps']
 const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
 
@@ -136,7 +136,7 @@ describe('新后端下 B 组不画、不响', () => {
     expect(requires).toEqual({ status: undefined, agent: LEGACY_RPC, background: 'task' })
   })
 
-  it('三张表上自述真契约的只有已接上新后端的那几行(会话总览 session、终端 terminal、改动 git、目录 workspace、后台命令 task),别的不是 LEGACY_RPC 就是什么都不要', () => {
+  it('三张表上自述真契约的只有已接上新后端的那几行(会话总览 session、终端 terminal、改动与提交历史 git、目录 workspace、后台命令 task),别的不是 LEGACY_RPC 就是什么都不要', () => {
     const real = (requires: string | undefined) => requires !== undefined && requires !== LEGACY_RPC
     expect(Object.fromEntries(STAGE_ITEMS.filter((item) => real(item.requires)).map((item) => [item.id, item.requires]))).toEqual({
       files: 'workspace',
@@ -145,6 +145,7 @@ describe('新后端下 B 组不画、不响', () => {
       tasks: 'job',
       terminal: 'terminal',
       diff: 'git',
+      git: 'git',
       workspace: 'spaces',
     })
     expect(Object.fromEntries(SETTINGS_PAGES.filter((page) => real(page.requires)).map((page) => [page.id, page.requires]))).toEqual({

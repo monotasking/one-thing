@@ -25,7 +25,7 @@ export interface NextChangesDeps {
   readonly sessionFor: (workdir: string) => Promise<string | undefined>
 }
 
-async function sessionForWorkdir(workdir: string): Promise<string | undefined> {
+export async function sessionForWorkdir(workdir: string): Promise<string | undefined> {
   const [{ useSessionsSource }, { useExposeStore }, { sessionSidebar }] = await Promise.all([
     import('../sessions-source'),
     import('../../expose/store'),

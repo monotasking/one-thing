@@ -184,6 +184,16 @@ export const STAGE_ITEMS: StageItemSpec[] = [
    */
   // 已接上新后端(S4-d,`data/next/changes-next.ts`):说的是 `git` 那份契约。
   { id: 'diff', titleKey: 'item.diff', level: 'space', dockGroup: 'session', icon: 'GitCompare', requires: 'git' },
+  {
+    id: 'git',
+    titleKey: 'item.git',
+    level: 'space',
+    dockGroup: 'session',
+    icon: 'GitBranch',
+    defaultPlacement: { kind: 'edge', side: 'bottom' },
+    requires: 'git',
+    nextOnly: true,
+  },
   /*
    * **「终端」从一块面降格成启动瓦**(T1,方案
    * `apps/desktop-react/docs/terminal-browser-2026-09.md` §2.1-6;与 `files` 那一行

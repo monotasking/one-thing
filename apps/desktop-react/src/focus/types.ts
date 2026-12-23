@@ -41,6 +41,7 @@ export type FocusScopeId =
   // 一份改动面(「改动」面)。**同一个 id 会有好几份实例**:一个工作目录一份
   // `diff:<workdir>`,与 `files` 那一格逐字同型 —— 声明这一头与实例份数无关(§4.8)。
   | 'diff'
+  | 'git'
   | 'composer'
   | 'search'
   | 'expose'

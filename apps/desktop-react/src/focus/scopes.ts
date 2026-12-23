@@ -253,6 +253,7 @@ export const FOCUS_SCOPES: Readonly<Record<FocusScopeId, FocusScopeSpec>> = {
    * labelKey 复用 Dock 瓦那一句(i18n 纪律:同一句话只该有一个键)。
    */
   diff: { id: 'diff', kind: 'region', labelKey: 'item.diff' },
+  git: { id: 'git', kind: 'region', labelKey: 'item.git' },
   composer: {
     id: 'composer',
     kind: 'region',

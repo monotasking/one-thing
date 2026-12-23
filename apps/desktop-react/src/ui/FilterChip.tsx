@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { X } from '../components/icons'
 import { ButtonBase } from './ButtonBase'
 import { IconButton } from './IconButton'
+import { Input } from './Input'
 import { Menu, MenuItem } from './Menu'
 import s from './FilterChip.module.css'
 
@@ -62,6 +63,7 @@ export interface FilterChipProps {
   disabled?: boolean
   /** `data-filter` 的值:门与用例按它认这一颗是谁(不按文案 —— 文案随语言变)。 */
   name?: string
+  searchLabel?: string
 }
 
 export function FilterChip({
@@ -75,8 +77,10 @@ export function FilterChip({
   removeLabel,
   disabled = false,
   name,
+  searchLabel,
 }: FilterChipProps) {
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
   const ref = useRef<HTMLButtonElement>(null)
   /*
    * 菜单贴着片身的**活矩形**开(rect 档 —— 片条会随面板滚,点锚会与它脱开)。
@@ -85,6 +89,8 @@ export function FilterChip({
   const anchor = useCallback(() => ref.current?.getBoundingClientRect() ?? null, [])
 
   const selected = options?.find(option => option.value === value)
+  const wanted = searchLabel === undefined ? '' : query.trim().toLowerCase()
+  const listed = options?.filter(option => option.label.toLowerCase().includes(wanted)) ?? []
 
   return (
     <span className={on ? `${s.wrap} ${s.on}` : s.wrap} data-filter={name} data-on={on ? 'true' : undefined}>
@@ -99,7 +105,10 @@ export function FilterChip({
         aria-expanded={options === undefined ? undefined : open}
         onClick={() => {
           if (options === undefined) onToggle?.()
-          else setOpen(value_ => !value_)
+          else {
+            setQuery('')
+            setOpen(value_ => !value_)
+          }
         }}
       >
         <span className={s.label}>{label}</span>
@@ -122,9 +131,12 @@ export function FilterChip({
           anchor={anchor}
           role="listbox"
           label={label}
+          header={searchLabel === undefined ? undefined : (
+            <Input size="sm" value={query} onValueChange={setQuery} placeholder={searchLabel} aria-label={searchLabel} />
+          )}
           onClose={() => setOpen(false)}
         >
-          {options.map(option => (
+          {listed.map(option => (
             <MenuItem
               key={option.value}
               checked={option.value === value}

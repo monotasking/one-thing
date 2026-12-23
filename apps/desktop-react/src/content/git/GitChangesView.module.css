@@ -1,0 +1,82 @@
+.view {
+  height: 100%;
+  display: flex;
+  background: var(--pane-face);
+}
+
+.scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: var(--sp-6);
+}
+
+.head {
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.about {
+  margin: var(--sp-1) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.notice {
+  width: auto;
+  margin: 0 var(--sp-4) var(--sp-3);
+}
+
+.file {
+  border-top: var(--bw-1) solid var(--line-1);
+}
+
+.fileHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--pane-face);
+  font-size: var(--fs-meta);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.was {
+  color: var(--text-3);
+}
+
+.code {
+  padding-bottom: var(--sp-3);
+}
+
+.guess {
+  height: calc(var(--git-lines) * var(--code-line-h));
+}
+
+.said {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4) var(--sp-4);
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}

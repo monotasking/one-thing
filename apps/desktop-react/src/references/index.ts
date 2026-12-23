@@ -42,6 +42,7 @@ import './kinds/page'
 import './kinds/attachment'
 /* 出处:只从助手那边来(`<ref type="reference" href="…"/>`),壳里没有落稿口。 */
 import './kinds/link'
+import './kinds/git'
 
 export { registerReferenceKind, resetReferenceKinds, referenceKindOf, referenceKindList } from './registry'
 export { parseToken } from './registry'
