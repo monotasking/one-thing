@@ -1,4 +1,4 @@
-import headless, { type IBuffer } from '@xterm/headless'
+import headless, { type IBuffer, type IBufferLine } from '@xterm/headless'
 
 export const SCREEN_COLUMNS = 120
 
@@ -35,10 +35,16 @@ export function logicalLines(buffer: IBuffer, from: number, to: number): string[
   for (let index = from; index < to; index++) {
     const line = buffer.getLine(index)
     if (line === undefined) continue
-    const continued = index + 1 < to && buffer.getLine(index + 1)?.isWrapped === true
-    const text = line.translateToString(!continued)
+    const next = index + 1 < to ? buffer.getLine(index + 1) : undefined
+    const text = next?.isWrapped === true ? line.translateToString(false, 0, wrappedLength(line, next)) : line.translateToString(true)
     if (line.isWrapped && lines.length > 0) lines[lines.length - 1] += text
     else lines.push(text)
   }
   return lines
+}
+
+function wrappedLength(line: IBufferLine, next: IBufferLine): number {
+  const last = line.getCell(line.length - 1)
+  const pushedWideCharDown = last?.getChars() === '' && last.getWidth() === 1 && next.getCell(0)?.getWidth() === 2
+  return pushedWideCharDown ? line.length - 1 : line.length
 }
