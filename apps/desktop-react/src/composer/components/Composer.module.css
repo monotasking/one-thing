@@ -36,12 +36,14 @@
   font-size: var(--fs-pill);
   color: var(--text-3);
   cursor: pointer;
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
 }
 
 .statusbar:hover,
 .statusbar[aria-expanded='true'] {
-  background: var(--st-hover);
+  background: var(--hover-well);
+  box-shadow: var(--hover-well-shadow);
   color: var(--text-1);
 }
 
@@ -590,8 +592,9 @@
   user-select: none;
 }
 .toolBtn {
-  flex: none;
+  --icon-btn-sm: var(--composer-tool-h);
 }
+
 .sendIcon {
   width: var(--composer-send-icon);
   height: var(--composer-send-icon);
@@ -633,12 +636,14 @@
   border-radius: var(--r-full);
   font-size: var(--fs-pill);
   color: var(--text-3);
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
 }
 
 .modelPill:hover,
 .modelPill[aria-expanded='true'] {
-  background: var(--st-hover);
+  background: var(--hover-well);
+  box-shadow: var(--hover-well-shadow);
   color: var(--text-1);
 }
 .modePill {
@@ -651,13 +656,18 @@
   border-radius: var(--r-full);
   font-size: var(--fs-pill);
   color: var(--text-3);
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
 }
 
 .modePill:hover,
 .modePill[aria-expanded='true'] {
-  background: var(--st-hover);
+  background: var(--hover-well);
+  box-shadow: var(--hover-well-shadow);
   color: var(--text-1);
+}
+:is(.statusbar, .modelPill, .modePill):active {
+  background: var(--st-active);
 }
 .ctxRing {
   display: flex;
@@ -687,6 +697,11 @@
   border-radius: var(--r-full);
   background: var(--accent);
   color: var(--on-accent);
+  transition: box-shadow var(--dur) var(--ease);
+}
+
+.sendBtn:is(:hover, :active) {
+  box-shadow: var(--hover-well-accent-shadow);
 }
 .meterCard {
   position: absolute;

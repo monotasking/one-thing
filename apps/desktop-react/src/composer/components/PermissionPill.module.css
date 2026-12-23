@@ -6,8 +6,9 @@
   cursor: default;
 }
 
-.permissionPill[aria-disabled='true']:hover {
+.permissionPill[aria-disabled='true']:is(:hover, :active) {
   background: none;
+  box-shadow: none;
   color: var(--text-3);
 }
 .permissionPillIcon {

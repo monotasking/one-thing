@@ -346,6 +346,8 @@ export function Gallery() {
             <IconButton icon={PencilIcon} label="Edit" pressed />
             <IconButton icon={X} label="Delete" tone="danger" />
             <IconButton icon={Copy} label="Copy" disabled />
+            <IconButton icon={Copy} label="Copy" size="xs" look="ink" />
+            <IconButton icon={PencilIcon} label="Edit" look="well" />
             {/* ref 展位(09-02 批 8a):点它读自己的矩形 —— 从前要在外面包一格贴身
                 span 才量得到。这一格演的是「口子真的通到那颗 <button>」。 */}
             <IconButton

@@ -191,6 +191,7 @@ function BlockActions({
             key={key}
             icon={resolveIcon(iconName)}
             size="xs"
+            look="ink"
             label={t(fed ? (copied.ok ? 'common.copied' : 'common.copyFailed') : entry.labelKey)}
             data-copied={fed ? '' : undefined}
             onClick={() => run(entry.action, key)}
@@ -201,6 +202,7 @@ function BlockActions({
         <IconButton
           icon={MoreIcon}
           size="xs"
+          look="ink"
           label={t('block.actions')}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()

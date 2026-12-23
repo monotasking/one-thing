@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Columns2, Pencil } from '../../components/icons'
+import { ColumnsApart, Pencil } from '../../components/icons'
 import { selectEngineBusy, useChatSourceOf } from '../../data/chat-source'
 import { useAsyncPending } from '../../data/kernel'
 import {
@@ -50,14 +50,14 @@ export function UserTurnActions({
     >
       
       {canEdit && (
-        <IconButton size="xs" round icon={Pencil} label={t('chat.edit')} data-testid="chat-action-edit" disabled={busy} onClick={onEdit} />
+        <IconButton size="xs" look="ink" icon={Pencil} label={t('chat.edit')} data-testid="chat-action-edit" disabled={busy} onClick={onEdit} />
       )}
       {canCompare && (
         <IconButton
           ref={compareRef}
           size="xs"
-          round
-          icon={Columns2}
+          look="ink"
+          icon={ColumnsApart}
           label={t('chat.compare')}
           data-testid="chat-action-compare"
           aria-expanded={picking}

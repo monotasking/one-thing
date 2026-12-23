@@ -44,6 +44,7 @@ export function Table({ model }: { model: TableModel }) {
     <IconButton
       icon={copied === key ? CheckIcon : CopyIcon}
       size="xs"
+      look="ink"
       className={s.cellCopy}
       label={t(copied === key ? 'common.copied' : labelKey)}
       data-copied={copied === key ? '' : undefined}

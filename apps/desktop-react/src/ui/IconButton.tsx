@@ -76,7 +76,7 @@ export interface IconButtonProps
    * 播放器上「放 / 停」那颗是全世界同一个形:比两边的大一圈、实心)。
    */
   solid?: boolean
-  round?: boolean
+  look?: 'ink' | 'well'
   /** 开着(aria-pressed)。缺席 = 这颗钮没有开关语义,不报 aria-pressed。 */
   pressed?: boolean
   /** 旁边已经写着同一句话时关掉提示 —— 唯一正当的关法。 */
@@ -92,14 +92,14 @@ export function IconButton({
   tone,
   pressed,
   solid,
-  round,
+  look,
   disabled,
   tip = true,
   className,
   testId,
   ...rest
 }: IconButtonProps) {
-  const cls = [s.btn, s[size], pressed && s.on, solid && s.solid, round && s.round, tone === 'danger' && s.danger, className]
+  const cls = [s.btn, s[size], pressed && s.on, solid && s.solid, look && s[look], tone === 'danger' && s.danger, className]
     .filter(Boolean)
     .join(' ')
 

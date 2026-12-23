@@ -587,6 +587,7 @@
   --dur-composer-travel: 180ms;
   --dur-companion-bob: 1800ms;
   --dur-hover-fade: 150ms;
+  --dur-icon-move: 90ms;
   --dur-flash: 120ms;
   --dur-streaming-text: 250ms;
   --dur-neighbor: 70ms;
@@ -606,6 +607,7 @@
   --dur-release: 0ms;
   --dur-flash: 0ms;
   --dur-hover-fade: 0ms;
+  --dur-icon-move: 0ms;
   --dur-toc-flash: 0ms;
   --dur-cursor-blink: 0ms;
   --dur-streaming-text: 0ms;

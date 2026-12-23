@@ -68,18 +68,107 @@
   color: var(--text-1);
 }
 
-.round {
-  --icon-btn-glyph-xs: var(--icon-btn-round-glyph);
+.ink {
   border-radius: var(--r-full);
 }
 
-.round:is(:hover, [aria-expanded='true']):not(:disabled, :active) {
-  background: var(--icon-btn-round-hover);
+.ink:is(:hover, :active, [aria-expanded='true']):not(:disabled) {
+  background: transparent;
   box-shadow: none;
 }
 
-.round:active:not(:disabled) {
-  background: var(--icon-btn-round-active);
+.ink:active:not(:disabled) {
+  color: var(--text-3);
+}
+
+.ink .icon {
+  overflow: visible;
+}
+
+.ink .icon > * {
+  transform-box: view-box;
+  transform-origin: center;
+  transition: transform var(--dur-icon-move) var(--ease-icon-move);
+}
+
+.ink:is(:hover, [aria-expanded='true']):not(:disabled) .icon > * {
+  transform: var(--icon-moved, none);
+}
+
+.ink :global(.lucide-copy) > rect {
+  --icon-moved: translate(var(--icon-move), var(--icon-move));
+}
+
+.ink :global(.lucide-copy) > path {
+  --icon-moved: translate(calc(-1 * var(--icon-move)), calc(-1 * var(--icon-move)));
+}
+
+.ink :global(.lucide-rotate-ccw) > * {
+  --icon-moved: rotate(var(--icon-turn));
+}
+
+.ink :is(:global(.lucide-pencil), :global(.lucide-globe)) > * {
+  --icon-moved: translate(calc(var(--icon-move) / -2), calc(var(--icon-move) / 2)) rotate(var(--icon-tilt));
+}
+
+.ink :global(.lucide-columns-apart) > :first-child {
+  --icon-moved: translateX(calc(-1 * var(--icon-move)));
+}
+
+.ink :global(.lucide-columns-apart) > :last-child {
+  --icon-moved: translateX(var(--icon-move));
+}
+
+.ink :global(.lucide-chevron-left) > * {
+  --icon-moved: translateX(calc(-1 * var(--icon-move-far)));
+}
+
+.ink :global(.lucide-chevron-right) > * {
+  --icon-moved: translateX(var(--icon-move-far));
+}
+
+.ink :global(.lucide-play) > * {
+  --icon-moved: translateX(var(--icon-move));
+}
+
+.ink :global(.lucide-download) > :not(:nth-child(2)) {
+  --icon-moved: translateY(var(--icon-move));
+}
+
+.ink :global(.lucide-eye) > circle {
+  --icon-moved: scale(var(--icon-swell));
+}
+
+.ink :global(.lucide-maximize-2) > :nth-child(-n + 2) {
+  --icon-moved: translate(var(--icon-move), calc(-1 * var(--icon-move)));
+}
+
+.ink :global(.lucide-maximize-2) > :nth-child(n + 3) {
+  --icon-moved: translate(calc(-1 * var(--icon-move)), var(--icon-move));
+}
+
+.ink :global(.lucide-ellipsis) > :nth-child(2) {
+  --icon-moved: translateX(var(--icon-move));
+}
+
+.ink :global(.lucide-ellipsis) > :nth-child(3) {
+  --icon-moved: translateX(calc(-1 * var(--icon-move)));
+}
+
+.well {
+  border-radius: var(--r-full);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+.well:is(:hover, [aria-expanded='true']):not(:disabled) {
+  background: var(--hover-well);
+  box-shadow: var(--hover-well-shadow);
+}
+
+.well:active:not(:disabled) {
+  background: var(--st-active);
+  box-shadow: var(--hover-well-shadow);
 }
 
 .on {

@@ -317,12 +317,14 @@ function SourceRow({
           <Reveal className={s.sourceActs}>
             <IconButton
               size="xs"
+              look="ink"
               icon={OpenIcon}
               label={t('chat.research.openInBrowser')}
               onClick={() => void openSourceUrl(source.url)}
             />
             <IconButton
               size="xs"
+              look="ink"
               icon={copy.copied ? CheckIcon : CopyIcon}
               label={t(copy.copied ? 'common.copied' : 'chat.research.copyLink')}
               onClick={() => copy.run(source.url)}

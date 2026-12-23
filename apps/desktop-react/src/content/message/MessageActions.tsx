@@ -41,7 +41,7 @@ export function MessageActions({
     >
       <IconButton
         size="xs"
-        round
+        look="ink"
         icon={copied === null ? Copy : copied ? Check : X}
         label={t(copied === null ? 'chat.copy' : copied ? 'common.copied' : 'common.copyFailed')}
         data-testid="chat-action-copy"
@@ -57,7 +57,7 @@ export function MessageActions({
       {!retryHidden && (
         <IconButton
           size="xs"
-          round
+          look="ink"
           icon={RotateCcw}
           label={t('chat.retry')}
           data-testid="chat-action-retry"

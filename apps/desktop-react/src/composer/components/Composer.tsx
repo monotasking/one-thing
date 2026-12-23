@@ -386,6 +386,7 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
               
               <IconButton
                 icon={PaperclipIcon}
+                look="well"
                 className={s.toolBtn}
                 label={t('composer.attach')}
                 disabled={mode === 'ask'}

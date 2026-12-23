@@ -143,6 +143,7 @@ import {
   Smile,
   Calculator,
   Clock,
+  createLucideIcon,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -246,6 +247,11 @@ const REGISTRY: Record<string, LucideIcon> = {
   SquareKanban,
 }
 
+const ColumnsApart = createLucideIcon('columns-apart', [
+  ['path', { d: 'M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7z', key: 'left' }],
+  ['path', { d: 'M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7z', key: 'right' }],
+])
+
 export function resolveIcon(name: string): LucideIcon {
   return REGISTRY[name] ?? FolderTree
 }
@@ -329,6 +335,7 @@ export {
   Zap,
   PinOff,
   Columns2,
+  ColumnsApart,
   Rows2,
   Unlink,
   Music,

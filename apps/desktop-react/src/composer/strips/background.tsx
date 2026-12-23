@@ -81,6 +81,7 @@ function BackgroundRow({ row, now, slot, sessionId, t }: {
       <IconButton
         icon={OutputIcon}
         size="sm"
+        look="well"
         label={t('background.openOutput', { number: row.number })}
         testId={`background-output-${row.number}`}
         onClick={() => openFileAt(row.outputFile)}
@@ -89,6 +90,7 @@ function BackgroundRow({ row, now, slot, sessionId, t }: {
         <IconButton
           icon={Square}
           size="sm"
+          look="well"
           className={s.stop}
           label={t('background.stop', { number: row.number })}
           testId={`background-stop-${row.number}`}
