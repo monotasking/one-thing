@@ -66,7 +66,7 @@ function contextOf(signal: AbortSignal, detachable = true): ToolRunContext {
     sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 'wechat', messageId: 'w1' }, detachable, workdir: root, tools: ['slow'],
     fileWrites: true, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal, stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo: () => true,
     loadTools: () => Promise.resolve(), exit: () => Promise.resolve(),
-    handles: { open: (draft) => { opened.push(draft(opened.length + 1)); return Promise.resolve(opened.length) }, read: () => Promise.resolve(null), write: () => Promise.reject(new Error('这里不写名字')) },
+    handles: { open: (draft) => { opened.push(draft(opened.length + 1)); return Promise.resolve(opened.length) }, read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')) },
   }
 }
 

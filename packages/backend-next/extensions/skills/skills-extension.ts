@@ -41,6 +41,7 @@ export function createSkillsExtension(home: () => string): ExtensionDefinition {
       api.sessions.registerSetting<readonly string[]>({
         key: SKILLS_EXTENSION_ID,
         label: 'skill',
+        keptByFork: true,
         check: async (value, { workdir }) => {
           const names = skillNames(value)
           await library.ready(workdir)

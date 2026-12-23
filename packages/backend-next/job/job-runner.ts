@@ -55,7 +55,7 @@ export class JobRunner {
     this.commands = new JobCommands({ ledgers, index, interpreter: this.interpreter, sessions, spaces: options.spaces, log })
     this.unsubscribe.push(
       ledgers.onAppended((info) => this.onJobAppended(info)),
-      sessions.onAppended((info) => { this.interpreter.onSessionRecord(info.sessionId, info.record) }),
+      sessions.onAppended((info) => { if (info.inherited !== true) this.interpreter.onSessionRecord(info.sessionId, info.record) }),
       inbox.onAppended((record) => { this.interpreter.onInboxRecord(record) }),
     )
   }

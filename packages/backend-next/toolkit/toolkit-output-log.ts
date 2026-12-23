@@ -11,9 +11,9 @@ export interface OutputLogOptions {
 
 export class OutputLog {
   readonly file: string
-  readonly files: readonly string[]
   readonly closed: Promise<void>
   private readonly earlierFile: string
+  private links: readonly string[] = []
   private pending = ''
   private writing: Promise<void>
   private handle: fs.FileHandle | null = null
@@ -25,9 +25,21 @@ export class OutputLog {
   constructor(private readonly options: OutputLogOptions) {
     this.file = options.file
     this.earlierFile = earlierFileOf(options.file)
-    this.files = [this.file, this.earlierFile]
     this.closed = new Promise((resolve) => { this.markClosed = resolve })
     this.writing = this.guarded(async () => { await this.startFile() })
+  }
+
+  get files(): readonly string[] {
+    return [this.file, ...this.links].flatMap((file) => [file, earlierFileOf(file)])
+  }
+
+  linkTo(target: string): Promise<void> {
+    const linked = this.writing.then(async () => {
+      await linkSegments(this.file, target)
+      this.links = [...this.links, target]
+    })
+    this.writing = linked.catch(() => undefined)
+    return linked
   }
 
   write(text: string): void {
@@ -50,7 +62,7 @@ export class OutputLog {
   }
 
   async remove(): Promise<void> {
-    await Promise.all(this.files.map((file) => fs.rm(file, { force: true })))
+    await Promise.all([this.file, this.earlierFile].map((file) => fs.rm(file, { force: true })))
   }
 
   private async guarded(step: () => Promise<void>): Promise<void> {
@@ -91,7 +103,30 @@ export class OutputLog {
     const firstLine = Buffer.from(`${segmentFirstLine(this.lines + 1, this.earlierFile)}\n`, 'utf8')
     await handle.writeFile(firstLine)
     this.bytes = firstLine.length
+    await this.renewLinks()
   }
+
+  private async renewLinks(): Promise<void> {
+    const renewed = await Promise.all(this.links.map(async (link) => {
+      try {
+        await fs.rename(link, earlierFileOf(link))
+        await fs.link(this.file, link)
+        return [link]
+      } catch (err) {
+        this.options.log.warn('output log link could not follow the next file', { file: this.file, link, err })
+        return []
+      }
+    }))
+    this.links = renewed.flat()
+  }
+}
+
+export async function linkSegments(file: string, target: string): Promise<void> {
+  await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 })
+  await fs.link(file, target)
+  await fs.link(earlierFileOf(file), earlierFileOf(target)).catch((err: NodeJS.ErrnoException) => {
+    if (err.code !== 'ENOENT') throw err
+  })
 }
 
 function countNewlines(bytes: Buffer): number {

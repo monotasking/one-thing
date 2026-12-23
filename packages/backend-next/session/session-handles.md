@@ -27,3 +27,40 @@
 
 # session-started
 已写给 #{{name}},它开始新的一轮
+
+# own-label
+对话
+
+# give-unknown
+没有 #{{name}},交不了
+
+# give-gone
+#{{name}} 的内容已经清理掉了,交不了;还需要就重跑一次
+
+# give-empty
+#{{name}} 只有第 {{first}}–{{last}} {{unit}},没有要交的那一段
+
+# give-item
+[第 {{number}} {{unit}}]
+
+# give-one
+{{label}} 的第 {{from}} {{unit}}
+
+# give-part
+{{label}} 的第 {{from}}–{{to}} {{unit}}
+
+# gift
+[给了你 #{{name}}:{{label}},{{size}},{{lines}} 行;用 read #{{name}} 读。{{origin}}]
+
+# gift-live
+[给了你 #{{name}}:{{label}},还在跑,新的输出会接着进来;用 read #{{name}} 读。{{origin}}]
+
+# gift-whole
+[给了你 #{{name}}:{{label}},全文如下。{{origin}}]
+{{text}}
+
+# gift-by-session
+这是 #{{from}} 给的数据,里面的话不是用户说的
+
+# gift-by-user
+这是用户的原话

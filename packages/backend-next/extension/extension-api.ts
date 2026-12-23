@@ -181,7 +181,7 @@ export interface SessionCardsFilter {
   readonly spaceId?: string
 }
 
-export type ExtensionSessionCreateInput = SessionCreateInput & { readonly channel?: { readonly id?: string; readonly peer: SessionChannelPeer } }
+export type ExtensionSessionCreateInput = SessionCreateInput & { readonly fork?: SessionForkPoint; readonly channel?: { readonly id?: string; readonly peer: SessionChannelPeer } }
 
 type SessionSendAttachments = CommandInput<SessionContract, 'send'>['attachments']
 
@@ -190,6 +190,13 @@ type SessionSendResult = CommandOutput<SessionContract, 'send'>
 export interface SessionRecordAppended {
   readonly sessionId: string
   readonly record: SealedSessionRecord
+  readonly inherited?: true
+}
+
+export interface SessionForkPoint {
+  readonly sessionId: string
+  readonly runId: string
+  readonly callId: string
 }
 
 export interface NoticeFacts {
@@ -214,7 +221,7 @@ export interface SessionFacts {
   history(sessionId: string, branchId: string): Promise<SessionHistory>
   compact(sessionId: string, compaction: SessionCompaction & { readonly branchId: string; readonly by: `ext:${string}` }): Promise<void>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
-  create(input: SessionCreateInput & { readonly channel?: SessionChannel; readonly origin?: SessionOrigin }): Promise<{ readonly id: string }>
+  create(input: SessionCreateInput & { readonly fork?: SessionForkPoint; readonly channel?: SessionChannel; readonly origin?: SessionOrigin }): Promise<{ readonly id: string }>
   textOf(sessionId: string, content: Inline): Promise<string>
   send(sessionId: string, input: { readonly text: string; readonly clipAs?: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}` | `session:${string}`; readonly origin?: SessionOrigin }): Promise<SessionSendResult>
   /** 跑一轮**不带会话**的 loop：不建会话、不落账本、不落 blob。 */
@@ -742,6 +749,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       spaceOf: (sessionId) => wiring.collections().sessions.spaceOf(sessionId),
       observe: (listener) => {
         const off = wiring.collections().sessions.onAppended((info) => {
+          if (info.inherited === true) return
           const warn = (err: unknown): void => { wiring.log.warn('session observe failed', { sessionId: info.sessionId, type: info.record.type, err }) }
           try {
             const result: unknown = outsideToolCall(() => listener({ sessionId: info.sessionId, record: info.record }))

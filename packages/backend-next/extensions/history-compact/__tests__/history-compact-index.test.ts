@@ -43,7 +43,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
   beforeEach(async () => {
     purposes = []
     world = await buildWorld({ extensions: [historyCompactExtension, purposeProbe] })
-    await world.settings.patch('history-compact', { threshold: 0.5, target: 0.42 })
+    await world.settings.patch('history-compact', { threshold: 0.52, target: 0.42 })
     await fs.writeFile(path.join(world.workdir, 'a.txt'), 'A')
   })
   afterEach(async () => { await world.dispose() })
@@ -178,7 +178,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     expect(await bigLastTurn(session, 3_000)).toEqual({ outcome: 'failed', sentForLast: 0 })
     expect((await session.records()).filter((r) => r.type === 'run/end').at(-1)?.data).toMatchObject({
       outcome: 'failed',
-      error: { name: 'StageTransformError', message: expect.stringMatching(/history-compact.*压缩失败:滚到只剩最近 4 轮,加上目录仍超出模型窗口的 50%,请新开会话$/) },
+      error: { name: 'StageTransformError', message: expect.stringMatching(/history-compact.*压缩失败:滚到只剩最近 4 轮,加上目录仍超出模型窗口的 52%,请新开会话$/) },
     })
     expect(await summaries(session)).toEqual([])
     expect(await ownRecords(session)).toEqual([])
@@ -210,7 +210,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     }
     expect(failedAt).toBeGreaterThan(0)
     expect(failedAt).toBeLessThanOrEqual(4)
-    expect((await session.records()).filter((r) => r.type === 'run/end').at(-1)?.data).toMatchObject({ error: { message: expect.stringMatching(/压缩失败:最近 \d 轮本身就超出模型窗口的 50%/) } })
+    expect((await session.records()).filter((r) => r.type === 'run/end').at(-1)?.data).toMatchObject({ error: { message: expect.stringMatching(/压缩失败:最近 \d 轮本身就超出模型窗口的 52%/) } })
     expect(auxPurposes()).toEqual([])
   })
 

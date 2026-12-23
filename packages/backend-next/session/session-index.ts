@@ -96,7 +96,12 @@ export class SessionIndex {
     return rescanned
   }
 
-  async update(info: SessionAppended): Promise<void> {
+  async update(...infos: readonly SessionAppended[]): Promise<void> {
+    for (const info of infos) this.take(info)
+    await this.write()
+  }
+
+  private take(info: SessionAppended): void {
     const previous = this.rows[info.sessionId]
     const state = { ...emptyFold(info.sessionId), meta: previous?.meta ?? emptyFold(info.sessionId).meta }
     const meta = fold(state, info.record).meta
@@ -104,7 +109,6 @@ export class SessionIndex {
       ? { lastProviderId: info.record.data.providerId, lastModelId: info.record.data.modelId }
       : { lastProviderId: previous?.lastProviderId ?? null, lastModelId: previous?.lastModelId ?? null }
     this.rows = { ...this.rows, [info.sessionId]: { meta, lastSeq: info.seq, byteLength: info.byteLength, ...last } }
-    await this.write()
   }
 
   private async rescan(id: string, file: string): Promise<SessionIndexRow> {

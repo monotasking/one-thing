@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
 import type { SettingRow } from '@onething/contract/task'
@@ -8,7 +9,7 @@ import { emptyFold, fold as foldRecord, ownSettings, ownWorkdir, ownYolo, type F
 import { ROOT_BRANCH_ID, type ExtRecord, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
 import { appendable, type CallFact, type ModelChoice, type ModelMessage, type OpenName, type TurnOverride, type TurnSetup, type SessionTask } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
-import type { HandleSources } from '@onething/backend-next/handle'
+import type { HandleGift, HandleSources } from '@onething/backend-next/handle'
 import type { ExtensionHost, ExtensionTexts } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionReply, PermissionRequest } from '@onething/backend-next/permission'
@@ -29,6 +30,8 @@ import { SessionDelivery, type MessageSource, type PostedNotice, type RunPlace, 
 import { wakeText, type WakeCall } from './session-wake.js'
 import type { NoticeBoard } from './session-notices.js'
 import { handleReserver, sessionHandles } from './session-handles.js'
+import type { GiftArrival, ReceivedGift } from './session-relatives.js'
+import { renumbered } from './session-fork.js'
 import { SessionRecorder } from './session-recorder.js'
 import { SessionRelays } from './session-relays.js'
 import { Run, setupTurn, type RunAbortedBy, type RunResult } from './session-run.js'
@@ -53,7 +56,7 @@ export interface SessionDeps {
   readonly texts: ExtensionTexts
   readonly models: ModelCalls
   readonly toolkit: Toolkit
-  readonly outputs: Pick<ToolOutputs, 'read' | 'save' | 'removeUnrecordedSession'>
+  readonly outputs: Pick<ToolOutputs, 'read' | 'save' | 'give' | 'bytesOf' | 'dirOf' | 'removeUnrecordedSession'>
   readonly permissions: PermissionDesk
   readonly executors: ExecutorRegistry
   readonly signals: SignalBus
@@ -102,6 +105,8 @@ export interface CompactionInput {
   readonly historySeq: number
 }
 
+const GIFT_WHOLE_BYTES = 4 * 1024
+
 const KEYS_THAT_KEEP_MODEL: ReadonlySet<string> = new Set(['thinking', 'yolo', 'workdir', 'tools'])
 
 export class Session {
@@ -137,6 +142,12 @@ export class Session {
   onAppended(info: SessionAppended): void {
     this.state = foldRecord(this.state, info.record)
     this.relays.onAppended(info.record)
+  }
+
+  async inherit(records: readonly SealedSessionRecord[]): Promise<readonly SessionAppended[]> {
+    const appended = await this.ledger.inherit(renumbered(records, this.ledger.seq))
+    this.state = appended.reduce((state, { record }) => foldRecord(state, record), this.state)
+    return appended
   }
 
   postNotice(aboutMessageId: string | undefined, notice: PostedNotice): Promise<void> {
@@ -403,6 +414,18 @@ export class Session {
     return kept
   }
 
+  async receive(gift: HandleGift, { from, note }: GiftArrival): Promise<ReceivedGift> {
+    this.requireLive()
+    const file = await this.deps.outputs.give(gift.file, this.id)
+    const source = gift.source.ref === gift.file ? { ...gift.source, ref: file } : gift.source
+    const name = this.reserveHandle()
+    await this.ledger.append({ type: 'handle/opened', data: { name, source, label: gift.label, file, from, note } })
+    const row = { name: String(name), source, label: gift.label, file, from, note }
+    const lines = (await this.deps.handleSources.get(source.kind)?.extent(row))?.last ?? 0
+    const bytes = await this.deps.outputs.bytesOf(file)
+    return { name, lines, bytes, text: gift.live || bytes > GIFT_WHOLE_BYTES ? null : (await fs.readFile(file, 'utf8')).trimEnd() }
+  }
+
   async wake(calls: readonly WakeCall[], branchId: string): Promise<void> {
     if (calls.length === 0) return
     const id = randomUUID()
@@ -480,6 +503,7 @@ export class Session {
       handles: sessionHandles({
         fold: () => this.state, branchId: place.branchId, sources: this.deps.handleSources, reserve: this.reserveHandle, append: async (record) => { await recorder.append(record) },
         identity: () => this.task().identity, runId: place.runId, texts: this.deps.texts,
+        keep: (text) => this.deps.outputs.save(this.id, `part-${randomUUID()}`, text),
         postFiles: (text, files) => this.postNotice(undefined, { kind: 'file', from: { sessionId: this.id, runId: place.runId, by: 'core' }, text: text ?? files.map((file) => file.name).join('、'), attachments: files }),
       }),
       release: (end, result, read) => this.delivery.finish(place, result, end, read),

@@ -26,6 +26,10 @@ export class SessionSettings {
     return [...this.registered.values()]
   }
 
+  keptByFork(own: Readonly<Record<string, unknown>>): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(own).filter(([key]) => this.registered.get(key)?.keptByFork === true))
+  }
+
   async checked(set: Readonly<Record<string, unknown>>, place: SettingPlace): Promise<Record<string, unknown>> {
     const accepted: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(set)) accepted[key] = await this.require(key).check(value, place)
@@ -59,7 +63,7 @@ export const THINKING_NAMES: Readonly<Record<ThinkingLevel, string>> = { off: '�
 
 export function registerCoreSettings(settings: SessionSettings, sources: CoreSettingSources): void {
   settings.register<ModelChoice>({
-    key: 'model', label: '模型',
+    key: 'model', label: '模型', keptByFork: true,
     check: (value, { identity }) => {
       const model = parsed('model', '模型', modelSchema, value)
       if (sources.info(identity.spaceId, model.providerId, model.modelId) === null) throw new ContractError('MODEL_NOT_FOUND', `空间 ${identity.spaceId} 的模型列表里没有 ${model.providerId}/${model.modelId}`)
@@ -68,7 +72,7 @@ export function registerCoreSettings(settings: SessionSettings, sources: CoreSet
     summary: ({ providerId, modelId }) => `${providerId}/${modelId}`,
   })
   settings.register<ThinkingLevel>({
-    key: 'thinking', label: '思考等级',
+    key: 'thinking', label: '思考等级', keptByFork: true,
     check: (value, { identity, model }) => {
       const level = parsed('thinking', '思考等级', thinkingSchema, value)
       const levels = model === null ? undefined : sources.info(identity.spaceId, model.providerId, model.modelId)?.thinking.levels

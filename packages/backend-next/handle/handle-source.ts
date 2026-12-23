@@ -16,6 +16,7 @@ export interface HandleRow {
 export interface HandleItem {
   readonly number: number
   readonly text: string
+  readonly byUser?: true
 }
 
 export interface HandleExtent {
@@ -25,12 +26,27 @@ export interface HandleExtent {
 
 export interface HandleState {
   readonly key: string
+  readonly live?: true
   readonly values?: Readonly<Record<string, string | number>>
+}
+
+export interface HandleRange {
+  readonly from: number
+  readonly to: number
+}
+
+export interface HandleGift {
+  readonly source: HandleSourceRef
+  readonly label: string
+  readonly file: string
+  readonly live: boolean
+  readonly byUser: boolean
 }
 
 export interface HandleWrite {
   readonly text: string | null
   readonly files: readonly NoticeAttachment[]
+  readonly gift: HandleGift | null
   readonly caller: { readonly sessionId: string; readonly runId: string }
 }
 
@@ -38,6 +54,7 @@ export interface HandleSource {
   readonly kind: string
   readonly unit: string
   readonly defaultLimit: number
+  readonly takesGift?: true
   extent(row: HandleRow): Promise<HandleExtent | null>
   read(row: HandleRow, from: number, count: number): Promise<readonly HandleItem[]>
   state?(row: HandleRow): HandleState | null
@@ -68,6 +85,7 @@ export interface HandleReading {
 export interface HandleAccess {
   open(draft: (name: number) => HandleDraft): Promise<number>
   read(name: string, request: Omit<PageRequest, 'readThrough'>): Promise<HandleReading | null>
+  take(name: string, range: HandleRange | null): Promise<HandleGift>
   write(name: string, input: Omit<HandleWrite, 'caller'>): Promise<string>
 }
 

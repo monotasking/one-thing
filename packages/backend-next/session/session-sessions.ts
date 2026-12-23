@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { SESSION_ID_PATTERN, type SessionCard, type SessionStatus } from '@onething/contract/session'
 import { messagesOnBranch } from '@onething/contract/session-branch'
-import { ownWorkdir, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
+import { ownSettings, ownWorkdir, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
 import type { Inline } from '@onething/contract/shapes'
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
@@ -12,6 +12,7 @@ import type { Spaces } from '@onething/backend-next/space'
 import { parseLedgerText, type Storage } from '@onething/backend-next/storage'
 import { Session, type CompactionInput, type SendInput, type SessionDeps } from './session-commands.js'
 import type { SendResult } from './session-delivery.js'
+import { forkDestination, movedTo, recordsBeforeCall, type ForkPoint } from './session-fork.js'
 import { relativeNames, relativeSource } from './session-relatives.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
@@ -31,6 +32,7 @@ export interface CreateSessionInput {
   readonly settings?: Readonly<Record<string, unknown>>
   readonly channel?: SessionChannel
   readonly origin?: SessionOrigin
+  readonly fork?: ForkPoint
 }
 
 export interface SessionListFilter {
@@ -75,6 +77,7 @@ export class Sessions implements NoticeBoard {
       identity: async (id) => (await this.require(id)).task().identity,
       namesOf: (identity) => deps.handleSources.namesOf(identity),
       send: async (id, input) => (await this.require(id)).send(input),
+      receive: async (id, gift, arrival) => (await this.require(id)).receive(gift, arrival),
       texts: deps.texts,
     }))
   }
@@ -270,7 +273,8 @@ export class Sessions implements NoticeBoard {
     if (kind === 'chat' && workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
     if (workdir !== undefined) await requireWorkdir(workdir)
     if (input.channel !== undefined) requireChannel(input.channel)
-    const settings = await this.checkedAtCreation(input.settings ?? {}, { id, spaceId, kind, parentId: thread?.parentSessionId ?? null, ordinal: thread?.ordinal ?? null, channel: input.channel ?? null }, workdir ?? null)
+    const memory = input.fork === undefined ? null : await this.memoryOf(input.fork, id)
+    const settings = await this.checkedAtCreation({ ...memory?.settings, ...input.settings }, { id, spaceId, kind, parentId: thread?.parentSessionId ?? null, ordinal: thread?.ordinal ?? null, channel: input.channel ?? null }, workdir ?? null)
     const session = await this.open(id)
     await session.appendMeta({ type: 'session/created', data: {
       kind,
@@ -283,7 +287,23 @@ export class Sessions implements NoticeBoard {
     } })
     if (Object.keys(settings).length > 0) await session.appendMeta({ type: 'session/configured', data: { set: settings, by: 'user' } })
     if (thread === null && settings.yolo === undefined && this.deps.defaultYolo()) await session.appendMeta({ type: 'session/configured', data: { set: { yolo: true }, by: 'creation-default' } })
+    if (memory !== null) await this.inherit(session, memory.records)
     return session
+  }
+
+  private async memoryOf(point: ForkPoint, newId: string): Promise<{ readonly settings: Record<string, unknown>; readonly records: readonly SealedSessionRecord[] }> {
+    const source = await this.require(point.sessionId)
+    const destination = forkDestination({ storage: this.storage, outputs: this.deps.outputs }, point.sessionId, newId)
+    return {
+      settings: this.settings.keptByFork(ownSettings(source.fold().meta)),
+      records: await movedTo(destination, recordsBeforeCall(await source.records(), point)),
+    }
+  }
+
+  private async inherit(session: Session, records: readonly SealedSessionRecord[]): Promise<void> {
+    const appended = await session.inherit(records)
+    await this.index.update(...appended)
+    for (const info of appended) for (const listener of this.listeners) listener(info)
   }
 
   private checkedAtCreation(settings: Readonly<Record<string, unknown>>, identity: TaskIdentity, workdir: string | null): Promise<Record<string, unknown>> {

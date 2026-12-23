@@ -118,6 +118,7 @@ describe('工具完整输出的清理', () => {
     const log = openLogOf(outputs, 1)
     log.write(`${'a'.repeat(79)}\n`.repeat(2))
     await waitFor(() => exists(log.files[1]))
+    await log.flushed()
     for (const file of log.files) await fs.utimes(file, 1, 1)
     await outputs.sweep()
     expect(await Promise.all(log.files.map(exists))).toEqual([true, true])
@@ -170,6 +171,44 @@ describe('后台日志', () => {
     await log.end('y')
     await log.closed
     expect(await fs.readFile(blocked, 'utf8')).toBe('占着位置的文件')
+  })
+
+  it('交给别的会话:两个名字一份内容,删掉原会话还在;正在写的日志换段后两边都跟着换', async () => {
+    const outputs = outputsOf()
+    const saved = await outputs.save('s1', 'c1', '原文')
+    const given = await outputs.give(saved, 's2')
+    expect(path.dirname(given)).toBe(outputs.dirOf('s2'))
+    expect((await fs.stat(given)).ino).toBe((await fs.stat(saved)).ino)
+
+    const writer = outputsOf({ logLimitBytes: 200 })
+    const log = openLogOf(writer, 7)
+    log.write(`${'a'.repeat(99)}\n`)
+    const live = await writer.give(log.file, 's2')
+    for (let i = 0; i < 4; i++) {
+      log.write(`${String(i).repeat(99)}\n`)
+      await log.flushed()
+    }
+    await log.end('最后一行\n')
+    const [current, earlier, liveCurrent, liveEarlier] = await Promise.all(log.files.map((file) => fs.readFile(file, 'utf8')))
+    expect(log.files[2]).toBe(live)
+    expect([liveCurrent, liveEarlier]).toEqual([current, earlier])
+    expect(current).toContain('最后一行')
+
+    await outputs.removeSession('s1')
+    expect(await fs.readFile(given, 'utf8')).toBe('原文')
+    expect(await fs.readFile(live, 'utf8')).toBe(current)
+  })
+
+  it('清理按内容算:两个会话共有的一份只算一次大小,要删就两个名字一起删', async () => {
+    const outputs = outputsOf({ totalLimitBytes: 15 })
+    const shared = await outputs.save('s1', 'c1', 'x'.repeat(10))
+    const given = await outputs.give(shared, 's2')
+    await outputs.sweep()
+    expect(await Promise.all([shared, given].map(exists))).toEqual([true, true])
+    const newer = await outputs.save('s1', 'c2', 'y'.repeat(10))
+    await fs.utimes(shared, START / 1000 - 60, START / 1000 - 60)
+    await outputsOf({ totalLimitBytes: 15 }).sweep()
+    expect(await Promise.all([shared, given, newer].map(exists))).toEqual([false, false, true])
   })
 })
 

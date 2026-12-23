@@ -95,6 +95,10 @@ export function attachmentKindOf(mime: string): AttachmentKind | null {
   return null
 }
 
+export function isTextFileName(name: string): boolean {
+  return TEXT_MIME_BY_EXTENSION.has(path.extname(name).toLowerCase())
+}
+
 export function attachmentInputsOf(model: ModelInfo | null): AttachmentInputs {
   return model === null ? { image: false, document: false } : model.inputs
 }

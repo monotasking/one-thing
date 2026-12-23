@@ -1,10 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import { canonicalPath, isWithin } from '@onething/backend-next/permission'
-import { FILE_LINES_DEFAULT_LIMIT, fileLinesSource, type HandleSource } from '@onething/backend-next/handle'
-import { OutputLog } from './toolkit-output-log.js'
+import { FILE_LINES_DEFAULT_LIMIT, earlierFileOf, fileLinesSource, type HandleSource } from '@onething/backend-next/handle'
+import { OutputLog, linkSegments } from './toolkit-output-log.js'
 
 export const OUTPUTS_KEPT_MS = 7 * 24 * 60 * 60 * 1000
 export const OUTPUTS_TOTAL_LIMIT_BYTES = 1024 * 1024 * 1024
@@ -36,7 +37,7 @@ export interface SessionOutputs {
 }
 
 interface KeptFile {
-  readonly file: string
+  readonly names: readonly string[]
   readonly bytes: number
   readonly usedAt: number
 }
@@ -65,6 +66,19 @@ export class ToolOutputs {
   async read(sessionId: string, callId: string): Promise<string | null> {
     const latest = (await this.savedUnder(sessionId, callId)).at(-1)
     return latest === undefined ? null : fs.readFile(path.join(this.dirOf(sessionId), fileNameOf(callId, latest)), 'utf8').catch(() => null)
+  }
+
+  async give(file: string, toSessionId: string, name: string = `given-${randomUUID()}.log`): Promise<string> {
+    if (!(await this.holds(file))) return file
+    const target = path.join(this.dirOf(toSessionId), name)
+    const writing = [...this.openLogs].find((log) => log.files.includes(file))
+    await (writing === undefined ? linkSegments(file, target) : writing.linkTo(target))
+    return target
+  }
+
+  async bytesOf(file: string): Promise<number> {
+    const sizes = await Promise.all([file, earlierFileOf(file)].map((each) => fs.stat(each).then(({ size }) => size, () => 0)))
+    return sizes[0] + sizes[1]
   }
 
   ofSession(sessionId: string): SessionOutputs {
@@ -112,10 +126,10 @@ export class ToolOutputs {
     const limit = this.options.totalLimitBytes ?? OUTPUTS_TOTAL_LIMIT_BYTES
     const writing = new Set([...this.openLogs].flatMap((log) => [...log.files]))
     let removed = 0
-    for (const { file, bytes, usedAt } of kept) {
-      if (writing.has(file)) continue
+    for (const { names, bytes, usedAt } of kept) {
+      if (names.some((name) => writing.has(name))) continue
       if (usedAt >= oldestKept && total <= limit) break
-      await fs.rm(file, { force: true })
+      await Promise.all(names.map((name) => fs.rm(name, { force: true })))
       total -= bytes
       removed += 1
     }
@@ -124,16 +138,24 @@ export class ToolOutputs {
 
   private async files(): Promise<KeptFile[]> {
     const sessionIds = await fs.readdir(this.options.sessionsDir).catch(() => [])
-    const perSession = await Promise.all(sessionIds.map(async (sessionId) => {
+    const kept = new Map<string, KeptFile>()
+    await Promise.all(sessionIds.map(async (sessionId) => {
       const dir = this.dirOf(sessionId)
       const names = await fs.readdir(dir).catch(() => [])
-      return Promise.all(names.map(async (name): Promise<KeptFile | null> => {
+      await Promise.all(names.map(async (name) => {
         const file = path.join(dir, name)
         const stat = await fs.lstat(file).catch(() => null)
-        return stat === null || !stat.isFile() ? null : { file, bytes: stat.size, usedAt: stat.mtimeMs }
+        if (stat === null || !stat.isFile()) return
+        const content = `${stat.dev}:${stat.ino}`
+        kept.set(content, { names: [...(kept.get(content)?.names ?? []), file], bytes: stat.size, usedAt: stat.mtimeMs })
       }))
     }))
-    return perSession.flat().filter((file): file is KeptFile => file !== null)
+    return [...kept.values()]
+  }
+
+  private async holds(file: string): Promise<boolean> {
+    const real = await canonicalPath(file)
+    return path.basename(path.dirname(real)) === OUTPUTS_DIR_NAME && isWithin(real, await canonicalPath(this.options.sessionsDir))
   }
 
   private async savedUnder(sessionId: string, callId: string): Promise<number[]> {

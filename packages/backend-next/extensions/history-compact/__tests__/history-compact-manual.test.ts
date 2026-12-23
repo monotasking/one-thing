@@ -220,7 +220,7 @@ describe('落点只落在真有的消息上', { timeout: SCENARIO_TIMEOUT_MS }, 
   const say = (n: number): string => `第${n}轮 ${'x'.repeat(600)}`
 
   it('别的会话推来的通知夹在两轮之间:自动压照常成,落点是那一轮的助手消息(不是通知);手动压也一样', async () => {
-    await world.settings.patch('history-compact', { threshold: 0.5 })
+    await world.settings.patch('history-compact', { threshold: 0.53 })
     world.fake.script([...[1, 2, 3, 4, 5].map((n) => ({ parts: [{ kind: 'text' as const, text: `ok${n}` }] })), { parts: [{ kind: 'text', text: 'S1' }] }, { parts: [{ kind: 'text', text: 'ok6' }] }])
     const session = await world.sessions.create({ workdir: world.workdir })
     for (let n = 1; n <= 5; n++) {

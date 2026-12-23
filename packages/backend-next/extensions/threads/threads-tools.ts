@@ -5,9 +5,12 @@ export const PROJECT_TOOL_SET = 'project'
 export const SESSION_WRITE_EFFECT = 'session_write'
 export const NEW_SESSION_TOUCH = 'session:new'
 
+const FORK_CONTEXT = 'fork'
+
 interface ThreadOpenArgs {
   readonly title: string
   readonly instructions: string
+  readonly fork: boolean
 }
 
 export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
@@ -18,6 +21,7 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
     properties: {
       title: { type: 'string' },
       instructions: { type: 'string' },
+      context: { type: 'string', enum: [FORK_CONTEXT] },
     },
     required: ['title', 'instructions'],
   }
@@ -28,7 +32,9 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
   }
 
   parse(args: unknown): ThreadOpenArgs {
-    return { title: this.requireString(args, 'title'), instructions: this.requireString(args, 'instructions') }
+    const context = this.optionalString(args, 'context')
+    if (context !== undefined && context !== FORK_CONTEXT) throw this.argsError(`context 只能是 ${FORK_CONTEXT},不写就是空白开始`)
+    return { title: this.requireString(args, 'title'), instructions: this.requireString(args, 'instructions'), fork: context === FORK_CONTEXT }
   }
 
   touches(): Promise<readonly string[]> {
@@ -36,10 +42,10 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
   }
 
   async run(args: ThreadOpenArgs, ctx: ToolContext): Promise<ToolResultData> {
-    const { id } = await this.api.sessions.create({ kind: 'coding', parentSessionId: ctx.sessionId, title: args.title })
+    const { id } = await this.api.sessions.create({ kind: 'coding', parentSessionId: ctx.sessionId, title: args.title, ...(args.fork ? { fork: { sessionId: ctx.sessionId, runId: ctx.runId, callId: ctx.callId } } : {}) })
     const name = `T${(await this.api.sessions.get(id)).meta.ordinal ?? '?'}`
     try {
-      await this.api.sessions.send(id, args.instructions)
+      await this.api.sessions.send(id, args.fork ? `${ctx.text('result forked', { name, title: args.title })}\n${args.instructions}` : args.instructions)
     } catch (err) {
       throw new Error(`线程 #${name} 已建(会话 id ${id}),指令没发出去:${err instanceof Error ? err.message : String(err)};用 write #${name} 把指令补发过去,不要再开一个线程`)
     }

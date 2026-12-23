@@ -9,6 +9,7 @@ export interface SessionAppended {
   readonly seq: number
   readonly byteLength: number
   readonly record: SealedSessionRecord
+  readonly inherited?: true
 }
 
 export interface SessionLedgerOptions {
@@ -71,6 +72,16 @@ export class SessionLedger {
       await this.options.onAppended({ sessionId: this.sessionId, seq: sealed.seq, byteLength: this.ledger.length, record: sealed })
     }
     return sealed.seq
+  }
+
+  async inherit(records: readonly SealedSessionRecord[]): Promise<SessionAppended[]> {
+    const appended: SessionAppended[] = []
+    for (const record of records) {
+      const sealed = await this.ledger.appendSealed(record)
+      appended.push({ sessionId: this.sessionId, seq: sealed.seq, byteLength: this.ledger.length, record: sealed, inherited: true })
+    }
+    await this.ledger.flush()
+    return appended
   }
 
   recent(): SealedSessionRecord[] {

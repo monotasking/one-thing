@@ -29,7 +29,7 @@ afterEach(async () => {
 
 function countingHandles(): ToolContext['handles'] {
   const opened = { last: 0 }
-  return { open: (draft) => { opened.last += 1; draft(opened.last); return Promise.resolve(opened.last) }, read: () => Promise.resolve(null), write: () => Promise.reject(new Error('这里不写名字')) }
+  return { open: (draft) => { opened.last += 1; draft(opened.last); return Promise.resolve(opened.last) }, read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')) }
 }
 
 interface Run {

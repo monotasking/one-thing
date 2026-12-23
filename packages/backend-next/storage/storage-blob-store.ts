@@ -16,6 +16,13 @@ export class BlobStore {
     return mime === undefined ? { hash, bytes: buffer.length } : { hash, bytes: buffer.length, mime }
   }
 
+  async linkFrom(source: BlobStore, hash: string): Promise<void> {
+    await fs.mkdir(this.dir, { recursive: true })
+    await fs.link(path.join(source.dir, hash), path.join(this.dir, hash)).catch((err: NodeJS.ErrnoException) => {
+      if (err.code !== 'EEXIST') throw err
+    })
+  }
+
   async get(hash: string): Promise<Buffer> {
     return fs.readFile(path.join(this.dir, hash))
   }

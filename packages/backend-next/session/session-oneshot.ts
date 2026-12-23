@@ -210,7 +210,7 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
     exit: () => Promise.reject(new Error('一次性对话不是线程,没有 exit')),
     handles: sessionHandles({
       fold: () => recorder.fold(), branchId: ROOT_BRANCH_ID, sources: deps.handleSources, reserve: handleReserver(() => recorder.fold()), append: async (record) => { await recorder.append(record) },
-      identity: () => task.identity, runId, texts: deps.texts, postFiles: () => Promise.reject(new Error('一次性对话没有对话可放文件')),
+      identity: () => task.identity, runId, texts: deps.texts, keep: () => Promise.reject(new Error('一次性对话没有地方存交出去的东西')), postFiles: () => Promise.reject(new Error('一次性对话没有对话可放文件')),
     }),
     yolo: () => false,
     thinking: deps.thinking,

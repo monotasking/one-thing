@@ -136,7 +136,7 @@ const contextWith = (tools: readonly string[], workdir: string | null = '/workdi
   return {
     sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 's', messageId: 'm' }, detachable: true, workdir, fileWrites: true, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
     stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo, loadTools: () => Promise.resolve(), exit: () => Promise.reject(new Error('这里的工具不收场')),
-    handles: { open: (draft) => { openedHandles.push(draft(openedHandles.length + 1)); return Promise.resolve(openedHandles.length) }, read: () => Promise.resolve(null), write: () => Promise.reject(new Error('这里不写名字')) },
+    handles: { open: (draft) => { openedHandles.push(draft(openedHandles.length + 1)); return Promise.resolve(openedHandles.length) }, read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')) },
   }
 }
 

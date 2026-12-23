@@ -2,7 +2,10 @@ import type { FoldedMeta, FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import type { TaskIdentity } from '@onething/contract/stages'
 import type { ExtensionTexts } from '@onething/backend-next/extension'
-import type { HandleNamer, HandleSource, HandleWrite, NamedHandle } from '@onething/backend-next/handle'
+import type { HandleGift, HandleNamer, HandleSource, HandleWrite, NamedHandle } from '@onething/backend-next/handle'
+import type { NoticeAttachment } from '@onething/contract/session-records'
+import { OUTPUT_HANDLE_KIND } from '@onething/backend-next/toolkit'
+import { isTextFileName } from './session-attachments.js'
 import { CONVERSATION_DEFAULT_LIMIT, conversationSource, SESSION_HANDLES_TEXT_FILE } from './session-handles.js'
 import type { SessionIndexRow } from './session-index.js'
 import type { MessageSource, SendResult } from './session-delivery.js'
@@ -16,12 +19,25 @@ export interface RelativeSend {
   readonly source: MessageSource
 }
 
+export interface GiftArrival {
+  readonly from: string
+  readonly note: string | null
+}
+
+export interface ReceivedGift {
+  readonly name: number
+  readonly lines: number
+  readonly bytes: number
+  readonly text: string | null
+}
+
 export interface RelativesDeps {
   readonly rows: () => readonly SessionIndexRow[]
   readonly fold: (sessionId: string) => Promise<FoldedSession>
   readonly identity: (sessionId: string) => Promise<TaskIdentity>
   readonly namesOf: (identity: TaskIdentity) => readonly NamedHandle[]
   readonly send: (sessionId: string, input: RelativeSend) => Promise<SendResult>
+  readonly receive: (sessionId: string, gift: HandleGift, arrival: GiftArrival) => Promise<ReceivedGift>
   readonly texts: ExtensionTexts
 }
 
@@ -52,6 +68,7 @@ export function relativeSource(deps: RelativesDeps): HandleSource {
     kind: RELATIVE_KIND,
     unit: '条',
     defaultLimit: CONVERSATION_DEFAULT_LIMIT,
+    takesGift: true,
     extent: async (row) => (await source(row.source.ref)).extent(row),
     read: async (row, from, count) => (await source(row.source.ref)).read(row, from, count),
     write: async (row, input) => written(deps, row.name, row.source.ref, input),
@@ -59,12 +76,32 @@ export function relativeSource(deps: RelativesDeps): HandleSource {
 }
 
 async function written(deps: RelativesDeps, name: string, targetId: string, input: HandleWrite): Promise<string> {
-  const say = (key: string): string => deps.texts.section(SESSION_HANDLES_TEXT_FILE, key, { name })
-  if ((input.text ?? '').trim().length === 0 && input.files.length === 0) throw new Error(say('session-empty'))
+  const say = (key: string, values: Readonly<Record<string, string | number>> = {}): string => deps.texts.section(SESSION_HANDLES_TEXT_FILE, key, { name, ...values })
+  if ((input.text ?? '').trim().length === 0 && input.files.length === 0 && input.gift === null) throw new Error(say('session-empty'))
   const target = await deps.identity(targetId)
   const callerName = deps.namesOf(target).find((entry) => entry.source.kind === RELATIVE_KIND && entry.source.ref === input.caller.sessionId)?.name ?? input.caller.sessionId
-  const header = deps.texts.section(SESSION_HANDLES_TEXT_FILE, 'written-header', { name: callerName })
-  const text = [header, ...(input.text === null ? [] : [input.text])].join('\n')
-  const sent = await deps.send(targetId, { text, attachments: input.files.map((file) => ({ path: file.path })), source: `session:${input.caller.sessionId}` })
+  const readable = input.files.filter((file) => isTextFileName(file.name))
+  const slips: string[] = []
+  for (const gift of [...(input.gift === null ? [] : [input.gift]), ...readable.map(giftOfFile)]) {
+    slips.push(slipOf(gift, await deps.receive(targetId, gift, { from: callerName, note: input.text }), callerName, say))
+  }
+  const text = [say('written-header', { name: callerName }), ...(input.text === null ? [] : [input.text]), ...slips].join('\n')
+  const sent = await deps.send(targetId, { text, attachments: input.files.filter((file) => !readable.includes(file)).map((file) => ({ path: file.path })), source: `session:${input.caller.sessionId}` })
   return say(sent.steered ? 'session-steered' : sent.queued ? 'session-queued' : 'session-started')
+}
+
+function giftOfFile(file: NoticeAttachment): HandleGift {
+  return { source: { kind: OUTPUT_HANDLE_KIND, ref: file.path }, label: file.name, file: file.path, live: false, byUser: false }
+}
+
+function slipOf(gift: HandleGift, received: ReceivedGift, from: string, say: (key: string, values: Readonly<Record<string, string | number>>) => string): string {
+  const { name, lines, bytes, text } = received
+  const origin = gift.byUser ? say('gift-by-user', {}) : say('gift-by-session', { from })
+  const known = { name, label: gift.label, origin }
+  if (gift.live) return say('gift-live', known)
+  return text === null ? say('gift', { ...known, size: sizeText(bytes), lines }) : say('gift-whole', { ...known, text })
+}
+
+function sizeText(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)}KB` : `${(bytes / 1024 / 1024).toFixed(1)}MB`
 }
