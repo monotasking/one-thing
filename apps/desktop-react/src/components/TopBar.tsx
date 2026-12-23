@@ -3,6 +3,7 @@ import { Separator } from '../ui/Separator'
 import { NavigateArrows } from '../workbench/NavigateArrows'
 import { TopBarLeafActions, TopBarLeafTabs } from '../workbench/TopBarTabs'
 import { BranchSwitcher } from '../content/git/BranchSwitcher'
+import { SessionEntries } from './SessionEntries'
 import { SidebarToggleButton } from './SidebarToggle'
 import s from './TopBar.module.css'
 
@@ -22,6 +23,7 @@ export function TopBar() {
       <div className={s.trailing} data-testid="topbar-trailing" data-nodrop="">
         <BranchSwitcher />
         <TopBarLeafActions />
+        <SessionEntries />
       </div>
     </header>
   )

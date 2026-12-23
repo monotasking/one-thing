@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { SpaceRecord } from '@shared/ipc/spaces'
+import '../../content/kinds'
 import { configureSpacesPort } from '../../data/spaces-port'
 import { useKeymapStore } from '../../keymap/store'
 import { initialKeymapState } from '../../keymap/transitions'
+import { isEntryVisible } from '../../stage/entries'
 import { useStageStore } from '../../stage/store'
-import { WORKSPACE_ITEM_ID } from '../../stage/items'
+import { useWorkbenchStore } from '../../workbench/store'
+import { APPS_ITEM_ID, WORKSPACE_ITEM_ID } from '../../stage/items'
 import { initialStageState } from '../../stage/transitions'
 import { useWorkspacePalette } from '../../workspace/components/palette-hub'
 import { useWorkspaceStore } from '../../workspace/store'
@@ -35,9 +38,9 @@ const button = () => screen.getByTestId('entry-workspace')
 const swatch = () => button().querySelector('[aria-hidden="true"]')!.className
 const openMenu = () => act(() => void fireEvent.click(button()))
 
-async function show(form: 'row' | 'icon' = 'row') {
+async function show() {
   await useWorkspaceStore.getState().load()
-  render(<WorkspaceSwitcher form={form} />)
+  render(<WorkspaceSwitcher />)
 }
 
 describe('左栏底部的工作区行', () => {
@@ -50,15 +53,8 @@ describe('左栏底部的工作区行', () => {
     expect(swatch()).toMatch(/blue/)
   })
 
-  it('图标条里只剩色块,名字留在无障碍名里', async () => {
-    await show('icon')
-    const icon = screen.getByTestId('rail-workspace')
-    expect(icon.textContent).toBe('')
-    expect(icon.getAttribute('aria-label')).toBe('工作区:默认')
-  })
-
   it('渲染它不取数,列表由开工序拉', async () => {
-    render(<WorkspaceSwitcher form="row" />)
+    render(<WorkspaceSwitcher />)
     await act(async () => undefined)
     expect(list).not.toHaveBeenCalled()
   })
@@ -88,6 +84,15 @@ describe('点开的菜单', () => {
     openMenu()
     act(() => void fireEvent.click(screen.getByText('新建工作区')))
     expect(useWorkspacePalette.getState().open).toBe(true)
+  })
+
+  it('最后一行是「所有应用」,点它铺开那一屏,菜单收掉', async () => {
+    await show()
+    openMenu()
+    expect(screen.getAllByRole('menuitem').at(-1)?.textContent).toBe('所有应用')
+    act(() => void fireEvent.click(screen.getByTestId('entry-apps')))
+    expect(isEntryVisible(APPS_ITEM_ID, useStageStore.getState(), useWorkbenchStore.getState())).toBe(true)
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('序号注记读的是当下的绑定:出厂不绑就不画,绑上才画', async () => {

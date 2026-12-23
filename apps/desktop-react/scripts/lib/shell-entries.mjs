@@ -30,31 +30,35 @@ export async function closeSidebar(page) {
   if (!(await until(page, gone))) throw new Error('左侧栏没有收起')
 }
 
-export async function pressEntry(page, id) {
+const press = (testId) => {
+  const el = document.querySelector(`[data-testid="${testId}"]`)
+  if (!el) return false
+  el.click()
+  return true
+}
+
+const shown = (testId) => Boolean(document.querySelector(`[data-testid="${testId}"]`))
+
+export async function openApps(page) {
   await openSidebar(page)
-  const press = (testId) => {
-    const el = document.querySelector(`[data-testid="${testId}"]`)
-    if (!el) return false
-    el.click()
-    return true
-  }
+  if (!(await page.evaluate(shown, 'entry-apps')) && !(await until(page, press, 'entry-workspace'))) throw new Error('左侧栏底部没有工作区那一行')
+  if (!(await until(page, press, 'entry-apps'))) throw new Error('工作区菜单里没有「所有应用」')
+}
+
+export async function pressEntry(page, id) {
+  if (id === 'apps') return openApps(page)
   if (!APPS_ONLY.includes(id)) {
-    if (!(await until(page, press, `entry-${id}`))) throw new Error(`左侧栏里没有入口 ${id}`)
+    await openSidebar(page)
+    if (!(await until(page, press, `entry-${id}`))) throw new Error(`没有入口 ${id}`)
     return
   }
-  if (!(await until(page, press, 'entry-apps'))) throw new Error('左侧栏里没有「所有应用」')
+  await openApps(page)
   if (!(await until(page, press, `apps-row-${id}`))) throw new Error(`「所有应用」里没有 ${id}`)
 }
 
 export async function placeEntry(page, id, key) {
   await openSidebar(page)
   const inApps = APPS_ONLY.includes(id)
-  const press = (testId) => {
-    const el = document.querySelector(`[data-testid="${testId}"]`)
-    if (!el) return false
-    el.click()
-    return true
-  }
   const openMenu = (testId) => {
     const el = document.querySelector(`[data-testid="${testId}"]`)
     if (!el) return false
@@ -62,7 +66,7 @@ export async function placeEntry(page, id, key) {
     el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.top + 8 }))
     return true
   }
-  if (inApps && !(await until(page, press, 'entry-apps'))) throw new Error('左侧栏里没有「所有应用」')
+  if (inApps) await openApps(page)
   if (!(await until(page, openMenu, inApps ? `apps-row-${id}` : `entry-${id}`))) throw new Error(`没有入口 ${id}`)
   if (!(await until(page, press, `place-${key}`))) throw new Error(`${id} 的菜单里没有 place-${key}`)
   await pause(500)

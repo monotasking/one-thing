@@ -3,15 +3,18 @@ import type { MouseEvent as ReactMouseEvent } from 'react'
 import { handFocusTo, holdsFocus } from '../focus/hand-over'
 import { useT } from '../i18n'
 import { useStageStore } from '../stage/store'
-import { IconButton } from '../ui/IconButton'
+import { DotIconButton } from './entries/EntryButton'
+import { useEntriesDot } from './entries/use-entry'
 import { PanelLeft } from './icons'
 import { currentMotionTier, LAND_MS } from './motion'
 
 export function SidebarToggleButton({ place }: { place: 'sidebar' | 'topbar' }) {
   const t = useT()
+  const news = useEntriesDot('global')
   const onClick = useCallback((event: ReactMouseEvent<HTMLButtonElement>) => toggleSidebarWithFlight(event.currentTarget), [])
   return (
-    <IconButton
+    <DotIconButton
+      dot={place === 'topbar' && news}
       icon={PanelLeft}
       size="xs"
       label={t(place === 'sidebar' ? 'sidebar.collapse' : 'sidebar.expand')}
@@ -47,7 +50,7 @@ export function toggleSidebarWithFlight(source: HTMLElement): void {
     return
   }
   const ghost = snapshotOf(source, rect)
-  source.style.visibility = 'hidden'
+  seatOf(source).style.visibility = 'hidden'
   document.body.appendChild(ghost)
   toggle()
 
@@ -68,7 +71,7 @@ export function toggleSidebarWithFlight(source: HTMLElement): void {
     if (!startedAt) {
       startedAt = now
       flight.destination = destination
-      destination.style.visibility = 'hidden'
+      seatOf(destination).style.visibility = 'hidden'
     }
     const target = destination.getBoundingClientRect()
     const progress = Math.min(1, (now - startedAt) / LAND_MS)
@@ -83,6 +86,8 @@ export function toggleSidebarWithFlight(source: HTMLElement): void {
   }
   flight.raf = requestAnimationFrame(frame)
 }
+
+const seatOf = (button: HTMLElement): HTMLElement => button.closest<HTMLElement>('[data-dot-slot]') ?? button
 
 function snapshotOf(source: HTMLElement, rect: DOMRect): HTMLElement {
   const ghost = source.cloneNode(true) as HTMLElement
@@ -118,9 +123,9 @@ function finishFlight(flight: Flight, destination: HTMLElement | null, focus: bo
   if (!flights.delete(flight)) return
   cancelAnimationFrame(flight.raf)
   flight.ghost.remove()
-  flight.source.style.removeProperty('visibility')
+  seatOf(flight.source).style.removeProperty('visibility')
   const target = destination ?? flight.destination
   if (!target) return
-  target.style.removeProperty('visibility')
+  seatOf(target).style.removeProperty('visibility')
   if (focus) handFocusTo(target)
 }

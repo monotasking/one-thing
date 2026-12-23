@@ -1,0 +1,21 @@
+.row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.folded {
+  flex: none;
+  display: none;
+}
+
+@container topbar (max-width: 720px) {
+  .row {
+    display: none;
+  }
+
+  .folded {
+    display: flex;
+  }
+}

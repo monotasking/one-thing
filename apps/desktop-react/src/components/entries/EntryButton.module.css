@@ -1,0 +1,13 @@
+.slot {
+  position: relative;
+  flex: none;
+  display: flex;
+}
+
+.mark {
+  position: absolute;
+  inset-block-start: var(--entry-dot-inset);
+  inset-inline-end: var(--entry-dot-inset);
+  box-shadow: 0 0 0 var(--bw-2) var(--strip-face);
+  pointer-events: none;
+}

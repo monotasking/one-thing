@@ -339,7 +339,7 @@ export const en: Record<MessageKey, string> = {
   'place.hide': 'Hide',
   'place.behind': 'Also in this shelf',
   'sidebar.label': 'Sidebar',
-  'sidebar.strip': 'Panels',
+  'topbar.entries': 'Session tools',
   'sidebar.collapse': 'Hide sidebar',
   'sidebar.expand': 'Show sidebar',
   'sidebar.resize': 'Resize sidebar',

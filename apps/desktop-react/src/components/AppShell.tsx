@@ -13,7 +13,6 @@ import { focusTree } from '../focus/registry'
 import { runAfterCommit } from '../focus/after-commit'
 import { TopBar } from './TopBar'
 import { AppSidebar } from './AppSidebar'
-import { AppStrip } from './AppStrip'
 import { EntryMenuHost } from './entries/EntryMenu'
 import { StageOverlay } from './StageOverlay'
 import { FullLayer } from './FullLayer'
@@ -83,17 +82,14 @@ export function AppShell() {
             <AppSidebar />
             <div className={s.column}>
               <TopBar />
-              <div className={s.area}>
-                <AppStrip />
-                <div className={s.stack} data-drop-area="">
-                  <EdgeShelf side="left" />
-                  <main className={s.center}>
-                    <h1 className="visually-hidden">{t('a11y.appTitle')}</h1>
-                    <CenterRegion />
-                  </main>
-                  <EdgeShelf side="right" />
-                  <EdgeShelf side="bottom" />
-                </div>
+              <div className={s.stack} data-drop-area="">
+                <EdgeShelf side="left" />
+                <main className={s.center}>
+                  <h1 className="visually-hidden">{t('a11y.appTitle')}</h1>
+                  <CenterRegion />
+                </main>
+                <EdgeShelf side="right" />
+                <EdgeShelf side="bottom" />
               </div>
             </div>
           </div>

@@ -256,10 +256,9 @@ describe('哪些入口随人走', () => {
     expect(STAGE_ITEMS.filter((i) => i.level === 'app').map((i) => i.id))
       /*
        * B2:`browser` 从 `space` 升到 `app`(方案 §2.2-4)—— 一格网页与「你此刻
-       * 在做哪个项目」无关,切工作区不该让它消失。次序 = `STAGE_ITEMS` 的声明序,
-       * 而浏览器那一行排在这三块之前。
+       * 在做哪个项目」无关,切工作区不该让它消失。次序 = `STAGE_ITEMS` 的声明序。
        */
-      .toEqual(['browser', 'apps', 'workspace', 'settings'])
+      .toEqual(['browser', 'settings', 'workspace', 'apps'])
     expect(findItem('notifications')?.level).toBe('space')
   })
 })

@@ -65,8 +65,8 @@ describe('命令表', () => {
       // 瓦那一族按 `STAGE_ITEMS` 的声明序:终端(目录 / 改动之后)排在检索之前。
       SIDEBAR_COMMAND_ID,
       'toggle:terminal',
-      'toggle:search',
       'toggle:settings',
+      'toggle:search',
       'shelf.left.toggle',
       'shelf.right.toggle',
       'shelf.bottom.toggle',

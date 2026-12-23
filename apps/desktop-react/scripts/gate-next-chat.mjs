@@ -1217,6 +1217,8 @@ async function stepHiddenBGroup({ page, record }) {
   const KEPT_PAGES = ['general', 'models', 'extensions', 'connectors', 'appearance', 'open', 'network', 'permissions', 'usage', 'workspace', 'keymap']
   const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)
 
+  await clickTestId(page, 'entry-workspace')
+  await waitFor('工作区菜单开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-apps"]'))), 10_000, 20)
   const tiles = await shown([...LEGACY_TILES, ...KEPT_TILES].map((id) => `entry-${id}`))
   check(LEGACY_TILES.every((id) => !tiles.includes(`entry-${id}`)), `Dock 上一块都不在(${LEGACY_TILES.join(' / ')})`, tiles.join(' '))
   check(KEPT_TILES.every((id) => tiles.includes(`entry-${id}`)), `已接上的与壳本地的照旧在(${KEPT_TILES.join(' / ')})`, tiles.join(' '))

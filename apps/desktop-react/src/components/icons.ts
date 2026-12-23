@@ -341,6 +341,7 @@ export {
   Bell,
   Square,
   Layers,
+  LayoutGrid,
   MessageSquare,
   Users,
   ArrowLeftRight,

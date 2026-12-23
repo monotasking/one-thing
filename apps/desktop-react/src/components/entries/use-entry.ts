@@ -28,11 +28,21 @@ export function useEntries(group: StageEntryGroup): StageItemSpec[] {
   return itemsOfEntry(group).filter((item) => has(item.requires, item.nextOnly))
 }
 
+function useEntryDot(): (itemId: string) => boolean {
+  const dots = useTileDots((st) => st.dots)
+  const unread = useUnreadCount() > 0
+  return (itemId) => dots[itemId] === true || (itemId === NOTIFICATIONS_ITEM_ID && unread)
+}
+
+export function useEntriesDot(group: StageEntryGroup): boolean {
+  const lit = useEntryDot()
+  return useEntries(group).some((item) => lit(item.id))
+}
+
 export function useEntry(item: StageItemSpec): EntryView {
   const t = useT()
   const on = useEntryVisible(item.id)
-  const lit = useTileDots((st) => st.dots[item.id] === true)
-  const unread = useUnreadCount()
+  const lit = useEntryDot()
   const press = useCallback(() => pressStageItem(item.id), [item.id])
   const onContextMenu = useCallback(
     (e: ReactMouseEvent<HTMLElement>) => {
@@ -51,7 +61,7 @@ export function useEntry(item: StageItemSpec): EntryView {
     title: t(item.titleKey),
     icon: resolveIcon(item.icon),
     on,
-    dot: lit || (item.id === NOTIFICATIONS_ITEM_ID && unread > 0),
+    dot: lit(item.id),
     press,
     onContextMenu,
     onPointerDown,

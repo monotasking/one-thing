@@ -490,7 +490,6 @@ export type SidebarNode =
   | { readonly kind: 'head'; readonly id: string }
   | { readonly kind: 'row'; readonly id: string; readonly head: string }
   | { readonly kind: 'more'; readonly id: string; readonly head: string }
-  | { readonly kind: 'entry'; readonly id: string; readonly head: string; readonly row: string }
 
 /**
  * 节头的身份:聊天节是 `chat:<节>`,编程模式的项目那一节是 `coding:projects`,目录组是 `dir:<路径>`(也是收起记忆的键)。
@@ -561,7 +560,6 @@ export function visibleNodes(
   coding: readonly DirGroup[],
   collapsed: Readonly<Record<string, true>>,
   windowOf: (head: string) => SectionWindow = () => DEFAULT_WINDOW,
-  entries: { readonly rowOf: string | null; readonly ids: readonly string[] } = { rowOf: null, ids: [] },
 ): SidebarNode[] {
   const out: SidebarNode[] = []
   const section = (head: string, rows: readonly SidebarRow[]) => {
@@ -569,11 +567,7 @@ export function visibleNodes(
     const closed = Boolean(collapsed[head])
     const window = windowOf(head)
     const shown = shownRows(rows, closed, window)
-    for (const row of shown) {
-      out.push({ kind: 'row', id: row.id, head })
-      if (!rowContainsSession(row, entries.rowOf)) continue
-      for (const id of entries.ids) out.push({ kind: 'entry', id, head, row: row.id })
-    }
+    for (const row of shown) out.push({ kind: 'row', id: row.id, head })
     if (!closed && shown.length < rows.length) out.push({ kind: 'more', id: moreId(head), head })
   }
   if (mode === 'chat') {

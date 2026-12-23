@@ -260,7 +260,7 @@ const detailState = (page) => page.evaluate(() => {
   return el ? { id: el.getAttribute('data-task-id'), status: el.getAttribute('data-task-status'), waiting: el.getAttribute('data-task-waiting') } : null
 })
 
-const tileDot = (page) => exists(page, '[data-testid="entry-tasks"] [data-entry-dot]')
+const tileDot = (page) => exists(page, '[data-dot-slot]:has([data-testid="entry-tasks"]) [data-entry-dot]')
 
 async function main() {
   const run = createGateRun()

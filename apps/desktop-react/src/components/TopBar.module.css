@@ -14,6 +14,7 @@
   --icon-btn-ink: var(--chrome-icon-ink);
   --tab-icon: var(--chrome-tab-icon);
   position: relative;
+  container: topbar / inline-size;
 }
 .traffic {
   width: var(--topbar-own-lead, var(--topbar-lead));

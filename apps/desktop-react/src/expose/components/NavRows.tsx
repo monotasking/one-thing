@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react'
 import { ChevronDown, Plus, Search, X, resolveIcon, type LucideIcon } from '../../components/icons'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { IconButton } from '../../ui/IconButton'
@@ -23,7 +23,6 @@ import { sessionRowIdsOf } from '../transitions'
 import type { ProjectScope } from '../types'
 import { AcpImportRow } from './AcpImportRow'
 import s from './NavRows.module.css'
-import { EntryRows } from '../../components/entries/EntryRows'
 
 export function NavRows() {
   const t = useT()
@@ -121,8 +120,6 @@ export function NavRows() {
 
   return (
     <div className={s.nav} data-testid="expose-nav">
-      <EntryRows group="global" />
-      <EntryRows group="session" />
       <NavRow icon={Plus} label={newLabel} testId="expose-new-session" busy={creating} onClick={onNew} />
 
       <AcpImportRow />
@@ -239,12 +236,8 @@ export function NavRow({
   tone,
   hint,
   menuOpen,
-  pressed,
-  trail,
   buttonRef,
   onClick,
-  onContextMenu,
-  onPointerDown,
 }: {
   icon: LucideIcon
   label: string
@@ -253,12 +246,8 @@ export function NavRow({
   tone?: 'muted'
   hint?: ReactNode
   menuOpen?: boolean
-  pressed?: boolean
-  trail?: ReactNode
   buttonRef?: Ref<HTMLButtonElement>
   onClick: () => void
-  onContextMenu?: (e: ReactMouseEvent<HTMLElement>) => void
-  onPointerDown?: (e: ReactPointerEvent<HTMLElement>) => void
 }) {
   return (
     <ButtonBase
@@ -269,16 +258,12 @@ export function NavRow({
       aria-busy={busy || undefined}
       aria-haspopup={menuOpen === undefined ? undefined : 'menu'}
       aria-expanded={menuOpen}
-      aria-pressed={pressed}
       onClick={onClick}
-      onContextMenu={onContextMenu}
-      onPointerDown={onPointerDown}
       onPointerEnter={placeNavVeil}
     >
       <Icon className={s.glyph} strokeWidth={1.75} aria-hidden="true" />
       <span className={s.label}>{label}</span>
       {hint ? <span className={s.hintSlot}>{hint}</span> : null}
-      {trail}
     </ButtonBase>
   )
 }

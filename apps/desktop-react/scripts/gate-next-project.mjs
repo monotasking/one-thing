@@ -123,7 +123,7 @@ const readProject = (page) =>
         focusInComposer: Boolean(active?.closest?.('[data-testid="composer-input"]') && side.contains(active)),
       },
       refCurrent: [...(main?.querySelectorAll('[data-testid="thread-refs"] [aria-current]') ?? [])].map((el) => el.getAttribute('data-testid')),
-      tileDot: Boolean(document.querySelector('[data-testid="entry-board"] [data-entry-dot]')),
+      tileDot: Boolean(document.querySelector('[data-dot-slot]:has([data-testid="entry-board"]) [data-entry-dot]')),
       title: document.querySelector('[data-testid="topbar-tabs"] [role="tab"][aria-selected="true"]')?.textContent ?? '',
       messages: [...(main?.querySelectorAll('[data-message-id]') ?? [])].map((el) => ({ role: el.getAttribute('data-role'), text: el.textContent ?? '', mentions: [...el.querySelectorAll('button[data-ref-kind="thread"]')].map((one) => ({ text: one.textContent ?? '', icon: Boolean(one.querySelector('svg')) })) })),
       refs: [...(main?.querySelectorAll('[data-testid="thread-refs"]') ?? [])].flatMap((el) =>

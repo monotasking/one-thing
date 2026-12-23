@@ -15,7 +15,7 @@ beforeEach(() => {
 })
 
 const tile = () => screen.getByTestId(`entry-${NOTIFICATIONS_ITEM_ID}`)
-const dot = () => tile().querySelector('[data-entry-dot]')
+const dot = () => tile().closest('[data-dot-slot]')!.querySelector('[data-entry-dot]')
 
 describe('入口上的未读点', () => {
   it('没有通知时不画点', () => {

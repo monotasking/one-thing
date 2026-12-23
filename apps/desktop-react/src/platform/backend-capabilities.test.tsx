@@ -34,7 +34,7 @@ const LEGACY_TILES = ['search', 'music', 'todo', 'memory']
 const WIRED_TILES = ['terminal', 'diff', 'files', 'workspace']
 /** 只有新后端才有的瓦(`nextOnly`):旧后端下不画,新后端下看它要的那份契约。 */
 const NEXT_ONLY_TILES = ['tasks', 'board', 'git']
-const KEPT_TILES = [...WIRED_TILES, 'browser', 'notifications', 'settings', 'apps']
+const KEPT_TILES = [...WIRED_TILES, 'browser', 'notifications', 'settings']
 const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
 
 beforeEach(() => {

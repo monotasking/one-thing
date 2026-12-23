@@ -221,12 +221,9 @@
   --center-min-w: 400px;
   --panel-header-h: 40px;
   --panel-header-lead: var(--sp-3);
-  --app-strip-w: 44px;
-  --app-strip-btn: 32px;
-  --app-strip-sep: 22px;
+  --entry-dot-inset: 2px;
   --entry-menu-w: 216px;
   --entry-on-face: color-mix(in srgb, var(--text-1) 8%, transparent);
-  --sidebar-kid-h: 29px;
   --workspace-swatch: 18px;
   --workspace-swatch-r: 5px;
   --app-tile-w: 96px;

@@ -1,4 +1,5 @@
 .foot {
+  --entry-dot-inset: var(--sp-1);
   flex: none;
   display: flex;
   align-items: center;

@@ -37,8 +37,8 @@
 - i18n 双语成对(zh/en 同批),写字典前**现读全文精确锚点插**(多批并行);风险类警告文案(会造成扣钱的)当数据不进字典。
 - 动效:`@keyframes` 唯一产地 `src/styles/motion.css`(经 `--kf-*` 表引用);JS 时长唯一镜像 `src/components/motion.ts`;手势/读认窗口(ESC_STOP/COPY_FEEDBACK)不属动画,动效档不清零。
 - 树/面常驻铁律:打开查看、切换文件、开关浮层不得卸载重挂兄弟区(文件树判例)。
-- **收起 ≠ 关闭(09-12 用户拍,上一条的第二格)**:架子收起(快捷键 / 召唤第四格 / 檐上钮 / 预算重钳,四条入口同一只 `toggleShelfCollapsed`)只把树身翻成 `.bodyHidden`(`content-visibility: hidden`)+ `inert` + 宿主自述 `{visible:false, interactive:false}`,**树身保挂载**;只有内容从 `regions` 里没了才卸载。判据是「收起→展开前后 `[data-shelf-body]` 是同一个 DOM 节点」。形态的取件口是 `data-shelf-collapsed`,**不许再拿「查不查得到 `data-shelf-body`」当收起**(那是拿挂载当形态读,今天会说谎)。收起之后架子零厚度、零边框,取回靠再点一次左栏里那一行或快捷键。
-- **没有 Dock,入口全在左栏;面板是 IDEA 式工具窗口(2026-12-23 用户拍板,Dock 整件删除;样例 `docs/no-dock-tool-windows-2026-12-23.html`)**:左栏独立成列、通顶,全局的几行在上,当前会话行底下挂它自己的几行(目录 / 改动 / 提交历史 / 终端 / 看板),收起后是一条图标列;两种形读同一张 `STAGE_ITEMS`,`entry` 那一格说它属于哪一组。**每个位置一次只放一项**,打开另一项就替换,不排标签。**点一下打开,再点收起**,判据只有 `stage/entries.ts` 的 `useEntryVisible` 一处。**打开位置是每项一格记忆**:行上右键、面板「⋯」、设置页「打开位置」三处写同一格,选了当场搬;所有入口落位只走 `placeEntryRef`,启动瓦不许自己算落点。出厂位置写在 `STAGE_ITEMS` 的 `defaultPlacement`(目录、改动在左架子)。左栏里功能行、会话行、子行、两块悬停薄膜**左右同界**。加一个入口 = `STAGE_ITEMS` 一行。
+- **收起 ≠ 关闭(09-12 用户拍,上一条的第二格)**:架子收起(快捷键 / 召唤第四格 / 檐上钮 / 预算重钳,四条入口同一只 `toggleShelfCollapsed`)只把树身翻成 `.bodyHidden`(`content-visibility: hidden`)+ `inert` + 宿主自述 `{visible:false, interactive:false}`,**树身保挂载**;只有内容从 `regions` 里没了才卸载。判据是「收起→展开前后 `[data-shelf-body]` 是同一个 DOM 节点」。形态的取件口是 `data-shelf-collapsed`,**不许再拿「查不查得到 `data-shelf-body`」当收起**(那是拿挂载当形态读,今天会说谎)。收起之后架子零厚度、零边框,取回靠再点一次那颗入口图标或快捷键。
+- **没有 Dock,入口按归属分开;面板是 IDEA 式工具窗口(2026-12-24 用户拍板换成方案 A,推翻 12-23 的「全部进左栏」;样例 `docs/no-dock-layouts-2026-12-23.html` 的 A)**:**会话的工具在标题栏右上角**(目录 / 改动 / 提交历史 / 终端 / 看板 / 浏览器,`components/SessionEntries.tsx`),**全局的在左栏底部**(工作区行 + 任务 / 通知 / 设置,`SidebarFoot.tsx`),「所有应用」是工作区菜单的最后一行。左栏只剩功能行与会话,会话行底下不挂子行;左栏收起后不留图标条,**底部那几颗有事时由「展开左侧栏」那颗钮替它们亮点**。标题栏窄于 720px(容器查询)时会话工具收进一颗「更多」。属于哪一组只看 `STAGE_ITEMS` 的 `entry` 一格,画法只有 `entries/EntryButton.tsx` 一件。**每个位置一次只放一项**,打开另一项就替换,不排标签。**点一下打开,再点收起**,判据只有 `stage/entries.ts` 的 `useEntryVisible` 一处。**打开位置是每项一格记忆**:图标上右键、面板「⋯」、设置页「打开位置」三处写同一格,选了当场搬;所有入口落位只走 `placeEntryRef`,启动瓦不许自己算落点。出厂位置写在 `STAGE_ITEMS` 的 `defaultPlacement`(目录、改动在左架子)。左栏里功能行、会话行、两块悬停薄膜**左右同界**。加一个入口 = `STAGE_ITEMS` 一行。
 - **侧栏对齐律(09-13,用户三次拿真机截图画线裁定;正本 `docs/sessions-sidebar-2026-09.md` §8)**:①侧栏里唯一的对齐参照是左侧红灯的中心 `trafficLightPosition.x` + 灯半径 = 22(token `--content-lead-left`,它说的是"这条线在哪",不是任何盒边或墨的起点;无红灯宿主取 24);②每一行都有一格 16px 图标列,**列的中心落在线上**(14–30),普通聊天也画图标(淡灰对话气泡),不预留空列、不省列——判据是中心对中心,与 macOS 侧栏同一规矩;③整块面只许一条文字起笔线:导航行与会话标题都从图标列右边一格起(38);④节名从图标列左缘(14)起,条目靠缩进分层级,不靠字重灰度;⑤悬停 / 选中底色左右各探出同样的距离(线左 16 = 6),行内边距 8 把图标列送回线两侧;⑥~~檐上标签的图标同样以线为中心~~(10-09 推翻:侧栏通顶,左架子的檐就是红绿灯那一行,檐上标签坐在灯右边、与灯同一条中线;`--strip-lead` 删除,正本 `docs/session-strip-2026-10.md` §1 第 7 条);⑦容器左内边距只许写 `calc(var(--content-lead-left) - var(--expose-glyph-w) / 2 - var(--sp-2))`,6 / 14 / 38 这些数一个都不许写成字面量——红灯位置一变整块面跟着走;⑧`gate:sessions` ① 量三件:导航图标与会话行图标的中心 = 线、最左一笔墨 = 线 − 8、盒最左 = 线 − 16;另量左架子顶 = 0、檐上图标在灯右边且与灯同一条中线。三次错法记着:盒边对线(A1)、墨左缘对线(7174fefd)、图标左缘对线(472593c2),每一次都被截图画线打回——**对齐要先问"对的是哪个点",再动手**。
 - **动作单产地=右键上下文菜单**(09-01 判例):一个条目(文件/会话/瓦)的全部动作收进同一张右键菜单,树行与查看区右键同一张表;头部檐只放身份(名+状态丸)与关闭,标题截断须配 Tooltip 全名;设置类(如打开方式)只在菜单一处,禁散落头部下拉。反例:查看器头挤 copy/编辑/Reveal/落点下拉四件,标题被截成 kimi-sli…。
 - **禁双击作为动作触发**:macOS 触控板双指点按以双击形态到达、与右键语义打架;打开=单击/回车,动作=右键菜单,详情不设双击入口。
@@ -207,7 +207,7 @@ prod 档 reload / forceReload / zoom* / toggleDevTools / close **一个都不放
 **七条行为规则**(用户 09-02 口述模型,与 Apple HIG / WAI-ARIA APG「管理焦点」一致):
 
 1. 任何时刻恰有一个第一响应者;应用启动时是主内容(有会话则是它的输入面板)。「启动时没有焦点」是错觉 —— 焦点环只在键盘会话亮(08-28 判例)。
-2. **打开什么,焦点进什么**:开会话 → 它的输入面板;从左栏开一块面 → 那块面。**落焦的形是「开的人点名、被开的那一格挂载时自己取走」,不是开完当场 `focus()`**(09-12 判例,T1 `d6e31abb`,与 `stage/summon.requestFocusOnOpen` 同族):启动瓦开出一格内容,`placeRef` 之后那一拍**树上只有叶、没有内容那一格**,`focusIntoRefAfterCommit` 当场落空——焦点送不进新开的终端就是这么来的。对应的另一半是:把宿主 DOM 挂上去要走 **ref 回调而不是 effect**(子 effect 先于父跑,落焦那一刻 xterm 的 textarea 还不在文档里)。异步才开得出来的入口(目录要先问路径)走 `openThenFocus`:等它落位、且焦点这段时间没被人挪走,才送过去。
+2. **打开什么,焦点进什么**:开会话 → 它的输入面板;从入口图标开一块面 → 那块面。**落焦的形是「开的人点名、被开的那一格挂载时自己取走」,不是开完当场 `focus()`**(09-12 判例,T1 `d6e31abb`,与 `stage/summon.requestFocusOnOpen` 同族):启动瓦开出一格内容,`placeRef` 之后那一拍**树上只有叶、没有内容那一格**,`focusIntoRefAfterCommit` 当场落空——焦点送不进新开的终端就是这么来的。对应的另一半是:把宿主 DOM 挂上去要走 **ref 回调而不是 effect**(子 effect 先于父跑,落焦那一刻 xterm 的 textarea 还不在文档里)。异步才开得出来的入口(目录要先问路径)走 `openThenFocus`:等它落位、且焦点这段时间没被人挪走,才送过去。
 3. **挪到哪,焦点跟到哪**:拼舞台 / 钉到边 / 撕成浮窗,焦点跟着那块面走 —— 宿主在**落定之后**`activate()`,而那一句必须排在 React 提交之后(判据留在纯函数 `stage/focus-follow.ts`,写在 store 的写点上真机当场证伪:那一刻宿主层还没挂上来)。
 4. **导航器里浏览不抢焦点,确认才抢**:文件树单击只显示、焦点留树;↵ 焦点进查看器(本台禁双击作动作,所以没有双击那一格)。
 5. **关掉什么,焦点回打开它的地方**:**结构性的**,不靠调用方记得 —— 树在第一响应者换人那一刻记一格 `returnTo`,卸载时 `returnTo` → 父链依次回落。写浮层的人不需要知道有归还这回事。
@@ -222,7 +222,7 @@ prod 档 reload / forceReload / zoom* / toggleDevTools / close **一个都不放
 
 - **只有一个事实,只有两处许读**:`backendKind()`(`src/platform/backend-kind.ts`,来源是 `host:connection` 回执的
   `backend` 一格,浏览器壳是 vite 的 define)只许出现在 `data/backends.ts`、`platform/connection.ts` 两处,单测
-  `src/platform/backend-kind.test.ts` 扫源码钉着(零基线,注释也算)。`main.tsx` 的启动表、左栏入口表、设置页表、输入框顶条表
+  `src/platform/backend-kind.test.ts` 扫源码钉着(零基线,注释也算)。`main.tsx` 的启动表、入口表、设置页表、输入框顶条表
   读的是**能力表** `src/platform/backend-capabilities.ts`(笔 12:每行自述 `requires` 一份契约 id,新后端下的可用集合 =
   `backend.status` 答的契约清单,旧后端全有;同样只由 `platform/connection.ts` 落定)。组件里**没有** `if (next)`:每个业务一层
   接口(`ChatBackend`、`SessionsBackend` …)、两套实现,只经 `chooseBackend({ legacy, next })` 挑 —— 候选是**模块级常量

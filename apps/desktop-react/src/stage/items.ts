@@ -24,16 +24,16 @@ export const STAGE_ITEMS: StageItemSpec[] = [
   { id: 'git', titleKey: 'item.git', level: 'space', entry: 'session', icon: 'GitBranch', defaultPlacement: BOTTOM, requires: 'git', nextOnly: true },
   { id: 'terminal', titleKey: 'item.terminal', level: 'space', entry: 'session', icon: 'Terminal', defaultPlacement: BOTTOM, requires: 'terminal' },
   { id: BOARD_ITEM_ID, titleKey: 'item.board', level: 'space', entry: 'session', icon: 'SquareKanban', defaultPlacement: RIGHT, requires: 'session', nextOnly: true },
+  { id: 'browser', titleKey: 'item.browser', level: 'app', entry: 'session', icon: 'Globe', defaultPlacement: CENTER },
   { id: TASKS_ITEM_ID, titleKey: 'item.tasks', level: 'space', entry: 'global', icon: 'Workflow', defaultPlacement: FLOAT, requires: 'job', nextOnly: true },
   { id: NOTIFICATIONS_ITEM_ID, titleKey: 'item.notifications', level: 'space', entry: 'global', icon: 'Bell', defaultPlacement: FLOAT },
-  { id: 'browser', titleKey: 'item.browser', level: 'app', entry: 'global', icon: 'Globe', defaultPlacement: CENTER },
-  { id: APPS_ITEM_ID, titleKey: 'item.apps', level: 'app', entry: 'global', icon: 'LayoutGrid', defaultPlacement: FULL },
+  { id: SETTINGS_ITEM_ID, titleKey: 'item.settings', level: 'app', entry: 'global', icon: 'Settings', defaultPlacement: FLOAT },
+  { id: WORKSPACE_ITEM_ID, titleKey: 'item.workspace', level: 'app', entry: 'space', icon: 'Layers', defaultPlacement: FLOAT, requires: 'spaces' },
+  { id: APPS_ITEM_ID, titleKey: 'item.apps', level: 'app', entry: 'space', icon: 'LayoutGrid', defaultPlacement: FULL },
   { id: 'search', titleKey: 'item.search', level: 'space', entry: 'apps', icon: 'Search', defaultPlacement: FLOAT, requires: LEGACY_RPC },
   { id: 'music', titleKey: 'item.music', level: 'space', entry: 'apps', icon: 'Music', defaultPlacement: FLOAT, requires: LEGACY_RPC },
   { id: 'todo', titleKey: 'item.todo', level: 'space', entry: 'apps', icon: 'ListChecks', defaultPlacement: FLOAT, requires: LEGACY_RPC },
   { id: 'memory', titleKey: 'item.memory', level: 'space', entry: 'apps', icon: 'Gauge', defaultPlacement: FLOAT, requires: LEGACY_RPC },
-  { id: WORKSPACE_ITEM_ID, titleKey: 'item.workspace', level: 'app', entry: 'foot', icon: 'Layers', defaultPlacement: FLOAT, requires: 'spaces' },
-  { id: SETTINGS_ITEM_ID, titleKey: 'item.settings', level: 'app', entry: 'foot', icon: 'Settings', defaultPlacement: FLOAT },
 ]
 
 export function itemsOfEntry(entry: StageEntryGroup): StageItemSpec[] {

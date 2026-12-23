@@ -24,7 +24,6 @@ export const SHELF_DEFAULT_THICKNESS: Record<ShelfSide, number> = { left: 264, r
 export const SIDEBAR_MIN_WIDTH = 220
 export const SIDEBAR_MAX_WIDTH = 420
 export const SIDEBAR_DEFAULT_WIDTH = 256
-export const SIDEBAR_STRIP_WIDTH = 44
 
 export const CENTER_MIN_W = 400
 export const CENTER_MIN_H = 320
@@ -499,8 +498,7 @@ export function usableExtent(
 }
 
 export function sidebarExtentOf(sidebar: SidebarState | undefined): number {
-  if (!sidebar) return 0
-  return sidebar.collapsed ? SIDEBAR_STRIP_WIDTH : sidebar.width
+  return !sidebar || sidebar.collapsed ? 0 : sidebar.width
 }
 
 export function clampSidebarWidth(

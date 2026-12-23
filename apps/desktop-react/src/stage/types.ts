@@ -22,7 +22,7 @@ export type PlacementMemory =
   | { kind: 'full' }
   | { kind: 'edge'; side: ShelfSide; index: number }
 
-export type StageEntryGroup = 'session' | 'global' | 'foot' | 'apps'
+export type StageEntryGroup = 'session' | 'global' | 'space' | 'apps'
 
 export interface StageItemSpec {
   id: string

@@ -387,7 +387,7 @@ export const zh = {
   'place.hide': '收起',
   'place.behind': '这一栏里还有',
   'sidebar.label': '左侧栏',
-  'sidebar.strip': '入口',
+  'topbar.entries': '会话工具',
   'sidebar.collapse': '收起左侧栏',
   'sidebar.expand': '展开左侧栏',
   'sidebar.resize': '调整左侧栏宽度',

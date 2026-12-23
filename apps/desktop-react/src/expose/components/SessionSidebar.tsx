@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
@@ -75,12 +75,6 @@ import { useWarmHiddenList } from './session-sidebar-warm-list'
 import { formatRelativeTime } from './session-time'
 import tree from './SessionTree.module.css'
 import s from './SessionSidebar.module.css'
-import { EntryKids, EntryRows } from '../../components/entries/EntryRows'
-import { entryNodeId, isEntryNode, itemIdOfEntryNode } from '../../components/entries/entry-node'
-import { openEntryMenu } from '../../components/entries/entry-menu'
-import { useEntries } from '../../components/entries/use-entry'
-import { pressStageItem } from '../../stage/entries'
-import { provideNewSession } from '../new-session-hub'
 
 const CHAT_SECTION_LABEL: Readonly<Record<ChatSectionId, MessageKey>> = {
   pinned: 'expose.sectionPinned',
@@ -122,7 +116,6 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 function domIdOf(node: SidebarNode): string {
-  if (node.kind === 'entry') return `expose-entry-${itemIdOfEntryNode(node.id)}`
   if (node.kind === 'head') return `expose-section-${node.id}`
   return node.kind === 'more' ? `expose-more-${node.id.slice('more:'.length)}` : `expose-row-${node.id}`
 }
@@ -305,24 +298,17 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     ui.keepInCollapsed(add)
   }, [rowsByHead, live, collapsed, keptStore, collapsedAt])
 
-  const sessionEntries = useEntries('session')
-  const entryKey = sessionEntries.map((item) => entryNodeId(item.id)).join('\u0000')
-  const entriesUnder = useMemo(
-    () => ({ rowOf: selectedId, ids: entryKey ? entryKey.split('\u0000') : [] }),
-    [selectedId, entryKey],
-  )
   const chatNodes = useMemo(
-    () => visibleNodes('chat', chat, projects, coding, collapsed, windowOf, entriesUnder),
+    () => visibleNodes('chat', chat, projects, coding, collapsed, windowOf),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chat, projects, coding, collapsed, keptSets, more, entriesUnder],
+    [chat, projects, coding, collapsed, keptSets, more],
   )
   const codingNodes = useMemo(
-    () => visibleNodes('coding', chat, projects, coding, collapsed, windowOf, entriesUnder),
+    () => visibleNodes('coding', chat, projects, coding, collapsed, windowOf),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chat, projects, coding, collapsed, keptSets, more, entriesUnder],
+    [chat, projects, coding, collapsed, keptSets, more],
   )
   const nodes = mode === 'chat' ? chatNodes : codingNodes
-  const entriesNested = nodes.some((node) => node.kind === 'entry')
   const chatOrderKey = useMemo(() => nodeOrderKey(chatNodes), [chatNodes])
   const codingOrderKey = useMemo(() => nodeOrderKey(codingNodes), [codingNodes])
   const activeTree = mode === 'chat' ? chatTreeRef : codingTreeRef
@@ -377,23 +363,20 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
 
   const dirOrderRef = useRef(dirOrder)
   dirOrderRef.current = dirOrder
-  const startNew = useCallback(() => {
+  const onNew = useCallback(() => {
     const ui = useSessionSidebarUi.getState()
     if (ui.mode === 'chat') {
       void actions.newChat()
-      return 'started'
+      return
     }
     const { cards: known } = backend.store.getState()
     const dir = newSessionDirOf(ui.lastOpen.coding ? known.get(ui.lastOpen.coding) : undefined, dirOrderRef.current)
     if (!dir) {
       setNewMenuOpen(true)
-      return 'needs-dir'
+      return
     }
     void actions.newCodingIn(dir)
-    return 'started'
   }, [actions, backend])
-  const onNew = useCallback(() => void startNew(), [startNew])
-  useEffect(() => provideNewSession(startNew), [startNew])
 
   const commands = useMemo(
     () => ({
@@ -431,9 +414,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
       const rect = document.getElementById(domIdOf(activeNode))?.getBoundingClientRect()
       if (!rect) return
       const point = { x: Math.round(rect.left), y: Math.round(rect.bottom) }
-      if (activeNode.kind === 'entry') {
-        openEntryMenu({ target: { kind: 'item', itemId: itemIdOfEntryNode(activeNode.id) }, ...point })
-      } else if (activeNode.kind === 'head') {
+      if (activeNode.kind === 'head') {
         if (activeNode.id.startsWith('dir:')) openDirMenuAt(activeNode.id.slice('dir:'.length), point)
       } else if (
         activeNode.kind === 'row'
@@ -465,13 +446,12 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     if (intent === 'collapse') {
       e.preventDefault()
       if (activeNode.kind === 'head') collapseHead(activeNode.id)
-      else ui.setActive(activeNode.kind === 'entry' ? activeNode.row : activeNode.head, true)
+      else ui.setActive(activeNode.head, true)
       return
     }
     if (intent === 'enter') {
       e.preventDefault()
       if (activeNode.kind === 'head') toggleHead(activeNode.id)
-      else if (activeNode.kind === 'entry') pressStageItem(itemIdOfEntryNode(activeNode.id))
       else if (activeNode.kind === 'more') ui.loadMore(activeNode.head)
       else enterRow(activeNode.id)
     }
@@ -632,8 +612,6 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                 activate('programmatic')
               }}
             />
-            <EntryRows group="global" />
-            {phase === 'ready' && !entriesNested && <EntryRows group="session" />}
           </div>
           {error && cards.size > 0 && <ListErrorLine error={error} />}
           <div className={s.lists}>
@@ -825,7 +803,7 @@ function SidebarRetract() {
 
 function domIdOfNodeId(id: string): string {
   if (isHeadId(id)) return `expose-section-${id}`
-  return isEntryNode(id) ? `expose-entry-${itemIdOfEntryNode(id)}` : `expose-row-${id}`
+  return `expose-row-${id}`
 }
 
 function SidebarTree({
@@ -1057,23 +1035,20 @@ interface RowFlags {
 }
 
 function rowViewOf(row: SidebarRow, sectioned: boolean, hands: RowHands, flags: RowFlags) {
-  const current = rowContainsSession(row, flags.selectedId)
   return (
-    <Fragment key={row.id}>
-      <SidebarRowView
-        rowId={row.id}
-        card={row.card}
-        pair={row.pair}
-        time={formatRelativeTime(rowTimeLabel(row.at, flags.now, sectioned), hands.t)}
-        light={row.light}
-        current={current}
-        active={flags.activeId === row.id}
-        menuOpen={rowContainsSession(row, flags.menuRowId)}
-        renaming={rowContainsSession(row, flags.renamingId)}
-        hands={hands}
-      />
-      {current && <EntryKids />}
-    </Fragment>
+    <SidebarRowView
+      key={row.id}
+      rowId={row.id}
+      card={row.card}
+      pair={row.pair}
+      time={formatRelativeTime(rowTimeLabel(row.at, flags.now, sectioned), hands.t)}
+      light={row.light}
+      current={rowContainsSession(row, flags.selectedId)}
+      active={flags.activeId === row.id}
+      menuOpen={rowContainsSession(row, flags.menuRowId)}
+      renaming={rowContainsSession(row, flags.renamingId)}
+      hands={hands}
+    />
   )
 }
 

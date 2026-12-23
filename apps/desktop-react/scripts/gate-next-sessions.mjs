@@ -281,7 +281,7 @@ const measureRowRhythm = (page) =>
 /** 顶上功能行此刻的样子:每一行的取件口、字、行尾的快捷键。 */
 const readNav = (page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('[data-testid="expose-nav"] > :not([data-nav-veil])')].filter((el) => !el.matches('[data-testid^="entry-"]') && !el.querySelector('[data-testid^="entry-"]')).map((el) => {
+    [...document.querySelectorAll('[data-testid="expose-nav"] > :not([data-nav-veil])')].map((el) => {
       const row = el.matches('[data-testid]') ? el : el.querySelector('[data-testid]')
       return {
         testId: row?.getAttribute('data-testid') ?? null,

@@ -1,5 +1,4 @@
-.row,
-.icon {
+.row {
   display: flex;
   align-items: center;
   border-radius: var(--r-hover);
@@ -8,9 +7,6 @@
   font-weight: 500;
   cursor: default;
   transition: background-color var(--dur) var(--ease);
-}
-
-.row {
   flex: 1;
   min-width: 0;
   gap: var(--sp-2);
@@ -18,21 +14,12 @@
   padding-inline: calc(var(--content-lead-left) - var(--workspace-swatch) / 2 - var(--sp-2)) var(--sp-2);
 }
 
-.icon {
-  flex: none;
-  justify-content: center;
-  width: var(--app-strip-btn);
-  height: var(--app-strip-btn);
-}
-
-.row:hover,
-.icon:hover {
+.row:hover {
   background: var(--hover-paper);
   box-shadow: var(--hover-paper-ring);
 }
 
-.row[aria-expanded='true'],
-.icon[aria-expanded='true'] {
+.row[aria-expanded='true'] {
   background: var(--entry-on-face);
   box-shadow: none;
 }
