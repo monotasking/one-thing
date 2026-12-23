@@ -543,15 +543,22 @@ async function main() {
      * (`content/terminal/key-courtesy.ts` 的五行之一),按下去是删一个词,
      * 不是关这一格。这本身就是礼让表在真机上的一条读数。
      */
-    const clicked = await page.evaluate(() => {
+    const menuOpened = await page.evaluate(() => {
       let node = document.querySelector('[data-testid="terminal-leaf"]')
-      while (node && !node.querySelector('[data-tab-close]')) node = node.parentElement
-      const close = node?.querySelector('[data-tab-close]')
+      while (node && !node.querySelector('[data-testid="panel-more"]')) node = node.parentElement
+      const more = node?.querySelector('[data-testid="panel-more"]')
+      if (!(more instanceof HTMLElement)) return false
+      more.click()
+      return true
+    })
+    await delay(300)
+    const clicked = menuOpened && await page.evaluate(() => {
+      const close = document.querySelector('[data-testid="place-close"]')
       if (!(close instanceof HTMLElement)) return false
       close.click()
       return true
     })
-    assert(clicked, '⑦ 找到这一格 tab 上那颗 ×(它是门用的把手 `data-tab-close`)')
+    assert(clicked, '⑦ 面板「⋯」菜单里的「关闭」点得到')
     const gone = await waitFor('叶从屏幕上消失', () =>
       page.evaluate(() =>
         document.querySelector('[data-testid="terminal-leaf"]') ? undefined : true,
@@ -619,7 +626,7 @@ async function main() {
      */
     // 右键那块瓦 → 「新建终端」:两格终端会落进同一片叶(底架),于是有了两格标签。
     await page.evaluate(() => {
-      const tile = document.querySelector('[data-testid="dock-tile-terminal"]')
+      const tile = document.querySelector('[data-testid="entry-terminal"]')
       if (!(tile instanceof HTMLElement)) return
       const rect = tile.getBoundingClientRect()
       tile.dispatchEvent(

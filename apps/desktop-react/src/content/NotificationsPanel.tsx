@@ -118,7 +118,7 @@ export function NotificationsPanel() {
   return (
     <div className={s.panel} data-testid="notifications-panel">
       <div className={s.head}>
-        <h2 className={s.title}>{t('item.notifications')}</h2>
+        <h2 className="visually-hidden">{t('item.notifications')}</h2>
         <Segmented
           options={options}
           value={filter}

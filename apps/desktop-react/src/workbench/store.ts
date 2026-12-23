@@ -1089,22 +1089,7 @@ export function fullStillStands(
   return regionOfRefIn(regions, refId(full.ref)) !== null
 }
 
-/* ── persist 迁移 ──────────────────────────────────────────────────────── */
-
-/**
- * persist 档案版本。改这个数就必须在 `migrateWorkbenchPersisted` 里加一段,
- * 两者同生共死(体例与 `keymap/transitions.ts` 的 `KEYMAP_PERSIST_VERSION` 相同)。
- *
- * v1 = W1 的形(树按 Workspace 记,常驻那一格是 `chat:main`);
- * v2 = **W5-b 会话多开**:`chat` 改名 `session`,`key` 从死的 `main` 换成会话 id;
- * v3 = **W6-a 单叶 + 预览退役**:中央区那棵树折成一片叶,`preview` 那一格抹掉;
- * v4 = **K2b-1 地址合一**:目录那一种 `files-root` 改名 `dir`
- *      (`docs/design/atom-2026-09.md` §7 盲点 2);
- * v5 = **C3 伴随面**:每个空间多一格 `sessionCompanions`(老档案没有这一格 → 空表);
- * v6 = **「改动」面**:`panel:diff` 那一格从档案里丢掉(那块瓦降格成启动瓦,
- *      `renderContent('diff')` 从此答 `null`,留着就是一格画不出东西的 tab)。
- */
-export const WORKBENCH_PERSIST_VERSION = 6
+export const WORKBENCH_PERSIST_VERSION = 7
 
 /**
  * **每一级串着跑**(v1 的档案要先翻名字、再折叶、再翻一次名字):按版本从低到高
@@ -1138,16 +1123,8 @@ export function migrateWorkbenchPersisted(persisted: unknown, version: number): 
    * 不改任何行为 —— 也正因为如此,它必须**幂等**且**引用恒等**(用例钉着两条)。
    */
   if (version < 5) out = defaultFurnitureFieldInPersisted(out, 'sessionCompanions', () => ({}))
-  /*
-   * v6(「改动」面):**同一只改写器的第三遍**。它今天多了一条答 `null` 的规则
-   * (`panel:diff` 丢掉,判词整段在 `content/legacy-refs.ts` 上),而这只改写器是
-   * 幂等的 —— 一份 v1 档案因此会经过它三遍,第二、三遍原样交回同一个对象。
-   *
-   * **不新写一段**:清一格退役的 ref 与翻一个改过名的 ref 是同一件事的两个方向
-   * (`RefRewrite` 从 W5-b 起就收 `null`),各写一段等于让「档案里这一格该变成
-   * 什么」有两个产地。
-   */
   if (version < 6) out = rewriteRefsInPersisted(out, rewriteLegacyContentRef)
+  if (version < 7) out = rewriteRefsInPersisted(out, rewriteLegacyContentRef)
   return out
 }
 

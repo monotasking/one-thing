@@ -3,10 +3,11 @@ import { useSessionsSource } from '../../data/sessions-source'
 import { useStageStore } from '../../stage/store'
 import { refId } from '../../workbench/kinds'
 import { regionOfRefIn, useWorkbenchStore } from '../../workbench/store'
-import { createTerminalTab, terminalLauncherRegion } from '../terminal-launcher'
+import { createTerminalTab, TERMINAL_ITEM_ID } from '../terminal-launcher'
 import { peekTerminalSession, requestTerminalFocus, terminalSessionOf } from './registry'
 import { terminalRef } from './terminal-ref'
 import type { BlockRunRequest } from '../blocks/shell/run-port'
+import { placeEntryRef } from '../../stage/entries'
 
 
 const RUN_TERMINALS = new Map<string, string>()
@@ -44,7 +45,7 @@ async function openRunTerminal(key: string, cwd: string | undefined): Promise<st
   RUN_TERMINALS.set(key, id)
   const ref = terminalRef(id)
   requestTerminalFocus(id)
-  useStageStore.getState().placeRef(ref, terminalLauncherRegion(ref))
+  placeEntryRef(TERMINAL_ITEM_ID, ref)
   return id
 }
 

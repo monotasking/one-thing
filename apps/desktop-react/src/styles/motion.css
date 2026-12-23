@@ -4,11 +4,6 @@
   initial-value: 1;
 }
 
-@property --dock-amount {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 0;
-}
 :root {
   --kf-label-in: labelIn;
   --kf-word-in: wordIn;
@@ -582,7 +577,6 @@
   --dur-tip: 280ms;
   --dur-enter: 70ms;
   --dur-pop: 50ms;
-  --dur-dock-lens: 70ms;
   --dur-exit: 60ms;
   --dur-composer-travel: 180ms;
   --dur-companion-bob: 1800ms;
@@ -621,7 +615,6 @@
   --dur-dots-step: 0ms;
   --dur-seam-sweep: 0ms;
   --dur-thinking-shimmer: 0ms;
-  --dur-dock-lens: 0ms;
   --dur-neighbor: 0ms;
   --dur-settle: 0ms;
   --dur-land: 0ms;

@@ -58,6 +58,7 @@ import {
   FAKE_PROVIDER_ENV,
 } from '../../../scripts/lib/gate-fake-provider.mjs'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -635,9 +636,9 @@ async function main() {
     })
     await installRpcCounter(page)
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await waitFor('总览画出两行', () =>
       page.evaluate(
         ([a, b]) =>

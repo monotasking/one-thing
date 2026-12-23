@@ -1,4 +1,4 @@
-import { SESSIONS_ITEM_ID, STAGE_ITEMS } from '../stage/items'
+import { RETIRED_SESSIONS_ITEM_ID, STAGE_ITEMS } from '../stage/items'
 import { WORKSPACE_SLOT_COUNT } from '../workspace/types'
 import { FOCUS_SCOPE_LIST } from '../focus/scopes'
 import type { ShelfSide } from '../stage/types'
@@ -248,7 +248,7 @@ const DEFAULT_COMBOS: Partial<Record<CommandId, readonly Combo[]>> = {
    * 其余 = `ctrl`,两档写出来是**同一个手势**,零键位回退。
    */
   'toggle:terminal': byPlatform(TERMINAL_SUMMON_COMBOS),
-  [toggleCommandId(SESSIONS_ITEM_ID)]: [{ meta: true, key: 'e' }],
+  [toggleCommandId(RETIRED_SESSIONS_ITEM_ID)]: [{ meta: true, key: 'e' }],
 
   /*
    * 真全屏(W2 / 拍点 ④,09-04 用户已拍 `⌘⇧↩`)。**全表零冲突**:出厂表里带 shift
@@ -445,6 +445,7 @@ const SCOPED_COMMANDS: KeymapCommand[] = [
  * 会话总览也在瓦那一族里:它有 Placement,「呼出 / 收回」对它和别的瓦是同一句话。
  */
 export const KEYMAP_COMMANDS: KeymapCommand[] = [
+  appCommand(toggleCommandId(RETIRED_SESSIONS_ITEM_ID), 'sidebar.label'),
   ...STAGE_ITEMS.map<KeymapCommand>((item) => appCommand(toggleCommandId(item.id), item.titleKey)),
   ...SHELF_TOGGLE_COMMANDS,
   appCommand('workspace.palette', 'workspace.paletteLabel'),

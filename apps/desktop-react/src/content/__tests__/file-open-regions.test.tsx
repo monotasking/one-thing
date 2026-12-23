@@ -69,19 +69,6 @@ describe('五档解灰:每一档都真的落到那儿', () => {
     },
   )
 
-  it('把手藏着(shelfRail=hidden)的收起架子,开文件进去同样展开 —— 藏的是把手不是架子', () => {
-    act(() => useFileOpenMode.setState({ mode: 'edge-right' }))
-    act(() => useStageStore.getState().setShelfRail('hidden'))
-    act(() => useStageStore.getState().toggleShelfCollapsed('right'))
-    expect(useStageStore.getState().shelves.right.collapsed).toBe(true)
-
-    act(() => openFileInCurrentTarget(PATH))
-
-    expect(tabsOf('edge:right')).toEqual([REF_ID])
-    expect(useStageStore.getState().shelves.right.collapsed).toBe(false)
-    expect(useStageStore.getState().shelfRail).toBe('hidden')
-  })
-
   it('开进一扇被别的窗盖着的浮窗 = 那扇窗置顶(露脸这句话对浮窗的读法)', () => {
     act(() => useFileOpenMode.setState({ mode: 'float' }))
     act(() => openFileInCurrentTarget(PATH))

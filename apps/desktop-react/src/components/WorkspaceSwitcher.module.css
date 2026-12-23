@@ -1,0 +1,70 @@
+.row,
+.icon {
+  display: flex;
+  align-items: center;
+  border-radius: var(--r-hover);
+  color: var(--text-1);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  cursor: default;
+  transition: background-color var(--dur) var(--ease);
+}
+
+.row {
+  flex: 1;
+  min-width: 0;
+  gap: var(--sp-2);
+  height: var(--sidebar-row-h);
+  padding-inline: calc(var(--content-lead-left) - var(--workspace-swatch) / 2 - var(--sp-2)) var(--sp-2);
+}
+
+.icon {
+  flex: none;
+  justify-content: center;
+  width: var(--app-strip-btn);
+  height: var(--app-strip-btn);
+}
+
+.row:hover,
+.icon:hover {
+  background: var(--hover-paper);
+  box-shadow: var(--hover-paper-ring);
+}
+
+.row[aria-expanded='true'],
+.icon[aria-expanded='true'] {
+  background: var(--entry-on-face);
+  box-shadow: none;
+}
+
+.swatch {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--workspace-swatch);
+  height: var(--workspace-swatch);
+  border-radius: var(--workspace-swatch-r);
+  background: var(--ws-face, var(--text-3));
+  color: var(--surface-2);
+}
+
+.glyph {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chev {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-3);
+}

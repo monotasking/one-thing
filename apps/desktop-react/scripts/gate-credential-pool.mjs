@@ -259,7 +259,7 @@ async function main() {
      * 从「点模型服务那块瓦」变成「点设置那块瓦 → 点导航里的模型服务」。
      * 判词在 `src/content/settings/pages.tsx` 的文件头。
      */
-    await page.evaluate(() => document.querySelector('[data-testid="dock-tile-settings"]').click())
+    await page.evaluate(() => document.querySelector('[data-testid="entry-settings"]').click())
     await waitFor('设置页就位', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-nav-models"]'))),
     )

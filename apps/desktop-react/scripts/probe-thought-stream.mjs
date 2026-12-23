@@ -29,6 +29,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 /** `PROBE_APP_ROOT` 可以指到另一份构建(反证:分块流式之前的那一版壳)。 */
 const appRoot = process.env.PROBE_APP_ROOT
@@ -165,7 +166,7 @@ async function clickTestId(page, testId) {
 }
 async function enterSession(page, sessionId) {
   const there = () => page.evaluate(id => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId)
-  for (let attempt = 0; attempt < 2; attempt += 1) { if (await there()) break; await clickTestId(page, 'dock-tile-sessions'); await delay(600) }
+  for (let attempt = 0; attempt < 2; attempt += 1) { if (await there()) break; await openSidebar(page); await delay(600) }
   await waitFor('总览画出那一行', there)
   await clickTestId(page, `session-row-${sessionId}`)
   await waitFor('聊天区起底', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="chat-stream"]'))))

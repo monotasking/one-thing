@@ -6,7 +6,6 @@ import type { PanelVisibility } from './visibility'
 import { SettingsMock } from './SettingsMock'
 import { SearchPanel } from '../search/components/SearchPanel'
 import { NotificationsPanel } from './NotificationsPanel'
-import { ExposeView } from '../expose/components/ExposeView'
 import { WorkspaceOverview } from '../workspace/components/WorkspaceOverview'
 import { AppsPanel } from './AppsPanel'
 import { MusicPanel } from './MusicPanel'
@@ -21,7 +20,6 @@ import {
   APPS_ITEM_ID,
   BOARD_ITEM_ID,
   NOTIFICATIONS_ITEM_ID,
-  SESSIONS_ITEM_ID,
   SETTINGS_ITEM_ID,
   TASKS_ITEM_ID,
   WORKSPACE_ITEM_ID,
@@ -36,7 +34,6 @@ const RENDERERS: Record<string, () => ReactNode> = {
   [NOTIFICATIONS_ITEM_ID]: NotificationsPanel,
   [TASKS_ITEM_ID]: TasksPanel,
   [BOARD_ITEM_ID]: BoardPanel,
-  [SESSIONS_ITEM_ID]: ExposeView,
   [WORKSPACE_ITEM_ID]: WorkspaceOverview,
   [APPS_ITEM_ID]: AppsPanel,
 }

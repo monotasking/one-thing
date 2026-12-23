@@ -162,7 +162,7 @@ export function SearchPanel() {
 
   /* ── 落点 ─────────────────────────────────────────────────────────── */
   const enterSession = useExposeStore((st) => st.enterSession)
-  const closeToDock = useStageStore((st) => st.closeToDock)
+  const closeItem = useStageStore((st) => st.closeItem)
   const locateMessage = useLocateMessage((st) => st.locateMessage)
 
   const targetContext: SearchTargetContext = {
@@ -210,7 +210,7 @@ export function SearchPanel() {
           ? {}
           : { items: [{ capability: row.capability, id: row.id, target: row.target }] }),
       })
-      closeToDock('search')
+      closeItem('search')
     } catch (error) {
       getLogger('search.invoke').warn('a search action failed', { capability, actionId }, error)
       notify({
@@ -232,8 +232,7 @@ export function SearchPanel() {
       return
     }
     renderer.activate(row, targetContext)
-    // 选中就是这块面板的活干完了,收回 Dock(拍点 F 保旧)。
-    closeToDock('search')
+    closeItem('search')
   }
 
   /** 契约的形 → 壳的形。**收窄只有 `resultRows` 一处产地**(与 `items/row` 同一只)。 */

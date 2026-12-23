@@ -8,8 +8,6 @@ export const LINE_CHANGED_MS = 1400
 export const TOOLTIP_DELAY_MS = 700
 export const ICON_TOOLTIP_DELAY_MS = 1200
 export const TOOLTIP_WARM_MS = 300
-export const DOCK_HIDE_DELAY_MS = 300
-export const DOCK_WAKE_DWELL_MS = 180
 export const SKELETON_DELAY_MS = 150
 export const ESC_STOP_WINDOW_MS = 2000
 
@@ -20,8 +18,6 @@ export const PLAN_JUST_DONE_MS = 1400
 export const SCROLL_ANCHOR_SETTLE_MS = 120
 
 export const SCROLLBAR_IDLE_MS = 800
-
-export const DOCK_LENS_MS = 140
 
 export const NEIGHBOR_MS = 120
 export const SETTLE_MS = 150
@@ -34,7 +30,6 @@ export const TOAST_LIFE_MS: Record<'success' | 'info' | 'warn', number> = {
   warn: 8000,
 }
 export const ATT_GRACE_MS = 200
-
 
 export const EXIT_MS_BY_TIER: Record<MotionTier, number> = {
   standard: EXIT_MS,
@@ -100,9 +95,7 @@ export const FOLLOW_RETURN_OFFER_MS = 5000
 export const MUSIC_SPIN_UP_MS = 900
 export const MUSIC_SPIN_DOWN_MS = 1600
 
-
 export const MUSIC_LOGIN_POLL_MS = 2_500
-
 
 export const PREVIEW_DELAY_MS = 3000
 export const PREVIEW_LEAVE_GRACE_MS = 180

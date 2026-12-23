@@ -20,12 +20,9 @@ function openFloat(id: string) {
   act(() => useStageStore.getState().openAs(id, { kind: 'float' }))
 }
 
-function openLeafMenu(win: HTMLElement) {
-  const chrome = win.querySelector('[data-pane-chrome]') as HTMLElement
-  act(() => {
-    fireEvent.contextMenu(chrome, { clientX: 10, clientY: 10 })
-  })
-  return screen.getByRole('menu', { name: '标签动作' })
+function pickPlace(win: HTMLElement, key: string) {
+  fireEvent.click(within(win).getByTestId('panel-more'))
+  fireEvent.click(screen.getByTestId(`place-${key}`))
 }
 
 describe('浮窗层', () => {
@@ -45,22 +42,11 @@ describe('浮窗层', () => {
     expect(second.style.zIndex).toBe('calc(var(--z-float) + 1)')
   })
 
-  it('叶菜单里的「上舞台」把这一扇换成舞台(W7-c:它从檐上的钮搬进了这张表)', () => {
-    render(<AppShell />)
-    openFloat('files')
-    const win = screen.getByRole('dialog', { name: '目录' })
-    const menu = openLeafMenu(win)
-    act(() => {
-      fireEvent.click(within(menu).getByText('上舞台'))
-    })
-    expect(useStageStore.getState().placements.files).toEqual({ kind: 'stage' })
-  })
-
   it('头上那颗 ✕ 关的是这扇窗:里面的标签转为隐藏,矩形留着当记忆', () => {
     render(<AppShell />)
     openFloat('files')
     const win = screen.getByRole('dialog', { name: '目录' })
-    fireEvent.click(within(win).getByLabelText('关闭这扇窗'))
+    fireEvent.click(within(win).getByTestId('panel-hide'))
     const st = useStageStore.getState()
     expect('files' in st.placements).toBe(false)
     expect(st.floatOrder).toEqual([])
@@ -73,7 +59,7 @@ describe('浮窗层', () => {
   it('隐藏之后请得回来:同一份实例回到它原来那扇窗', () => {
     render(<AppShell />)
     openFloat('files')
-    fireEvent.click(within(screen.getByRole('dialog', { name: '目录' })).getByLabelText('关闭这扇窗'))
+    fireEvent.click(within(screen.getByRole('dialog', { name: '目录' })).getByTestId('panel-hide'))
     expect(useStageStore.getState().floatOrder).toEqual([])
     expect(screen.getByRole('dialog', { name: '目录' }).className).toContain('leaving')
     act(() => useWorkbenchStore.getState().restoreHidden('panel:files'))
@@ -83,7 +69,7 @@ describe('浮窗层', () => {
   })
 })
 
-describe('浮窗檐:只剩 ✕,钉边与上舞台进叶菜单', () => {
+describe('浮窗檐', () => {
   it('本地那格贴身包裹的皮肤已经删干净了', () => {
     const css = readFileSync(path.resolve(__dirname, '../FloatWindow.module.css'), 'utf-8').replace(
       /\/\*[\s\S]*?\*\//g,
@@ -91,30 +77,21 @@ describe('浮窗檐:只剩 ✕,钉边与上舞台进叶菜单', () => {
     )
     expect(css).not.toContain('.actionSlot')
   })
+})
 
-  it('檐右端只有一颗钮,而且是 ✕', () => {
+describe('浮窗换位置', () => {
+  it('更多 → 弹窗', () => {
     render(<AppShell />)
     openFloat('files')
-    const win = screen.getByRole('dialog', { name: '目录' })
-    const close = within(win).getByLabelText('关闭这扇窗')
-    expect(close.parentElement?.querySelectorAll(':scope > button')).toHaveLength(1)
-    expect(close.closest('[data-pane-chrome]')).toBeTruthy()
-    expect(within(win).queryByLabelText('钉到边')).toBeNull()
-    expect(within(win).queryByLabelText('上舞台')).toBeNull()
+    pickPlace(screen.getByRole('dialog', { name: '目录' }), 'stage')
+    expect(useStageStore.getState().placements.files).toEqual({ kind: 'stage' })
   })
 
-  it('叶菜单里的「钉到边 ▸」展开四条边,点一条真的钉过去', () => {
+  it('更多 → 右架子', () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true })
     render(<AppShell />)
     openFloat('files')
-    const win = screen.getByRole('dialog', { name: '目录' })
-    const menu = openLeafMenu(win)
-    act(() => {
-      fireEvent.click(within(menu).getByText('钉到边'))
-    })
-    const sub = screen.getByRole('menu', { name: '钉到边' })
-    act(() => {
-      fireEvent.click(within(sub).getByText('右边'))
-    })
+    pickPlace(screen.getByRole('dialog', { name: '目录' }), 'edge:right')
     expect(useStageStore.getState().placements.files).toEqual({ kind: 'edge', side: 'right' })
   })
 })
@@ -230,19 +207,5 @@ describe('非瓦的窗(窗号 ≠ 瓦 id)钉到边', () => {
     expect(tabIdsOf('edge:right')).toEqual(['file:/tmp/a.md'])
     expect(useWorkbenchStore.getState().regions[floatRegion(win)]).toBeUndefined()
     expect(useStageStore.getState().shelves.right.collapsed).toBe(false)
-  })
-
-  it('标题栏菜单「钉到边 ▸」对文件的窗不灰,点一条真的钉过去', () => {
-    setViewport(1600, 1100)
-    render(<AppShell />)
-    const { win, dialog } = openFileFloat()
-    const menu = openLeafMenu(dialog)
-    const entry = within(menu).getByText('钉到边')
-    expect(entry.closest('[aria-disabled="true"]')).toBeNull()
-    act(() => { fireEvent.click(entry) })
-    const sub = screen.getByRole('menu', { name: '钉到边' })
-    act(() => { fireEvent.click(within(sub).getByText('左边')) })
-    expect(tabIdsOf('edge:left')).toEqual(['file:/tmp/a.md'])
-    expect(useWorkbenchStore.getState().regions[floatRegion(win)]).toBeUndefined()
   })
 })

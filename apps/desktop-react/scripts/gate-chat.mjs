@@ -76,6 +76,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 // Electron 本体不在这个应用里重装一份 —— 理由见 gate-connect.mjs 顶部那段。
 import electronBinary from 'electron'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -272,9 +273,9 @@ async function main() {
     assert(probe.rpcOk === true, `连上了同一台 core(baseUrl=${probe.baseUrl})`)
 
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await waitFor('总览画出那一行', () =>
       page.evaluate(
         id => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)),
@@ -353,7 +354,7 @@ async function main() {
      * (`expose-new-session`),范围是 `all` 时建的是一条无项目会话 ——
      * 与从前「落在独立会话组、点它组头那颗 +」逐字同一件事。
      */
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await waitFor('总览工具栏上的「新会话」就位', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="expose-new-session"]'))),
     )

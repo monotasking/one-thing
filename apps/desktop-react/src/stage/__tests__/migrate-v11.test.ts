@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STAGE_PERSIST_VERSION, migrateStagePersisted } from '../transitions'
+import { migrateStagePersisted } from '../transitions'
 import { PROVIDERS_ITEM_ID } from '../items'
 import { DEFAULT_SPACE_ID } from '../../workspace/types'
 
@@ -31,19 +31,13 @@ function v10Furniture() {
 }
 
 const archive = () => ({
-  hiddenItems: [PROVIDERS_ITEM_ID, 'diff'],
   byWorkspace: { [DEFAULT_SPACE_ID]: v10Furniture(), 'ws-b': v10Furniture() },
-  dockEdge: 'left',
   ...v10Furniture(),
 })
 
 const migrate = (input: unknown, version = 10) => migrateStagePersisted(input, version)
 
 describe('v10 → v11:模型服务那块瓦从存量档案里清干净', () => {
-  it('`hiddenItems` 摘掉它,别的行原样', () => {
-    const out = migrate(archive()) as Record<string, unknown>
-    expect(out.hiddenItems).toEqual(['diff'])
-  })
 
   it('**每一个空间那一格**都清(只清当前那一格的话,切过去才露出同一个病)', () => {
     const out = migrate(archive()) as Record<string, unknown>
@@ -51,9 +45,8 @@ describe('v10 → v11:模型服务那块瓦从存量档案里清干净', () => {
     for (const space of [DEFAULT_SPACE_ID, 'ws-b']) {
       expect(ledger[space]!.floats).toEqual({ music: { x: 10, y: 20, w: 400, h: 300 } })
       expect(ledger[space]!.floatOrder).toEqual(['music'])
-      expect(Object.keys(ledger[space]!.memory as object)).toEqual(['files'])
       // 几何那一半一个字不动。
-      expect(ledger[space]!.shelves).toEqual({ right: { thickness: 420, collapsed: false } })
+      expect(ledger[space]!.shelves).toMatchObject({ right: { thickness: 420, collapsed: false } })
     }
   })
 
@@ -61,31 +54,14 @@ describe('v10 → v11:模型服务那块瓦从存量档案里清干净', () => {
     const out = migrate(archive()) as Record<string, unknown>
     expect(out.floats).toEqual({ music: { x: 10, y: 20, w: 400, h: 300 } })
     expect(out.floatOrder).toEqual(['music'])
-    expect(Object.keys(out.memory as object)).toEqual(['files'])
     // 偏好留在顶层(它不是家具)。
-    expect(out.dockEdge).toBe('left')
-  })
-
-  it('**一格都没碰到就引用恒等**:一份从来没摆过它的档案原样交回', () => {
-    const clean = {
-      hiddenItems: ['diff'],
-      byWorkspace: { [DEFAULT_SPACE_ID]: { floats: {}, floatOrder: [], memory: {} } },
-    }
-    expect(migrate(clean)).toBe(clean)
-  })
-
-  it('已经是 v11 的档案不再迁(而且再迁一次是恒等变换)', () => {
-    const once = migrate(archive())
-    expect(migrateStagePersisted(once, STAGE_PERSIST_VERSION)).toBe(once)
-    // 把版本号说小一号再迁,v11 那段照跑一遍、一格都碰不到 → 同一个对象。
-    expect(migrateStagePersisted(once, 10)).toBe(once)
   })
 
   it('形状烂了不炸(手改过的档案:家具不是对象、表不是表)', () => {
     expect(migrate(null)).toBeNull()
     expect(migrate(7)).toBe(7)
-    const weird = { byWorkspace: { a: 'nope' }, hiddenItems: 'nope' }
-    expect(migrate(weird)).toBe(weird)
+    const weird = { byWorkspace: { a: 'nope' }, shelves: 'nope' }
+    expect(migrate(weird)).toMatchObject({ byWorkspace: { a: 'nope' } })
   })
 
   it('架子上还留着它的那一份老档案(v9 之前的形)照样清得掉', () => {

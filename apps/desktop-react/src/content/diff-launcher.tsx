@@ -2,41 +2,18 @@ import { MenuItem, MenuSection } from '../ui/Menu'
 import { t } from '../i18n'
 import { baseNameOf } from '../data/files-source'
 import { notify } from '../services/notify'
-import { findItem } from '../stage/items'
 import { registerStageLauncher } from '../stage/launchers'
-import { nextFloatId } from '../stage/placement'
-import { useStageStore } from '../stage/store'
-import { CENTER_REGION, edgeRegion, floatRegion } from '../workbench/regions'
-import { refId } from '../workbench/kinds'
-import { regionOfRefIn, useWorkbenchStore } from '../workbench/store'
+import { placeEntryRef } from '../stage/entries'
+import { useWorkbenchStore } from '../workbench/store'
 import { sessionDirOf } from './dir-open'
 import { DIFF_KIND, diffRef } from './kinds/diff-ref'
-import type { PlacementMemory } from '../stage/types'
-import type { ContentRef } from '../workbench/kinds'
 import type { RegionId } from '../workbench/regions'
-
 
 export const DIFF_ITEM_ID = 'diff'
 
-function regionForLauncher(ref: ContentRef): RegionId {
-  const stage = useStageStore.getState()
-  const memory: PlacementMemory | undefined = stage.memory[DIFF_ITEM_ID]
-  const wanted = memory ?? findItem(DIFF_ITEM_ID)?.defaultPlacement
-  if (wanted?.kind === 'edge') return edgeRegion(wanted.side)
-  if (wanted?.kind === 'float') {
-    const already = regionOfRefIn(useWorkbenchStore.getState().regions, refId(ref))
-    if (already?.startsWith('float:')) return already
-    const winId = nextFloatId()
-    useStageStore.getState().ensureFloatRect(winId)
-    return floatRegion(winId)
-  }
-  return CENTER_REGION
-}
-
 export function openChangesPanel(workdir: string, region?: RegionId): void {
   if (!workdir) return
-  const ref = diffRef(workdir)
-  useStageStore.getState().placeRef(ref, region ?? regionForLauncher(ref))
+  placeEntryRef(DIFF_ITEM_ID, diffRef(workdir), { region })
 }
 
 export function openSessionChanges(region?: RegionId): void {
@@ -78,8 +55,7 @@ function DiffLauncherMenuRows({ onDone }: { onDone: () => void }) {
 registerStageLauncher(
   DIFF_ITEM_ID,
   {
-    open: openSessionChanges,
-    openIn: openSessionChanges,
+    open: () => openSessionChanges(),
     dragRef: () => {
       const cwd = sessionDirOf()
       return cwd ? diffRef(cwd) : null

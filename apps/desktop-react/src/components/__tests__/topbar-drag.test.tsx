@@ -38,7 +38,7 @@ describe('顶栏兼顶带:拖拽区', () => {
   it('带是 drag,带上每一件可点的都是 no-drag(漏一件=点它变拖窗,且静默)', () => {
     const css = cssCode('TopBar.module.css')
     expect(block(css, '.bar')).toMatch(/-webkit-app-region:\s*drag/)
-    for (const sel of ['.traffic', '.trailing', '.lead', '.shelfToggles']) {
+    for (const sel of ['.traffic', '.trailing', '.lead']) {
       expect(block(css, sel), `${sel} 少了 no-drag`).toMatch(/-webkit-app-region:\s*no-drag/)
     }
     const stripCss = readFileSync(
@@ -77,8 +77,9 @@ describe('顶栏兼顶带:拖拽区', () => {
     expect(block(cssCode('TopBar.module.css'), '.traffic')).toMatch(
       /width:\s*var\(--topbar-own-lead,\s*var\(--topbar-lead\)\)/,
     )
-    expect(cssCode('AppShell.module.css')).toMatch(
-      /\.shell:has\(\.frame > \[data-shelf='left'\]:not\(\[data-shelf-collapsed\]\)\)\s*\{\s*--topbar-own-lead:\s*0px;/,
+    expect(block(cssCode('AppShell.module.css'), '.shell')).toMatch(/--topbar-own-lead:\s*0px/)
+    expect(block(cssCode('AppShell.module.css'), ".shell[data-sidebar='collapsed']")).toMatch(
+      /--topbar-own-lead:\s*var\(--topbar-lead\)/,
     )
     expect(block(cssCode('FullLayer.module.css'), '.lead')).toMatch(
       /width:\s*var\(--topbar-lead\)/,

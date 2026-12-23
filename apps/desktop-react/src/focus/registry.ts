@@ -16,6 +16,7 @@ import type {
   ActivePath,
   ActivateReason,
   FocusInstanceId,
+  FocusReturnSeat,
   FocusScopeId,
   FocusTreeNodes,
   ScopeNode,
@@ -658,15 +659,21 @@ export class FocusTree {
     if (next !== this.focused && next && recordReturn && this.noReturnDepth === 0) {
       const node = this.map.get(next)
       const prev = this.focused ? this.map.get(this.focused) : undefined
-      const element = prev?.lastFocused
+      const element = this.fellBackTo === this.focused ? undefined : prev?.lastFocused
       /*
        * 上一任那格元素要**此刻仍连通**才记:记一个已经离开文档的节点,等于把
        * 「回哪儿」这个问题在写的时候就答错了(读的时候还得再判一次,那是两处判据)。
        */
       if (node && prev && element && element.isConnected) {
-        node.returnTo = { instanceId: prev.instanceId, element }
+        const before = keptSeats(prev.returnTo, next)
+        node.returnTo = { instanceId: prev.instanceId, element, ...(before ? { before } : {}) }
+        this.fellBackTo = null
+    this.leftSeat = undefined
+      } else if (node && (!node.returnTo || this.fellBackTo === this.focused)) {
+        node.returnTo = keptSeats(this.leftSeat, next)
       }
     }
+    if (next !== this.focused) this.fellBackTo = null
     this.focused = next
     /*
      * 节点**对象**也留一份(不只是 id):卸载一整层时,那一格常常先从表里出去,
@@ -677,6 +684,9 @@ export class FocusTree {
     this.focusedNode = next ? (this.map.get(next) ?? null) : null
     this.stampPath(next)
   }
+
+  private leftSeat: FocusReturnSeat | undefined
+  private fellBackTo: FocusInstanceId | null = null
 
   /** 当前第一响应者的节点对象。出表之后仍然留着,只给 `settle` 问归还用。 */
   private focusedNode: ScopeNode | null = null
@@ -725,7 +735,9 @@ export class FocusTree {
     const focusedGone =
       !stillHere || !isInteractive(stillHere) || this.isDescendantOf(this.focused, gone.instanceId)
     if (!focusedGone) return false
+    this.leftSeat = seatLeftBehind(stillHere) ?? this.focusedNode?.returnTo ?? this.leftSeat
     this.setFocused(nearestInteractiveAncestorOf(this.map, gone)?.instanceId ?? null, false)
+    this.fellBackTo = this.leftSeat ? this.focused : null
     return true
   }
 
@@ -878,6 +890,7 @@ export class FocusTree {
     this.transients.clear()
     this.focused = null
     this.focusedNode = null
+    this.leftSeat = undefined
     this.captured = null
     this.lastReason = null
     this.tick = 0
@@ -956,4 +969,23 @@ if (import.meta.hot) {
     focusTree.reset()
     if (typeof window !== 'undefined') delete window.__focus
   })
+}
+
+const KEPT_RETURN_SEATS = 6
+
+function seatLeftBehind(node: ScopeNode | undefined): FocusReturnSeat | undefined {
+  const element = node?.lastFocused
+  if (!node || !element?.isConnected) return undefined
+  return { instanceId: node.instanceId, element, ...(node.returnTo ? { before: node.returnTo } : {}) }
+}
+
+function keptSeats(
+  seat: FocusReturnSeat | undefined,
+  except: FocusInstanceId,
+  room = KEPT_RETURN_SEATS,
+): FocusReturnSeat | undefined {
+  if (!seat || room === 0) return undefined
+  const before = keptSeats(seat.before, except, room - 1)
+  if (seat.instanceId === except || !seat.element.isConnected) return before
+  return { instanceId: seat.instanceId, element: seat.element, ...(before ? { before } : {}) }
 }

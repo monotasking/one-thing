@@ -55,16 +55,6 @@ export const PaneTree = memo(function PaneTree({
   const layout = useMemo(() => layoutTree(node), [node])
   const vars = useMemo(() => ratioVars(node), [node])
   const rootLeafId = layout.leaves[0]?.leaf.id ?? null
-  /*
-   * 两份宿主檐:根叶那一份带整组钮与拖窗,别的叶只带「按住一格 tab」。
-   * memo 在 `[host, rootLeafId]` 上 —— 不 memo 的话每次重渲都是新对象,
-   * `PaneLeaf` 那层 memo 当场失效(切一次 tab 会把兄弟叶全重渲一遍)。
-   */
-  const rootHost = useMemo<PaneHostChrome | undefined>(() => host, [host])
-  const leafHost = useMemo<PaneHostChrome | undefined>(
-    () => (host?.onTabPointerDown ? { onTabPointerDown: host.onTabPointerDown } : undefined),
-    [host?.onTabPointerDown],
-  )
 
   return (
     <div ref={rootRef} className={s.panes} style={vars as CSSProperties} data-pane-tree="">
@@ -78,7 +68,7 @@ export const PaneTree = memo(function PaneTree({
           /* W7-c:`data-pane-span` 那一格删了 —— 它是「顶栏标签组坐在叶的正上方」
            * 那条规则(W1-b)的取件口,而 v3 单叶之后标签改从顶栏自己的开头排。 */
         >
-          <PaneLeaf leaf={leaf} host={leaf.id === rootLeafId ? rootHost : leafHost} />
+          <PaneLeaf leaf={leaf} host={leaf.id === rootLeafId ? host : undefined} />
         </div>
       ))}
       {layout.seams.map((seam) => (

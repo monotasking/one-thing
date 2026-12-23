@@ -66,6 +66,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 /**
@@ -626,9 +627,9 @@ async function effectiveOverrideStep(page, record, failures) {
   if (!sessionId) throw new Error('[11] sessions.create 没给出会话 id')
   await rpc(record, 'sessions', 'updateModel', { sessionId, provider: PROVIDER, model: MANUAL })
   await waitFor('Dock 上的「会话总览」瓦就位', () =>
-    page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+    page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
   )
-  await clickTestId(page, 'dock-tile-sessions')
+  await openSidebar(page)
   await waitFor('总览画出这一条会话', () =>
     page.evaluate((id) => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId),
   )
@@ -985,9 +986,9 @@ async function main() {
     // 模型服务不再是一块单独的瓦(`stage/items.ts` 的 PROVIDERS_ITEM_ID 判词):
     // 点设置那块瓦 → 点导航里的模型服务,与 `gate:credential-pool` 同一条路。
     await waitFor('Dock 上的设置瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-settings"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-settings"]'))),
     )
-    await page.evaluate(() => document.querySelector('[data-testid="dock-tile-settings"]').click())
+    await page.evaluate(() => document.querySelector('[data-testid="entry-settings"]').click())
     await waitFor('设置页就位', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-nav-models"]'))),
     )

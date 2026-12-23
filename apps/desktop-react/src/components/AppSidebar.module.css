@@ -1,0 +1,75 @@
+.sidebar {
+  position: relative;
+  flex: none;
+  height: 100%;
+  overflow: clip;
+  background: var(--surface-sidebar);
+  --surface-host: var(--surface-sidebar);
+  --pane-face: var(--surface-sidebar);
+  --strip-face: var(--surface-sidebar);
+  transition: width var(--dur-enter) var(--ease-out);
+}
+
+.sidebar[data-resizing] {
+  transition: none;
+}
+
+.inner {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  flex-direction: column;
+  border-inline-end: var(--bw-1) solid var(--line-1);
+}
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--topbar-h);
+  padding-inline: var(--topbar-lead) var(--sp-3);
+  -webkit-app-region: drag;
+  --icon-btn-xs: var(--chrome-icon-btn);
+  --icon-btn-sm: var(--chrome-icon-btn);
+  --icon-btn-glyph: var(--chrome-icon-glyph);
+  --icon-btn-glyph-xs: var(--chrome-icon-glyph);
+  --icon-btn-ink: var(--chrome-icon-ink);
+}
+
+.head button {
+  -webkit-app-region: no-drag;
+}
+
+.space {
+  flex: 1;
+  min-width: 0;
+}
+
+.sessions {
+  flex: 1;
+  min-height: 0;
+}
+
+.handle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: var(--z-sticky);
+  width: var(--shelf-handle);
+  cursor: col-resize;
+  touch-action: none;
+  transition: background var(--dur) var(--ease);
+}
+
+.handle:hover,
+.sidebar[data-resizing] .handle {
+  background: var(--st-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
+}

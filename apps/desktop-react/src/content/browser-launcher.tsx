@@ -10,38 +10,19 @@ import {
 } from '../data/browser-source'
 import { browserSettingsQuery } from '../data/browser-settings-source'
 import { profileDisplayName } from './settings/BrowserSettings'
-import { findItem } from '../stage/items'
 import { registerStageLauncher } from '../stage/launchers'
-import { nextFloatId } from '../stage/placement'
+import { placeEntryRef } from '../stage/entries'
 import { useStageStore } from '../stage/store'
-import { CENTER_REGION, edgeRegion, floatRegion } from '../workbench/regions'
 import { refId } from '../workbench/kinds'
 import { findLeaf, firstRefOfKindIn, locateRef } from '../workbench/tree'
-import { regionOfLeafIn, regionOfRefIn, useWorkbenchStore } from '../workbench/store'
+import { regionOfLeafIn, useWorkbenchStore } from '../workbench/store'
 import { focusTree } from '../focus/registry'
 import { BROWSER_KIND, browserRef } from './browser/browser-ref'
 import { requestBrowserFocus } from './browser/focus-request'
-import type { PlacementMemory } from '../stage/types'
 import type { ContentRef } from '../workbench/kinds'
 import type { RegionId } from '../workbench/regions'
 
-
 export const BROWSER_ITEM_ID = 'browser'
-
-function regionForLauncher(ref: ContentRef): RegionId {
-  const stage = useStageStore.getState()
-  const memory: PlacementMemory | undefined = stage.memory[BROWSER_ITEM_ID]
-  const wanted = memory ?? findItem(BROWSER_ITEM_ID)?.defaultPlacement
-  if (wanted?.kind === 'edge') return edgeRegion(wanted.side)
-  if (wanted?.kind === 'float') {
-    const already = regionOfRefIn(useWorkbenchStore.getState().regions, refId(ref))
-    if (already?.startsWith('float:')) return already
-    const winId = nextFloatId()
-    useStageStore.getState().ensureFloatRect(winId)
-    return floatRegion(winId)
-  }
-  return CENTER_REGION
-}
 
 export function visibleBrowserRef(): ContentRef | null {
   const workbench = useWorkbenchStore.getState()
@@ -62,9 +43,7 @@ export function placeBrowserTab(
   const ref = browserRef(tabId)
   const activate = opts.activate !== false
   if (activate) requestBrowserFocus(tabId)
-  useStageStore
-    .getState()
-    .placeRef(ref, opts.region ?? regionForLauncher(ref), activate ? {} : { activate: false })
+  placeEntryRef(BROWSER_ITEM_ID, ref, { region: opts.region, ...(activate ? {} : { activate: false }) })
 }
 
 function locateBrowserTab(tabId: string): { region: RegionId; leafId: string; index: number } | null {
@@ -227,7 +206,6 @@ registerStageLauncher(
   BROWSER_ITEM_ID,
   {
     open: () => void summonBrowser(),
-    openIn: (region) => void summonBrowser(region),
     dragRef: visibleBrowserRef,
     residentKind: BROWSER_KIND,
     MenuRows: BrowserLauncherMenuRows,

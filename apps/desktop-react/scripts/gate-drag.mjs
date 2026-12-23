@@ -83,6 +83,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -388,34 +389,6 @@ function firstPairableAt(tabs) {
       && i + 1 < tabs.length
       && !String(tabs[i + 1].id).startsWith('pair:'),
   )
-}
-
-/**
- * 右键一块 Dock 瓦,按菜单文案选一种打开方式(照 `gate-focus.openAsFromDockMenu`)。
- * 走的是**用户真走的那条路**,不去改 store。
- */
-async function openAsFromDockMenu(page, tile, labelRe) {
-  const opened = await page.evaluate((id) => {
-    const el = document.querySelector(`[data-testid="dock-tile-${id}"]`)
-    if (!(el instanceof HTMLElement)) return false
-    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 40 }))
-    return true
-  }, tile)
-  if (!opened) return false
-  await delay(350)
-  const picked = await page.evaluate((source) => {
-    const re = new RegExp(source)
-    const items = Array.from(document.querySelectorAll('[role="menuitemradio"], [role="menuitem"]'))
-    const hit = items.find((el) => re.test(el.textContent ?? ''))
-    if (hit instanceof HTMLElement) {
-      hit.click()
-      return true
-    }
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    return false
-  }, labelRe.source)
-  await delay(600)
-  return picked
 }
 
 async function clickSelector(page, selector) {
@@ -879,7 +852,7 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid^="dock-tile"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid^="entry-"]'))),
     )
 
     /*
@@ -887,12 +860,12 @@ async function main() {
      * 留在它的出厂摆法左架子(W6-a §8)。两块面落进同一条架子就会成为同一条标签
      * 条的两格,后面那一格 `content-visibility: hidden` —— 行拖不起来。
      */
-    await openAsFromDockMenu(page, 'sessions', /^(Float|浮窗)$/)
+    await openSidebar(page)
     await waitFor('总览画出那一行', () =>
       page.evaluate((id) => Boolean(document.querySelector(`[data-session-id="${id}"]`)), sessionId),
     )
     await clickSelector(page, `[data-testid="session-row-${sessionId}"]`)
-    await clickSelector(page, '[data-testid="dock-tile-files"]')
+    await clickSelector(page, '[data-testid="entry-files"]')
     await waitFor('文件树画出行', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-file-path]'))),
     )
@@ -1023,7 +996,7 @@ async function main() {
       else assert(false, '文件行量得到')
 
       // 总览是一扇浮窗,前面那一趟可能把它挤到了后面 —— 点一下瓦把它叫回前台。
-      await clickSelector(page, '[data-testid="dock-tile-sessions"]')
+      await openSidebar(page)
       await delay(500)
       await waitFor('总览就位', () =>
         page.evaluate(() => Boolean(document.querySelector('[data-session-id]'))),
@@ -1906,9 +1879,9 @@ async function main() {
     /* ══ 场景 ⑦:拒绝态 —— 光标、理由、弹回 ═══════════════════════════ */
     scenario('拒绝区:not-allowed 光标 + 一句理由;松手弹回,树一个字不变')
     {
-      const dock = await centerOf(page, '[data-dock="strip"]')
+      const dock = await centerOf(page, '[data-testid="app-sidebar"]')
       const row = await centerOf(page, `[data-file-path="${path.join(cwd, 'beta.ts')}"]`)
-      assert(Boolean(dock && row), 'Dock 与文件行都量得到', JSON.stringify(dock?.rect))
+      assert(Boolean(dock && row), '左侧栏与文件行都量得到', JSON.stringify(dock?.rect))
       if (dock && row) {
         const before = await treeShape(page)
         const seen = await stroke(cdp, row, dock, { steps: 12, holdMs: 160, sample: () => feedbackNow(page) })
@@ -1968,7 +1941,7 @@ async function main() {
       )
       let row = await centerOf(page, '[data-session-id]:not([aria-selected="true"])')
       if (!row) {
-        await clickSelector(page, '[data-testid="dock-tile-sessions"]')
+        await openSidebar(page)
         await delay(500)
         row = await centerOf(page, '[data-session-id]:not([aria-selected="true"])')
       }
@@ -2215,7 +2188,7 @@ async function main() {
       const REFUSE_RE = /中央区要留一格|The center must keep one tab/
 
       // 总览可能被前面几场挤到后面 —— 点一下瓦把它叫回前台(与场景 ① 同一句)。
-      await clickSelector(page, '[data-testid="dock-tile-sessions"]')
+      await openSidebar(page)
       await delay(500)
       const shelf = await shelfStrip(page, 'left')
       const row = await centerOf(page, '[data-session-id]:not([aria-selected="true"])')

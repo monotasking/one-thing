@@ -16,29 +16,15 @@
 }
 
 .sideLeft {
-  --surface-shelf: var(--surface-sidebar);
   grid-area: shelfLeft;
   border-right-width: 1px;
-}
-.sideLeft [data-pane-chrome] {
-  padding-inline-start: var(--topbar-lead);
-  -webkit-app-region: drag;
-  box-shadow: none;
-}
-.sideLeft [data-pane-chrome] button {
-  -webkit-app-region: no-drag;
 }
 
 .sideRight {
   grid-area: shelfRight;
   border-left-width: 1px;
 }
-.sideRight [data-pane-chrome] {
-  -webkit-app-region: drag;
-}
-.sideRight [data-pane-chrome] button {
-  -webkit-app-region: no-drag;
-}
+
 .sideBottom {
   width: 100%;
   min-height: var(--shelf-min);
@@ -54,57 +40,16 @@
 .collapsed {
   min-width: 0;
   min-height: 0;
-}
-.railHidden {
   border-width: 0;
 }
+
 .dragging {
   transition: none;
 }
 .flashing {
   animation: var(--kf-shelf-flash) calc(var(--dur-flash) / 2) var(--ease) 2;
 }
-.rail {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-sticky);
-  width: 100%;
-  height: 100%;
-  background: var(--surface-shelf);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity var(--dur-enter) var(--ease-out),
-    background var(--dur) var(--ease);
-}
 
-.collapsed .rail {
-  opacity: 1;
-  pointer-events: auto;
-  transition:
-    opacity var(--dur-enter) var(--ease-out) calc(var(--dur-enter) / 2),
-    background var(--dur) var(--ease);
-}
-
-.rail:hover {
-  background: var(--st-hover);
-}
-.railIcon {
-  width: 12px;
-  height: 12px;
-  color: var(--text-3);
-  transition: color var(--dur) var(--ease);
-}
-
-.rail {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rail:hover .railIcon {
-  color: var(--text-1);
-}
 .handle {
   position: absolute;
   z-index: var(--z-sticky);
@@ -148,9 +93,7 @@
   flex-direction: column;
   opacity: 1;
   visibility: visible;
-  transition:
-    opacity var(--dur-enter) var(--ease-out),
-    visibility var(--dur-enter);
+  transition: opacity var(--dur-enter) var(--ease-out);
 }
 .bodyHidden {
   opacity: 0;
@@ -165,8 +108,6 @@
   .sideLeft,
   .sideRight,
   .sideBottom,
-  .body,
-  .rail,
-  .collapsed .rail { transition: none; }
+  .body { transition: none; }
   .flashing { animation: none; }
 }

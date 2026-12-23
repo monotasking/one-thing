@@ -100,6 +100,7 @@ import electronBinary from 'electron'
 import { fakeProviderAiSettings, FAKE_PROVIDER_ENV } from '../../../scripts/lib/gate-fake-provider.mjs'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
 import { decodePng } from './lib/png.mjs'
+import { closeSidebar, openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -1459,7 +1460,7 @@ async function main() {
       const rowShown = () => page.evaluate((id) =>
         Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId)
       for (let n = 0; n < 3 && !(await rowShown()); n += 1) {
-        await clickTestId('dock-tile-sessions').catch(() => undefined)
+        await openSidebar(page)
         await delay(600)
       }
       await waitFor('总览画出那一行', rowShown)
@@ -1474,17 +1475,8 @@ async function main() {
         }, 180_000)
         console.log(`      起底 ${waitFor.lastMs}ms`)
       }
-      /* 收掉总览那架子(判据拿结果:哪一下之后聊天列更宽就留哪一下)。 */
-      const chatW = () => page.evaluate(() => {
-        const s = window.__tmLeaf().querySelector('[data-testid="chat-stream"]')
-        return s ? Math.round(s.getBoundingClientRect().width) : 0
-      })
-      const before = await chatW()
-      await clickTestId('dock-tile-sessions').catch(() => undefined)
+      await closeSidebar(page)
       await delay(700)
-      const after = await chatW()
-      if (after < before) { await clickTestId('dock-tile-sessions').catch(() => undefined); await delay(700) }
-      console.log(`      聊天列宽:${before} → ${Math.max(before, after)}px`)
       const rowsNow = () => page.evaluate(() => {
         const s = window.__tmLeaf().querySelector('[data-testid="chat-stream"]')
         return s?.firstElementChild?.children.length ?? 0

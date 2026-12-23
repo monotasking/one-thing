@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, within } from '@testing-library/react'
 import { AppShell } from '../AppShell'
 import { useStageStore } from '../../stage/store'
 import { initialStageState } from '../../stage/transitions'
@@ -26,18 +26,19 @@ beforeEach(() => {
 })
 
 describe('架子里装得下瓦以外的东西', () => {
-  it('一个文件与一块瓦并排坐在同一条 tab 条上', () => {
+  it('一个文件与一块瓦坐在同一条架子里,一次只露一项、不排标签', () => {
     render(<AppShell />)
     openOnEdge('files', 'right')
     act(() => useWorkbenchStore.getState().openRef(fileRef('/repo/a.ts'), { region: 'edge:right' }))
 
     const tabs = leavesOf(treeOf('edge:right')).flatMap((leaf) => leaf.tabs.map(refId))
     expect(tabs).toEqual(['panel:files', 'file:/repo/a.ts'])
-    const shelf = shelfOf('right')!
-    expect(within(shelf as HTMLElement).getAllByRole('tab')).toHaveLength(2)
+    const shelf = shelfOf('right') as HTMLElement
+    expect(within(shelf).queryAllByRole('tab')).toHaveLength(0)
+    expect(within(shelf).getByTestId('panel-more')).toBeTruthy()
   })
 
-  it('**投影只报瓦**:文件不进 `shelves[side].tabs`(那张表说的是 Dock 上那些瓦)', () => {
+  it('**投影只报瓦**:文件不进 `shelves[side].tabs`(那张表说的是入口那些瓦)', () => {
     render(<AppShell />)
     openOnEdge('files', 'right')
     act(() => useWorkbenchStore.getState().openRef(fileRef('/repo/a.ts'), { region: 'edge:right' }))
@@ -69,7 +70,7 @@ describe('架子里分得了屏', () => {
     openOnEdge('diff', 'right')
     expect(layerOf('panel:files')).toBe(kept)
 
-    act(() => useStageStore.getState().closeToDock('diff'))
+    act(() => useStageStore.getState().closeItem('diff'))
     expect(layerOf('panel:files')).toBe(kept)
 
     act(() => useStageStore.getState().activateShelfTab('right', 'files'))
@@ -110,32 +111,6 @@ describe('隐藏的标签按区域分', () => {
     expect(hiddenInRegion(hidden, 'center').map((e) => refId(e.ref))).toEqual([
       'file:/repo/center.ts',
     ])
-  })
-
-  it('屏幕上:右架子那格 ⋯ 里只有本区域那一行', () => {
-    render(<AppShell />)
-    openOnEdge('files', 'right')
-    act(() => {
-      const wb = useWorkbenchStore.getState()
-      wb.openRef(fileRef('/repo/shelf.ts'), { region: 'edge:right' })
-      wb.openRef(fileRef('/repo/center.ts'), { region: 'center' })
-    })
-    act(() => {
-      const wb = useWorkbenchStore.getState()
-      const leaf = leavesOf(wb.regions['edge:right'])[0]
-      wb.hideTab(leaf.id, leaf.tabs.findIndex((tab) => tab.kind === 'file'))
-    })
-    act(() => {
-      const wb = useWorkbenchStore.getState()
-      const center = leavesOf(wb.regions.center)[0]
-      wb.hideTab(center.id, center.tabs.findIndex((tab) => tab.kind === 'file'))
-    })
-
-    const shelf = shelfOf('right') as HTMLElement
-    act(() => within(shelf).getByLabelText('隐藏的标签').click())
-    const menu = screen.getByRole('menu', { name: '隐藏的标签' })
-    expect(within(menu).getByText('shelf.ts')).toBeTruthy()
-    expect(within(menu).queryByText('center.ts')).toBeNull()
   })
 })
 

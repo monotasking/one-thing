@@ -6,7 +6,6 @@ import { useWorkbenchStore } from '../../workbench/store'
 import {
   CENTER_MIN_H,
   CENTER_MIN_W,
-  SHELF_RAIL,
   centerRectOf,
   initialStageState,
   reclampAll,
@@ -64,7 +63,7 @@ afterEach(() => {
 
 describe('拒绝要说话 —— 唯一产地是 store.land(裁定 3)', () => {
   /**
-   * 反证:把 `store.stageToEdge` / `floatToEdge` 那两句 `land(...)` 换回
+   * 反证:把 `store.openAs` 那一句 `land(...)` 换回
    * 光秃秃的 `orchestrate(() => P.placeAs(…))` → 这两条当场红,而真机上的样子
    * 正是「点了菜单里那一行,什么都没发生」。
    */
@@ -74,7 +73,7 @@ describe('拒绝要说话 —— 唯一产地是 store.land(裁定 3)', () => {
       placements: { files: { kind: 'stage' } },
       shelves: shelvesWith({ left: 400 }),
     })
-    useStageStore.getState().stageToEdge('right')
+    useStageStore.getState().openAs('files', { kind: 'edge', side: 'right' })
     // 拒绝 = **一格状态都不写**:它还在舞台上,右架子还是空的。
     expect(useStageStore.getState().stageId).toBe('files')
     expect(useStageStore.getState().shelves.right.tabs).toEqual([])
@@ -87,14 +86,14 @@ describe('拒绝要说话 —— 唯一产地是 store.land(裁定 3)', () => {
       placements: { files: { kind: 'float' } },
       shelves: shelvesWith({ left: 400 }),
     })
-    useStageStore.getState().floatToEdge('files', 'right')
+    useStageStore.getState().openAs('files', { kind: 'edge', side: 'right' })
     expect(useStageStore.getState().placements.files?.kind).toBe('float')
     expect(liveText()).toBe(t('stage.shelfNoRoom', { side: t('drag.sideRight') }))
   })
 
   it('摆得下的时候不说话 —— 播报只在拒绝那一格上', () => {
     seedStage({ placements: { files: { kind: 'stage' } } })
-    useStageStore.getState().stageToEdge('right')
+    useStageStore.getState().openAs('files', { kind: 'edge', side: 'right' })
     expect(useStageStore.getState().shelves.right.tabs).toEqual(['files'])
     expect(liveText()).toBe('')
   })
@@ -138,7 +137,7 @@ describe('中央区最小身量优先:装不下就把架子收成细梁(修一�
     expect(center.bottom - center.top).toBeGreaterThanOrEqual(CENTER_MIN_H)
     // 让位的那条是**最后钉的**(下),而且它是被收成细梁、不是被删掉。
     expect(next.shelves.bottom.collapsed).toBe(true)
-    expect(shelfExtentOf(next.shelves.bottom)).toBe(SHELF_RAIL)
+    expect(shelfExtentOf(next.shelves.bottom)).toBe(0)
     expect(next.shelves.bottom.tabs).toEqual(['bottom'])
   })
 
@@ -149,5 +148,35 @@ describe('中央区最小身量优先:装不下就把架子收成细梁(修一�
       shelfNailOrder: ['left', 'bottom'] as ShelfSide[],
     } as StageState
     expect(reclampAll(state, { w: 1920, h: 1200 })).toBe(state)
+  })
+})
+
+describe('窗口缩窄再拉宽:用户拖出来的宽度原样回来', () => {
+  const WIDE = { w: 1600, h: 1000 }
+  const NARROW = { w: 1000, h: 1000 }
+
+  it('架子缩窗时变窄,拉回去逐字回到原来的宽度', () => {
+    const state = {
+      ...initialStageState,
+      sidebar: { width: 256, collapsed: false },
+      shelves: shelvesWith({ right: 480 }),
+      shelfNailOrder: ['right'] as ShelfSide[],
+    } as StageState
+    const squeezed = reclampAll(state, NARROW)
+    expect(squeezed.shelves.right.collapsed).toBe(false)
+    expect(squeezed.shelves.right.thickness).toBeLessThan(480)
+    const back = reclampAll(squeezed, WIDE)
+    expect(back.shelves.right.thickness).toBe(480)
+    expect(back.shelves.right.wantedThickness).toBeUndefined()
+  })
+
+  it('左侧栏同样回到原来的宽度', () => {
+    const state = {
+      ...initialStageState,
+      sidebar: { width: 400, collapsed: false },
+    } as StageState
+    const squeezed = reclampAll(state, { w: 700, h: 1000 })
+    expect(squeezed.sidebar.width).toBeLessThan(400)
+    expect(reclampAll(squeezed, WIDE).sidebar.width).toBe(400)
   })
 })

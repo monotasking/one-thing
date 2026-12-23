@@ -85,6 +85,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { closeSidebar, openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -1149,7 +1150,7 @@ async function runTwoLeafCell({ record, page, kind }) {
     page.evaluate((sid) => Boolean(document.querySelector(`[data-testid="session-row-${sid}"]`)), id)
   const showOverview = async (id) => {
     for (let attempt = 0; attempt < 3 && !(await rowShown(id)); attempt += 1) {
-      await clickTestId(page, 'dock-tile-sessions')
+      await openSidebar(page)
       await delay(500)
     }
     await waitFor('总览画出那一行', () => rowShown(id))
@@ -1178,7 +1179,7 @@ async function runTwoLeafCell({ record, page, kind }) {
   })
   if (!split) throw new Error('会话行右键菜单里没有「在右侧」那一项')
   await delay(700)
-  await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+  await closeSidebar(page)
   await delay(400)
   /*
    * **W6-a:两条会话落在同一条标签条上**(单叶政策,设计 §2.1)。被测的那件事
@@ -1233,7 +1234,7 @@ async function runTwoLeafCell({ record, page, kind }) {
   // ③ 刷新 → 树回到出厂一片叶 → 各自冷加载一遍。
   await page.reload()
   await waitFor('刷新后 Dock 就位', () =>
-    page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+    page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
   )
   await enter(a)
   await waitFor('刷新后 A 的 assistant 消息回来', () =>
@@ -1290,7 +1291,7 @@ async function runCell({ record, page, kind, piece, index }) {
       sessionId,
     )
     if (there) break
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await delay(500)
   }
   await waitFor('总览画出那一行', () =>
@@ -1359,7 +1360,7 @@ async function runCell({ record, page, kind, piece, index }) {
     if (!lateOpen || reopened) return
     reopened = true
     await page.evaluate(() => { window.__reopenAt = performance.now() })
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await delay(300)
     await clickTestId(page, `session-row-${sessionId}`)
     await page.evaluate(() => { window.__reopenDoneAt = performance.now() })
@@ -1452,9 +1453,9 @@ async function runCell({ record, page, kind, piece, index }) {
    */
   await page.reload()
   await waitFor('刷新后 Dock 就位', () =>
-    page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+    page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
   )
-  await clickTestId(page, 'dock-tile-sessions')
+  await openSidebar(page)
   await waitFor('刷新后总览画出那一行', () =>
     page.evaluate(id => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId),
   )
@@ -2120,7 +2121,7 @@ async function runCase(kind, owner = 'server') {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
 
     // 同一台应用跑完这条素材的全部粒度 —— 每格一条新会话,省掉冷启的那几秒。

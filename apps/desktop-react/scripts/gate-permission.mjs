@@ -45,6 +45,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { AxeBuilder } from '@axe-core/playwright'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -343,7 +344,7 @@ async function main() {
       const value = await page.evaluate(() => window.__d0 ?? null)
       return value && value.rpcOk ? value : undefined
     })
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await waitFor('总览画出那一行', () =>
       page.evaluate(
         (id) => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)),
@@ -404,7 +405,7 @@ async function main() {
     assert((await readCard(page)) === null, '⑨ 同一个应用 × 同一类效果,第二次不再弹卡')
 
     console.log('\n[6/6] 设置页「已授权」里有它,撤销之后又弹卡')
-    await clickTestId(page, 'dock-tile-settings')
+    await clickTestId(page, 'entry-settings')
     const rows = await waitFor('账页画出来', () =>
       page.evaluate(() => {
         const list = [...document.querySelectorAll('[data-grant-id]')]

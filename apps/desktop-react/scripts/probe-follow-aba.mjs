@@ -17,6 +17,7 @@ import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { createServer } from 'vite'
 import { fakeProviderAiSettings, FAKE_PROVIDER_ENV } from '../../../scripts/lib/gate-fake-provider.mjs'
+import { closeSidebar, openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -257,11 +258,11 @@ async function runLane(name, enabled) {
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
     await waitFor('renderer RPC', () => page.evaluate(() => window.__d0?.rpcOk))
     const click = id => page.evaluate(value => { const el = document.querySelector(`[data-testid="${value}"]`); el?.click(); return Boolean(el) }, id)
-    await click('dock-tile-sessions')
+    await openSidebar(page)
     await waitFor('session row', () => page.evaluate(id => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId))
     await click(`session-row-${sessionId}`)
     await waitFor('stream', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="chat-stream"]'))))
-    await click('dock-tile-sessions')
+    await closeSidebar(page)
     await delay(500)
     const environment = await page.evaluate(() => ({ dpr: devicePixelRatio, width: innerWidth, height: innerHeight,
       rootFont: getComputedStyle(document.documentElement).fontSize,

@@ -14,16 +14,16 @@ beforeEach(() => {
   useToastHub.setState({ toasts: [], folded: 0 })
 })
 
-const dot = () => screen.queryByTestId('dock-unread')
-const tile = () => screen.getByTestId(`dock-tile-${NOTIFICATIONS_ITEM_ID}`)
+const tile = () => screen.getByTestId(`entry-${NOTIFICATIONS_ITEM_ID}`)
+const dot = () => tile().querySelector('[data-entry-dot]')
 
-describe('Dock 上的未读点', () => {
+describe('入口上的未读点', () => {
   it('没有通知时不画点', () => {
     render(<AppShell />)
     expect(dot()).toBe(null)
   })
 
-  it('来一条就亮;点开那块瓦(面板到场)就灭', () => {
+  it('来一条就亮;点开那个入口(面板到场)就灭', () => {
     render(<AppShell />)
     act(() => void notify({ level: 'warn', title: '没连上 core', source: 'platform.connection' }))
     expect(dot()).toBeTruthy()

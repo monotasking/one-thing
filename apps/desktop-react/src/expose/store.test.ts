@@ -6,7 +6,6 @@ import { DEFAULT_SPACE_ID } from '../workspace/types'
 import { useStageStore } from '../stage/store'
 import { initialStageState } from '../stage/transitions'
 import { initialExposeState } from './transitions'
-import { SESSIONS_ITEM_ID } from '../stage/items'
 import { seedSessionsSource } from '../data/__fixtures__/sessions'
 import { CENTER_REGION } from '../workbench/regions'
 import { useWorkbenchStore } from '../workbench/store'
@@ -22,7 +21,7 @@ import { refIdsOf } from '../workbench/tree'
  * 分岔判据只活在 store 壳的 enterSession 里(纯函数仍不认识 Placement),
  * 这组测试钉的就是那一个分岔:修前「钉住仍被收」那条必红。
  */
-describe('enterSession × 形态:瞬态收、钉住留', () => {
+describe('进会话', () => {
   beforeEach(() => {
     useStageStore.setState({ ...initialStageState })
     useExposeStore.setState({ ...initialExposeState, view: { mode: 'overview' } })
@@ -30,10 +29,10 @@ describe('enterSession × 形态:瞬态收、钉住留', () => {
     seedSessionsSource()
   })
 
-  it('钉在边上(edge):进会话后这块面留在原地,不收回 Dock', () => {
-    useStageStore.getState().openAs(SESSIONS_ITEM_ID, { kind: 'edge', side: 'left' })
+  it('会话落进中央区,左栏不动', () => {
+    const sidebar = useStageStore.getState().sidebar
     useExposeStore.getState().enterSession('os-expose')
-    expect(useStageStore.getState().placements[SESSIONS_ITEM_ID]).toEqual({ kind: 'edge', side: 'left' })
+    expect(useStageStore.getState().sidebar).toEqual(sidebar)
     /*
      * **W5-b:「进了哪条会话」看的是树,不是那一格字段**(裁定 3)。
      * `currentSessionId` 成了投影,它的写者是 `content/session-projection.ts`
@@ -43,18 +42,6 @@ describe('enterSession × 形态:瞬态收、钉住留', () => {
     expect(refIdsOf(useWorkbenchStore.getState().regions[CENTER_REGION])).toContain(
       'session:os-expose',
     )
-  })
-
-  it('舞台(stage):进会话后照旧收回 Dock —— 瞬态形的旧语义一字不变', () => {
-    useStageStore.getState().openAs(SESSIONS_ITEM_ID, { kind: 'stage' })
-    useExposeStore.getState().enterSession('os-expose')
-    expect(SESSIONS_ITEM_ID in useStageStore.getState().placements).toBe(false)
-  })
-
-  it('浮窗(float):同瞬态口径,进会话收回 Dock', () => {
-    useStageStore.getState().openAs(SESSIONS_ITEM_ID, { kind: 'float' })
-    useExposeStore.getState().enterSession('os-expose')
-    expect(SESSIONS_ITEM_ID in useStageStore.getState().placements).toBe(false)
   })
 })
 

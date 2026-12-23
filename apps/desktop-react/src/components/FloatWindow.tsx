@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useStageStore } from '../stage/store'
-import { clampFloatRect, resizeFrom, snapSideAt } from '../stage/transitions'
-import { panelIdOf } from '../stage/panel-ref'
+import { clampFloatRect, resizeFrom, sidebarExtentOf, snapSideAt } from '../stage/transitions'
 import { setSnapSide } from './snap-hint'
 import { occludedByFull, useWorkbenchStore } from '../workbench/store'
 import { floatRegion } from '../workbench/regions'
 import { edgeBandOf } from '../workbench/drop'
+import { dropAreaRect } from '../workbench/drop-geometry'
 import { placeOnEdge } from '../workbench/drop-commit'
 import { PaneTree } from '../workbench/PaneTree'
 import { contentKindOf, refId } from '../workbench/kinds'
@@ -15,12 +15,8 @@ import { leavesOf } from '../workbench/tree'
 import { useLiveTitleStore } from '../stage/live-title'
 import { FocusScope } from '../focus/FocusScope'
 import { useT } from '../i18n'
-import { MenuItem, MenuSeparator, Submenu } from '../ui/Menu'
-import { IconButton } from '../ui/IconButton'
 import { PointerTrack } from '../ui/drag'
-import { X } from './icons'
 import { exitMs } from './motion'
-import { SHELF_SIDE_CHOICES } from '../stage/types'
 import type { PaneHostChrome } from '../workbench/PaneLeaf'
 import type { PaneNode } from '../workbench/tree'
 import type { FloatRect, ShelfSide } from '../stage/types'
@@ -53,7 +49,6 @@ function FloatWindow({ id, order, leaving }: WindowProps) {
   const focusFloat = useStageStore((st) => st.focusFloat)
   const moveFloat = useStageStore((st) => st.moveFloat)
   const resizeFloat = useStageStore((st) => st.resizeFloat)
-  const openAs = useStageStore((st) => st.openAs)
   const floatWindowToEdge = useStageStore((st) => st.floatWindowToEdge)
   const closeFloat = useStageStore((st) => st.closeFloat)
   const titles = useLiveTitleStore((st) => st.titles)
@@ -66,8 +61,6 @@ function FloatWindow({ id, order, leaving }: WindowProps) {
   const shownTree = tree ?? (leaving ? lastTree.current : undefined)
   const rect = live ?? stored
   const title = useMemo(() => activeTitleOf(shownTree, titles) ?? t('float.window'), [shownTree, titles, t])
-  const activeItemId = useMemo(() => activeItemOf(shownTree), [shownTree])
-
   const begin = useCallback(
     (e: ReactPointerEvent<HTMLElement>, dir: ResizeDir | null) => {
       if (e.button !== 0 || !rect) return
@@ -78,7 +71,8 @@ function FloatWindow({ id, order, leaving }: WindowProps) {
       const startX = e.clientX
       const startY = e.clientY
       const vp = { w: window.innerWidth, h: window.innerHeight }
-      const win = { left: 0, top: 0, width: vp.w, height: vp.h }
+      const win = dropAreaRect()
+      const inset = sidebarExtentOf(useStageStore.getState().sidebar)
       let landing: ShelfSide | null = null
 
       const clearLive = () => {
@@ -98,7 +92,7 @@ function FloatWindow({ id, order, leaving }: WindowProps) {
           liveRef.current = next
           setLive(next)
           if (dir) return
-          landing = snapSideAt({ x: ev.clientX, y: ev.clientY }, vp, (side) => edgeBandOf(side, win))
+          landing = snapSideAt({ x: ev.clientX, y: ev.clientY }, vp, (side) => edgeBandOf(side, win), inset)
           setSnapSide(landing)
         },
         end: () => {
@@ -128,48 +122,19 @@ function FloatWindow({ id, order, leaving }: WindowProps) {
   )
 
   const host = useMemo<PaneHostChrome>(
-    () => ({
-      onChromePointerDown,
-      actions: (
-        <IconButton
-          icon={X}
-          size="md"
-          label={t('float.close')}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => closeFloat(id)}
-        />
-      ),
-      menuRows: (
-        <>
-          <MenuSeparator />
-          <Submenu label={t('stage.pinToEdge')}>
-            {SHELF_SIDE_CHOICES.map((c) => (
-              <MenuItem key={c.value} onClick={() => floatWindowToEdge(id, c.value)}>
-                {t(c.labelKey)}
-              </MenuItem>
-            ))}
-          </Submenu>
-          <MenuItem
-            disabled={activeItemId === null}
-            onClick={() => activeItemId && openAs(activeItemId, { kind: 'stage' })}
-          >
-            {t('float.toStage')}
-          </MenuItem>
-        </>
-      ),
-    }),
-    [onChromePointerDown, t, activeItemId, openAs, closeFloat, floatWindowToEdge, id],
+    () => ({ onChromePointerDown, panel: { hide: () => closeFloat(id), hideLook: 'close' } }),
+    [onChromePointerDown, closeFloat, id],
   )
 
   if (!shownTree || !rect) return null
   const multi = leafCount(shownTree) > 1
 
   return (
-    <FocusScope scope="float-layer" owner={id} inert={occluded}>
+    <FocusScope scope="float-layer" owner={id} inert={occluded || leaving}>
       {({ scopeProps }) => (
         <section
           {...scopeProps}
-          inert={occluded || undefined}
+          inert={occluded || leaving || undefined}
           className={leaving ? `${s.win} ${s.leaving}` : s.win}
           style={{
             left: `${rect.x}px`,
@@ -219,12 +184,6 @@ function activeTitleOf(
   const ref = leaf?.tabs[leaf.active]
   if (!ref) return null
   return titles[refId(ref)]?.text ?? contentKindOf(ref.kind)?.title(ref).text ?? ref.key
-}
-
-function activeItemOf(tree: PaneNode | undefined): string | null {
-  const leaf = tree ? leavesOf(tree)[0] : null
-  const ref = leaf?.tabs[leaf.active]
-  return ref ? panelIdOf(ref) : null
 }
 
 export function FloatLayer() {

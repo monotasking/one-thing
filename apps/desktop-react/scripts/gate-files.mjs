@@ -55,6 +55,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { openFileOpenModeSubmenu } from './lib/file-open-mode-menu.mjs'
+import { openSidebar, pressEntry } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -310,17 +311,17 @@ async function main() {
     // 「当前会话」是 expose store 的事实(根目录判据的第一半),所以这里**点进去**,
     // 不去改 store —— 门要走用户真正走的那条路。
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
-    await clickSelector(page, '[data-testid="dock-tile-sessions"]')
+    await openSidebar(page)
     await waitFor('总览画出那一行', () =>
       page.evaluate(id => Boolean(document.querySelector(`[data-session-id="${id}"]`)), sessionId),
     )
     await clickSelector(page, `[data-testid="session-row-${sessionId}"]`)
     await waitFor('文件瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-files"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-files"]'))),
     )
-    await clickSelector(page, '[data-testid="dock-tile-files"]')
+    await clickSelector(page, '[data-testid="entry-files"]')
 
     const shownRoot = await waitFor('文件面板画出面包屑路径', async () => {
       // 取 data-root 而不是 textContent:面包屑的中段会折成 `…`(理由见文件头)。
@@ -756,7 +757,7 @@ async function main() {
                  : 'panel',
            text: viewer.querySelector('[data-testid="viewer-body"]')?.textContent ?? '',
            leafChromeTab: (
-             chrome?.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? ''
+             chrome?.querySelector('[role="tab"][aria-selected="true"], [data-testid="panel-title"]')?.textContent ?? ''
            ).trim(),
          }
        })
@@ -896,7 +897,7 @@ async function main() {
       page.evaluate(() => !document.querySelector('[data-testid="files-detail"]')),
     )
 
-    await clickSelector(page, '[data-testid="dock-tile-search"]')
+    await pressEntry(page, 'search')
     await waitFor('检索面板就位', () =>
       page.evaluate(() =>
         Boolean(document.querySelector('[data-testid="search-panel"] input')),
@@ -949,7 +950,7 @@ async function main() {
     })
     await page.reload()
     await waitFor('重载之后壳回来了', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
     /*
      * 重载把「当前会话」清了(它不跨启动持久化 —— 判词在 expose 那一槽的
@@ -962,7 +963,7 @@ async function main() {
         sessionId,
       )
       if (there) break
-      await clickSelector(page, '[data-testid="dock-tile-sessions"]').catch(() => undefined)
+      await openSidebar(page).catch(() => undefined)
       await delay(500)
     }
     await clickSelector(page, `[data-testid="session-row-${sessionId}"]`)
@@ -972,7 +973,7 @@ async function main() {
         () => document.querySelector('[data-testid="files-root"]')?.getAttribute('data-root') ?? null,
       )
       if (at === cwd) return true
-      await clickSelector(page, '[data-testid="dock-tile-files"]').catch(() => undefined)
+      await clickSelector(page, '[data-testid="entry-files"]').catch(() => undefined)
       await delay(500)
       return false
     })
@@ -1037,13 +1038,13 @@ async function main() {
     await page.screenshot({ path: path.join(shotDir, 'w6a-tabs.png') })
 
     // ③ 目录那块瓦:点它 = 在**左架子**开一格,标签上写的是目录名。
-    await clickSelector(page, '[data-testid="dock-tile-files"]')
+    await clickSelector(page, '[data-testid="entry-files"]')
     await delay(600)
     const dirTab = await waitFor('目录面板落在左架子上', async () => {
       const read = await page.evaluate(() => {
         const shelf = document.querySelector('[data-pane-region="edge:left"]')
         if (!shelf) return null
-        const tab = shelf.querySelector('[role="tab"][aria-selected="true"]')
+        const tab = shelf.querySelector('[data-testid="panel-title"]')
         return { text: (tab?.textContent ?? '').trim(), hasPanel: Boolean(shelf.querySelector('[data-testid="files-panel"]')) }
       })
       return read && read.hasPanel && read.text ? read : undefined
@@ -1073,7 +1074,7 @@ async function main() {
      */
     const dirsDir = path.join(cwd, 'docs')
     await page.evaluate(() => {
-      const tile = document.querySelector('[data-testid="dock-tile-files"]')
+      const tile = document.querySelector('[data-testid="entry-files"]')
       if (tile instanceof HTMLElement) {
         const box = tile.getBoundingClientRect()
         tile.dispatchEvent(
@@ -1128,7 +1129,7 @@ async function main() {
         const shelf = document.querySelector('[data-pane-region="edge:left"]')
         if (!shelf) return null
         return {
-          tabs: Array.from(shelf.querySelectorAll('[role="tab"]')).map(el =>
+          tabs: Array.from(shelf.querySelectorAll('[role="tab"], [data-testid="panel-title"]')).map(el =>
             (el.textContent ?? '').trim(),
           ),
           dialogGone: !document.querySelector('[data-testid="open-dir-input"]'),

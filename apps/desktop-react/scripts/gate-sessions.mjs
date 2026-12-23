@@ -43,6 +43,7 @@ import { fileURLToPath } from 'node:url'
 import { AxeBuilder } from '@axe-core/playwright'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { closeSidebar, openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -296,7 +297,7 @@ const READ = () => {
     return r.width > 0 && r.height > 0
   }
   const root = document.querySelector('[data-focus-scope="expose"]')
-  const shelf = document.querySelector('[data-shelf="left"]')
+  const shelf = document.querySelector('[data-testid="app-sidebar"]')
   const rows = [...(root?.querySelectorAll('[data-session-id][data-depth="0"]') ?? [])]
   const firstTitle = rows[0]?.querySelector('span')
   return {
@@ -355,7 +356,7 @@ const read = (page) => page.evaluate(READ)
  */
 const minInkLeft = (page) =>
   page.evaluate(() => {
-    const shelf = document.querySelector('[data-shelf="left"]')
+    const shelf = document.querySelector('[data-testid="app-sidebar"]')
     if (!shelf) return { error: '左架子不在 DOM 里' }
     const clip = shelf.getBoundingClientRect()
     const PAINTS = new Set(['SVG', 'IMG', 'CANVAS', 'INPUT', 'TEXTAREA', 'MARK'])
@@ -473,7 +474,7 @@ const minInkLeft = (page) =>
       const r = el.getBoundingClientRect()
       return r.height > 0 && r.top >= clip.top && r.bottom <= clip.bottom
     }).length
-    const stripSvg = shelf.querySelector('[role="tablist"] [role="tab"] svg')
+    const stripSvg = shelf.querySelector('[data-testid="sidebar-head"] button svg')
     const stripRect = stripSvg?.getBoundingClientRect() ?? null
     const scroll = shelf.querySelector('[data-testid="expose-overview-scroll"]')
     const scrollSt = scroll ? getComputedStyle(scroll) : null
@@ -526,45 +527,6 @@ async function clickAt(cdp, at) {
   await delay(320)
 }
 
-/** 点一块 Dock 瓦(与用户点它逐字同一条路:`Dock.tsx` 的 onClick)。 */
-async function clickTile(page, id) {
-  const ok = await page.evaluate((tile) => {
-    const el = document.querySelector(`[data-testid="dock-tile-${tile}"]`)
-    if (!(el instanceof HTMLElement)) return false
-    el.click()
-    return true
-  }, id)
-  if (!ok) throw new Error(`Dock 上没有这块瓦:${id}`)
-  await delay(700)
-}
-
-/** Dock 瓦右键 → 菜单里点那一行(落点单选走它)。 */
-async function pickFromTileMenu(page, id, labelRe) {
-  const opened = await page.evaluate((tile) => {
-    const el = document.querySelector(`[data-testid="dock-tile-${tile}"]`)
-    if (!(el instanceof HTMLElement)) return false
-    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 60 }))
-    return true
-  }, id)
-  if (!opened) throw new Error(`Dock 上没有这块瓦:${id}`)
-  await delay(350)
-  const picked = await page.evaluate((source) => {
-    const re = new RegExp(source)
-    const rows = Array.from(
-      document.querySelectorAll('[role="menu"] [role="menuitemradio"], [role="menu"] [role="menuitem"]'),
-    )
-    const hit = rows.find((el) => re.test((el.textContent ?? '').trim()))
-    if (hit instanceof HTMLElement) {
-      hit.click()
-      return true
-    }
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    return false
-  }, labelRe.source)
-  await delay(800)
-  return picked
-}
-
 /**
  * 把左架子的厚度拖到 `want`(真手势:按那根厚度杆,逐步走到位,松手)。
  * 与 `gate-squeeze.mjs` 那只同型,只是换了一侧 —— 左架子的杆在**右**内缘,
@@ -572,8 +534,8 @@ async function pickFromTileMenu(page, id, labelRe) {
  */
 async function dragThicknessTo(page, want) {
   const got = await page.evaluate(async (target) => {
-    const bar = document.querySelector('[data-shelf="left"] [role="separator"]')
-    const aside = document.querySelector('[data-shelf="left"]')
+    const bar = document.querySelector('[data-testid="app-sidebar"] [role="separator"]')
+    const aside = document.querySelector('[data-testid="app-sidebar"]')
     if (!bar || !aside) return -1
     const r = bar.getBoundingClientRect()
     const y = r.top + r.height / 2
@@ -639,7 +601,7 @@ async function launch(store, userDataDir) {
     return value && value.rpcOk ? value : undefined
   })
   await waitFor('Dock 就位', () =>
-    page.evaluate(() => Boolean(document.querySelector('[data-testid^="dock-tile-"]'))),
+    page.evaluate(() => Boolean(document.querySelector('[data-testid^="entry-"]'))),
   )
   await delay(900)
   return { app, page, cdp }
@@ -656,22 +618,6 @@ async function shut(ctx) {
 }
 
 /* ── 场景 ─────────────────────────────────────────────────────────────── */
-
-/** 把会话总览摆到**左架子**上并露脸(出厂就是左架子,所以「让它开着」而不是「点开它」)。 */
-async function openOnLeftShelf(page) {
-  const shown = () =>
-    page.evaluate(() =>
-      Boolean(
-        document.querySelector('[data-shelf="left"] [data-focus-scope="expose"] [data-session-id]'),
-      ),
-    )
-  if (await shown()) return
-  // 显式选一次落点:出厂档是左架子,但上一步可能把它撕走过。
-  await pickFromTileMenu(page, 'sessions', /^(Left shelf|左侧栏)$/).catch(() => undefined)
-  if (await shown()) return
-  await clickTile(page, 'sessions')
-  await waitFor('总览在左架子上画出会话行', shown)
-}
 
 /**
  * ① **那条竖线**(正本 §8 侧栏对齐律,09-13 定稿八条;这道门量其中六条)。
@@ -740,13 +686,7 @@ async function sceneLead(page) {
     m.titleLefts.length === 1 && Math.abs(m.titleLefts[0] - wantTitle) <= 1,
     `标题左缘 ${JSON.stringify(m.titleLefts)} vs ${wantTitle}(${m.rowCount} 行)`,
   )
-  /*
-   * §8 第 6 条 10-09 推翻(侧栏通顶,正本 `docs/session-strip-2026-10.md` §1 第 7 条):
-   * 左架子从窗顶起,它的檐**就是红绿灯那一行** —— 檐上的标签坐在灯的右边、与灯同一条
-   * 中线。所以这里量三件:架子顶 = 0、檐上第一枚图标在灯的右边(让位之后)、
-   * 它的垂直中心 = 灯的中心(顶带高的一半)。
-   */
-  check('左架子从窗顶起(侧栏通顶)', m.shelfTop === 0, `架子顶 ${m.shelfTop}`)
+  check('左侧栏从窗顶起', m.shelfTop === 0, `侧栏顶 ${m.shelfTop}`)
   check(
     '檐上第一枚图标坐在红绿灯右边(让位之后)',
     m.stripIcon !== null && m.stripIcon > TRAFFIC_LEAD,
@@ -1218,7 +1158,7 @@ async function sceneFilterRetract(page, cdp) {
    * 接焦点,判据一个字没变。
    */
   const menuOpened = await page.evaluate(() => {
-    const el = document.querySelector('[data-testid="dock-tile-files"]')
+    const el = document.querySelector('[data-testid="entry-files"]')
     if (!(el instanceof HTMLElement)) return false
     /* 摆到**右下角**:这道门接下来要点的那颗 × 在左架子的顶上,两者不许叠 ——
      * 叠上了那一下点的就是「关菜单」而不是「清筛选」。 */
@@ -1445,7 +1385,7 @@ async function sceneActionsMenu(page, cdp, record) {
       const geo = await page.evaluate((id) => {
         const el = document.querySelector(`[data-testid="session-row-rename-${id}"]`)
         const row = el?.closest('[data-session-id]')
-        const shelf = document.querySelector('[data-shelf="left"]')
+        const shelf = document.querySelector('[data-testid="app-sidebar"]')
         if (!el || !row || !shelf) return null
         const b = el.getBoundingClientRect()
         const r = row.getBoundingClientRect()
@@ -1596,27 +1536,6 @@ async function sceneActionsMenu(page, cdp, record) {
   }
 }
 
-/** ⑥ 撕成一扇 900 宽的浮窗:Rail 在场、范围行不在、时间列在。 */
-async function sceneWideForm(page) {
-  scene('⑥ 总览形(容器 ≥761):Rail 在场 · 范围行不在 · 时间列在')
-  const torn = await pickFromTileMenu(page, 'sessions', /^(Float|浮窗)$/)
-  check('Dock 菜单里有「浮窗」那一项', torn, '')
-  if (!torn) return
-  await waitFor('浮窗里的总览就位', () =>
-    page.evaluate(() =>
-      Boolean(document.querySelector('[data-focus-scope="expose"]')?.closest('[role="dialog"]')),
-    ),
-  )
-  await delay(500)
-  const wide = await read(page)
-  note(`容器宽 ${wide.rootRect?.w}`)
-  check('容器真的进了宽档(> 760)', (wide.rootRect?.w ?? 0) > 760, `实际 ${wide.rootRect?.w}`)
-  check('Rail 在场', wide.railShown, '')
-  check('范围行不在场(侧栏已经是范围控件,顶上不出第二个)', !wide.scopeRowShown, '')
-  check('时间列在场', wide.timeShown, '')
-  check('搜索仍然是一行字(两种形共用这一件)', wide.searchRowShown && !wide.hasSearchBox, '')
-}
-
 /**
  * ⑧ **冷开读数**(正本 §6⑧)。
  *
@@ -1629,26 +1548,22 @@ async function sceneWideForm(page) {
  * 轮询间隔会直接变成误差下限。长帧**切窗口取样**(判词在 installFrameProbe 上)。
  */
 async function sceneColdOpen(page) {
-  scene('⑧ 冷开读数:点 Dock 瓦 → 第一行上屏')
+  scene('⑧ 展开读数:点「展开左侧栏」→ 第一行上屏')
   // 先收回去,才有「冷开」可量(点瓦是开关)。
-  const there = await page.evaluate(() =>
-    Boolean(document.querySelector('[data-focus-scope="expose"] [data-session-id]')),
-  )
-  if (there) {
-    await clickTile(page, 'sessions')
-    await delay(600)
-  }
+  await closeSidebar(page)
+  await delay(600)
   await installFrameProbe(page)
   const mark = await frameMark(page)
   const measured = await page.evaluate(async () => {
-    const tile = document.querySelector('[data-testid="dock-tile-sessions"]')
-    if (!(tile instanceof HTMLElement)) return { error: 'Dock 上没有会话瓦' }
+    const tile = document.querySelector('[data-sidebar-toggle="topbar"]')
+    if (!(tile instanceof HTMLElement)) return { error: '顶栏上没有「展开左侧栏」' }
     const t0 = performance.now()
     tile.click()
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
     for (let i = 0; i < 240; i += 1) {
       await frame()
-      if (document.querySelector('[data-focus-scope="expose"] [data-session-id]')) {
+      const row = document.querySelector('[data-focus-scope="expose"] [data-session-id]')
+      if (row && !row.closest('[inert]') && row.getBoundingClientRect().right > 0) {
         // 双 rAF:第一帧只保证 DOM 在了,第二帧之后它才真的画上去了。
         await frame()
         const rows = document.querySelectorAll('[data-focus-scope="expose"] [data-session-id]').length
@@ -1762,7 +1677,8 @@ async function main() {
     )
 
     ctx = await launch(store, udd)
-    await openOnLeftShelf(ctx.page)
+    await openSidebar(ctx.page)
+    await waitFor('左侧栏画出会话行', () => ctx.page.evaluate(() => document.querySelectorAll('[data-testid="app-sidebar"] [data-session-id]').length > 0))
     // 先把厚度摆到最窄那一档:①③④⑤ 量的都是侧栏形。
     await dragThicknessTo(ctx.page, THICKNESSES[0])
 
@@ -1782,7 +1698,6 @@ async function main() {
      * 少一条行对那个读数是无害的(⑧ 自己报行数)。
      */
     await sceneActionsMenu(ctx.page, ctx.cdp, record)
-    await sceneWideForm(ctx.page)
     cold = await sceneColdOpen(ctx.page)
   } finally {
     await shut(ctx)

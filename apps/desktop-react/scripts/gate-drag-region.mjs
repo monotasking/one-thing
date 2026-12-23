@@ -57,6 +57,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { openFileOpenModeSubmenu } from './lib/file-open-mode-menu.mjs'
+import { openSidebar, placeEntry } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -212,8 +213,7 @@ const TOPBAR_SHOT = `() => {
    * 让位改由左架子那条檐的左内边距给(内边距不进拖拽区 = 灯底下不是拖窗把手)。
    * 两形各量各的,所以这里把左架子的檐一起读回来。
    */
-  const leftShelf = document.querySelector('[data-shelf="left"]:not([data-shelf-collapsed])')
-  const shelfChrome = leftShelf?.querySelector('[data-pane-chrome]') ?? null
+  const shelfChrome = document.querySelector('[data-testid="app-sidebar"]:not([data-collapsed]) [data-testid="sidebar-head"]')
   if (!bar || !band) return { error: '顶栏或标签带不在场' }
   /* **从整份文档里找组,不是只在带子里找** —— portal 出去的那一形要报得出
      「它跑了」,而不是含糊的「0 组」(两种破法的读数必须分得开)。 */
@@ -284,7 +284,7 @@ const TOPBAR_SHOT = `() => {
       ? {
           box: round(shelfChrome.getBoundingClientRect()),
           region: region(shelfChrome),
-          padLeft: Math.round(parseFloat(getComputedStyle(shelfChrome).paddingLeft) || 0),
+          padLeft: Math.round(Math.min(...Array.from(shelfChrome.querySelectorAll('button')).map((el) => el.getBoundingClientRect().left)) - shelfChrome.getBoundingClientRect().left),
           lead: Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--titlebar-traffic-w')) || 0),
           tabRegions: Array.from(shelfChrome.querySelectorAll('[role="tab"], button')).map((el) => effective(el)),
         }
@@ -415,13 +415,13 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid^="dock-tile"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid^="entry-"]'))),
     )
     // 进那条夹具会话(门要走用户真正走的那条路;文件树的根跟着当前会话的工作目录走)。
     await waitFor('总览画出那一行', () =>
       page.evaluate((id) => Boolean(document.querySelector(`[data-session-id="${id}"]`)), sessionId),
     ).catch(async () => {
-      await clickSelector(page, '[data-testid="dock-tile-sessions"]')
+      await openSidebar(page)
       await delay(700)
     })
     await clickSelector(page, `[data-testid="session-row-${sessionId}"]`).catch(() => {})
@@ -440,25 +440,25 @@ async function main() {
        * 让位改由檐的左内边距给 —— 量它 ≥ 灯的让位宽、檐本身是拖窗把手、檐上可点的件 no-drag、
        * 檐与顶带同高(两条带子在灯那一行接成一条线)。
        */
-      console.log(`  · 左架子展开:檐 ${shot.shelfHead.box.left}–${shot.shelfHead.box.right} 高 ${shot.shelfHead.box.height},左内边距 ${shot.shelfHead.padLeft}`)
+      console.log(`  · 左侧栏摊开:檐 ${shot.shelfHead.box.left}–${shot.shelfHead.box.right} 高 ${shot.shelfHead.box.height},左内边距 ${shot.shelfHead.padLeft}`)
       assert(
         shot.shelfHead.padLeft >= shot.shelfHead.lead && shot.shelfHead.lead > 0,
-        '左架子的檐让出红绿灯那一截(内边距 ≥ 让位宽)',
+        '左侧栏的檐让出红绿灯那一截(第一颗钮在让位之后)',
         `(内边距 ${shot.shelfHead.padLeft} / 让位 ${shot.shelfHead.lead})`,
       )
-      assert(shot.shelfHead.region === 'drag', '左架子的檐是拖窗把手(drag)', `(${shot.shelfHead.region || '—'})`)
+      assert(shot.shelfHead.region === 'drag', '左侧栏的檐是拖窗把手(drag)', `(${shot.shelfHead.region || '—'})`)
       assert(
         shot.shelfHead.tabRegions.length > 0 && shot.shelfHead.tabRegions.every((r) => r === 'no-drag'),
-        '左架子檐上可点的件都 no-drag',
+        '左侧栏檐上可点的件都 no-drag',
         `(${shot.shelfHead.tabRegions.join(', ') || '—'})`,
       )
       assert(
         Math.abs(shot.shelfHead.box.top) <= 1 && Math.abs(shot.shelfHead.box.height - shot.bar.height) <= 1,
-        '左架子的檐从窗顶起、与顶带同高',
+        '左侧栏的檐从窗顶起、与顶带同高',
         `(檐 top ${shot.shelfHead.box.top} 高 ${shot.shelfHead.box.height} / 顶带高 ${shot.bar.height})`,
       )
       if (shot.traffic) {
-        assert(shot.traffic.box.width === 0, '顶带的让位块归 0(灯在左架子的檐上)', `(${shot.traffic.box.width})`)
+        assert(shot.traffic.box.width === 0, '顶带的让位块归 0(灯在左侧栏的檐上)', `(${shot.traffic.box.width})`)
       }
     } else if (!shot.traffic) {
       skip('让位块排出来的盒 w>0 且 h>0', '这台上没有让位块')
@@ -771,7 +771,7 @@ async function main() {
  * 路子与 gate:squeeze / gate:focus 逐字相同:文件面板 → 行菜单选「主区域」→ ↵ 开。
  */
 async function openTwoTabsInCenter(page) {
-  await clickSelector(page, '[data-testid="dock-tile-files"]').catch(() => {})
+  await clickSelector(page, '[data-testid="entry-files"]').catch(() => {})
   await delay(700)
   const rowCss = '[data-testid="files-tree"] [data-file-path][data-file-type="file"]'
   const rows = await page.evaluate((css) => document.querySelectorAll(css).length, rowCss)
@@ -829,25 +829,8 @@ async function splitFocusLeaf(page) {
 
 /** 把文件面板钉到右边 —— 中央区因此变窄,标签组必须跟着挪。 */
 async function pinFilesToRightEdge(page) {
-  const opened = await page.evaluate(() => {
-    const el = document.querySelector('[data-testid="dock-tile-files"]')
-    if (!(el instanceof HTMLElement)) return false
-    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 40 }))
-    return true
-  })
-  if (!opened) return { ok: false, why: 'Dock 上没有那块瓦' }
-  await delay(350)
-  const picked = await page.evaluate(() => {
-    const items = Array.from(document.querySelectorAll('[role="menuitemradio"], [role="menuitem"]'))
-    const right = items.find((el) => /^(Right|右边)$/.test((el.textContent ?? '').trim()))
-    if (right instanceof HTMLElement) {
-      right.click()
-      return true
-    }
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    return false
-  })
-  return picked ? { ok: true } : { ok: false, why: 'Dock 菜单里没有「右边」那一档' }
+  await placeEntry(page, 'files', 'edge:right')
+  return { ok: true }
 }
 
 /**

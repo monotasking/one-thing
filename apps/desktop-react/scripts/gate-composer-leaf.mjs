@@ -47,6 +47,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { installComposerDockProbe } from './lib/composer-dock.mjs'
+import { closeSidebar, openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -174,8 +175,6 @@ function readComposers(page) {
           .querySelector('[data-testid="topbar-tabs"] [aria-selected="true"]')
           ?.getAttribute('data-tab-id') ?? null,
       hitAtBottom,
-      reserve: document.querySelector('[data-dock-reserve]')?.getAttribute('data-dock-reserve') ?? 'none',
-      dockBar: rect(document.querySelector('[data-testid="dock"]') ?? document.querySelector('[class*="dock"]')),
       /** 此刻那块可交互输入框里写着什么(第 ④ 问)。 */
       typed: (() => {
         const box = liveDocks[0]?.querySelector('[data-testid="composer-input"]')
@@ -291,9 +290,9 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await waitFor('总览画出两行', () =>
       page.evaluate(
         ([a, b]) =>
@@ -309,7 +308,7 @@ async function main() {
     const onSession = await readComposers(page)
     console.log(
       `      现场:可交互 ${onSession.live} / DOM ${onSession.total} 块 · 活动格 ${onSession.activeTab}`
-      + ` · bottom=${JSON.stringify(onSession.bottoms)} · dock-reserve=${onSession.reserve}`,
+      + ` · bottom=${JSON.stringify(onSession.bottoms)}`,
     )
     assert(onSession.live === 1, `① 屏幕上恰好一块可交互的输入框(实测 ${onSession.live})`)
     assert(
@@ -326,18 +325,6 @@ async function main() {
       '⑤ 每一块落位带自己的 bottom 都是 0px(让位只让一份 —— 它住在已经让过的那个盒子里)',
       `(读到 ${JSON.stringify(onSession.bottoms)})`,
     )
-    if (onSession.reserve !== 'bottom') {
-      console.log(`  · 跳过:Dock 此刻不在底边(data-dock-reserve=${onSession.reserve}),量不到「在 Dock 之上」那一半`)
-    } else {
-      const dockRect = onSession.rects[0]
-      const bar = onSession.dockBar
-      assert(
-        Boolean(dockRect && bar) && dockRect.bottom <= bar.top + 1,
-        '⑤ 输入框的下缘在 Dock 那条的上缘之上(没被盖住,也没凭空浮起一截)',
-        `(输入框下缘 ${dockRect?.bottom?.toFixed(1) ?? '—'} ≤ Dock 上缘 ${bar?.top?.toFixed(1) ?? '—'})`,
-      )
-    }
-
     console.log('\n[4/5] ②③ 非会话那一格:一块输入框都没有,底缘也不被盖')
     /*
      * 「目录」那块启动瓦:点它 = 开**环境会话的 workdir** 那棵树(与 gate-companions
@@ -345,7 +332,7 @@ async function main() {
      * 这一问因此**不问它在不在中央区**,只问「那一格里有没有输入框、它的底缘会不会
      * 被一块输入框盖住」。那正是用户报障的判据形,而且它在任何宿主下都成立。
      */
-    await clickTestId(page, 'dock-tile-files')
+    await clickTestId(page, 'entry-files')
     await waitFor('目录树上屏', () =>
       page.evaluate((root) =>
         Boolean(document.querySelector(`[data-testid="files-root"][data-root="${root}"]`)),
@@ -398,7 +385,7 @@ async function main() {
         idB,
       )
     for (let attempt = 0; attempt < 3 && !(await rowShown()); attempt += 1) {
-      await clickTestId(page, 'dock-tile-sessions')
+      await openSidebar(page)
       await delay(600)
     }
     await waitFor('总览画出乙那一行', rowShown)
@@ -415,7 +402,7 @@ async function main() {
     })
     assert(splitRight, '④ 会话行右键菜单里有「在右侧」那一项(这一问的夹具)')
     await delay(700)
-    await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+    await closeSidebar(page)
     await delay(400)
 
     /*

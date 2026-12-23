@@ -67,7 +67,6 @@ export type FocusScopeId =
   // 里面那台程序」这一族局部键的作用域(判词在 `content/terminal/key-courtesy.ts`)。
   | 'terminal'
   | 'browser'
-  | 'dock'
   // 聊天右边那条「上下文明细」抽屉(10-26)。一条会话一份实例,owner = 那条会话的 id。
   | 'sessionContext'
   // 拼贴树里的一片叶(W1)。同一个 id 会有**好几份实例**:叶根一份(owner = 叶 id,
@@ -122,6 +121,7 @@ export interface ScopeAnswer {
 export interface FocusReturnSeat {
   instanceId: FocusInstanceId
   element: HTMLElement
+  before?: FocusReturnSeat
 }
 
 /** 一格**声明**。标签与「答哪些命令」按 id 记一次,树上有几份实例与它无关(§4.8)。 */

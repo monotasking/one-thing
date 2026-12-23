@@ -159,7 +159,7 @@ async function main() {
     const cdp = await app.context().newCDPSession(page)
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
     await waitFor('Dock 就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))))
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))))
 
     /*
      * 场面:中央那片叶 = 「甲 | 乙」、亮着乙;目录记忆落舞台(= 用户那份存档)。
@@ -182,7 +182,7 @@ async function main() {
     }, [idA, idB])
     await page.reload()
     await waitFor('重载后 Dock 就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))))
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))))
     await delay(1000)
 
     await rpc(record, 'session-command', 'emit', {

@@ -48,6 +48,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { pressEntry } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -183,7 +184,7 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
 
-    await clickSelector(page, '[data-testid="dock-tile-music"]')
+    await pressEntry(page, 'music')
     const opened = await waitFor('音乐面开出来', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="music-panel"]'))),
     )

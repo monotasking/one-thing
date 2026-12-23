@@ -59,6 +59,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { pressEntry } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -230,7 +231,7 @@ async function waitForRows(page, label, timeoutMs = 30_000) {
     last = await readList(page)
     if (last.rows > 0) return last
     if (!last.panel) {
-      await clickSelector(page, '[data-testid="dock-tile-search"]').catch(() => {})
+      await pressEntry(page, 'search').catch(() => {})
     }
     await delay(200)
   }
@@ -422,9 +423,9 @@ async function main() {
      * 所以它先跑,一格都不用等。
      */
     await waitFor('检索瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-search"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-apps"]'))),
     )
-    await clickSelector(page, '[data-testid="dock-tile-search"]')
+    await pressEntry(page, 'search')
     await waitFor('检索面板就位', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="search-panel"] input'))),
     )
@@ -587,7 +588,7 @@ async function main() {
      * 本身就证明「会话 cwd 下种的文件搜得到」。
      * 反证:把壳的 `filters.dir` 摘掉 → 「文件命中画出来」当场超时红。
      */
-    await clickSelector(page, '[data-testid="dock-tile-search"]')
+    await pressEntry(page, 'search')
     await waitFor('检索面板又开出来', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="search-panel"] input'))),
     )

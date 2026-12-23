@@ -48,6 +48,7 @@ import {
   typeIntoComposer,
   waitFor,
 } from './lib/next-desktop-harness.mjs'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const args = gateArgs()
 const buildDir = path.resolve(args.get('build-dir') || path.join(appRoot, 'node_modules/.cache/gate-next-desktop'))
@@ -118,7 +119,7 @@ function writeEchoServer(dir) {
 async function enterSession(page, id) {
   const overviewShown = await page.evaluate(() => [...document.querySelectorAll('[data-testid="expose-nav"]')].some((el) => !el.closest('[inert]') && el.getBoundingClientRect().width > 0))
   if (!overviewShown) {
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await waitFor('会话总览叫到前面', () => page.evaluate(() => [...document.querySelectorAll('[data-testid="expose-nav"]')].some((el) => !el.closest('[inert]') && el.getBoundingClientRect().width > 0)), 10_000, 20)
   }
   await ensureOverview(page, `session-row-${id}`)

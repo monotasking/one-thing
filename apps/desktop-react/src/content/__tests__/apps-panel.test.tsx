@@ -1,72 +1,47 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { AppsPanel } from '../AppsPanel'
-import { Dock } from '../../components/Dock'
+import { EntryMenuHost } from '../../components/entries/EntryMenu'
 import { useStageStore } from '../../stage/store'
-import { initialStageState, initialStageSettings } from '../../stage/transitions'
+import { initialStageState } from '../../stage/transitions'
 import { APPS_ITEM_ID, STAGE_ITEMS } from '../../stage/items'
+import { zh } from '../../i18n/zh'
 
+const LISTED = STAGE_ITEMS.filter((item) => !item.nextOnly && item.id !== APPS_ITEM_ID)
+const placements = () => useStageStore.getState().placements
 
 beforeEach(() => {
-  useStageStore.setState({ ...initialStageState, ...initialStageSettings, locale: 'zh' })
+  useStageStore.setState({ ...initialStageState, locale: 'zh' })
 })
 
-const row = (id: string) => screen.getByTestId(`apps-row-${id}`)
-const LISTED = STAGE_ITEMS.filter((item) => !item.nextOnly)
-const switchIn = (id: string) => within(row(id)).getByRole('switch')
-
 describe('所有应用', () => {
-  it('列全每一块可打开的面', () => {
-    render(<AppsPanel />)
-    for (const item of LISTED) expect(row(item.id)).toBeTruthy()
-  })
-
-  it('开关的语义是「显示在 Dock」:默认全开', () => {
+  it('列全每一项,名字与入口同名;自己不列', () => {
     render(<AppsPanel />)
     for (const item of LISTED) {
-      expect(switchIn(item.id).getAttribute('aria-checked')).toBe('true')
+      expect(screen.getByTestId(`apps-row-${item.id}`).textContent).toBe(zh[item.titleKey])
     }
+    expect(screen.queryByTestId(`apps-row-${APPS_ITEM_ID}`)).toBeNull()
   })
 
-  it('关掉一行 → 那块瓦从 Dock 上消失,别的瓦一个不少', () => {
-    const { unmount } = render(<AppsPanel />)
-    act(() => void switchIn('diff').click())
-    expect(useStageStore.getState().hiddenItems).toEqual(['diff'])
-    unmount()
-
-    render(<Dock />)
-    expect(screen.queryByTestId('dock-tile-diff')).toBeNull()
-    expect(screen.getByTestId('dock-tile-files')).toBeTruthy()
-    expect(screen.getByTestId(`dock-tile-${APPS_ITEM_ID}`)).toBeTruthy()
-  })
-
-  it('再打开就回来 —— 藏是可逆的,这正是这块面存在的理由', () => {
+  it('点一格就在它的位置上打开,这张格子让开', () => {
+    act(() => useStageStore.getState().openAs(APPS_ITEM_ID, { kind: 'full' }))
     render(<AppsPanel />)
-    act(() => void switchIn('diff').click())
-    act(() => void switchIn('diff').click())
-    expect(useStageStore.getState().hiddenItems).toEqual([])
+    act(() => void fireEvent.click(screen.getByTestId('apps-row-settings')))
+    expect(placements().settings).toEqual({ kind: 'float' })
+    expect(placements()[APPS_ITEM_ID]).toBeUndefined()
   })
 
-  it('藏起来的面照样打得开(点清单里的名字 = 点那块瓦)', () => {
-    render(<AppsPanel />)
-    act(() => void switchIn('diff').click())
-    act(() => void within(row('diff')).getByRole('button').click())
-    expect(useStageStore.getState().placements.diff).toBeTruthy()
-  })
-
-  it('留一个回家的门:「所有应用」自己那颗开关按不动,而且判据挡得住绕路', () => {
-    render(<AppsPanel />)
-    const own = switchIn(APPS_ITEM_ID)
-    expect(own.hasAttribute('disabled')).toBe(true)
-
-    act(() => useStageStore.getState().setItemHidden(APPS_ITEM_ID, true))
-    expect(useStageStore.getState().hiddenItems).toEqual([])
-  })
-
-  it('隐藏计数只在真有隐藏项时才说话(0 不是一条要说的消息)', () => {
-    render(<AppsPanel />)
-    expect(screen.queryByText(/已隐藏/)).toBeNull()
-    act(() => void switchIn('diff').click())
-    expect(screen.getByText(/已隐藏 1 块/)).toBeTruthy()
+  it('右键一格能选打开位置,选完就开在那儿,这张格子让开', () => {
+    act(() => useStageStore.getState().openAs(APPS_ITEM_ID, { kind: 'full' }))
+    render(
+      <>
+        <AppsPanel />
+        <EntryMenuHost />
+      </>,
+    )
+    act(() => void fireEvent.contextMenu(screen.getByTestId('apps-row-settings')))
+    act(() => void fireEvent.click(screen.getByTestId('place-stage')))
+    expect(placements().settings).toEqual({ kind: 'stage' })
+    expect(placements()[APPS_ITEM_ID]).toBeUndefined()
   })
 })

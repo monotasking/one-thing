@@ -206,8 +206,8 @@ async function menuItem(page, key) {
 /** 那条竖线(`gate:sessions` ① 的量法,只量可见那张列表 + 导航行 + 檐上两格)。 */
 const measureLead = (page) =>
   page.evaluate(() => {
-    const shelf = document.querySelector('[data-shelf="left"]')
-    if (!shelf) return { error: '左架子不在 DOM 里' }
+    const shelf = document.querySelector('[data-testid="app-sidebar"]')
+    if (!shelf) return { error: '左栏不在 DOM 里' }
     const clip = shelf.getBoundingClientRect()
     const round = (n) => Math.round(n * 10) / 10
     const visible = (el) => {
@@ -281,7 +281,7 @@ const measureRowRhythm = (page) =>
 /** 顶上功能行此刻的样子:每一行的取件口、字、行尾的快捷键。 */
 const readNav = (page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('[data-testid="expose-nav"] > :not([data-nav-veil])')].map((el) => {
+    [...document.querySelectorAll('[data-testid="expose-nav"] > :not([data-nav-veil])')].filter((el) => !el.matches('[data-testid^="entry-"]') && !el.querySelector('[data-testid^="entry-"]')).map((el) => {
       const row = el.matches('[data-testid]') ? el : el.querySelector('[data-testid]')
       return {
         testId: row?.getAttribute('data-testid') ?? null,
@@ -495,7 +495,7 @@ async function main() {
     check(CONTENT_LEAD_LEFT === TRAFFIC_X + TRAFFIC_LIGHT_RADIUS, `判据两处同源:--content-lead-left ${CONTENT_LEAD_LEFT} = trafficLightPosition.x ${TRAFFIC_X} + ${TRAFFIC_LIGHT_RADIUS}`)
     const leadChat = await measureLead(page)
     const line = leadChat.shelfLeft + CONTENT_LEAD_LEFT
-    process.stdout.write(`  架子左缘 ${leadChat.shelfLeft} · 线 ${line} · 功能行图标 ${JSON.stringify(leadChat.navIcons)} · 行图标 ${JSON.stringify([...new Set(leadChat.rowIcons)])}(${leadChat.rowCount} 行)· 标题起笔 ${JSON.stringify(leadChat.titleLefts)} · 节名 ${JSON.stringify(leadChat.headLabels)}\n`)
+    process.stdout.write(`  左栏左缘 ${leadChat.shelfLeft} · 线 ${line} · 功能行图标 ${JSON.stringify(leadChat.navIcons)} · 行图标 ${JSON.stringify([...new Set(leadChat.rowIcons)])}(${leadChat.rowCount} 行)· 标题起笔 ${JSON.stringify(leadChat.titleLefts)} · 节名 ${JSON.stringify(leadChat.headLabels)}\n`)
     check(leadChat.navIcons.length >= 2 && leadChat.navIcons.every((c) => Math.abs(c - line) <= 1), `功能行的图标中心都在线上(${line})`)
     check(leadChat.rowIcons.length === leadChat.rowCount && leadChat.rowCount >= 5 && leadChat.rowIcons.every((c) => Math.abs(c - line) <= 1), '每一条会话行的图标列中心都在线上')
     const wantTitle = line + GLYPH_W / 2 + ROW_GAP
@@ -710,11 +710,11 @@ async function main() {
         tree?.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }))
       }, key)
     await page.evaluate(() => document.querySelector('[data-testid="session-sidebar-list-chat"] [role="tree"]')?.focus())
-    await pressInTree('ArrowDown')
+    await pressInTree('Home')
     await delay(50)
     await pressInTree('ArrowDown')
     const activeRow = await waitFor('键盘位落在第一行', () => page.evaluate(() => document.querySelector('[data-testid="session-sidebar-list-chat"] [role="treeitem"][data-active="true"]')?.getAttribute('data-session-id')), 5000, 20)
-    check(activeRow === chatPinned, `↓↓:节头之后第一行(${activeRow})`)
+    check(activeRow === chatPinned, `Home、↓:节头之后第一行(${activeRow})`)
     await pressInTree('Enter')
     await waitFor('↵ 打开它', async () => (await readList(page)).sections.some((s) => s.rows.some((r) => r.id === chatPinned && r.selected)), 5000, 20)
     check(true, '↵ 打开键盘位那一行')

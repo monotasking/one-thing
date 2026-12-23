@@ -158,8 +158,8 @@ async function selectFamily(page, id) {
 
 async function openSettingsPage(page, id) {
   if (!(await hasTestId(page, 'settings-panel'))) {
-    await waitFor('Dock 上的「设置」瓦就位', () => hasTestId(page, 'dock-tile-settings'), 20_000)
-    await clickTestId(page, 'dock-tile-settings')
+    await waitFor('Dock 上的「设置」瓦就位', () => hasTestId(page, 'entry-settings'), 20_000)
+    await clickTestId(page, 'entry-settings')
     await waitFor('设置开了', () => hasTestId(page, 'settings-panel'), 10_000)
   }
   await waitFor(`导航里有 ${id} 那一页`, () => hasTestId(page, `settings-nav-${id}`), 10_000)
@@ -367,7 +367,7 @@ async function main() {
     await shot(page, '06-kimi-tier')
 
     process.stdout.write('\n[9/10] ⑤ 模型选择器:OpenAI 一个组头;挑 fake-counted → 新会话就是它\n')
-    await clickTestId(page, 'dock-tile-settings')
+    await clickTestId(page, 'entry-settings')
     await waitFor('设置收起(让出聊天区)', async () => !(await hasTestId(page, 'settings-panel')), 10_000)
     await ensureOverview(page, `session-row-${chatId}`)
     await clickTestId(page, `session-row-${chatId}`)

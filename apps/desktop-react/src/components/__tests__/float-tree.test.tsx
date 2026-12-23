@@ -60,7 +60,7 @@ describe('那颗 ✕:关这扇窗 = 里面的标签全部隐藏', () => {
     openFloat('files')
     act(() => useWorkbenchStore.getState().openRef(fileRef('/a.ts'), { region: 'float:files' }))
 
-    fireEvent.click(within(win()).getByLabelText('关闭这扇窗'))
+    fireEvent.click(within(win()).getByTestId('panel-hide'))
 
     expect(useStageStore.getState().floatOrder).toEqual([])
     expect(treeOf('float:files')).toBeUndefined()
@@ -75,52 +75,11 @@ describe('那颗 ✕:关这扇窗 = 里面的标签全部隐藏', () => {
     act(() => useWorkbenchStore.getState().openRef(fileRef('/a.ts'), { region: 'float:files' }))
     const rect = useStageStore.getState().floats.files
 
-    fireEvent.click(within(win()).getByLabelText('关闭这扇窗'))
+    fireEvent.click(within(win()).getByTestId('panel-hide'))
     act(() => useWorkbenchStore.getState().restoreHidden('file:/a.ts'))
 
     expect(tabsOf('float:files')).toEqual(['file:/a.ts'])
     expect(useStageStore.getState().floatOrder).toEqual(['files'])
     expect(useStageStore.getState().floats.files).toEqual(rect)
-  })
-})
-
-describe('只对瓦说得通的那一件(叶菜单里)', () => {
-  function leafMenu() {
-    const chrome = win().querySelector('[data-pane-chrome]') as HTMLElement
-    act(() => {
-      fireEvent.contextMenu(chrome, { clientX: 10, clientY: 10 })
-    })
-    return screen.getByRole('menu', { name: '标签动作' })
-  }
-
-  it('活动那格不是瓦时,「上舞台」禁灰(不是画出来点了没反应);「钉到边」照旧活着', () => {
-    render(<AppShell />)
-    openFloat('files')
-    act(() => useWorkbenchStore.getState().openRef(fileRef('/a.ts'), { region: 'float:files' }))
-    const menu = leafMenu()
-    expect(within(menu).getByText('钉到边').closest('button')).toHaveProperty('disabled', false)
-    expect(within(menu).getByText('上舞台').closest('button')).toHaveProperty('disabled', true)
-    act(() => {
-      fireEvent.keyDown(menu, { key: 'Escape' })
-    })
-    act(() => {
-      const leaf = leavesOf(treeOf('float:files'))[0]
-      useWorkbenchStore.getState().activateTab(leaf.id, 0)
-    })
-    const again = leafMenu()
-    expect(within(again).getByText('上舞台').closest('button')).toHaveProperty('disabled', false)
-  })
-
-  it('活动格是文件时点「钉到边 ▸ 右边」:整扇窗(瓦 + 文件)一起进右架子', () => {
-    render(<AppShell />)
-    openFloat('files')
-    act(() => useWorkbenchStore.getState().openRef(fileRef('/a.ts'), { region: 'float:files' }))
-    const menu = leafMenu()
-    act(() => { fireEvent.click(within(menu).getByText('钉到边')) })
-    const sub = screen.getByRole('menu', { name: '钉到边' })
-    act(() => { fireEvent.click(within(sub).getByText('右边')) })
-    expect(tabsOf('edge:right')).toEqual(['panel:files', 'file:/a.ts'])
-    expect(useStageStore.getState().placements.files).toEqual({ kind: 'edge', side: 'right' })
-    expect(useWorkbenchStore.getState().regions['float:files']).toBeUndefined()
   })
 })

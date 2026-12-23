@@ -18,6 +18,7 @@ import '../kinds'
 const SESSION_WITH_DIR = 'os-provider'
 const SESSION_WITHOUT_DIR = 'lo-notes'
 
+const leftIds = () => refIdsOf(useWorkbenchStore.getState().regions[edgeRegion('left')])
 const centerIds = () => refIdsOf(useWorkbenchStore.getState().regions[CENTER_REGION])
 const toasts = () => useNotifyStore.getState().items
 
@@ -65,9 +66,9 @@ describe('「改动」瓦登记成了启动瓦', () => {
 })
 
 describe('点它', () => {
-  it('① 有 cwd → 开那个目录的改动面,落中央区', () => {
+  it('① 有 cwd → 开那个目录的改动面,落左架子', () => {
     openSessionChanges()
-    expect(centerIds()).toContain(`${DIFF_KIND}:${ONETHING_DIR}`)
+    expect(leftIds()).toContain(`${DIFF_KIND}:${ONETHING_DIR}`)
     expect(toasts()).toHaveLength(0)
   })
 

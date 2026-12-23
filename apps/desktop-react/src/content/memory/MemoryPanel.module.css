@@ -14,14 +14,6 @@
   min-width: 0;
 }
 
-.title {
-  margin: 0;
-  font-size: var(--fs-title);
-  font-weight: 600;
-  color: var(--text-1);
-  white-space: nowrap;
-}
-
 .spacer {
   flex: 1;
   min-width: 0;

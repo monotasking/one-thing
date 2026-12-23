@@ -206,7 +206,7 @@ const reveal = (page, selector) => page.evaluate((sel) => document.querySelector
 
 async function openSettingsPage(page, id) {
   if (!(await exists(page, '[data-testid="settings-panel"]'))) {
-    await clickTestId(page, 'dock-tile-settings')
+    await clickTestId(page, 'entry-settings')
     await waitFor('设置开出来', () => exists(page, '[data-testid="settings-panel"]'), 10_000, 20)
   }
   await clickTestId(page, `settings-nav-${id}`)
@@ -236,7 +236,7 @@ async function sendInSession(page, sessionId, text) {
 
 async function openTasksPanel(page) {
   if (!(await exists(page, '[data-testid="tasks-panel"]'))) {
-    await clickTestId(page, 'dock-tile-tasks')
+    await clickTestId(page, 'entry-tasks')
     await waitFor('任务面开出来', () => exists(page, '[data-testid="tasks-panel"]'), 10_000, 20)
   }
   if (await exists(page, '[data-testid="tasks-back"]')) await clickTestId(page, 'tasks-back')
@@ -260,7 +260,7 @@ const detailState = (page) => page.evaluate(() => {
   return el ? { id: el.getAttribute('data-task-id'), status: el.getAttribute('data-task-status'), waiting: el.getAttribute('data-task-waiting') } : null
 })
 
-const tileDot = (page) => exists(page, '[data-testid="dock-tile-tasks"] [data-testid="dock-unread"]')
+const tileDot = (page) => exists(page, '[data-testid="entry-tasks"] [data-entry-dot]')
 
 async function main() {
   const run = createGateRun()
@@ -299,9 +299,9 @@ async function main() {
       const win = BrowserWindow.getAllWindows().find((one) => !one.isDestroyed())
       win.setSize(1360, 900)
     })
-    await waitFor('Dock 上的「设置」瓦就位', () => exists(page, '[data-testid="dock-tile-settings"]'), 20_000)
-    check(await hasTestId(page, 'dock-tile-workspace'), 'Dock 上「工作区」瓦在(新后端下不再藏)')
-    check(await hasTestId(page, 'dock-tile-tasks'), 'Dock 上「任务」瓦在')
+    await waitFor('Dock 上的「设置」瓦就位', () => exists(page, '[data-testid="entry-settings"]'), 20_000)
+    check(await hasTestId(page, 'entry-workspace'), 'Dock 上「工作区」瓦在(新后端下不再藏)')
+    check(await hasTestId(page, 'entry-tasks'), 'Dock 上「任务」瓦在')
 
     process.stdout.write('\n[4/9] ① 对话规则:换一条启用后,下一轮用它的话\n')
     const beforeReply = await sendInSession(page, chatId, '!system')
@@ -330,7 +330,7 @@ async function main() {
     await waitFor('聊天区换成空会话', async () => (await readPaneMessages(page)).length === 0, 10_000, 20)
 
     process.stdout.write('\n[5/9] ② 工作区:建(照搬设置)、改名、删(连会话)\n')
-    await clickTestId(page, 'dock-tile-workspace')
+    await clickTestId(page, 'entry-workspace')
     await waitFor('工作区总览开出来', () => exists(page, '[data-testid="workspace-overview"]'), 10_000, 20)
     check(!(await exists(page, '[data-testid="workspace-recolor-default"]')), '新后端没有颜色这一格:不画「换色」')
     const spacesBefore = (await call('spaces', 'list', {})).map((card) => card.id)

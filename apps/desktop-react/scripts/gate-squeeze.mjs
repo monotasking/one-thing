@@ -53,6 +53,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { openFileOpenModeSubmenu } from './lib/file-open-mode-menu.mjs'
+import { openSidebar, placeEntry } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -60,7 +61,7 @@ const serverEntry = path.join(repoRoot, 'dist/server/main.js')
 const mainEntry = path.join(appRoot, 'dist-electron/main.cjs')
 
 /** 五档厚度。240 是架子下限(SHELF_MIN_THICKNESS),560 已经在宽档里 —— 一头一尾都要量。 */
-const THICKNESSES = [240, 300, 360, 420, 560]
+const THICKNESSES = [240, 300, 360, 420]
 
 /**
  * 种子:**名字的形状**才是这条门的被试,不是会话条数。
@@ -105,7 +106,7 @@ const SEED_PROJECTS = [
  * 不是架子厚度 —— 两者差着架子的内衬,所以下面那只 `setExposeContainerTo`
  * 是「设一次量一次修一次」,而不是直接把这三个数当厚度去拖。
  */
-const CONTAINER_BANDS = [800, 640, 460]
+const CONTAINER_BANDS = [420, 320, 240]
 
 /**
  * 量三档要多宽的窗。800 那一档的架子厚度 ≈ 800 + 内衬,而架子上限是
@@ -251,45 +252,6 @@ async function rpc(record, domain, method, payload = {}) {
 }
 
 /** 点一个 testid(理由同 gate-data:这条门要证的是排版,不是命中测试)。 */
-async function clickTestId(page, testId) {
-  const clicked = await page.evaluate((id) => {
-    const el = document.querySelector(`[data-testid="${id}"]`)
-    if (!el) return false
-    el.click()
-    return true
-  }, testId)
-  if (!clicked) throw new Error(`点不到:[data-testid="${testId}"] 不在 DOM 里`)
-}
-
-/**
- * 右键一块 Dock 瓦,按菜单项的文案选一种打开方式(与 gate-focus 逐字同一手)。
- * 走的是**用户真走的那条路**:显式手势自己就说得出落点,于是它同时把「记忆」
- * 写成那一档 —— 浮窗几何那一步要的正是「宽屏时存下的一格 rect」。
- */
-async function openAsFromDockMenu(page, tile, labelRe) {
-  const opened = await page.evaluate((id) => {
-    const el = document.querySelector(`[data-testid="dock-tile-${id}"]`)
-    if (!(el instanceof HTMLElement)) return false
-    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 40 }))
-    return true
-  }, tile)
-  if (!opened) return false
-  await delay(350)
-  const picked = await page.evaluate((source) => {
-    const re = new RegExp(source)
-    const items = Array.from(document.querySelectorAll('[role="menuitemradio"], [role="menuitem"]'))
-    const hit = items.find((el) => re.test(el.textContent ?? ''))
-    if (hit instanceof HTMLElement) {
-      hit.click()
-      return true
-    }
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    return false
-  }, labelRe.source)
-  await delay(500)
-  return picked
-}
-
 /** 会话总览这块面的**容器宽** —— 三档全靠它说话(`container-name: expose` 就长在它身上)。 */
 async function measureExposeContainer(page) {
   return page.evaluate(() => {
@@ -310,7 +272,7 @@ async function setExposeContainerTo(page, want) {
   let container = await measureExposeContainer(page)
   if (container < 0) throw new Error('会话总览不在 DOM 里 —— 三档宽这一步没有被试')
   let thickness = await page.evaluate(
-    () => document.querySelector('[data-shelf="right"]')?.getBoundingClientRect().width ?? -1,
+    () => document.querySelector('[data-testid="app-sidebar"]')?.getBoundingClientRect().width ?? -1,
   )
   for (let round = 0; round < 3 && Math.abs(container - want) > 1; round += 1) {
     thickness = Math.round(thickness + (want - container))
@@ -615,15 +577,10 @@ async function checkFloatReclamp(app, page) {
   try {
     await win.evaluate((w) => w.setSize(1400, 860))
     await delay(500)
-    const opened = await openAsFromDockMenu(page, 'sessions', /浮窗|Float/)
-    if (!opened) return { error: 'Dock 菜单里没有「浮窗 / Float」那一项 —— 这一步没有被试' }
-    await waitFor('浮窗里的总览就位', () =>
-      page.evaluate(() =>
-        Boolean(document.querySelector('[data-focus-scope="expose"]')?.closest('[role="dialog"]')),
-      ),
-    )
+    await placeEntry(page, 'notifications', 'float')
+    await waitFor('浮窗就位', () => page.evaluate(() => Boolean(document.querySelector('[data-float-body]')?.closest('[role="dialog"]'))))
     const wide = await page.evaluate(() => {
-      const el = document.querySelector('[data-focus-scope="expose"]')?.closest('[role="dialog"]')
+      const el = document.querySelector('[data-float-body]')?.closest('[role="dialog"]')
       const r = el.getBoundingClientRect()
       return { x: Math.round(r.left), w: Math.round(r.width), vw: window.innerWidth }
     })
@@ -631,7 +588,7 @@ async function checkFloatReclamp(app, page) {
     // 重钳走的是一条 resize + rAF 合并,给它两帧再加一点余量。
     await delay(600)
     const narrow = await page.evaluate((margin) => {
-      const el = document.querySelector('[data-focus-scope="expose"]')?.closest('[role="dialog"]')
+      const el = document.querySelector('[data-float-body]')?.closest('[role="dialog"]')
       if (!el) return { error: '缩窗之后浮窗不在 DOM 里' }
       const r = el.getBoundingClientRect()
       const problems = []
@@ -658,38 +615,6 @@ async function checkFloatReclamp(app, page) {
 }
 
 /**
- * 把默认打开档改成「钉栏」(= edge:right)再重载,顺带抹掉逐项记忆。
- * 一模一样的理由见 gate-perf.mjs 的同名函数:不清 memory 的话,点 Dock 上的
- * sessions 会按记忆开到浮窗里,这条门就不在架子上量了。
- */
-async function switchDefaultOpenToPinned(page) {
-  // persist 中间件只在**发生过一次 set** 之后才落盘。刚启动的应用一格没动,
-  // localStorage 里就没有这个键 —— 先做一次真手势(开一块面板再收回 Dock),
-  // 让它落一次盘,再来改档。不伪造整份状态的理由见函数顶部注释。
-  const primed = await page.evaluate(() => Boolean(localStorage.getItem('onething.stage')))
-  if (!primed) {
-    await clickTestId(page, 'dock-tile-files')
-    await delay(300)
-    await clickTestId(page, 'dock-tile-files')
-    await delay(300)
-  }
-  const ok = await page.evaluate(() => {
-    const KEY = 'onething.stage'
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return false
-    const parsed = JSON.parse(raw)
-    parsed.state = { ...(parsed.state ?? {}), defaultOpen: 'pinned', memory: {} }
-    localStorage.setItem(KEY, JSON.stringify(parsed))
-    return true
-  })
-  if (!ok) throw new Error('localStorage 里没有 onething.stage —— 应用还没落过盘')
-  await page.reload()
-  await waitFor('重载后 Dock 就位', () =>
-    page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
-  )
-}
-
-/**
  * 把右架子拖到指定厚度 —— 走的是**生产那只手**(EdgeShelf 的 `onHandleDown` →
  * pointermove 逐帧写本地 state → pointerup 落 store),不是伪造一份持久化状态:
  * 伪造只能摆出「松手之后」,量不到拖的过程中那一串中间厚度。
@@ -707,13 +632,13 @@ async function switchDefaultOpenToPinned(page) {
  */
 async function dragThicknessTo(page, target) {
   const got = await page.evaluate(async (want) => {
-    const el = document.querySelector('[data-shelf="right"] [role="separator"]')
-    const aside = document.querySelector('[data-shelf="right"]')
+    const el = document.querySelector('[data-testid="app-sidebar"] [role="separator"]')
+    const aside = document.querySelector('[data-testid="app-sidebar"]')
     if (!el || !aside) return -1
     const r = el.getBoundingClientRect()
     const y = r.top + r.height / 2
     const from = r.left + r.width / 2
-    const to = aside.getBoundingClientRect().right - want
+    const to = aside.getBoundingClientRect().left + want
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
     const mk = (type, x) =>
       new PointerEvent(type, {
@@ -755,8 +680,8 @@ async function dragThicknessTo(page, target) {
 function scanOverlaps(page, tolerance, allow) {
   return page.evaluate(
     ({ tol, allowList }) => {
-      const shelf = document.querySelector('[data-shelf="right"]')
-      if (!shelf) return { error: '右架子不在 DOM 里' }
+      const shelf = document.querySelector('[data-testid="app-sidebar"]')
+      if (!shelf) return { error: '左侧栏不在 DOM 里' }
       const clip = shelf.getBoundingClientRect()
 
       const PAINTS = new Set(['SVG', 'IMG', 'CANVAS', 'INPUT', 'TEXTAREA'])
@@ -901,8 +826,8 @@ function scanOverlaps(page, tolerance, allow) {
  */
 async function checkStickyReservation(page) {
   return page.evaluate(() => {
-    const shelf = document.querySelector('[data-shelf="right"]')
-    if (!shelf) return { error: '右架子不在 DOM 里' }
+    const shelf = document.querySelector('[data-testid="app-sidebar"]')
+    if (!shelf) return { error: '左侧栏不在 DOM 里' }
     const sticky = [...shelf.querySelectorAll('*')].filter(
       (el) => getComputedStyle(el).position === 'sticky' && el.getBoundingClientRect().height > 0,
     )
@@ -1528,7 +1453,7 @@ async function checkLeafChrome(page) {
     }, id)
     await delay(500)
     await page.evaluate(() => {
-      const tile = document.querySelector('[data-testid="dock-tile-files"]')
+      const tile = document.querySelector('[data-testid="entry-files"]')
       if (tile instanceof HTMLElement) tile.click()
     })
     await delay(600)
@@ -1540,15 +1465,10 @@ async function checkLeafChrome(page) {
     if (got) break
     // 没进对:把文件面收回去再试下一条(点两下就是开 / 关)。
     await page.evaluate(() => {
-      const tile = document.querySelector('[data-testid="dock-tile-files"]')
+      const tile = document.querySelector('[data-testid="entry-files"]')
       if (tile instanceof HTMLElement) tile.click()
     })
     await delay(300)
-    await page.evaluate(() => {
-      const tile = document.querySelector('[data-testid="dock-tile-sessions"]')
-      if (tile instanceof HTMLElement) tile.click()
-    })
-    await delay(500)
   }
   /*
    * ① 把文件面开出来 —— **只在它此刻没露脸时才点**(09-05 合树时抓出来的夹具病)。
@@ -1562,7 +1482,7 @@ async function checkLeafChrome(page) {
   const countRows = () => page.evaluate((css) => document.querySelectorAll(css).length, rowsCss)
   if ((await countRows()) === 0) {
     await page.evaluate(() => {
-      const tile = document.querySelector('[data-testid="dock-tile-files"]')
+      const tile = document.querySelector('[data-testid="entry-files"]')
       if (tile instanceof HTMLElement) tile.click()
     })
     await delay(600)
@@ -1765,18 +1685,6 @@ async function checkLeafChrome(page) {
   seen.push(`top 取值 ${tops.length} 种`)
   if (tops.length !== 1) problems.push(`tab 条换行了(top 有 ${tops.length} 种:${tops.join(' / ')})`)
 
-  if (!shot.actions) {
-    problems.push('右端动作组不在场(分屏那颗钮应当恒在)')
-  } else {
-    seen.push(`动作组 ${shot.actions.left}–${shot.actions.right}(檐右缘 ${shot.chrome.right})`)
-    if (shot.actions.right > shot.chrome.right + 1) {
-      problems.push(`动作组被挤出檐外(右缘 ${shot.actions.right} > ${shot.chrome.right})`)
-    }
-    if (shot.actions.width <= 0) problems.push('动作组宽度塌成 0')
-    if (shot.strip && shot.strip.right > shot.actions.left + 1) {
-      problems.push(`tab 条与动作组重叠(${shot.strip.right} > ${shot.actions.left})`)
-    }
-  }
 
   /*
    * ── ③b 超量档:30 格 tab(W3-b)────────────────────────────────────────
@@ -2387,34 +2295,9 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
-    await switchDefaultOpenToPinned(page)
-    /*
-     * **显式选一次「右侧栏」**(W6-a)。这道门后面每一步问的都是
-     * `[data-shelf-body="right"]`,而 W6-a 给会话总览那块瓦补了一格
-     * `defaultPlacement: 左架子`(设计 §8);解析序是**记忆 > 天生 > 全局默认档**,
-     * 所以「全局默认档 = 钉右边」压不过那一格天生落点 —— 它会落到左边去。
-     * 用户亲手选一次(右键 → 打开方式)写的是**记忆**,记忆压过天生:这既是
-     * 用户真走的那条路,也让这道门量的仍旧是右架子那一形。
-     */
-    await page.evaluate(() => {
-      const tile = document.querySelector('[data-testid="dock-tile-sessions"]')
-      if (tile instanceof HTMLElement) {
-        tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 40 }))
-      }
-    })
-    await new Promise((r) => setTimeout(r, 400))
-    await page.evaluate(() => {
-      const items = Array.from(document.querySelectorAll('[role="menuitemradio"]'))
-      const right = items.find((el) => /^(Right|右侧栏|右边)$/.test((el.textContent ?? '').trim()))
-      if (right instanceof HTMLElement) right.click()
-    })
-    await waitFor('架子上出现会话总览', () =>
-      page.evaluate(
-        () => document.querySelector('[data-shelf-body="right"]')?.dataset.panel === 'sessions',
-      ),
-    )
+    await openSidebar(page)
     await waitFor('总览画出会话卡', () =>
       page.evaluate(() => document.querySelectorAll('[data-session-id]').length > 0),
     )

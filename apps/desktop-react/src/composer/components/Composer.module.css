@@ -3,7 +3,7 @@
   width: 100%;
   max-width: var(--pr-col);
   margin: 0 auto;
-  padding: 0 var(--sp-4) var(--sp-4);
+  padding: 0 var(--sp-4) var(--sp-2);
 }
 .anchor {
   position: relative;

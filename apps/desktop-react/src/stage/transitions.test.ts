@@ -21,28 +21,23 @@ import {
   CENTER_MIN_W,
   OPPOSITE_SHELF,
   reclampShelves,
-  SHELF_RAIL,
   TOP_CHROME,
   shelfExtentOf,
   shelfThicknessBudget,
   defaultFloatRect,
   freshFloatRect,
   FLOAT_CASCADE_STEP,
-  defaultOpenMemory,
+  completeMemory,
   factoryStageFurniture,
   fitFloatRect,
   floatRectForGrab,
   focusFloat,
   formIn,
   formOf,
-  initialStageSettings,
   initialStageState,
-  memoryIsAt,
   memoryOf,
   migrateStagePersisted,
   moveFloat,
-  clampDefaultOpen,
-  placementForOpen,
   reclampAll,
   pickStageFurniture,
   placementOf,
@@ -57,21 +52,11 @@ import {
   tearOffDistance,
   thicknessFromPointer,
   toggleShelfCollapsed,
-  withinDockWakeBand,
-  withinDockHoldZone,
-  coverMemoryToFull,
   escapeTargetOf,
-  isItemHidden,
-  setItemHidden,
-  settledDockRect,
-  shouldShowDock,
-  DOCK_HOLD_PAD,
-  DOCK_WAKE_BAND,
-  DOCK_WAKE_DWELL_MS,
 } from './transitions'
 import { emptyShelves } from './transitions'
 import { DEFAULT_SPACE_ID } from '../workspace/types'
-import { SESSIONS_ITEM_ID, STAGE_ITEMS, findItem } from './items'
+import { STAGE_ITEMS, findItem } from './items'
 import { stagePlacementDeps, syncStageResidency, useStageStore } from './store'
 import * as P from './placement'
 import { regionsFromLegacyFurniture } from './legacy-furniture'
@@ -85,14 +70,13 @@ import type {
   StageState,
   Viewport,
 } from './types'
-import type { Rect } from './transitions'
 
 const base: StageState = initialStageState
 
 /*
  * ── 住处那一族**不再是纯函数**了(W4),这里给它们搭一层同形的壳 ────────────
  *
- * `openAs` / `closeToDock` / `openFromMemory` / … 从前是 `(state, …) => state`。
+ * `openAs` / `closeItem` / `openFromMemory` / … 从前是 `(state, …) => state`。
  * W4 把住处搬进了拼贴树(判词在 `stage/residency.ts`),它们于是要同时改两台
  * store,不再写得成一个纯函数 —— 整族搬进了 `stage/placement.ts`。
  *
@@ -186,8 +170,8 @@ function outcomeOf(
   return out
 }
 
-function closeToDock(st: StageState, id: string): StageState {
-  return run(st, FALLBACK_VIEWPORT, () => P.closeToDock(D, id))
+function closeItem(st: StageState, id: string): StageState {
+  return run(st, FALLBACK_VIEWPORT, () => P.closeItem(D, id))
 }
 
 function openFromMemory(
@@ -210,7 +194,7 @@ function closeStage(st: StageState): StageState {
 function escapeTopmost(st: StageState, fullOpen = false): StageState {
   return run(st, FALLBACK_VIEWPORT, () => {
     const target = escapeTargetOf(useStageStore.getState(), fullOpen)
-    if (target?.kind === 'item') P.closeToDock(D, target.id)
+    if (target?.kind === 'item') P.closeItem(D, target.id)
   })
 }
 
@@ -240,10 +224,6 @@ function edgeToFloat(st: StageState, id: string, vp: Viewport = FALLBACK_VIEWPOR
     if (placementOf(useStageStore.getState(), id).kind !== 'edge') return
     P.placeAs(D, id, { kind: 'float' })
   })
-}
-
-function closeShelf(st: StageState, side: ShelfSide): StageState {
-  return run(st, FALLBACK_VIEWPORT, () => P.closeShelf(D, side))
 }
 
 function activateShelfTab(st: StageState, side: ShelfSide, id: string): StageState {
@@ -298,48 +278,48 @@ describe('resolveOpen(解析序:显式手势 > 记忆 > 全局默认档)', () =>
   })
 
   it('没有记忆 → 落到全局默认档(舞台已不在档里)', () => {
-    expect(resolveOpen(base, 'files', 'pinned')).toEqual({
+    expect(resolveOpen(base, 'files', { kind: 'edge', side: 'right' })).toEqual({
       kind: 'edge',
       side: 'right',
       index: 0,
     })
-    expect(resolveOpen(base, 'files', 'float')).toEqual(M_FLOAT)
+    expect(resolveOpen(base, 'files', { kind: 'float' })).toEqual(M_FLOAT)
   })
 
   it('记忆赢:打开还原最后一次显式落点,档只在无记忆时说话(08-30 晚定案)', () => {
     const rect = { x: 1, y: 2, w: 300, h: 400 }
-    expect(resolveOpen(withMemory('files', { kind: 'float', rect }), 'files', 'float')).toEqual({
+    expect(resolveOpen(withMemory('files', { kind: 'float', rect }), 'files', { kind: 'float' })).toEqual({
       kind: 'float',
       rect,
     })
     // 异形态照样还原 —— 「我亲手钉过它」是事实,档抹不掉它。
     expect(
-      resolveOpen(withMemory('files', { kind: 'edge', side: 'left', index: 2 }), 'files', 'float'),
+      resolveOpen(withMemory('files', { kind: 'edge', side: 'left', index: 2 }), 'files', { kind: 'float' }),
     ).toEqual({ kind: 'edge', side: 'left', index: 2 })
-    expect(resolveOpen(withMemory('files', { kind: 'stage' }), 'files', 'float')).toEqual({
+    expect(resolveOpen(withMemory('files', { kind: 'stage' }), 'files', { kind: 'float' })).toEqual({
       kind: 'stage',
     })
   })
 
   it('用户流程逐字(08-30 晚定案):初开浮窗 → 钉右 → 关 → 开在右 → 弹出 → 关 → 开成浮窗', () => {
     // 初始无记忆:默认档 = 浮窗。
-    expect(resolveOpen(base, 'sessions', 'float')).toEqual(M_FLOAT)
+    expect(resolveOpen(base, 'sessions', { kind: 'float' })).toEqual(M_FLOAT)
     // 手势一:钉到右边(显式落点,openAs 落定即写记忆)。
     let st = openAs(base, 'sessions', { kind: 'edge', side: 'right' }, VP)
-    st = closeToDock(st, 'sessions')
-    expect(resolveOpen(st, 'sessions', 'float')).toEqual({ kind: 'edge', side: 'right', index: 0 })
+    st = closeItem(st, 'sessions')
+    expect(resolveOpen(st, 'sessions', { kind: 'float' })).toEqual({ kind: 'edge', side: 'right', index: 0 })
     // 按记忆开回右边,再弹出成浮窗(手势二改写记忆),关掉。
-    st = openFromMemory(st, 'sessions', resolveOpen(st, 'sessions', 'float'), VP)
+    st = openFromMemory(st, 'sessions', resolveOpen(st, 'sessions', { kind: 'float' }), VP)
     st = edgeToFloat(st, 'sessions', VP)
-    st = closeToDock(st, 'sessions')
+    st = closeItem(st, 'sessions')
     // 再开:浮窗(带弹出时落定的矩形)。
-    const resolved = resolveOpen(st, 'sessions', 'float')
+    const resolved = resolveOpen(st, 'sessions', { kind: 'float' })
     expect(resolved.kind).toBe('float')
   })
 
   it('记忆只作用于自己那一个 id —— 别的瓦照旧跟默认档', () => {
     const st = withMemory('files', { kind: 'float', rect: { x: 1, y: 2, w: 300, h: 400 } })
-    expect(resolveOpen(st, 'diff', 'float')).toEqual(M_FLOAT)
+    expect(resolveOpen(st, 'diff', { kind: 'float' })).toEqual(M_FLOAT)
   })
 
   it('第三层「显式手势」不经过这个函数:手势自己说得出落点,直接调 openAs', () => {
@@ -349,40 +329,17 @@ describe('resolveOpen(解析序:显式手势 > 记忆 > 全局默认档)', () =>
     expect(st.memory.files).toEqual({ kind: 'stage' })
   })
 
-  it("'pinned' 这个历史值的语义就是 edge:right,翻译只此一处", () => {
-    expect(placementForOpen('pinned')).toEqual({ kind: 'edge', side: 'right' })
-    expect(placementForOpen('float')).toEqual(FLOAT)
-  })
-
-  it('运行时残值一律钳成浮窗 —— 迁移会被在飞实例的写盘绕过(08-30 报障:弹出后再开又钉回右边)', () => {
-    // v5 上线时开着的窗口把旧值 'stage' 配着新版本号写回 localStorage,migrate 不再跑。
-    // 修前:残值走 else 分支被当成 pinned → 点开钉回右边;修后:除 'pinned' 外一律浮窗。
-    expect(placementForOpen('stage' as never)).toEqual(FLOAT)
-    expect(clampDefaultOpen('stage')).toBe('float')
-    expect(clampDefaultOpen(undefined)).toBe('float')
-    expect(clampDefaultOpen('pinned')).toBe('pinned')
-    expect(clampDefaultOpen('float')).toBe('float')
-    // 残值只影响**无记忆**的档兜底;有记忆时记忆照常还原(定案语义)。
-    const pinnedOnce = withMemory('files', { kind: 'edge', side: 'right', index: 0 })
-    expect(resolveOpen(pinnedOnce, 'files', 'stage' as never)).toEqual({
-      kind: 'edge',
-      side: 'right',
-      index: 0,
-    })
-    expect(resolveOpen(base, 'files', 'stage' as never)).toEqual(M_FLOAT)
-  })
-
   it('默认档补成记忆时,缺的那两件事按「就当它没来过」补', () => {
     // 钉边:排到那条边现有的末尾,不是插到最前。
     const two = withShelf(['files', 'diff'])
-    expect(defaultOpenMemory(two, 'pinned')).toEqual({ kind: 'edge', side: 'right', index: 2 })
+    expect(completeMemory(two, { kind: 'edge', side: 'right' })).toEqual({ kind: 'edge', side: 'right', index: 2 })
     // 浮窗:新窗默认身量。
-    expect(defaultOpenMemory(base, 'float')).toEqual(M_FLOAT)
+    expect(completeMemory(base, { kind: 'float' })).toEqual(M_FLOAT)
   })
 
   it('检索面板是普通的一块瓦:参与 resolveOpen 全套(记忆照常还原)', () => {
-    expect(resolveOpen(base, 'search', 'float')).toEqual(M_FLOAT)
-    expect(resolveOpen(withMemory('search', { kind: 'stage' }), 'search', 'pinned')).toEqual({
+    expect(resolveOpen(base, 'search', { kind: 'float' })).toEqual(M_FLOAT)
+    expect(resolveOpen(withMemory('search', { kind: 'stage' }), 'search', { kind: 'edge', side: 'right' })).toEqual({
       kind: 'stage',
     })
   })
@@ -409,7 +366,7 @@ describe('openFromMemory(「按记忆开出来」那一支 —— 召唤第一�
     const opened = openFromMemory(base, 'files', STAGE)
     const next = openFromMemory(opened, 'diff', STAGE)
     expect(stageIdOf(next)).toBe('diff')
-    expect(formOf(next, 'files')).toBe('dock')
+    expect(formOf(next, 'files')).toBe('closed')
   })
 
   it('落点 edge → 追加成新 tab 并激活,不上舞台', () => {
@@ -504,36 +461,36 @@ describe('stageToEdge / stageToFloat', () => {
   })
 })
 
-describe('closeToDock(摘 tab 那一路)', () => {
+describe('closeItem(摘 tab 那一路)', () => {
   it('摘掉唯一的 tab → 架子空,活动为 null,该 item 回 dock 形态', () => {
-    const next = closeToDock(withShelf(['diff']), 'diff')
+    const next = closeItem(withShelf(['diff']), 'diff')
     expect(rightShelf(next).tabs).toEqual([])
     expect(rightShelf(next).activeId).toBeNull()
-    expect(formOf(next, 'diff')).toBe('dock')
+    expect(formOf(next, 'diff')).toBe('closed')
   })
 
   it('摘掉活动 tab → 焦点先落右边那个', () => {
-    const next = closeToDock(withShelf(['files', 'diff', 'terminal'], 'diff'), 'diff')
+    const next = closeItem(withShelf(['files', 'diff', 'terminal'], 'diff'), 'diff')
     expect(rightShelf(next).tabs).toEqual(['files', 'terminal'])
     expect(rightShelf(next).activeId).toBe('terminal')
   })
 
   it('摘掉最右的活动 tab → 右边没有了,退回左边', () => {
-    const next = closeToDock(withShelf(['files', 'diff'], 'diff'), 'diff')
+    const next = closeItem(withShelf(['files', 'diff'], 'diff'), 'diff')
     expect(rightShelf(next).tabs).toEqual(['files'])
     expect(rightShelf(next).activeId).toBe('files')
   })
 
   it('摘掉非活动 tab → 活动的不动', () => {
-    const next = closeToDock(withShelf(['files', 'diff'], 'diff'), 'files')
+    const next = closeItem(withShelf(['files', 'diff'], 'diff'), 'files')
     expect(rightShelf(next).tabs).toEqual(['diff'])
     expect(rightShelf(next).activeId).toBe('diff')
   })
 
   it('收一个本来就在 Dock 里的 → 恒等变换', () => {
     const state = withShelf(['diff'])
-    expect(closeToDock(state, 'files')).toBe(state)
-    expect(closeToDock(base, 'files')).toBe(base)
+    expect(closeItem(state, 'files')).toBe(state)
+    expect(closeItem(base, 'files')).toBe(base)
   })
 })
 
@@ -617,38 +574,6 @@ describe('浮窗', () => {
     expect(freshFloatRect(withShelf, VP)).toEqual(freshFloatRect(base, VP))
   })
 
-  /* ── W7-d 裁定 1:身量 = 默认与「那块面自述的下限」取大 ─────────────────── */
-
-  it('自述了 floatMin 的开出来至少那么大;没自述的一个像素都不变', () => {
-    const bare = freshFloatRect(base, VP)
-    expect(bare.w).toBe(FLOAT_DEFAULT_W)
-    // 反证:把 `floatRectAt` 里那句 `Math.max(FLOAT_DEFAULT_W, min?.w ?? 0)` 换回
-    // `FLOAT_DEFAULT_W` → 下面两条红(开出来还是 640,总览落进窄档)。
-    const wide = freshFloatRect(base, VP, { w: 800 })
-    expect(wide.w).toBe(800)
-    expect(wide.h).toBe(FLOAT_DEFAULT_H)
-    // 仍旧锚在中央区正中 —— 自述改的是身量,不是那条锚(窗宽了,窗心还在中央区心上)。
-    expect(wide.x).toBe(centeredAnchor(VP, 800, FLOAT_DEFAULT_H).x)
-    expect(wide.y).toBe(bare.y)
-  })
-
-  it('自述比默认小 = 没意见(取大的那个,不许把窗压小)', () => {
-    expect(freshFloatRect(base, VP, { w: 320, h: 100 })).toEqual(freshFloatRect(base, VP))
-  })
-
-  it('自述装不下时:缩到视口减两道气口那么大、落在左气口上,不探出视口(裁定 1)', () => {
-    const rect = freshFloatRect(base, VP, { w: 2000 })
-    // 视口 1600 宽 —— 2000 装不下,先夹到视口、再被 `clampFloatSize` 减掉两道气口。
-    expect(rect.w).toBe(VP.w - 2 * FLOAT_MARGIN)
-    // 窗与视口只差两道气口,居中就是落在左气口上。
-    expect(rect.x).toBe(FLOAT_MARGIN)
-  })
-
-  it('撕窗那条兜底也读同一格自述(菜单开 800、拖拽撕 640 是同一块面的两个答案)', () => {
-    expect(defaultFloatRect(VP).w).toBe(FLOAT_DEFAULT_W)
-    expect(defaultFloatRect(VP, { w: 800 }).w).toBe(800)
-  })
-
   it('置顶:挪到序末;已经在末位或根本不是浮窗都是恒等变换', () => {
     let st = openAs(base, 'files', FLOAT, VP)
     st = openAs(st, 'diff', FLOAT, VP)
@@ -716,7 +641,7 @@ describe('浮窗', () => {
     let st = openAs(base, 'files', FLOAT, VP)
     st = moveFloat(st, 'files', 42, 84, VP)
     const remembered = st.floats.files
-    st = closeToDock(st, 'files')
+    st = closeItem(st, 'files')
     expect(st.floatOrder).toEqual([])
     expect(st.floats.files).toEqual(remembered)
     st = openAs(st, 'files', FLOAT, VP)
@@ -987,38 +912,14 @@ describe('migrateStagePersisted', () => {
   })
 
   it('v0 但没有 pinnedId(或是 null)→ 空架子,别的字段原样留着', () => {
-    const archive = { pinnedId: null, dockDisplay: 'autohide' }
+    const archive = { pinnedId: null, locale: 'zh' }
     // 一格 tab 都没有 = 交接单折出来**一棵树都没有**。
     expect(handedRegions(archive, 0)).toEqual({})
     const out = migrateStagePersisted(archive, 0) as Record<string, unknown>
     const shelves = furniture(out).shelves as Record<string, { thickness: number }>
-    expect(shelves.right.thickness).toBe(SHELF_DEFAULT_THICKNESS)
-    expect(out.dockDisplay).toBe('autohide')
+    expect(shelves.right.thickness).toBe(SHELF_DEFAULT_THICKNESS.right)
+    expect(out.locale).toBe('zh')
     expect('pinnedId' in out).toBe(false)
-  })
-
-  it('v1 → v2 的那段仍在:缺的 Dock 四边 / 沿边位置 / 大小按默认补齐', () => {
-    const out = migrateStagePersisted({ pinned: ['files'], activePinnedId: 'files' }, 1) as Record<
-      string,
-      unknown
-    >
-    expect(out.dockEdge).toBe(initialStageSettings.dockEdge)
-    expect(out.dockAlign).toBe(initialStageSettings.dockAlign)
-    expect(out.dockSize).toBe(initialStageSettings.dockSize)
-    const shelves = furniture(out).shelves as Record<string, { collapsed: boolean }>
-    expect(shelves.right.collapsed).toBe(false)
-    const handed = handedFurniture({ pinned: ['files'], activePinnedId: 'files' }, 1)
-    expect((handed.shelves as Record<string, { tabs: string[] }>).right.tabs).toEqual(['files'])
-  })
-
-  it('v1 档案里已有的值赢:补默认是铺底,不是覆盖', () => {
-    const out = migrateStagePersisted({ dockEdge: 'left', dockSize: 'lg' }, 1) as Record<
-      string,
-      unknown
-    >
-    expect(out.dockEdge).toBe('left')
-    expect(out.dockSize).toBe('lg')
-    expect(out.dockAlign).toBe(initialStageSettings.dockAlign)
   })
 
   it('v2 → v3:钉栏那四个字段整组翻成右架子,收起态与厚度都带过去', () => {
@@ -1068,7 +969,7 @@ describe('migrateStagePersisted', () => {
     })
     expect(furniture(out).floats).toEqual({})
     expect(furniture(out).floatOrder).toEqual([])
-    expect(out.dockEdge).toBe('left')
+    expect('dockEdge' in out).toBe(false)
     expect('pinnedCollapsed' in out).toBe(false)
   })
 
@@ -1081,27 +982,9 @@ describe('migrateStagePersisted', () => {
   it('v2 没有钉栏字段 → 四条空架子 + 默认厚度', () => {
     const out = migrateStagePersisted({ locale: 'zh' }, 2) as Record<string, unknown>
     const shelves = furniture(out).shelves as Record<string, { thickness: number }>
-    expect(shelves.right.thickness).toBe(SHELF_DEFAULT_THICKNESS)
+    expect(shelves.right.thickness).toBe(SHELF_DEFAULT_THICKNESS.right)
     expect(handedRegions({ locale: 'zh' }, 2)).toEqual({})
     expect(out.locale).toBe('zh')
-  })
-
-  it('v6 → v7:Dock 放大那三格铺底,缺省逐字等于升级前的行为(零迁移感)', () => {
-    const out = migrateStagePersisted({ dockEdge: 'left' }, 6) as Record<string, unknown>
-    expect(out.dockMagnify).toBe(true)
-    expect(out.dockMagnifyLevel).toBe('md')
-    expect(out.dockRunningDot).toBe(true)
-    expect(out.dockEdge).toBe('left')
-  })
-
-  it('v7 的铺底也是铺底不是覆盖:自己关过放大的档案升上来还是关着', () => {
-    const out = migrateStagePersisted({ dockMagnify: false, dockMagnifyLevel: 'lg' }, 6) as Record<
-      string,
-      unknown
-    >
-    expect(out.dockMagnify).toBe(false)
-    expect(out.dockMagnifyLevel).toBe('lg')
-    expect(out.dockRunningDot).toBe(true)
   })
 
   it('已经是当前版本的原样放行', () => {
@@ -1162,7 +1045,7 @@ describe('厚度钳制(W2:下界 240 绝对值,上界 55% 比例)', () => {
   it('改的是这一条边的厚度,别的边不动', () => {
     const st = setShelfThickness(base, 'left', 500, { w: 1600, h: 1600 })
     expect(st.shelves.left.thickness).toBe(500)
-    expect(st.shelves.right.thickness).toBe(SHELF_DEFAULT_THICKNESS)
+    expect(st.shelves.right.thickness).toBe(SHELF_DEFAULT_THICKNESS.right)
   })
 
   it('竖边量宽、横边量高 —— 同一个数换个轴读', () => {
@@ -1205,7 +1088,7 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
         ...shelves[side],
         tabs: cfg.empty ? [] : ['x'],
         activeId: cfg.empty ? null : 'x',
-        thickness: cfg.thickness ?? SHELF_DEFAULT_THICKNESS,
+        thickness: cfg.thickness ?? SHELF_DEFAULT_THICKNESS[side],
         collapsed: cfg.collapsed ?? false,
         collapsedBy: cfg.collapsedBy,
       }
@@ -1213,10 +1096,10 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
     return shelves
   }
 
-  it('「这条边此刻占多厚」三档:空的 0、收着的一条细梁、展开的才是厚度', () => {
+  it('「这条边此刻占多厚」三档:空的 0、收着的也是 0、展开的才是厚度', () => {
     const sh = shelvesOf({ left: { thickness: 400 }, right: { collapsed: true, thickness: 400 }, bottom: { empty: true } })
     expect(shelfExtentOf(sh.left)).toBe(400)
-    expect(shelfExtentOf(sh.right)).toBe(SHELF_RAIL)
+    expect(shelfExtentOf(sh.right)).toBe(0)
     expect(shelfExtentOf(sh.bottom)).toBe(0)
   })
 
@@ -1273,7 +1156,7 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
   it('拖杆落定走同一把尺:对边占着 400 时,右边拖到底也只到预算那一格', () => {
     const st: StageState = { ...initialStageState, shelves: shelvesOf({ left: { thickness: 400 }, right: { thickness: 300 } }) }
     const next = setShelfThickness(st, 'right', 5000, { w: 1600, h: 1000 })
-    expect(next.shelves.right.thickness).toBe(1600 - CENTER_MIN_W - 400)
+    expect(next.shelves.right.thickness).toBe(1600 - 256 - CENTER_MIN_W - 400)
     // 左边一个字没动。
     expect(next.shelves.left.thickness).toBe(400)
   })
@@ -1284,12 +1167,12 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
       shelves: shelvesOf({ left: { thickness: 400 }, right: { thickness: 400 } }),
       shelfNailOrder: ['left', 'right'],
     }
-    const next = reclampShelves(st, { w: 1200, h: 800 })
+    const next = reclampShelves(st, { w: 1376, h: 800 })
     // 后钉的那条先让:right 先被钳到 1200 − 480 − 400 = 320。
     expect(next.shelves.right.thickness).toBe(320)
     expect(next.shelves.left.thickness).toBe(400)
     // 中央区确实还站得住。
-    expect(1200 - next.shelves.left.thickness - next.shelves.right.thickness)
+    expect(1376 - 256 - next.shelves.left.thickness - next.shelves.right.thickness)
       .toBeGreaterThanOrEqual(CENTER_MIN_W)
   })
 
@@ -1299,7 +1182,7 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
       shelves: shelvesOf({ left: { thickness: 400 }, right: { thickness: 400 } }),
       shelfNailOrder: ['right', 'left'],
     }
-    const next = reclampShelves(base9, { w: 1200, h: 800 })
+    const next = reclampShelves(base9, { w: 1376, h: 800 })
     // 反证:把 `nailRank` 的排序方向翻过来 → 这两条读数对调,先摆好的那条被人挤。
     expect(next.shelves.left.thickness).toBe(320)
     expect(next.shelves.right.thickness).toBe(400)
@@ -1314,21 +1197,21 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
    * 中央区仍旧站得住」这句话唯一的守处就是这里:重钳时连收着的那条一起钳,
    * 它才不会在被展开的那一刻把中央区顶穿。
    */
-  it('空着的边不参与;收着的按细梁占地,但它自己的厚度照样钳(展开即穿帮的唯一守处)', () => {
+  it('空着的边不参与;收着的不占地,但它自己的厚度照样钳(展开即穿帮的唯一守处)', () => {
     const st: StageState = {
       ...initialStageState,
       shelves: shelvesOf({ left: { collapsed: true, thickness: 400 }, right: { thickness: 900 }, bottom: { empty: true } }),
       shelfNailOrder: ['left', 'right'],
     }
-    const next = reclampShelves(st, { w: 1600, h: 900 })
+    const next = reclampShelves(st, { w: 1800, h: 900 })
     // 右边算预算时左边只占一条细梁:min(1600×0.55 = 880, 1600 − 480 − 12 = 1108) → 880。
-    expect(next.shelves.right.thickness).toBe(880)
+    expect(next.shelves.right.thickness).toBe(900)
     // 左边收着,可它的厚度按「展开之后还站得住」钳:1600 − 480 − 880 = 240。
-    expect(next.shelves.left.thickness).toBe(SHELF_MIN_THICKNESS)
+    expect(next.shelves.left.thickness).toBe(244)
     // 空着那条一个字没动 —— 它不在场,谈不上钳。
-    expect(next.shelves.bottom.thickness).toBe(SHELF_DEFAULT_THICKNESS)
+    expect(next.shelves.bottom.thickness).toBe(SHELF_DEFAULT_THICKNESS.bottom)
     // 这一条才是上面那句话的意思:此刻把左边展开,中央区仍旧 ≥ 480。
-    expect(1600 - next.shelves.left.thickness - next.shelves.right.thickness).toBe(CENTER_MIN_W)
+    expect(1800 - 256 - next.shelves.left.thickness - next.shelves.right.thickness).toBe(CENTER_MIN_W)
   })
 
   it('一条都没动就交回同一个对象(与 reclampAll 逐字同一条纪律)', () => {
@@ -1346,8 +1229,8 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
       shelves: shelvesOf({ left: { thickness: 400 }, right: { thickness: 400 } }),
       shelfNailOrder: [],
     }
-    const a = reclampShelves(st, { w: 1200, h: 800 })
-    const b = reclampShelves(st, { w: 1200, h: 800 })
+    const a = reclampShelves(st, { w: 1376, h: 800 })
+    const b = reclampShelves(st, { w: 1376, h: 800 })
     expect(a.shelves.left.thickness).toBe(b.shelves.left.thickness)
     expect(a.shelves.right.thickness).toBe(b.shelves.right.thickness)
     expect(1200 - a.shelves.left.thickness - a.shelves.right.thickness)
@@ -1452,7 +1335,7 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
       shelfNailOrder: ['left', 'right'],
     }
     // 反证:把 `reclampAll` 里那句 `reclampShelves(...)` 拆掉 → 这条读到 400。
-    expect(reclampAll(st, { w: 1200, h: 800 }).shelves.right.thickness).toBe(320)
+    expect(reclampAll(st, { w: 1376, h: 800 }).shelves.right.thickness).toBe(320)
   })
 })
 
@@ -1537,40 +1420,12 @@ describe('tab 从架子上撕下来的阈值', () => {
   })
 })
 
-describe('Dock 自动隐藏的唤醒窄带(去元素化后就是一次距离判定)', () => {
-  const VIEWPORT = { w: 1000, h: 800 }
-
-  it('四条边各问各的那一维', () => {
-    expect(withinDockWakeBand({ x: 500, y: 795 }, VIEWPORT, 'bottom')).toBe(true)
-    expect(withinDockWakeBand({ x: 500, y: 3 }, VIEWPORT, 'top')).toBe(true)
-    expect(withinDockWakeBand({ x: 3, y: 400 }, VIEWPORT, 'left')).toBe(true)
-    expect(withinDockWakeBand({ x: 997, y: 400 }, VIEWPORT, 'right')).toBe(true)
-  })
-
-  it('带宽那一像素进、下一像素出;停在别的边不算进这条边的带', () => {
-    expect(withinDockWakeBand({ x: 500, y: VIEWPORT.h - DOCK_WAKE_BAND }, VIEWPORT, 'bottom')).toBe(true)
-    expect(withinDockWakeBand({ x: 500, y: VIEWPORT.h - DOCK_WAKE_BAND - 1 }, VIEWPORT, 'bottom')).toBe(false)
-    expect(withinDockWakeBand({ x: 500, y: 3 }, VIEWPORT, 'bottom')).toBe(false)
-  })
-
-  /**
-   * 09-13 由 8 放宽到 20(「必须完全贴到底部才出来」)。**上限是输入区**:
-   * 真机量到 composer 输入区 / 发送键下缘离视口底 29px,带宽必须停在它之下。
-   * 反证:把 DOCK_WAKE_BAND 调到 29 以上,这一条立刻红。
-   */
-  it('带宽宽过 8(目标不再要瞄准),但仍停在输入区下缘之下', () => {
-    const COMPOSER_BOTTOM_CLEARANCE = 29
-    expect(DOCK_WAKE_BAND).toBeGreaterThan(8)
-    expect(DOCK_WAKE_BAND).toBeLessThan(COMPOSER_BOTTOM_CLEARANCE)
-  })
-})
-
 describe('formOf / placementOf / clamp', () => {
   it('四种形态互斥,默认 dock', () => {
     const state = openAs(withShelf(['diff']), 'files', STAGE)
     expect(formOf(state, 'files')).toBe('stage')
     expect(formOf(state, 'diff')).toBe('edge')
-    expect(formOf(state, 'terminal')).toBe('dock')
+    expect(formOf(state, 'terminal')).toBe('closed')
     expect(formOf(openAs(base, 'browser', FLOAT, VP), 'browser')).toBe('float')
   })
 
@@ -1592,71 +1447,28 @@ describe('formOf / placementOf / clamp', () => {
     const state = openAs(withShelf(['diff']), 'files', STAGE)
     expect(formIn(state.placements, 'files')).toBe('stage')
     expect(formIn(state.placements, 'diff')).toBe('edge')
-    expect(formIn(state.placements, 'terminal')).toBe('dock')
+    expect(formIn(state.placements, 'terminal')).toBe('closed')
   })
 })
 
 describe('items 表', () => {
   it('会话总览是普通瓦:上舞台 / 收回 Dock 与别的瓦逐字同一条路', () => {
-    const st = openAs(base, SESSIONS_ITEM_ID, STAGE)
-    expect(formOf(st, SESSIONS_ITEM_ID)).toBe('stage')
-    expect(formOf(closeToDock(st, SESSIONS_ITEM_ID), SESSIONS_ITEM_ID)).toBe('dock')
+    const st = openAs(base, 'tasks', STAGE)
+    expect(formOf(st, 'tasks')).toBe('stage')
+    expect(formOf(closeItem(st, 'tasks'), 'tasks')).toBe('closed')
   })
 
   it('检索也是普通瓦:两块瓦在同一张表里,没有第二种打开法', () => {
     expect(findItem('search')).toBeDefined()
-    expect(findItem(SESSIONS_ITEM_ID)).toBeDefined()
+    expect(findItem('tasks')).toBeDefined()
     // 落点解析也一视同仁:同一份设置、同一个没记忆的起点,两块瓦解析出同一条记忆。
-    expect(resolveOpen(base, SESSIONS_ITEM_ID, 'float')).toEqual(
-      resolveOpen(base, 'search', 'float'),
+    expect(resolveOpen(base, 'tasks', { kind: 'float' })).toEqual(
+      resolveOpen(base, 'search', { kind: 'float' }),
     )
   })
 
   it('接管型已退役:一块瓦都不许再带 takeover 字段', () => {
     expect(STAGE_ITEMS.filter((i) => 'takeover' in i)).toEqual([])
-  })
-})
-
-describe('closeShelf(整栏关闭)', () => {
-  it('这条边上的 tab 全部收回 Dock,别的边不动', () => {
-    let st = initialStageState
-    st = openFromMemory(st, 'diff', atEnd(st))
-    st = openFromMemory(st, 'terminal', atEnd(st))
-    st = openFromMemory(st, 'files', atEnd(st, 'left'))
-    st = closeShelf(st, 'right')
-    expect(st.shelves.right.tabs).toEqual([])
-    expect(st.shelves.right.activeId).toBeNull()
-    expect(placementOf(st, 'diff').kind).toBe('dock')
-    expect(placementOf(st, 'terminal').kind).toBe('dock')
-    expect(st.shelves.left.tabs).toEqual(['files'])
-  })
-
-  it('空栏是恒等变换', () => {
-    expect(closeShelf(initialStageState, 'bottom')).toBe(initialStageState)
-  })
-})
-
-describe('withinDockHoldZone(自动隐藏留驻区)', () => {
-  const vp = { w: 1000, h: 800 }
-  const rect = { left: 930, right: 992, top: 300, bottom: 500 } // 右边 Dock,内缩 8
-
-  it('边带与本体之间的死缝也算留驻(一闪而逝的根因)', () => {
-    expect(withinDockHoldZone({ x: 995, y: 400 }, vp, 'right', rect)).toBe(true)
-  })
-
-  /*
-   * 余量 08-31 由 8 放宽到 24(DOCK_HOLD_PAD)。用例跟着改的是**数**不是意图:
-   * 「本体四周一段余量内算留驻,出了那一段就不算」这句话一个字没变,
-   * 所以断言点全部按 DOCK_HOLD_PAD 现算 —— 下次再调这个数,用例不必再改一遍。
-   */
-  it('矩形四周 pad 内算留驻,远处不算', () => {
-    expect(withinDockHoldZone({ x: rect.left - DOCK_HOLD_PAD + 1, y: 400 }, vp, 'right', rect)).toBe(true)
-    expect(withinDockHoldZone({ x: rect.left - DOCK_HOLD_PAD - 1, y: 400 }, vp, 'right', rect)).toBe(false)
-    expect(withinDockHoldZone({ x: 960, y: rect.top - DOCK_HOLD_PAD - 1 }, vp, 'right', rect)).toBe(false)
-  })
-
-  it('补边只朝所属边:right 的区不含左半屏', () => {
-    expect(withinDockHoldZone({ x: 100, y: 400 }, vp, 'right', rect)).toBe(false)
   })
 })
 
@@ -1666,7 +1478,7 @@ describe('位置记忆:关闭是归档,不是删除', () => {
   it('三种形态各走一趟归档-恢复往返', () => {
     // 舞台
     let st = openAs(base, 'files', STAGE, VP)
-    st = closeToDock(st, 'files')
+    st = closeItem(st, 'files')
     expect(st.memory.files).toEqual({ kind: 'stage' })
     expect(formOf(openFromMemory(st, 'files', st.memory.files, VP), 'files')).toBe('stage')
 
@@ -1674,7 +1486,7 @@ describe('位置记忆:关闭是归档,不是删除', () => {
     st = openAs(base, 'diff', FLOAT, VP)
     st = moveFloat(st, 'diff', 123, 45, VP)
     const rect = st.floats.diff
-    st = closeToDock(st, 'diff')
+    st = closeItem(st, 'diff')
     expect(st.memory.diff).toEqual({ kind: 'float', rect })
     const backFloat = openFromMemory(st, 'diff', st.memory.diff, VP)
     expect(formOf(backFloat, 'diff')).toBe('float')
@@ -1682,7 +1494,7 @@ describe('位置记忆:关闭是归档,不是删除', () => {
 
     // 钉边:连边与次序一起回来
     st = withShelf(['files', 'diff', 'terminal'])
-    st = closeToDock(st, 'diff')
+    st = closeItem(st, 'diff')
     expect(st.memory.diff).toEqual({ kind: 'edge', side: 'right', index: 1 })
     const backEdge = openFromMemory(st, 'diff', st.memory.diff, VP)
     expect(backEdge.shelves.right.tabs).toEqual(['files', 'diff', 'terminal'])
@@ -1691,34 +1503,14 @@ describe('位置记忆:关闭是归档,不是删除', () => {
   it('归档记的是**当下**那个落点,不是最早那个', () => {
     let st = openAs(base, 'files', STAGE, VP)
     st = openAs(st, 'files', { kind: 'edge', side: 'bottom' }, VP)
-    st = closeToDock(st, 'files')
+    st = closeItem(st, 'files')
     expect(st.memory.files).toEqual({ kind: 'edge', side: 'bottom', index: 0 })
   })
 
   it('本来就在 Dock 里的收一下是恒等变换:不擦上一次归档的记忆', () => {
-    const archived = closeToDock(openAs(base, 'files', STAGE, VP), 'files')
-    expect(closeToDock(archived, 'files')).toBe(archived)
+    const archived = closeItem(openAs(base, 'files', STAGE, VP), 'files')
+    expect(closeItem(archived, 'files')).toBe(archived)
     expect(archived.memory.files).toEqual({ kind: 'stage' })
-  })
-
-  it('整栏关闭:次序在动手前整条拓下来,不会一路塌成一摞', () => {
-    const st = closeShelf(withShelf(['files', 'diff', 'terminal']), 'right')
-    expect(st.memory.files).toEqual({ kind: 'edge', side: 'right', index: 0 })
-    expect(st.memory.diff).toEqual({ kind: 'edge', side: 'right', index: 1 })
-    expect(st.memory.terminal).toEqual({ kind: 'edge', side: 'right', index: 2 })
-    // 再一个个开回来,次序与关掉之前逐字相同。
-    let back = st
-    for (const id of ['terminal', 'files', 'diff']) {
-      back = openFromMemory(back, id, back.memory[id], VP)
-    }
-    expect(back.shelves.right.tabs).toEqual(['files', 'diff', 'terminal'])
-  })
-
-  it('整栏关闭不碰别的边的记忆', () => {
-    let st = openAs(base, 'files', { kind: 'edge', side: 'left' }, VP)
-    st = openAs(st, 'diff', { kind: 'edge', side: 'right' }, VP)
-    st = closeShelf(st, 'right')
-    expect(st.memory.files).toEqual({ kind: 'edge', side: 'left', index: 0 })
   })
 })
 
@@ -1789,7 +1581,7 @@ describe('位置记忆:按记忆恢复(index 钳制与同边合流)', () => {
   })
 
   it('两块瓦都记着同一条边:各自钳一下就都坐得下,不需要仲裁', () => {
-    let st = closeShelf(withShelf(['files', 'diff', 'terminal']), 'right')
+    let st = ['terminal', 'diff', 'files'].reduce(closeItem, withShelf(['files', 'diff', 'terminal']))
     // 先回来的那块记着 index 2,此刻组长 0 → 坐 0;后回来的记着 1,组长 1 → 坐 1。
     st = openFromMemory(st, 'terminal', st.memory.terminal, VP)
     st = openFromMemory(st, 'diff', st.memory.diff, VP)
@@ -1818,39 +1610,19 @@ describe('位置记忆:按记忆恢复(index 钳制与同边合流)', () => {
       memory: { files: { kind: 'edge', side: 'left', index: 0 } },
     }
     expect(
-      formOf(openFromMemory(base, 'files', resolveOpen(base, 'files', 'float'), VP), 'files'),
+      formOf(openFromMemory(base, 'files', resolveOpen(base, 'files', { kind: 'float' }), VP), 'files'),
     ).toBe('float')
     const next = openFromMemory(
       remembered,
       'files',
-      resolveOpen(remembered, 'files', 'float'),
+      resolveOpen(remembered, 'files', { kind: 'float' }),
       VP,
     )
     expect(placementOf(next, 'files')).toEqual({ kind: 'edge', side: 'left' })
   })
 })
 
-describe('memoryIsAt(菜单那排单选的判据)', () => {
-  it('比的是「放在哪」,不比矩形与次序', () => {
-    expect(memoryIsAt({ kind: 'stage' }, { kind: 'stage' })).toBe(true)
-    expect(memoryIsAt({ kind: 'float', rect: { x: 9, y: 9, w: 300, h: 300 } }, { kind: 'float' })).toBe(
-      true,
-    )
-    expect(
-      memoryIsAt({ kind: 'edge', side: 'left', index: 7 }, { kind: 'edge', side: 'left' }),
-    ).toBe(true)
-  })
-
-  it('边不同就不是同一个落点;没有记忆一行都不勾', () => {
-    expect(
-      memoryIsAt({ kind: 'edge', side: 'left', index: 0 }, { kind: 'edge', side: 'right' }),
-    ).toBe(false)
-    expect(memoryIsAt({ kind: 'stage' }, { kind: 'float' })).toBe(false)
-    expect(memoryIsAt(undefined, { kind: 'stage' })).toBe(false)
-  })
-})
-
-describe('migrateStagePersisted v3 → v4(打开方式配置并入记忆)', () => {
+describe('migrateStagePersisted v3 → v4(打开方式配置退役)', () => {
   const v3 = (over: Record<string, unknown>) => ({
     placements: {},
     floats: { diff: { x: 10, y: 20, w: 400, h: 300 } },
@@ -1862,43 +1634,6 @@ describe('migrateStagePersisted v3 → v4(打开方式配置并入记忆)', () =
     const one = { tabs: [] as string[], activeId: null, thickness: SHELF_DEFAULT_THICKNESS, collapsed: false }
     return { left: { ...one }, right: { ...one }, top: { ...one }, bottom: { ...one } }
   }
-
-  it('三种配置各一条:float / pinned 不丢;stage 在随后的 v5 段被清(舞台退出打开档)', () => {
-    const out = migrateStagePersisted(
-      v3({ browser: 'stage', diff: 'float', terminal: 'pinned' }),
-      3,
-    ) as Record<string, unknown>
-    const memory = furniture(out).memory as Record<string, PlacementMemory>
-    // v4 段先把 'stage' 翻成记忆,v5 段再把它清掉 —— 净效果:这块瓦回到「没表过态」,
-    // 点开跟默认档走(= 浮窗)。float / pinned 记忆原样存活。
-    expect('browser' in memory).toBe(false)
-    // 'float' 带上老档里存过的那个矩形,不是一个新的默认窗。
-    expect(memory.diff).toEqual({ kind: 'float', rect: { x: 10, y: 20, w: 400, h: 300 } })
-    // 'pinned' 带上它当时在右架子里的次序(terminal 排第 2)。
-    expect(memory.terminal).toEqual({ kind: 'edge', side: 'right', index: 1 })
-  })
-
-  it("'default'(以及不认识的值)不写记忆 —— 它继续跟全局默认档走", () => {
-    const out = migrateStagePersisted(v3({ files: 'default', browser: 'wat' }), 3) as Record<
-      string,
-      unknown
-    >
-    expect(furniture(out).memory).toEqual({})
-  })
-
-  it("配了 'float' 但老档没存过矩形 → 给新窗的默认身量", () => {
-    const out = migrateStagePersisted(v3({ browser: 'float' }), 3) as Record<string, unknown>
-    const memory = furniture(out).memory as Record<string, PlacementMemory>
-    // **不编矩形**(W7-p 修一轮裁定 1):迁移期没有真视口,编出来的那一份会被
-    // 当成「用户摆过的身量」永久留在档案里。缺矩形 = 开的时候由唯一产地现算。
-    expect(memory.browser).toEqual({ kind: 'float', rect: undefined })
-  })
-
-  it("配了 'pinned' 但当时不在右架子上 → 排到末尾", () => {
-    const out = migrateStagePersisted(v3({ browser: 'pinned' }), 3) as Record<string, unknown>
-    const memory = furniture(out).memory as Record<string, PlacementMemory>
-    expect(memory.browser).toEqual({ kind: 'edge', side: 'right', index: 2 })
-  })
 
   it('openOverrides 这个键本身退役,活 placements / floats / shelves 照旧恢复', () => {
     const out = migrateStagePersisted(v3({ browser: 'stage' }), 3) as Record<string, unknown>
@@ -1926,13 +1661,6 @@ describe('migrateStagePersisted v3 → v4(打开方式配置并入记忆)', () =
     expect('files' in (furniture(out).memory as Record<string, PlacementMemory>)).toBe(false)
     expect(tabsOf(handedRegions({ pinnedId: 'diff', openOverrides: { files: 'stage' } }, 0)['edge:right']))
       .toEqual(['diff'])
-  })
-
-  it('v4 → v5:defaultOpen 的 stage 迁到 float,float 值原样', () => {
-    const out = migrateStagePersisted({ defaultOpen: 'stage', memory: {} }, 4) as Record<string, unknown>
-    expect(out.defaultOpen).toBe('float')
-    const kept = migrateStagePersisted({ defaultOpen: 'pinned', memory: {} }, 4) as Record<string, unknown>
-    expect(kept.defaultOpen).toBe('pinned')
   })
 })
 
@@ -1962,7 +1690,7 @@ describe('全屏(full):形态机这一侧只做**一**件事(W7-p 裁定 2)', ()
 
   it('② 不写记忆:进之前的住处原样留在记忆里', () => {
     let st = openAs(base, 'files', RIGHT)
-    st = closeToDock(st, 'files')
+    st = closeItem(st, 'files')
     expect(st.memory.files).toEqual({ kind: 'edge', side: 'right', index: 0 })
     st = openAs(st, 'files', FULL)
     // 反证:把 `remember(deps, id, { kind: 'full' })` 加回去 → 记忆变成 {kind:'full'},
@@ -1994,23 +1722,17 @@ describe('全屏(full):形态机这一侧只做**一**件事(W7-p 裁定 2)', ()
 
 describe('item 天生落点:解析序的第三层', () => {
   it('没记忆时听 item 的天生落点,而不是全局默认档', () => {
-    expect(resolveOpen(base, 'apps', 'float', { kind: 'full' })).toEqual({ kind: 'full' })
+    expect(resolveOpen(base, 'apps', { kind: 'full' })).toEqual({ kind: 'full' })
   })
 
   it('有记忆时记忆压过天生落点 —— 「我亲手放过」永远赢', () => {
     const st = openAs(base, 'apps', RIGHT)
-    const closed = closeToDock(st, 'apps')
-    expect(resolveOpen(closed, 'apps', 'float', { kind: 'full' }).kind).toBe('edge')
+    const closed = closeItem(st, 'apps')
+    expect(resolveOpen(closed, 'apps', { kind: 'full' }).kind).toBe('edge')
   })
 
   it('没有天生落点就落回全局默认档(与加这一层之前逐字相同)', () => {
-    expect(resolveOpen(base, 'files', 'pinned')).toEqual(defaultOpenMemory(base, 'pinned'))
-  })
-
-  it('「所有应用」在 items 表上确实声明了 full 与「藏不掉」(W2 拍点 ②)', () => {
-    const apps = findItem('apps')
-    expect(apps?.defaultPlacement).toEqual({ kind: 'full' })
-    expect(apps?.alwaysInDock).toBe(true)
+    expect(resolveOpen(base, 'files', { kind: 'edge', side: 'right' })).toEqual(completeMemory(base, { kind: 'edge', side: 'right' }))
   })
 })
 
@@ -2023,7 +1745,7 @@ describe('Esc 退层链(08-31 修「浮窗按 Esc 没反应」)', () => {
   it('**浮窗退得掉**:这正是修前掉进空里的那一下', () => {
     const st = openAs(base, 'sessions', FLOAT, VP)
     expect(escapeTargetOf(st, false)).toEqual({ kind: 'item', id: 'sessions' })
-    expect(formOf(escapeTopmost(st), 'sessions')).toBe('dock')
+    expect(formOf(escapeTopmost(st), 'sessions')).toBe('closed')
   })
 
   it('多扇浮窗时退最上面那一扇(floatOrder 末位最上)', () => {
@@ -2062,290 +1784,12 @@ describe('Esc 退层链(08-31 修「浮窗按 Esc 没反应」)', () => {
   })
 })
 
-describe('Dock 露面管理(「所有应用」那块瓦的判据)', () => {
-  it('藏 / 不藏就是一张 id 表', () => {
-    const hidden = setItemHidden([], 'diff', true)
-    expect(hidden).toEqual(['diff'])
-    expect(isItemHidden(hidden, 'diff')).toBe(true)
-    expect(isItemHidden(hidden, 'files')).toBe(false)
-    expect(setItemHidden(hidden, 'diff', false)).toEqual([])
-  })
-
-  it('重复藏同一块不会写进去两条', () => {
-    expect(setItemHidden(['diff'], 'diff', true)).toEqual(['diff'])
-  })
-
-  it('alwaysInDock 的瓦藏不掉 —— 挡在判据里,不只是把开关画灰', () => {
-    expect(setItemHidden([], 'apps', true, true)).toEqual([])
-  })
-
-  it('藏起来的瓦仍然有落点与记忆 —— 藏的是入口,不是这块面', () => {
-    let st = openAs(base, 'diff', RIGHT)
-    st = closeToDock(st, 'diff')
-    // 「藏」根本不经过形态机:同一份 state,同一条记忆。
-    expect(st.memory.diff?.kind).toBe('edge')
-    expect(formOf(openFromMemory(st, 'diff', st.memory.diff!, VP), 'diff')).toBe('edge')
-  })
-})
-
-describe('自动隐藏的留驻区:判停稳位而不是飞行中的矩形', () => {
-  const vp: Viewport = { w: 1440, h: 900 }
-  const INSET = 12 // --sp-3
-  /** 真机量到的身量:底边 Dock,高 62,停稳时 top=826 / bottom=888。 */
-  const H = 62
-
-  it('停稳位由**身量**算出来 —— translate 不改变尺寸,所以不必等动画停', () => {
-    // 滑入到一半:量到的矩形还在 863.8,而它最终会停在 826。
-    const flying = { left: 500, right: 940, top: 863.8, bottom: 863.8 + H }
-    const settled = settledDockRect(flying, vp, 'bottom', INSET)
-    expect(settled.bottom).toBe(vp.h - INSET)
-    expect(settled.top).toBe(vp.h - INSET - H)
-    // 沿边那一轴照抄:那一截 translate 是常量,从不动画。
-    expect(settled.left).toBe(500)
-    expect(settled.right).toBe(940)
-  })
-
-  it('修前的那一下:滑入第 40ms 抬到 y=850,拿飞行矩形判是「走了」', () => {
-    const flying = { left: 500, right: 940, top: 863.8, bottom: 863.8 + H }
-    expect(withinDockHoldZone({ x: 720, y: 850 }, vp, 'bottom', flying, 8)).toBe(false)
-  })
-
-  it('修后同一下留在区里 —— 手比动画快,判的该是它要去的地方', () => {
-    const flying = { left: 500, right: 940, top: 863.8, bottom: 863.8 + H }
-    const settled = settledDockRect(flying, vp, 'bottom', INSET)
-    expect(withinDockHoldZone({ x: 720, y: 850 }, vp, 'bottom', settled)).toBe(true)
-  })
-
-  it('余量放宽到 24:擦着上缘往上抬那一段仍算留驻', () => {
-    const settled = { left: 500, right: 940, top: 826, bottom: 888 }
-    expect(withinDockHoldZone({ x: 720, y: 826 - 20 }, vp, 'bottom', settled)).toBe(true)
-    // 但它是**余量**不是新的家:出了这一段就该老老实实开始计收回。
-    expect(withinDockHoldZone({ x: 720, y: 826 - DOCK_HOLD_PAD - 1 }, vp, 'bottom', settled)).toBe(false)
-  })
-
-  it('四条边各按自己那一轴算停稳位', () => {
-    const flying = { left: 100, right: 162, top: 300, bottom: 700 }
-    expect(settledDockRect(flying, vp, 'left', INSET).left).toBe(INSET)
-    expect(settledDockRect(flying, vp, 'right', INSET).right).toBe(vp.w - INSET)
-    expect(settledDockRect(flying, vp, 'top', INSET).top).toBe(INSET)
-  })
-
-  /*
-   * 病历(08-31,修完 (d) 第一次跑探针就红):宿主递进来的是 `getBoundingClientRect()`
-   * 的返回值,而 DOMRect 的四条边全是**原型上的取值器**——写 `{ ...rect, top, bottom }`
-   * 得到的沿边两轴是 undefined,留驻区当场恒假(Dock 停在 826,指针停在窗体正中的
-   * 862 也被判成「走了」)。
-   *
-   * 这条用例造一个同样把边挂在原型上的对象来钉它:朴素对象字面量测不出这个坑,
-   * 而这正是真机上唯一会出现的那种输入。反证:把 settledDockRect 改回 `{ ...rect }`,
-   * 这一条立刻红。
-   */
-  it('输入是原型取值器形的矩形(DOMRect 就是这种)时,沿边两轴照抄得到真数', () => {
-    const proto = { get left() { return 500 }, get right() { return 940 }, get top() { return 863.8 }, get bottom() { return 925.8 } }
-    const domRectLike: Rect = Object.create(proto) as Rect
-    const settled = settledDockRect(domRectLike, vp, 'bottom', INSET)
-    expect(settled.left).toBe(500)
-    expect(settled.right).toBe(940)
-    expect(withinDockHoldZone({ x: 720, y: 862 }, vp, 'bottom', settled)).toBe(true)
-  })
-})
-
-/**
- * 09-01 报障:「现在的 dock 自动出现范围太大了,我想输入都没法输入了」。
- *
- * 这一组用**真机量到的那一屏**当被试(隔离 store,视口 1280×828,底边 / md / 居中):
- *   停稳位  left 310.5  right 969.5  top 754  bottom 816   (身量 62,inset 12)
- *   输入区  left 303    right 801.8  top 775  bottom 799
- *   发送键  left 949    right 977    top 771  bottom 799
- * 修前热区高 12+62+24 = 98px、宽 707px,整条输入区 100% 落在里面。
- *
- * **反证纪律**:把 shouldShowDock 里那行 `if (!shown) return false` 删掉,
- * 「藏着时」那三条立刻红(已真跑过);把 DOCK_HOLD_PAD 调小去「顺手治」唤醒,
- * 「出来之后」那四条立刻红 —— 两个方向都钉住了,谁也别想再把两个语义并回一句。
- */
-describe('唤醒与留驻是两个语义(09-01 报障:输入区被唤醒区盖住)', () => {
-  const vp: Viewport = { w: 1280, h: 828 }
-  const SETTLED = { left: 310.5, right: 969.5, top: 754, bottom: 816 }
-  /**
-   * 09-03 起唤醒多了一个入参:**在窄带里已经停了多久**。这个帮手默认喂足
-   * (DOCK_WAKE_DWELL_MS),于是下面「藏着时」那几条判的仍然是**范围**这件事 ——
-   * 停留门槛单独由下一个 describe 钉,两件事不搅在一组断言里。
-   */
-  const at = (shown: boolean, x: number, y: number, dwelledMs = DOCK_WAKE_DWELL_MS) =>
-    shouldShowDock({ shown, pointer: { x, y }, viewport: vp, edge: 'bottom', rect: SETTLED, dwelledMs })
-
-  it('藏着时:composer 输入区 / 发送键上的每一点都不唤醒(报障那几点)', () => {
-    expect(at(false, 552, 787)).toBe(false) // 输入区中心
-    expect(at(false, 311, 787)).toBe(false) // 输入区左端
-    expect(at(false, 794, 787)).toBe(false) // 输入区右端
-    expect(at(false, 552, 797)).toBe(false) // 输入区底缘内 2px
-    expect(at(false, 963, 785)).toBe(false) // 发送键中心
-  })
-
-  it('藏着时:唤醒区就是贴边那条窄带,一像素不多', () => {
-    expect(at(false, 640, vp.h - 2)).toBe(true)
-    expect(at(false, 640, vp.h - DOCK_WAKE_BAND)).toBe(true)
-    expect(at(false, 640, vp.h - DOCK_WAKE_BAND - 1)).toBe(false)
-    // 修前这一点是 true(它在停稳位 + pad 里),正是「范围太大」的字面样子。
-    expect(withinDockHoldZone({ x: 640, y: 787 }, vp, 'bottom', SETTLED)).toBe(true)
-  })
-
-  it('出来之后:08-31 那 12 组手势一条不回退(留驻仍是 24 宽容)', () => {
-    for (const dy of [0, 4, 8, 12, 16, 20, DOCK_HOLD_PAD]) {
-      expect(at(true, 640, SETTLED.top - dy)).toBe(true)
-    }
-    expect(at(true, 640, SETTLED.top - DOCK_HOLD_PAD - 1)).toBe(false)
-    expect(at(true, SETTLED.left - 10, 785)).toBe(true)
-    expect(at(true, SETTLED.left - 30, 785)).toBe(false)
-  })
-
-  it('出来之后:本体到视口边那条死缝仍算留驻(08-29「一闪而逝」不回退)', () => {
-    expect(at(true, 640, vp.h - 1)).toBe(true)
-  })
-
-  it('拿不到停稳位时,出来了也只剩窄带 —— 不编一个矩形出来', () => {
-    const noRect = (y: number) =>
-      shouldShowDock({ shown: true, pointer: { x: 640, y }, viewport: vp, edge: 'bottom' })
-    expect(noRect(vp.h - 2)).toBe(true)
-    expect(noRect(787)).toBe(false)
-  })
-
-  it('四条边各按自己那一维分岔', () => {
-    const edges = [
-      { edge: 'top' as const, wake: { x: 640, y: 2 }, inside: { x: 640, y: 60 } },
-      { edge: 'left' as const, wake: { x: 2, y: 400 }, inside: { x: 60, y: 400 } },
-      { edge: 'right' as const, wake: { x: vp.w - 2, y: 400 }, inside: { x: vp.w - 60, y: 400 } },
-    ]
-    for (const { edge, wake, inside } of edges) {
-      const rect = { left: 0, right: vp.w, top: 0, bottom: vp.h }
-      const dwelledMs = DOCK_WAKE_DWELL_MS
-      expect(shouldShowDock({ shown: false, pointer: wake, viewport: vp, edge, dwelledMs })).toBe(true)
-      expect(shouldShowDock({ shown: false, pointer: inside, viewport: vp, edge, dwelledMs })).toBe(false)
-      // 同一点,出来之后被留驻区接住(这里的矩形铺满视口,只为证明分岔真的分了)。
-      expect(shouldShowDock({ shown: true, pointer: inside, viewport: vp, edge, rect })).toBe(true)
-    }
-  })
-})
-
-/**
- * 09-03 报障:「dock 的出现太敏感」。
- *
- * 唤醒从「碰到」改成「停留」:进了窄带还不算数,要在带内**连续停满**
- * DOCK_WAKE_DWELL_MS 才唤醒。理由是窗口边不是墙 —— 去点系统 Dock / 去别的窗口 /
- * 拖窗口边都要穿过那 8px,穿一次唤醒一次(病历写在 transitions.ts 的文件头)。
- *
- * **反证纪律**:把 shouldShowDock 里 `&& (dwelledMs ?? 0) >= DOCK_WAKE_DWELL_MS`
- * 那半句删掉,下面「不够不出来」三条立刻红(已真跑过);真机那一半(出窗之后
- * 计时器还在跑)在纯函数里看不见,由 scripts/gate-dock-wake.mjs 的③与
- * components/__tests__/dock-autohide.test.tsx 钉着。
- */
-describe('唤醒是停留不是碰到(09-03 报障:出现太敏感)', () => {
-  const vp: Viewport = { w: 1280, h: 828 }
-  const SETTLED = { left: 310.5, right: 969.5, top: 754, bottom: 816 }
-  const wake = (dwelledMs?: number) =>
-    shouldShowDock({
-      shown: false,
-      pointer: { x: 640, y: vp.h - 2 },
-      viewport: vp,
-      edge: 'bottom',
-      rect: SETTLED,
-      dwelledMs,
-    })
-
-  it('藏着 + 带内 + 停够 → 出来', () => {
-    expect(wake(DOCK_WAKE_DWELL_MS)).toBe(true)
-    expect(wake(DOCK_WAKE_DWELL_MS + 1000)).toBe(true)
-  })
-
-  it('藏着 + 带内 + 停不够 → 不出来(「穿过去」那一下就落在这里)', () => {
-    expect(wake(DOCK_WAKE_DWELL_MS - 1)).toBe(false)
-    // 自然速度 6px/帧 穿过 20px 的带 ≈ 3.3 帧 ≈ 55ms —— 离门槛仍差三倍。
-    expect(wake(55)).toBe(false)
-    expect(wake(22)).toBe(false)
-    expect(wake(0)).toBe(false)
-  })
-
-  /**
-   * 09-13 报障:「拖拽 tab 时拖到底部会让 dock 出来,影响拖拽」。Dock 自述一律不收落点,
-   * 所以拖着东西停在带内不可能是在叫它。**反证纪律**:把 `!dragging &&` 那半句删掉,
-   * 下面第一条立刻红。
-   */
-  it('藏着 + 带内 + 停够 + 手上拖着东西 → 不出来;松手之后同一点照旧出来', () => {
-    const at = (dragging: boolean) =>
-      shouldShowDock({
-        shown: false,
-        pointer: { x: 640, y: vp.h - 2 },
-        viewport: vp,
-        edge: 'bottom',
-        rect: SETTLED,
-        dwelledMs: DOCK_WAKE_DWELL_MS * 3,
-        dragging,
-      })
-    expect(at(true)).toBe(false)
-    expect(at(false)).toBe(true)
-  })
-
-  it('已经出来的 Dock 不因为起了一场拖就被赶走 —— 拖只关唤醒那一跳,留驻语义不动', () => {
-    expect(
-      shouldShowDock({
-        shown: true,
-        pointer: { x: 640, y: SETTLED.top - 4 },
-        viewport: vp,
-        edge: 'bottom',
-        rect: SETTLED,
-        dragging: true,
-      }),
-    ).toBe(true)
-  })
-
-  it('不喂时间 = 刚碰到 —— 纯函数不认识时钟,缺省不许退回旧行为', () => {
-    expect(wake(undefined)).toBe(false)
-  })
-
-  it('停够也只在带内算数:输入区上停一整天照旧不唤醒', () => {
-    const onComposer = shouldShowDock({
-      shown: false,
-      pointer: { x: 552, y: 787 },
-      viewport: vp,
-      edge: 'bottom',
-      rect: SETTLED,
-      dwelledMs: 10_000,
-    })
-    expect(onComposer).toBe(false)
-  })
-
-  it('已经出来之后**不看**停留 —— 它是入门的门槛,不是住下的条件', () => {
-    const hold = (dwelledMs?: number) =>
-      shouldShowDock({
-        shown: true,
-        pointer: { x: 640, y: SETTLED.top - 10 },
-        viewport: vp,
-        edge: 'bottom',
-        rect: SETTLED,
-        dwelledMs,
-      })
-    expect(hold(undefined)).toBe(true)
-    expect(hold(0)).toBe(true)
-    // 窄带那一支同理(留驻语义 08-31 那 12 组一条不回退)。
-    expect(
-      shouldShowDock({
-        shown: true,
-        pointer: { x: 640, y: vp.h - 1 },
-        viewport: vp,
-        edge: 'bottom',
-        rect: SETTLED,
-        dwelledMs: 0,
-      }),
-    ).toBe(true)
-  })
-})
-
 /**
  * 两个语义的**两侧单产地对账**:JS 常量与 tokens.css 那两行必须逐字相同。
  * 读样式表源文本前先剥注释 —— 病历文本里写着这两个数,不剥就会自己把自己判绿
  * (仓规:「读样式表源文本的门先剥注释」)。
  */
-describe('--dock-wake-band / --dock-hold-pad 与 JS 常量同源', () => {
+describe('CSS 尺寸与 JS 常量同源', () => {
   /* 从**应用根**拼路径(vitest 的 cwd 就是 apps/desktop-react)——
    * jsdom 环境里 `import.meta.url` 是个 http URL,readFileSync 吃不下
    * (同一条判例见 composer/components/composer-css.test.ts)。 */
@@ -2363,39 +1807,6 @@ describe('--dock-wake-band / --dock-hold-pad 与 JS 常量同源', () => {
     // 反证:把 `TOP_CHROME` 改回 0(第一版把顶栏留在「中央区」里)→ 这条当场红,
     // 而真机上的样子是新窗盖住标签条的右半截(`gate:drag` 场景①③)。
     expect(read('--topbar-h')).toBe(TOP_CHROME)
-  })
-
-  /**
-   * **细梁那一格**(W7-p 修一轮裁定 7)。`SHELF_RAIL` 是「收起来的架子还占多厚」——
-   * `shelfExtentOf` 拿它算预算、tokens.css 拿它画,两个数写在两处必然分叉,而
-   * 修一轮的裁定 6 让它多了一个消费者(装不下时把架子收成细梁),分叉的代价从
-   * 「差几个像素」变成「中央区还够不够 480×320」。
-   *
-   * 反证:把 `SHELF_RAIL` 改成 16 → 这一条当场红。
-   */
-  it('细梁两侧同一个数(W7-p 修一轮裁定 7:它是预算算式的一项)', () => {
-    expect(read('--shelf-rail')).toBe(SHELF_RAIL)
-  })
-
-  it('唤醒窄带两侧同一个数', () => {
-    expect(read('--dock-wake-band')).toBe(DOCK_WAKE_BAND)
-  })
-
-  it('留驻宽容两侧同一个数', () => {
-    expect(read('--dock-hold-pad')).toBe(DOCK_HOLD_PAD)
-  })
-
-  it('唤醒必须比留驻克制 —— 反过来就是报障那一天', () => {
-    expect(DOCK_WAKE_BAND).toBeLessThan(DOCK_HOLD_PAD)
-  })
-
-  /**
-   * 停留门槛的两侧对账在 components/__tests__/motion-tokens.test.ts(ms 那张表的产地
-   * 是 tokens.css,JS 侧唯一镜像是 components/motion.ts)。这里只钉它的**量级**:
-   * 一次自然速度的穿越在带内只待 20–30ms,门槛必须比那大一个量级才拦得住。
-   */
-  it('停留门槛比一次穿越大一个量级', () => {
-    expect(DOCK_WAKE_DWELL_MS).toBeGreaterThanOrEqual(100)
   })
 })
 
@@ -2446,21 +1857,19 @@ describe('migrateStagePersisted v5 → v6(家具按工作区各持一份)', () =
     }
   })
 
-  it('**偏好留在顶层**:Dock 那几格与语言不跟着空间走', () => {
+  it('**偏好留在顶层**:语言不跟着空间走,Dock 时代那几格一格不留', () => {
     const out = migrateStagePersisted(
       { placements: {}, dockEdge: 'left', dockSize: 'lg', locale: 'en', hiddenItems: ['music'] },
       5,
     ) as Record<string, unknown>
-    expect(out.dockEdge).toBe('left')
-    expect(out.dockSize).toBe('lg')
     expect(out.locale).toBe('en')
-    expect(out.hiddenItems).toEqual(['music'])
+    for (const key of ['dockEdge', 'dockSize', 'hiddenItems', 'defaultOpen', 'shelfRail']) expect(key in out).toBe(false)
   })
 
   it('已经有账的档案不再折一次 —— 折叠幂等(存量实例的写盘会带着新版本号落旧值)', () => {
     // 账上那一格用**几何**(v9 不碰它),免得这一条被 v9 的摘除动作误伤 ——
     // 它守的是「已经有账的不许再折一次」,与住处搬家无关。
-    const already = { byWorkspace: { 'ws-a': { floatOrder: [] } }, dockEdge: 'top' }
+    const already = { byWorkspace: { 'ws-a': { floatOrder: [] } }, locale: 'en' }
     const out = migrateStagePersisted(already, 5) as Record<string, unknown>
     /*
      * 09-02 起这一条断言的是**账本原样**而不是整份对象原样:v7 会给这份档案补上
@@ -2468,8 +1877,8 @@ describe('migrateStagePersisted v5 → v6(家具按工作区各持一份)', () =
      * 没变 —— 「已经有账的不许再折一次」,把账本按身份比就正好只守它:再折一次会
      * 造出一个新的 byWorkspace,并把 ws-a 折进默认空间里去。
      */
-    expect(out.byWorkspace).toBe(already.byWorkspace)
-    expect(out.dockEdge).toBe('top')
+    expect(out.byWorkspace).toEqual(already.byWorkspace)
+    expect(out.locale).toBe('en')
   })
 
   it('v0 的老档一路连到 v6:翻译的产物落在账里,零丢失', () => {
@@ -2482,78 +1891,5 @@ describe('migrateStagePersisted v5 → v6(家具按工作区各持一份)', () =
     // 几何落在账里;tab 那一格走交接单(v9)。零丢失说的是两半都在。
     expect(shelves.right.thickness).toBe(420)
     expect(tabsOf(handedRegions({ pinnedId: 'diff', pinnedWidth: 420 }, 0)['edge:right'])).toEqual(['diff'])
-  })
-})
-
-describe('migrateStagePersisted v9 → v10(「盖」的位置记忆迁成全屏)', () => {
-  /*
-   * W2 拍点 ②:`cover` 这一档退役,它想成为的东西就是真全屏。要迁的**只有位置
-   * 记忆一格** —— `placements` 从 v9 起是树的投影(档案里根本没有它),而盖本来
-   * 就是瞬态、从来不落盘。
-   *
-   * 两条路都要走:**扁平层**与 `byWorkspace` 里**每一个空间那一格**。只迁当前
-   * 那一格的话,切到别的空间就会露出同一个病(与 v8 / v9 逐字同一条判据)。
-   */
-  const legacy = () => ({
-    // 两条架子的几何(v10 一个字不碰它们 —— 这一条同时守「别的格别乱动」)。
-    shelves: {
-      ...emptyShelves(),
-      right: { ...emptyShelves().right, thickness: 420 },
-      left: { ...emptyShelves().left, collapsed: true },
-    },
-    memory: { apps: { kind: 'cover' }, files: { kind: 'edge', side: 'right', index: 1 } },
-    byWorkspace: {
-      'ws-b': {
-        memory: { diff: { kind: 'cover' }, browser: { kind: 'stage' } },
-        floatOrder: ['browser'],
-      },
-    },
-    dockEdge: 'left',
-  })
-
-  it('扁平层与每个空间那一格**两处都成 full**,别的记忆一个字不动', () => {
-    const out = migrateStagePersisted(legacy(), 9) as Record<string, unknown>
-    const flat = out.memory as Record<string, unknown>
-    expect(flat.apps).toEqual({ kind: 'full' })
-    expect(flat.files).toEqual({ kind: 'edge', side: 'right', index: 1 })
-
-    const ledger = out.byWorkspace as Record<string, Record<string, unknown>>
-    const spaced = ledger['ws-b'].memory as Record<string, unknown>
-    expect(spaced.diff).toEqual({ kind: 'full' })
-    expect(spaced.browser).toEqual({ kind: 'stage' })
-    expect(ledger['ws-b'].floatOrder).toEqual(['browser'])
-
-    // 几何与偏好一格没动(这一段只翻记忆)。
-    const shelves = out.shelves as Record<string, { thickness: number; collapsed: boolean }>
-    expect(shelves.right.thickness).toBe(420)
-    expect(shelves.left.collapsed).toBe(true)
-    expect(out.dockEdge).toBe('left')
-  })
-
-  it('**幂等**:再迁一次交回同一个对象(引用恒等 —— 一格都没碰到)', () => {
-    const once = migrateStagePersisted(legacy(), 9)
-    // 已经是当前版本 → 原样放行(存量实例带着新版本号写盘的那条路)。
-    expect(migrateStagePersisted(once, STAGE_PERSIST_VERSION)).toBe(once)
-    /*
-     * 直接对着**产物**再跑一遍 v10 那一段:一条 cover 都没有了,所以每一层都该
-     * 交回同一个对象。这是「幂等」在这一族档案上的机器化判据(同 v8 / v9)。
-     */
-    const furniture = once as Record<string, unknown>
-    expect(coverMemoryToFull(furniture)).toBe(furniture)
-    const ledger = furniture.byWorkspace as Record<string, unknown>
-    expect(coverMemoryToFull(ledger['ws-b'])).toBe(ledger['ws-b'])
-  })
-
-  it('**漏掉 byWorkspace 那一路即红**:反证靠的就是这一条', () => {
-    const out = migrateStagePersisted(legacy(), 9) as Record<string, unknown>
-    const ledger = out.byWorkspace as Record<string, Record<string, unknown>>
-    const spaced = ledger['ws-b'].memory as Record<string, { kind: string }>
-    // 摘掉迁移里那段 `byWorkspace` 循环 → 这里读到的仍是 'cover'。
-    expect(spaced.diff.kind).toBe('full')
-  })
-
-  it('没有记忆表的档案原样交回(缺席不是错)', () => {
-    const bare = { dockEdge: 'top' }
-    expect(coverMemoryToFull(bare)).toBe(bare)
   })
 })

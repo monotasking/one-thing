@@ -58,7 +58,7 @@ export interface SearchBindingsProps {
 export function SearchBindings({ subjectKey, subjectShape }: SearchBindingsProps) {
   const { activate } = useFocusScope()
   const { visible, interactive } = usePanelVisibility()
-  const placed = useStageStore(st => formOf(st, SEARCH_ITEM_ID) !== 'dock')
+  const placed = useStageStore(st => formOf(st, SEARCH_ITEM_ID) !== 'closed')
   const committedKey = useSearchStore(st => st.committedKey)
   const resetForListing = useSearchStore(st => st.resetForListing)
   const reset = useSearchStore(st => st.reset)
@@ -92,7 +92,7 @@ export function SearchBindings({ subjectKey, subjectShape }: SearchBindingsProps
    * 某棵树里**,所以在拆卸那一刻现问一次形态,而不是靠上一次渲染留下的记号。
    */
   useEffect(() => () => {
-    if (formOf(useStageStore.getState(), SEARCH_ITEM_ID) === 'dock') reset()
+    if (formOf(useStageStore.getState(), SEARCH_ITEM_ID) === 'closed') reset()
   }, [reset])
 
   /* ② 取数(去抖只挡打字的余波)。 */

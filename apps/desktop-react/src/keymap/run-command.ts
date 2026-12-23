@@ -1,5 +1,5 @@
 import { useStageStore } from '../stage/store'
-import { summonStageItem } from '../stage/open-item'
+import { summonStageItem } from '../stage/entries'
 import { useWorkspacePalette } from '../workspace/components/palette-hub'
 import { useWorkspaceStore } from '../workspace/store'
 import { focusLeafOf, useWorkbenchStore } from '../workbench/store'
@@ -9,6 +9,8 @@ import { projectWorkspaces, workspaceAtSlot } from '../workspace/projection'
 import { notify } from '../services/notify'
 import { openSettingsPage } from '../content/settings/store'
 import { t } from '../i18n'
+import { summonSidebar } from '../components/sidebar-commands'
+import { SIDEBAR_COMMAND_ID } from './sidebar-command'
 import {
   TOGGLE_COMMAND_PREFIX,
   WORKSPACE_SLOT_COMMAND_PREFIX,
@@ -73,6 +75,10 @@ export const HOOK_ONLY_COMMANDS: readonly CommandId[] = []
  * `useKeymapCommandRunner` 收的仍是 `CommandId`,所以壳里写错一条命令名照旧当场红。
  */
 export function runShellCommand(id: string): boolean {
+  if (id === SIDEBAR_COMMAND_ID) {
+    summonSidebar()
+    return true
+  }
   if (id.startsWith(TOGGLE_COMMAND_PREFIX)) {
     /*
      * ── `toggle:<面>` 的语义 = **召唤**,不是开关(S1,设计 §14;09-03 用户

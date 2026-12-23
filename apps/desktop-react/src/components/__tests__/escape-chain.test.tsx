@@ -35,7 +35,7 @@ function pressEscape(): boolean {
   return prevented
 }
 
-const formOf = (id: string) => useStageStore.getState().placements[id]?.kind ?? 'dock'
+const formOf = (id: string) => useStageStore.getState().placements[id]?.kind ?? 'closed'
 const fullRefId = () => {
   const full = useWorkbenchStore.getState().full
   return full ? `${full.ref.kind}:${full.ref.key}` : null
@@ -44,18 +44,18 @@ const fullRefId = () => {
 describe('Esc 退层链(root 作用域的 onEscape)', () => {
   it('**浮窗关得掉** —— 修前这一下掉进空里(真机复现:placements 一个字节不变)', () => {
     render(<AppShell />)
-    act(() => useStageStore.getState().openAs('sessions', { kind: 'float' }))
-    expect(formOf('sessions')).toBe('float')
+    act(() => useStageStore.getState().openAs('notifications', { kind: 'float' }))
+    expect(formOf('notifications')).toBe('float')
 
     expect(pressEscape()).toBe(true)
-    expect(formOf('sessions')).toBe('dock')
+    expect(formOf('notifications')).toBe('closed')
   })
 
   it('舞台照旧关得掉(两次搬家都没有弄丢原来那条行为)', () => {
     render(<AppShell />)
     act(() => useStageStore.getState().openAs('files', { kind: 'stage' }))
     expect(pressEscape()).toBe(true)
-    expect(formOf('files')).toBe('dock')
+    expect(formOf('files')).toBe('closed')
   })
 
   it('**全屏也退得掉**(W2:接替「盖」的那一层,它排在链的第一站)', () => {
@@ -64,7 +64,7 @@ describe('Esc 退层链(root 作用域的 onEscape)', () => {
     expect(fullRefId()).toBe('panel:apps')
     expect(pressEscape()).toBe(true)
     expect(fullRefId()).toBe(null)
-    expect(formOf('apps')).toBe('dock')
+    expect(formOf('apps')).toBe('closed')
   })
 
   it('架子不退 —— 常驻家具不该被一下 Esc 搬走,而且这一下不拦', () => {
@@ -81,12 +81,12 @@ describe('Esc 退层链(root 作用域的 onEscape)', () => {
     window.addEventListener('keydown', consume, true)
     try {
       render(<AppShell />)
-      act(() => useStageStore.getState().openAs('sessions', { kind: 'float' }))
+      act(() => useStageStore.getState().openAs('notifications', { kind: 'float' }))
       pressEscape()
     } finally {
       window.removeEventListener('keydown', consume, true)
     }
-    expect(formOf('sessions')).toBe('float')
+    expect(formOf('notifications')).toBe('float')
   })
 
   it('没有面可退时不 preventDefault —— 后面还有别的层在等这一下', () => {
@@ -98,18 +98,18 @@ describe('Esc 退层链(root 作用域的 onEscape)', () => {
     render(<AppShell />)
     act(() => {
       useStageStore.getState().openAs('files', { kind: 'float' })
-      useStageStore.getState().openAs('sessions', { kind: 'stage' })
+      useStageStore.getState().openAs('notifications', { kind: 'stage' })
       useStageStore.getState().openAs('apps', { kind: 'full' })
     })
     expect(pressEscape()).toBe(true)
     expect(fullRefId()).toBe(null)
-    expect(formOf('sessions')).toBe('stage')
+    expect(formOf('notifications')).toBe('stage')
     expect(formOf('files')).toBe('float')
     expect(pressEscape()).toBe(true)
-    expect(formOf('sessions')).toBe('dock')
+    expect(formOf('notifications')).toBe('closed')
     expect(formOf('files')).toBe('float')
     expect(pressEscape()).toBe(true)
-    expect(formOf('files')).toBe('dock')
+    expect(formOf('files')).toBe('closed')
   })
 
   it('别的键一概不碰', () => {
@@ -153,6 +153,6 @@ describe('浮层压在面板上:一下 Esc 只退一层', () => {
     const off = mountOverlayLike(true, () => {})
     off()
     pressEscape()
-    expect(formOf('files')).toBe('dock')
+    expect(formOf('files')).toBe('closed')
   })
 })

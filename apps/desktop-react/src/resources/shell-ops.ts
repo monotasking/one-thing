@@ -4,7 +4,7 @@ import { seatOfRefIn, leavesOf, type PaneNode } from '../workbench/tree'
 import { regionReadRank, type RegionId } from '../workbench/regions'
 import { canDetachTabAt } from '../workbench/leaf-tabs'
 import { dropRef } from '../workbench/drop-commit'
-import { summonStageItem } from '../stage/open-item'
+import { summonStageItem } from '../stage/entries'
 
 /**
  * **`workbench:` 那七条做法与三条读法的落点表**(原子 K2b-2b)。
@@ -238,7 +238,7 @@ export async function runWorkbenchOp(
   if (op === 'summon') {
     const item = params.item
     if (typeof item !== 'string' || item.length === 0) {
-      throw new TypeError('workbench: summon needs an "item" (a Dock tile id)')
+      throw new TypeError('workbench: summon needs an "item" (a panel id)')
     }
     // Dock 点瓦、`toggle:<面>` 快捷键、这一条,三个入口**同一只落点**。
     summonStageItem(item)

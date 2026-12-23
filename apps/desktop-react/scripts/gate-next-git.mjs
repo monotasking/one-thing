@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { pressEntry } from './lib/shell-entries.mjs'
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { AxeBuilder } from '@axe-core/playwright'
@@ -84,7 +85,7 @@ async function main() {
     await waitFor('标题栏写着当前分支', async () => (await textOf('[data-testid="branch-button"]')) === 'main')
     check(true, '标题栏写着 main')
     const opened = Date.now()
-    await clickTestId(page, 'dock-tile-git')
+    await pressEntry(page, 'git')
     await waitFor('提交列表画出来', () => page.evaluate(() => document.querySelectorAll('[data-git-commit]').length > 5))
     check(true, '面板打开到看见提交', `${Date.now() - opened}ms`)
     const rows = await page.evaluate(() => document.querySelectorAll('[data-git-commit]').length)

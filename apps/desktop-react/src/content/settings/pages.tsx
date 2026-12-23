@@ -1,6 +1,5 @@
 import { GeneralPage } from './GeneralPage'
 import { AppearancePage } from './AppearancePage'
-import { DockPage } from './DockPage'
 import { OpenPage } from './OpenPage'
 import { BrowserSettings } from './BrowserSettings'
 import { NetworkSettings } from './NetworkSettings'
@@ -29,7 +28,6 @@ export type SettingsPageId =
   | 'agents'
   | 'connectors'
   | 'appearance'
-  | 'dock'
   | 'open'
   | 'search'
   | 'notes'
@@ -57,8 +55,7 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
   { id: 'agents', titleKey: 'settings.pageAgents', layout: 'fill', render: () => <AgentsSettings />, requires: LEGACY_RPC },
   { id: 'connectors', titleKey: 'settings.pageConnectors', layout: 'form', render: () => <ConnectorsSettings />, requires: 'mcp' },
   { id: 'appearance', titleKey: 'settings.pageAppearance', layout: 'form', render: () => <AppearancePage /> },
-  { id: 'dock', titleKey: 'settings.sectionDock', layout: 'form', render: () => <DockPage /> },
-  { id: 'open', titleKey: 'dock.openWith', layout: 'form', render: () => <OpenPage /> },
+  { id: 'open', titleKey: 'place.title', layout: 'form', render: () => <OpenPage /> },
   {
     id: 'search',
     titleKey: 'settings.sectionSearch',

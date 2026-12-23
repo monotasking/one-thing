@@ -288,7 +288,7 @@ async function main() {
       const raw = window.localStorage.getItem(key)
       const prev = raw ? JSON.parse(raw) : { state: {} }
       window.localStorage.setItem(key, JSON.stringify({ ...prev, state: { ...prev.state, ...patch } }))
-    }, [STAGE_KEY, { dockDisplay: 'autohide', dockEdge: 'left', locale: 'zh' }])
+    }, [STAGE_KEY, { locale: 'zh' }])
     await page.reload()
     await page.waitForLoadState('domcontentloaded')
     await connected()
@@ -456,10 +456,10 @@ async function main() {
     await ensureOverview(page, `session-row-${project}`)
     await clickTestId(page, `session-row-${project}`)
     await waitFor('项目主聊天的药丸', async () => (await readPills(page)).main?.mode === 'ask', 20_000, 30)
-    await clickTestId(page, 'dock-tile-board')
+    await clickTestId(page, 'entry-board')
     const showBoard = async () => {
       if (await page.evaluate(() => [...document.querySelectorAll('[data-testid="project-board"]')].some((el) => !el.closest('[inert]') && el.getBoundingClientRect().width > 0))) return
-      await clickTestId(page, 'dock-tile-board')
+      await clickTestId(page, 'entry-board')
     }
     const goThread = async () => {
       await showBoard()

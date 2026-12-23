@@ -1,4 +1,4 @@
-import { SESSIONS_ITEM_ID } from '../stage/items'
+import { RETIRED_SESSIONS_ITEM_ID } from '../stage/items'
 import {
   TAB_SELECT_SLOTS,
   TERMINAL_SUMMON_COMBOS,
@@ -237,7 +237,7 @@ const jetbrainsProfile = (platform: KeymapPlatform): KeymapProfile => ({
     /* Terminal 工具窗 —— ⌥F12。 */
     'toggle:terminal': [{ alt: true, key: 'f12' }],
     /* Recent Files —— ⌘E(义近:这台壳的会话总览就是「最近在做的那些」)。 */
-    [toggleCommandId(SESSIONS_ITEM_ID)]: [{ meta: true, key: 'e' }],
+    [toggleCommandId(RETIRED_SESSIONS_ITEM_ID)]: [{ meta: true, key: 'e' }],
     /* Preferences —— ⌘,。与出厂同键。 */
     'toggle:settings': [{ meta: true, key: ',' }],
   },

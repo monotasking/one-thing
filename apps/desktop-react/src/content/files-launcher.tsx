@@ -10,7 +10,6 @@ import type { RegionId } from '../workbench/regions'
 
 export { FILES_ITEM_ID, openDirectoryPanel, sessionDirOf } from './dir-open'
 
-
 export async function openSessionDirectory(region?: RegionId): Promise<void> {
   const cwd = sessionDirOf()
   const files = useFilesSource.getState()
@@ -62,8 +61,7 @@ function FilesLauncherMenuRows({ onDone }: { onDone: () => void }) {
 registerStageLauncher(
   FILES_ITEM_ID,
   {
-    open: () => void openSessionDirectory(),
-    openIn: (region) => void openSessionDirectory(region),
+    open: () => openSessionDirectory(),
     dragRef: () => {
       const cwd = sessionDirOf()
       return cwd ? dirRef(cwd) : null

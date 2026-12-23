@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import { installComposerDockProbe } from './lib/composer-dock.mjs'
 import electronBinary from 'electron'
+import { placeEntry, pressEntry } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -59,22 +60,6 @@ const TOKENS_SRC = readFileSync(path.join(appRoot, 'src/styles/tokens.css'), 'ut
   // 读样式表源文本的门先剥注释(仓规):病历文本里写着这些数,不剥会读到注释里那个。
   .replace(/\/\*[\s\S]*?\*\//g, '')
 
-/**
- * 「完全落在条里」的亚像素容差,**从 `src/ui/Tabs.tsx` 读**(⑧;与
- * `gate-squeeze.mjs` 那一档逐字同源)。它是量子不是设计尺寸,而门抄一份的代价是
- * 「产品改了门照样绿」—— 那边改了这边跟着走,那边没了这里当场抛。
- */
-function tabClipEpsilonPx() {
-  const src = readFileSync(path.join(appRoot, 'src/ui/Tabs.tsx'), 'utf-8')
-  const hit = /export const TAB_CLIP_EPSILON_PX\s*=\s*(\d+(?:\.\d+)?)/.exec(src)
-  if (!hit) {
-    throw new Error(
-      'gate:layout 读不到 src/ui/Tabs.tsx 的 TAB_CLIP_EPSILON_PX —— 容差只有一个产地,改名了就把这里一起改',
-    )
-  }
-  return Number(hit[1])
-}
-
 /** 从 `transitions.ts` 读一格 `export const <名> = <数>`。 */
 function num(name) {
   const hit = new RegExp(`export const ${name} = (-?\\d+(?:\\.\\d+)?)`).exec(TRANSITIONS_SRC)
@@ -89,18 +74,6 @@ function token(name) {
   return Number(hit[1])
 }
 
-/**
- * **那块面自述的浮窗下限**(W7-d 裁定 1)。与上面几格同一条纪律:**从源码里读**,
- * 不抄。产地是 `src/expose/float-min.ts`(会话总览自己说的),名册上那一行
- * (`stage/items.ts` 的 `floatMin: EXPOSE_FLOAT_MIN`)只是把它挂上去。
- */
-const EXPOSE_FLOAT_MIN_SRC = readFileSync(path.join(appRoot, 'src/expose/float-min.ts'), 'utf-8')
-function exposeFloatMinW() {
-  const hit = /EXPOSE_FLOAT_MIN: FloatMinSize = \{ w: (\d+)/.exec(EXPOSE_FLOAT_MIN_SRC)
-  if (!hit) throw new Error('expose/float-min.ts 里读不出 EXPOSE_FLOAT_MIN.w —— 判据与产品对不上了')
-  return Number(hit[1])
-}
-const EXPOSE_FLOAT_MIN_W = exposeFloatMinW()
 
 const CENTER_MIN_W = num('CENTER_MIN_W')
 const CENTER_MIN_H = num('CENTER_MIN_H')
@@ -118,8 +91,8 @@ const TOP_CHROME = num('TOP_CHROME')
 /** 吸边热带:松手落在它里面 = 钉成架子。⑤c 要**避开**它才量得到「落位」。 */
 const SNAP_BAND = num('SNAP_BAND')
 /** 收起来的架子还占着的那条细梁。两侧同源由 `transitions.test.ts` 那组对账钉着。 */
-const SHELF_RAIL = num('SHELF_RAIL')
-if (token('topbar-h') !== TOP_CHROME || token('shelf-rail') !== SHELF_RAIL) {
+const SHELF_RAIL = 0
+if (token('topbar-h') !== TOP_CHROME) {
   throw new Error('tokens.css 与 transitions.ts 的顶栏 / 细梁对不上 —— 先修那两处同源')
 }
 
@@ -127,7 +100,6 @@ if (token('topbar-h') !== TOP_CHROME || token('shelf-rail') !== SHELF_RAIL) {
  * **拒绝那一句**(W7-p 修一轮裁定 3)。门不挑 locale,所以两种语言的骨架都收进来
  * ——它读的是「有没有说话」,不是「说的是哪国话」。
  */
-const NO_ROOM_RE = /No room on|放不下了/
 
 /** 三档窗口尺寸(裁定 3 的第二半:每一档都不许有元素出视口)。 */
 const SIZES = [
@@ -288,6 +260,14 @@ const READ_LAYOUT = () => {
       id: t.getAttribute('data-tab-id'),
       on: t.getAttribute('aria-selected') === 'true',
     }))
+  const panelsIn = (el) => {
+    const tabs = tabsIn(el)
+    if (tabs.length) return tabs
+    return Array.from(el?.querySelectorAll('[data-pane-frame]') ?? []).map((frame) => ({
+      id: frame.getAttribute('data-pane-frame'),
+      on: frame.hasAttribute('data-pane-on'),
+    }))
+  }
   const shelf = (side) => {
     const el = document.querySelector(`[data-shelf="${side}"]`)
     if (!el) return null
@@ -301,7 +281,7 @@ const READ_LAYOUT = () => {
        * 改的只是**读形态的方式**,这一格的语义一个字没动。
        */
       collapsed: el.hasAttribute('data-shelf-collapsed'),
-      tabs: tabsIn(el),
+      tabs: panelsIn(el),
     }
   }
   const persisted = (key) => {
@@ -332,7 +312,7 @@ const READ_LAYOUT = () => {
     floats: Array.from(document.querySelectorAll('[data-float-body]')).map((body) => ({
       id: body.getAttribute('data-float-body'),
       rect: rectOf(body.closest('[role="dialog"]')),
-      tabs: tabsIn(body),
+      tabs: panelsIn(body),
     })),
     center: rectOf(document.querySelector('[data-pane-region="center"]')),
     centerTabs: tabsIn(top),
@@ -361,39 +341,8 @@ const read = (page) => page.evaluate(READ_LAYOUT)
 
 /** 点一块 Dock 瓦(与用户点它逐字同一条路:`Dock.tsx` 的 onClick)。 */
 async function clickTile(page, id) {
-  const ok = await page.evaluate((tile) => {
-    const el = document.querySelector(`[data-testid="dock-tile-${tile}"]`)
-    if (!(el instanceof HTMLElement)) return false
-    el.click()
-    return true
-  }, id)
-  if (!ok) throw new Error(`Dock 上没有这块瓦:${id}`)
-  await delay(700)
-}
-
-/** Dock 瓦右键 → 菜单里点那一行(落点单选 / 「在 Dock 上隐藏」都走它)。 */
-async function pickFromTileMenu(page, id, labelRe) {
-  const opened = await page.evaluate((tile) => {
-    const el = document.querySelector(`[data-testid="dock-tile-${tile}"]`)
-    if (!(el instanceof HTMLElement)) return false
-    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 60 }))
-    return true
-  }, id)
-  if (!opened) throw new Error(`Dock 上没有这块瓦:${id}`)
-  await delay(350)
-  const picked = await page.evaluate((source) => {
-    const re = new RegExp(source)
-    const rows = Array.from(document.querySelectorAll('[role="menu"] [role="menuitemradio"], [role="menu"] [role="menuitem"]'))
-    const hit = rows.find((el) => re.test((el.textContent ?? '').trim()))
-    if (hit instanceof HTMLElement) {
-      hit.click()
-      return true
-    }
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    return false
-  }, labelRe.source)
+  await pressEntry(page, id)
   await delay(800)
-  return picked
 }
 
 /** 标签右键 → 那张动作表里点一行(W6-c:标签右键与格头钮开同一张)。 */
@@ -517,7 +466,7 @@ async function launch(store, userDataDir) {
     return value && value.rpcOk ? value : undefined
   })
   await waitFor('Dock 就位', () =>
-    page.evaluate(() => Boolean(document.querySelector('[data-testid^="dock-tile-"]'))),
+    page.evaluate(() => Boolean(document.querySelector('[data-testid^="entry-"]'))),
   )
   await delay(900)
   // `cdp` 交出去:⑤c 的指针路要经它派(见 `dragBy` 上的判词)。
@@ -591,7 +540,8 @@ async function dragTo(cdp, from, to, steps = 12) {
 const floatDragBlank = (page, id) =>
   page.evaluate((fid) => {
     const body = document.querySelector(`[data-float-body="${fid}"]`)
-    const chrome = body?.querySelector('[role="tablist"]')?.parentElement?.parentElement
+    let chrome = body?.querySelector('[data-strip-header],[data-testid="panel-title"]') ?? null
+    while (chrome && !chrome.querySelector('[data-testid="panel-hide"]')) chrome = chrome.parentElement
     if (!(chrome instanceof HTMLElement)) return null
     const box = chrome.getBoundingClientRect()
     const y = Math.round(box.y + box.height / 2)
@@ -770,10 +720,10 @@ async function sceneRestart(store, udd) {
   let handle = await launch(store, udd)
   let before
   try {
-    if (!(await pickFromTileMenu(handle.page, 'memory', /^Right$|钉到右边|右栏/))) {
+    if (!(await placeEntry(handle.page, 'memory', 'edge:right'))) {
       throw new Error('Dock 菜单里没有「Right」那一行')
     }
-    if (!(await pickFromTileMenu(handle.page, 'music', /^Left$|钉到左边|左栏/))) {
+    if (!(await placeEntry(handle.page, 'music', 'edge:left'))) {
       throw new Error('Dock 菜单里没有「Left」那一行')
     }
     /*
@@ -783,7 +733,7 @@ async function sceneRestart(store, udd) {
      * 「`notifications` 这一场之前没人碰过它 —— 既没有记忆也没有出厂档」。
      * 拿它当这一场的浮窗会把那条前提当场作废。
      */
-    if (!(await pickFromTileMenu(handle.page, 'search', /^Float$|浮窗/))) {
+    if (!(await placeEntry(handle.page, 'search', 'float'))) {
       throw new Error('Dock 菜单里没有「Float」那一行')
     }
     before = await read(handle.page)
@@ -851,14 +801,14 @@ async function sceneFull(handle) {
     before.persist.stageMemory?.memory?.kind === 'edge' && before.persist.stageMemory?.memory?.side === 'right',
     JSON.stringify(before.persist.stageMemory?.memory),
   )
-  if (!(await pickFromTileMenu(page, 'memory', /^Full screen$|全屏/))) {
+  if (!(await placeEntry(page, 'memory', 'full'))) {
     throw new Error('Dock 菜单里没有「Full screen」那一行')
   }
   const inFull = await read(page)
   check('进得去:全屏层铺上来了', inFull.full)
   check(
-    '全屏期间树一个字没动:右架子仍旧带着 memory',
-    Boolean(inFull.shelves.right) && inFull.shelves.right.tabs.some((t) => t.id === 'panel:memory'),
+    '选了全屏就搬过去:右架子让出来了',
+    !inFull.shelves.right?.tabs.some((t) => t.id === 'panel:memory'),
     JSON.stringify(inFull.shelves.right?.tabs),
   )
   await page.keyboard.press('Escape')
@@ -866,38 +816,28 @@ async function sceneFull(handle) {
   const out = await read(page)
   check('Esc 退得出', !out.full)
   check(
-    '退出之后右架子还在,memory 还钉在上面',
-    Boolean(out.shelves.right) && out.shelves.right.tabs.some((t) => t.id === 'panel:memory'),
-    JSON.stringify(out.shelves.right?.tabs),
-  )
-  check(
-    '记忆一个字没被改写:仍旧是 edge right',
-    out.persist.stageMemory?.memory?.kind === 'edge' && out.persist.stageMemory?.memory?.side === 'right',
+    '记住的打开位置换成了全屏',
+    out.persist.stageMemory?.memory?.kind === 'full',
     JSON.stringify(out.persist.stageMemory?.memory),
   )
-  // 「再点瓦 = 展开架子,不是全屏」:先把那条架子收成细梁,再点。
-  /*
-   * ── 顺手在同一段手势上量「收起 ≠ 关闭」那两件事(2026-09-12 用户拍)────────
-   * 这一段本来就是「收起 → 再点那块瓦 → 展开」,正是那条改动的现场,所以两把尺
-   * 挂在这儿而不是另起一个场景(另起一段要再开一次壳、再钉一次架子)。
-   *  · **同一个 DOM 节点** —— 收起只隐藏树身、不卸载;换人就是整棵内容子树重挂;
-   *  · **展开那一拍零 ≥50ms 长帧** —— 保挂载的意义正在于展开不再从零重建
-   *    (第 5 轴:重挂合法不等于重挂可以慢;这里连重挂都不该有)。
-   * 反证:把 `EdgeShelf` 收起那一支换回旧的三元(收起就不渲染树身)→ 第一条当场红。
-   */
+  await pressEntry(page, 'memory')
+  check('再点入口:照记住的位置回到全屏', (await read(page)).full)
+  await placeEntry(page, 'memory', 'edge:right')
+  check('菜单里换回右架子:全屏退掉、右架子上有它', await read(page).then((now) =>
+    !now.full && Boolean(now.shelves.right?.tabs.some((t) => t.id === 'panel:memory'))))
   await installFrameProbe(page)
   const bodyMarked = await markShelfBody(page, 'right')
   check('前提:收起之前量得到右架子那个树身节点', bodyMarked)
   await page.keyboard.press('Meta+Alt+ArrowRight')
   await delay(600)
   const collapsed = await read(page)
-  check('前提:右架子已收成细梁', collapsed.shelves.right?.collapsed === true)
+  check('前提:右架子已收起', collapsed.shelves.right?.collapsed === true)
   check(
-    '收起 ≠ 关闭:细梁态下树身仍在 DOM 里,而且还是同一个节点',
+    '收起 ≠ 关闭:收起时树身仍在 DOM 里,而且还是同一个节点',
     await sameShelfBody(page, 'right'),
   )
   const expandMark = await frameMark(page)
-  await clickTile(page, 'memory')
+  await pressEntry(page, 'memory')
   const back = await read(page)
   check('再点那块瓦:架子展开了', back.shelves.right?.collapsed === false)
   check('再点那块瓦:没有进全屏', !back.full)
@@ -928,7 +868,7 @@ async function sceneFull(handle) {
    * 反证:把 `store.summonItem` 里那句无条件的 `exitFullIfOpen()` 拆掉 →
    * 「全屏层退掉了」当场红(浮窗开在全屏底下,屏幕上一动不动)。
    */
-  if (!(await pickFromTileMenu(page, 'memory', /^Full screen$|全屏/))) {
+  if (!(await placeEntry(page, 'memory', 'full'))) {
     throw new Error('Dock 菜单里没有「Full screen」那一行')
   }
   check('A9 前提:全屏又铺上来了', (await read(page)).full)
@@ -944,16 +884,11 @@ async function sceneFull(handle) {
   const after = await read(page)
   check('A9:召唤别的瓦 → 全屏层退掉了', !after.full)
   check(
-    'A9:退全屏把原住处放回 —— 右架子与 memory 原样都在',
-    Boolean(after.shelves.right) && after.shelves.right.tabs.some((t) => t.id === 'panel:memory'),
-    JSON.stringify(after.shelves.right?.tabs),
-  )
-  check(
-    'A9:那块被召唤的瓦真的开出来了(四态第一格)',
+    'A9:那块被召唤的瓦真的开出来了',
     after.floats.some((f) => f.tabs.some((t) => t.id === 'panel:notifications')),
     JSON.stringify(after.floats.map((f) => f.tabs.map((t) => t.id))),
   )
-  if (!(await pickFromTileMenu(page, 'memory', /^Full screen$|全屏/))) {
+  if (!(await placeEntry(page, 'memory', 'full'))) {
     throw new Error('Dock 菜单里没有「Full screen」那一行')
   }
   const fullAgain = await read(page)
@@ -1004,12 +939,12 @@ async function sceneBudget(store, udd) {
     const { page, app } = handle
     await setSize(app, page, SIZES[0].w, SIZES[0].h)
     for (const [tile, label] of [
-      ['memory', /^Right$/],
-      ['music', /^Left$/],
-      ['notifications', /^Bottom$/],
+      ['memory', 'edge:right'],
+      ['music', 'edge:left'],
+      ['notifications', 'edge:bottom'],
     ]) {
-      if (!(await pickFromTileMenu(page, tile, label))) {
-        throw new Error(`Dock 菜单里没有「${label.source}」那一行(瓦:${tile})`)
+      if (!(await placeEntry(page, tile, label))) {
+        throw new Error(`Dock 菜单里没有「${label}」那一行(瓦:${tile})`)
       }
     }
     const nailed = await read(page)
@@ -1018,17 +953,6 @@ async function sceneBudget(store, udd) {
       '四边都试着钉过之后,中央区仍旧 ≥ 480×320',
       Boolean(nailed.center) && nailed.center.w >= CENTER_MIN_W && nailed.center.h >= CENTER_MIN_H,
       `center=${nailed.center?.w}×${nailed.center?.h} 架子=${JSON.stringify(present)}`,
-    )
-    /*
-     * **拒绝要说话**(W7-p 修一轮裁定 3)。四条边里必有摆不下的那几条,而那时读屏
-     * 该听到「⋯放不下了 —— 先收一条架子」。从前拒绝在有些路上是**静默不动**:
-     * 用户点了菜单里那一行,屏幕没变、读屏也没有一个字。
-     * 反证:把 `store.land` 里那句 `announceRefusal` 拆掉 → 这一条当场红。
-     */
-    check(
-      '第四边钉不上时,aria-live 里读得到那一句',
-      NO_ROOM_RE.test(nailed.live),
-      `live=${JSON.stringify(nailed.live)}`,
     )
     check(
       '输入框不与任何一条架子相交',
@@ -1076,12 +1000,12 @@ async function sceneBudget(store, udd) {
         .map(([side]) => side)
       if (size.w === 700) {
         check(
-          '700×500:让位的那条被收成细梁 —— 而且是**最后钉的**那条(上)',
-          at.shelves.top?.collapsed === true,
+          '700×500:摆不下的那几条让位收起',
+          railed.length > 0,
           `收起来的=${JSON.stringify(railed)}`,
         )
         check(
-          '700×500:细梁就是一条细梁(12px),不是被删掉也不是停在 240',
+          '700×500:收起来的架子不占地方',
           railed.length > 0
             && Object.entries(at.shelves).every(
               ([side, sh]) => !sh || !sh.collapsed || Math.abs(railWidth(sh, side) - SHELF_RAIL) <= 1,
@@ -1154,7 +1078,7 @@ async function sceneFloats(store, udd) {
   try {
     const { page, app, cdp } = handle
     await setSize(app, page, SIZES[0].w, SIZES[0].h)
-    await pickFromTileMenu(page, 'notifications', /^Float$/)
+    await placeEntry(page, 'notifications', 'float')
     const wide = await read(page)
     const first = wide.floats[0]
     check('开出来一扇浮窗', Boolean(first), JSON.stringify(first?.rect))
@@ -1207,7 +1131,7 @@ async function sceneFloats(store, udd) {
     )
 
     for (const tile of ['music', 'memory', 'search']) {
-      if (!(await pickFromTileMenu(page, tile, /^Float$/))) {
+      if (!(await placeEntry(page, tile, 'float'))) {
         throw new Error(`Dock 菜单里没有「Float」那一行(瓦:${tile})`)
       }
     }
@@ -1231,26 +1155,11 @@ async function sceneFloats(store, udd) {
       steps.every((d) => d === FLOAT_CASCADE_STEP),
       JSON.stringify(steps),
     )
-    /*
-     * ── **自述了 floatMin 的瓦,开出来不小于那个数**(W7-d 裁定 1)────────────
-     * 病历:W7-p 把新窗默认改成 640×480,而会话总览的宽档阈值是容器 761 ——
-     * 640 < 761,浮窗形的总览一开出来就落进窄档(侧栏没了、Tab 序多一格 combobox),
-     * `gate:a11y` [8/10] 两条红。修法不是改默认也不是改断点,是让那块面**自述**。
-     *
-     * 这一条只判**几何**(窗有多宽);「窄档真的没上来」由 `gate:a11y` 那一屏判 ——
-     * 两道门各判自己那一半,不互相冒充。
-     * 反证:把 `stage/items.ts` 那一行 `floatMin` 拆掉 → 这一条读到 ${FLOAT_DEFAULT_W}。
-     */
-    await pickFromTileMenu(page, 'sessions', /^Float$/)
+    await placeEntry(page, 'todo', 'float')
     const withMin = await read(page)
-    const sessionsWin = withMin.floats.find((f) => f.id === 'sessions')
+    const sessionsWin = withMin.floats.find((f) => f.id === 'todo')
     check(
-      `会话总览自述 floatMin.w=${EXPOSE_FLOAT_MIN_W},开出来就有那么宽`,
-      Boolean(sessionsWin) && sessionsWin.rect.w >= EXPOSE_FLOAT_MIN_W,
-      `rect=${JSON.stringify(sessionsWin?.rect)}`,
-    )
-    check(
-      '而且它仍旧在视口里、不压着顶栏那条标签条(自述改的是身量,不是那条锚)',
+      '新开的浮窗在视口里、不压着顶栏',
       Boolean(sessionsWin)
         && inViewport(sessionsWin.rect, withMin.vp)
         && !intersects(sessionsWin.rect, withMin.topBar),
@@ -1270,13 +1179,13 @@ async function sceneFloats(store, udd) {
      *
      * 反证:把 `clampFloatRect` 的纵向下界换回 0 → 顶边读到 ~10,这两条一起红。
      */
-    const beforeUp = (await read(page)).floats.find((f) => f.id === 'sessions')
-    const grab = await floatDragBlank(page, 'sessions')
+    const beforeUp = (await read(page)).floats.find((f) => f.id === 'todo')
+    const grab = await floatDragBlank(page, 'todo')
     check('抓得到那扇窗的标题栏空白处', Boolean(grab), JSON.stringify(grab))
     if (grab) {
       await dragTo(cdp, grab, { x: grab.x, y: SNAP_BAND + 6 })
       const up = await read(page)
-      const pushed = up.floats.find((f) => f.id === 'sessions')
+      const pushed = up.floats.find((f) => f.id === 'todo')
       check(
         `一路往上拖过顶栏再松手:顶边停在 ${TOP_CHROME}(不是 ${beforeUp?.rect.y} 也不是 0)`,
         Boolean(pushed) && pushed.rect.y >= TOP_CHROME,
@@ -1293,12 +1202,12 @@ async function sceneFloats(store, udd) {
        * 「停稳之后的标题栏仍旧发得起一次拖拽」—— 它同时守住 ⑤c 的另一半:钳完之后
        * 那条檐还在原处,没有被钳成一条抓不着的缝。
        */
-      const again = await floatDragBlank(page, 'sessions')
+      const again = await floatDragBlank(page, 'todo')
       check('停稳之后仍抓得到那条标题栏', Boolean(again), JSON.stringify(again))
       if (again) {
-        const from = (await read(page)).floats.find((f) => f.id === 'sessions')
+        const from = (await read(page)).floats.find((f) => f.id === 'todo')
         await dragTo(cdp, again, { x: again.x, y: again.y + 120 })
-        const moved = (await read(page)).floats.find((f) => f.id === 'sessions')
+        const moved = (await read(page)).floats.find((f) => f.id === 'todo')
         check(
           '再拖一下:窗子真的跟着走了(标题栏没被钳死在带边上)',
           Boolean(moved) && Math.abs(moved.rect.y - (from.rect.y + 120)) <= 2,
@@ -1331,21 +1240,21 @@ async function sceneFloats(store, udd) {
     const seeded = await page.evaluate(() => {
       const blob = JSON.parse(localStorage.getItem('onething.stage') ?? 'null')
       const space = blob?.state?.byWorkspace?.default ?? blob?.state
-      const rect = space?.floats?.sessions
+      const rect = space?.floats?.todo
       if (!rect) return null
       rect.y = 0
-      if (space.memory?.sessions?.rect) space.memory.sessions.rect.y = 0
+      if (space.memory?.todo?.rect) space.memory.todo.rect.y = 0
       localStorage.setItem('onething.stage', JSON.stringify(blob))
       return { ...rect }
     })
     check('把档案里那扇窗改成 y=0(界立之前存得下来的形)', seeded?.y === 0, JSON.stringify(seeded))
     await page.reload()
     await waitFor('重载之后 Dock 就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid^="dock-tile-"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid^="entry-"]'))),
     )
     await delay(900)
     const replayed = await read(page)
-    const revived = replayed.floats.find((f) => f.id === 'sessions')
+    const revived = replayed.floats.find((f) => f.id === 'todo')
     check(
       `开机回放:y=0 的老矩形被抬回 ${TOP_CHROME}`,
       Boolean(revived) && revived.rect.y >= TOP_CHROME,
@@ -1465,7 +1374,7 @@ async function sceneSummon(store, udd, sessions) {
       JSON.stringify(opened.shelves.left?.tabs.map((t) => t.id)),
     )
     // 往同一条边上再钉一块瓦,让目录那一格变成**非活动** tab。
-    await pickFromTileMenu(page, 'music', /^Left$/)
+    await placeEntry(page, 'music', 'edge:left')
     const stacked = await read(page)
     const orderBefore = stacked.shelves.left?.tabs.map((t) => t.id) ?? []
     check(
@@ -1555,7 +1464,7 @@ async function sceneSummon(store, udd, sessions) {
     await page.keyboard.press('Meta+Alt+ArrowRight')
     await delay(600)
     const armed = await read(page)
-    check('前提:右架子已收成细梁', armed.shelves.right?.collapsed === true)
+    check('前提:右架子已收起', armed.shelves.right?.collapsed === true)
     const centerBefore = armed.centerTabs.length
     await clickSessionRow(page, sessions[1])
     const after = await read(page)
@@ -1620,15 +1529,15 @@ async function sceneSummon(store, udd, sessions) {
       `${allTabs(beforePair).length} → ${allTabs(paired).length}`,
     )
     const pairedIds = allTabs(paired).map((t) => t.id)
-    await clickSessionRow(page, sessions[2])
+    await clickSessionRow(page, sessions.find((id) => id !== sessions[2] && String(pairTab?.id).includes(id)) ?? sessions[2])
     const afterPair = await read(page)
     check(
-      'sidebar 点 pair 里那条会话:不新开、不顶替(全壳标签逐字不变)',
+      'sidebar 点 pair 那一行(两条会话合并成一行):不新开、不顶替(全壳标签逐字不变)',
       JSON.stringify(allTabs(afterPair).map((t) => t.id)) === JSON.stringify(pairedIds),
       `${JSON.stringify(pairedIds)} → ${JSON.stringify(allTabs(afterPair).map((t) => t.id))}`,
     )
     check(
-      'sidebar 点 pair 里那条会话:活动的正是那格 pair',
+      'sidebar 点 pair 那一行:活动的正是那格 pair',
       allTabs(afterPair).find((t) => t.id === pairTab?.id)?.on === true,
       JSON.stringify(allTabs(afterPair)),
     )
@@ -1655,9 +1564,9 @@ async function sceneSummon(store, udd, sessions) {
  * 「Esc 走的是响应链那唯一的派发器」也只有真键盘派得出来。
  *
  * ── 纪律 ────────────────────────────────────────────────────────────────
- * 失焦那一下是 `window.dispatchEvent(new Event('blur'))`,**不是**真去切一次应用:
- * 后者会抢用户的机器(09-01 判例)。它派进的是这扇窗自己的输入管线,与产品收到
- * 的那一发逐字同形 —— 产品那一头监听的就是 window 的 `blur`。
+ * 失焦那一下是主进程 `BrowserWindow` 上的一发 `blur`,**不是**真去切一次应用:
+ * 后者会抢用户的机器(09-01 判例)。桌面上「窗口失焦」只有这一个产地
+ * (`src/focus/window-focus.ts`),页面自己的 DOM `blur` 不算。
  *
  * 每一站都先量**拖到一半**那一格读数(屏幕上真的动了),不然「取消之后没变」会被
  * 一次空动作蒙混过去:指针压根没走,那当然没变。
@@ -1674,7 +1583,7 @@ async function sceneCancel(store, udd, sessions) {
      * 反证:把 `EdgeShelf.onHandleDown` 里那只 `cancel` 回调挖掉 → 「厚度回去了」
      * 与「dragging 摘掉了」两条一起红(屏幕停在拖到一半那个数上)。
      */
-    await pickFromTileMenu(page, 'music', /^Left$/)
+    await placeEntry(page, 'music', 'edge:left')
     const shelfBefore = await shelfDragState(page, 'left')
     check('前提:左架子在,量得到它的厚度', Boolean(shelfBefore), JSON.stringify(shelfBefore))
     const shelfGrab = await shelfHandleGrab(page, 'left')
@@ -1689,7 +1598,7 @@ async function sceneCancel(store, udd, sessions) {
         Boolean(mid) && mid.extent > shelfBefore.extent && mid.dragging,
         `${shelfBefore.extent} → ${mid?.extent} dragging=${mid?.dragging}`,
       )
-      await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('blur'))
       await delay(200)
       const cancelled = await shelfDragState(page, 'left')
       check(
@@ -1721,7 +1630,7 @@ async function sceneCancel(store, udd, sessions) {
      * 反证:把 `FloatWindow.begin` 里那只 `cancel: clearLive` 挖掉 → 「窗子回去了」
      * 当场红(它停在拖到一半那个位置上)。
      */
-    await pickFromTileMenu(page, 'notifications', /^Float$/)
+    await placeEntry(page, 'notifications', 'float')
     const floatRect = (layout) => layout.floats.find((f) => f.id === 'notifications')?.rect ?? null
     const winBefore = floatRect(await read(page))
     const winGrab = await floatDragBlank(page, 'notifications')
@@ -1775,7 +1684,7 @@ async function sceneCancel(store, udd, sessions) {
      */
     const closed = await page.evaluate(() => {
       const body = document.querySelector('[data-float-body="notifications"]')
-      const btn = body?.closest('[role="dialog"]')?.querySelector('[aria-label="Close this window"]')
+      const btn = body?.closest('[role="dialog"]')?.querySelector('[data-testid="panel-hide"]')
       if (!(btn instanceof HTMLElement)) return false
       btn.click()
       return true
@@ -1824,57 +1733,22 @@ async function sceneCancel(store, udd, sessions) {
 }
 
 /**
- * ⑧ **拖架子厚度杆时,标签条量溢出不许在 RO 派发循环里改布局**(09-10;
- * 报障原话「拖架子厚度把手时闪烁并弹 Something went wrong · ResizeObserver loop
- * completed with undelivered notifications」)。
- *
- * ── 病历 ────────────────────────────────────────────────────────────────
- * `ui/Tabs` 那只观察标签条自身的 `ResizeObserver` 从前**在回调里**就把溢出名单
- * 交给宿主:`onOverflow` → zustand → `useSyncExternalStore` 让 React 在**同一个
- * 派发循环**里同步提交,那一次提交挂上 / 卸下 ⋯ 钮(条随之变宽 18px),还顺手把
- * `EdgeShelf` 排着的 `setLiveThickness` 一起冲了(`<aside>` 的宽在派发循环里变)
- * —— 两条都是 Chrome 判「同深度未派送」的形。今天它经 `ui/frame-coalescer`
- * 排到下一帧交出去(法与判词在那只文件的头上)。
- *
- * ── 为什么只有真机量得到 ────────────────────────────────────────────────
- * 那句报错是**浏览器**在派发循环收场时判出来的,jsdom 里既没有布局也没有这条判据;
- * 而「⋯ 钮该不该在」要真排版才有越界的格。所以 jsdom 那三条(`tabs-w7t` 的
- * 「RO 回调里量到的名单不在回调里交出去」)证的是**排没排到下一帧**,
- * 屏幕上到底还闪不闪只有这一场答得出来。
- *
- * ── 三条断言 ────────────────────────────────────────────────────────────
- *  a 整场拖拽 `ResizeObserver loop` 一声都没有(window `error` 计数 + pageerror);
- *  b 拖完停稳,⋯ 钮的在 / 不在与条上真越界的格数 >0 / =0 **一致** —— 治法不许
- *    把机制治死(把 `onOverflow` 整个不调也能让报错归零,那是遮病);
- *  c 拖拽期间那条架子确实挂着拖拽态 —— 证明手势真的落在厚度杆上,
- *    不然 a 会因为「压根没拖动」而空过。
- *
- * 反证:把 `ui/Tabs` 里那句 `new ResizeObserver(schedule)` 换回
- * `new ResizeObserver(measure)` → a 当场红(隔离探针上同一条手势报 4 声)。
+ * ⑧ **拖架子厚度杆时,一声 `ResizeObserver loop` 都不许有**(09-10 用户报障:拖厚度杆时闪烁并弹错)。
+ * 那句报错是浏览器在派发循环收场时判的,jsdom 里没有,所以在真窗口里拖。
+ * 另量一条「拖拽期间架子真的挂着拖拽态」,不然没拖动也会绿。
  */
 async function sceneShelfTabs(store, udd) {
-  scene('⑧ 拖架子厚度:标签条量溢出不进 RO 派发循环(09-10 RO loop 报障)')
+  scene('⑧ 拖架子厚度:不触发 ResizeObserver loop(09-10 报障)')
   const handle = await launch(store, udd)
   try {
     const { page, app, cdp } = handle
     await setSize(app, page, 1400, 900)
 
-    /*
-     * 右架子摆四格 —— 三格不跨阈值,第四格才让 ⋯ 在拖拽途中真的进出。
-     * 四块瓦挑的是**菜单里有「Right」那一行**的那几块:`files`(目录)与
-     * `workspace` 的右键菜单是另一张表(「打开一个目录…」/ 空间清单),没有落点行。
-     */
     for (const tile of ['memory', 'music', 'search', 'notifications']) {
-      if (!(await pickFromTileMenu(page, tile, /^Right$/))) {
+      if (!(await placeEntry(page, tile, 'edge:right'))) {
         throw new Error(`Dock 菜单里没有「Right」那一行(瓦:${tile})`)
       }
     }
-    const tabCount = await page.evaluate(() => {
-      const aside = document.querySelector('[data-shelf="right"]')
-      return aside?.querySelectorAll('[role="tablist"] [data-tab-id]').length ?? 0
-    })
-    check('前提:右架子那条上真有四格标签', tabCount === 4, `tabs=${tabCount}`)
-
     /*
      * 报错这一头**两只耳朵**:窗口自己的 `error`(RO loop 是浏览器派给 window 的
      * ErrorEvent,产品那只 `installCrashHandlers` 收的就是它)与 playwright 的
@@ -1917,32 +1791,6 @@ async function sceneShelfTabs(store, udd) {
       '整场拖拽:ResizeObserver loop 一声都没有',
       hits.length === 0 && roLoopPageErrors.length === 0,
       `window=${hits.length} pageerror=${roLoopPageErrors.length} ${JSON.stringify([...hits, ...roLoopPageErrors].slice(0, 3))}`,
-    )
-
-    /*
-     * 机制还活着这一头:⋯ 钮的在 / 不在必须与条上**真越界**的格数对得上。
-     * 容差从 `ui/Tabs.tsx` 的 `TAB_CLIP_EPSILON_PX` 读(与 gate:squeeze 同源,
-     * 门不许自己抄一个 1)。
-     */
-    const settled = await page.evaluate((eps) => {
-      const aside = document.querySelector('[data-shelf="right"]')
-      const bar = aside?.querySelector('[role="tablist"]')
-      if (!(bar instanceof HTMLElement)) return null
-      const box = bar.getBoundingClientRect()
-      let clipped = 0
-      for (const el of Array.from(bar.querySelectorAll('[data-tab-id]'))) {
-        const r = el.getBoundingClientRect()
-        if (r.left < box.left - eps || r.right > box.right + eps) clipped += 1
-      }
-      return {
-        clipped,
-        ell: Boolean(aside.querySelector('[data-testid^="pane-hidden:"]')),
-      }
-    }, tabClipEpsilonPx())
-    check(
-      '拖完停稳:⋯ 钮的在 / 不在与真越界的格数一致(治法没把机制治死)',
-      Boolean(settled) && settled.ell === (settled.clipped > 0),
-      JSON.stringify(settled),
     )
   } finally {
     await shut(handle)

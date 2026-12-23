@@ -40,6 +40,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -256,7 +257,7 @@ async function runScenario(page, record, scenario) {
   const made = await rpc(record, 'sessions', 'create', { name: `单调门 ${scenario.name}` })
   const sessionId = made?.session?.id
   if (!sessionId) throw new Error(`sessions.create 没给出会话 id:${JSON.stringify(made)}`)
-  await clickTestId(page, 'dock-tile-sessions')
+  await openSidebar(page)
   await waitFor('总览画出那一行', () =>
     page.evaluate(id => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId),
   )
@@ -386,7 +387,7 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
     console.log('[3/4] 对照组:纯文本流式,正文单调')
     await runScenario(page, record, SCENARIOS[0])

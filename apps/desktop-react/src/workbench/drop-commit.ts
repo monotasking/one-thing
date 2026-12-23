@@ -1,5 +1,3 @@
-import { floatMinOfItem } from '../stage/items'
-import { panelIdOf } from '../stage/panel-ref'
 import { nextFloatId } from '../stage/placement'
 import { useStageStore } from '../stage/store'
 import {
@@ -22,6 +20,8 @@ import type { DropTarget } from './drop'
 import type { ContentRef } from './kinds'
 import type { PaneNode } from './tree'
 import type { FloatRect, ShelfSide, Viewport } from '../stage/types'
+import { leafIndexOfDrop, noteLanding } from '../stage/entries'
+import { dropAreaRect } from './drop-geometry'
 
 /**
  * **落定 —— 一个事务动作,菜单与拖拽共用**(W3 裁定 5 + W4 合入后的修正)。
@@ -150,7 +150,7 @@ export function dropRef(ref: ContentRef, target: DropTarget, opts: DropCommitOpt
    * 这一格装的要是一块自述了浮窗下限的瓦,撕出来的窗照样得有那么大,否则「撕成
    * 浮窗」这条路会绕过自述,同一块面从菜单开是 800、从拖拽撕是 640。 */
   const size =
-    useStageStore.getState().floats[winId] ?? defaultFloatRect(viewport(), floatMinOfItem(panelIdOf(ref)))
+    useStageStore.getState().floats[winId] ?? defaultFloatRect(viewport())
   const rect: FloatRect = opts.pointer ? floatRectForGrab(opts.pointer, size, viewport()) : size
   useStageStore.getState().placeRef(ref, floatRegion(winId), { rect })
   land(ref)
@@ -166,7 +166,7 @@ export function placeOnEdge(side: ShelfSide, place: () => void): void {
   const fresh = tabsOnEdge(side) === 0
   const tabsOn = () => tabsOnEdge(side)
   place()
-  if (fresh && tabsOn() > 0) useStageStore.getState().setShelfThickness(side, newShelfZoneOf(side, windowRect()))
+  if (fresh && tabsOn() > 0) useStageStore.getState().setShelfThickness(side, newShelfZoneOf(side, dropAreaRect()))
 }
 
 /**
@@ -176,7 +176,7 @@ export function placeOnEdge(side: ShelfSide, place: () => void): void {
 export function edgeExtentAfterDrop(side: ShelfSide): number {
   const shelf = useStageStore.getState().shelves[side]
   if (shelf && tabsOnEdge(side) > 0) return shelf.thickness
-  return newShelfZoneOf(side, windowRect())
+  return newShelfZoneOf(side, dropAreaRect())
 }
 
 /**
@@ -187,11 +187,6 @@ export function edgeExtentAfterDrop(side: ShelfSide): number {
 function tabsOnEdge(side: ShelfSide): number {
   const tree = useWorkbenchStore.getState().regions[edgeRegion(side)]
   return tree ? leavesOf(tree).reduce((n, leaf) => n + leaf.tabs.length, 0) : 0
-}
-
-function windowRect() {
-  const v = viewport()
-  return { left: 0, top: 0, width: v.w, height: v.h }
 }
 
 /**
@@ -234,7 +229,7 @@ function dropIntoStrip(ref: ContentRef, leafId: string, at: number): void {
   if (!region) return
   const leaf = findLeaf(store.regions[region], leafId)
   if (!leaf) return
-  const to = Number.isFinite(at) ? at : leaf.tabs.length
+  const to = Number.isFinite(at) ? leafIndexOfDrop(leaf, region, at) : leaf.tabs.length
   const id = refId(ref)
   const from = leaf.tabs.findIndex((tab) => refId(tab) === id)
   if (from >= 0) {
@@ -508,12 +503,8 @@ function pairIntoActive(ref: ContentRef, leafId: string, side: 'left' | 'right')
  */
 function land(ref: ContentRef): void {
   activateRefInItsLeaf(ref)
+  noteLanding(ref)
   focusIntoRefAfterCommit(refId(ref))
-  /*
-   * **落定闪一圈**(W6-b,设计 v3 §5「落定卡片飞入空位 + 新标签闪圈」)。
-   * 卡片飞进空位那一半由 `ui/drag` 做(它有那格瞬态);这一句是它的下半句 ——
-   * 卡片消失在哪儿,那一格标签就在哪儿亮一下。两者接在同一条时间线上。
-   */
   flashLandedTab(refId(ref))
 }
 

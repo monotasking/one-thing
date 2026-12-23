@@ -163,12 +163,12 @@ async function launchWithTier(store, userDataDir, tier) {
 async function openFloatingLayers(page) {
   // Dock 得先画出来才点得着 —— 应用刚起时那一排瓦还没挂上。
   await waitFor('Dock 上的瓦就位', () =>
-    page.evaluate(() => Boolean(document.querySelector('[data-testid^="dock-tile"]'))),
+    page.evaluate(() => Boolean(document.querySelector('[data-testid^="entry-"]'))),
   ).catch(() => undefined)
   const opened = await page.evaluate(async () => {
     const out = []
     // Dock 上的第一枚瓦:点开一扇浮窗(带 floatIn 出场)。
-    const tile = document.querySelector('[data-testid^="dock-tile"]')
+    const tile = document.querySelector('[data-testid="entry-notifications"]')
     if (tile instanceof HTMLElement) {
       tile.click()
       out.push('float')

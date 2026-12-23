@@ -41,11 +41,6 @@ describe('① 未打开(在 Dock 里)', () => {
     expect(summonTransition(state(), 'files', nobodyFocused)).toEqual({ kind: 'open' })
   })
 
-  it('明写 dock 也一样(收回 Dock 之后再召唤)', () => {
-    const s = state(at('files', { kind: 'dock' }))
-    expect(summonTransition(s, 'files', nobodyFocused)).toEqual({ kind: 'open' })
-  })
-
   it('**判据顺序**:在 Dock 里的那块面即便「焦点在它里面」也是开,不是回去', () => {
     // 反证:把 dock 那一格挪到 focus/return 之后 → 这里会答 return,
     // 于是一块没开的面被「还」了一次,永远开不出来。

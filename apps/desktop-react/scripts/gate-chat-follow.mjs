@@ -82,6 +82,7 @@ import {
   FAKE_PROVIDER_ENV,
 } from '../../../scripts/lib/gate-fake-provider.mjs'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
+import { closeSidebar, openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -446,9 +447,9 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await waitFor('总览画出那一行', () =>
       page.evaluate(
         (id) => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)),
@@ -737,7 +738,7 @@ async function main() {
      * 「点一下」在**看得见**时是「收起整条架子」——一下点过去可能恰好把它关掉。
      */
     for (let attempt = 0; attempt < 3 && !(await rowShown()); attempt += 1) {
-      await clickTestId(page, 'dock-tile-sessions')
+      await openSidebar(page)
       await delay(600)
     }
     await waitFor('总览画出第二行', rowShown)
@@ -755,7 +756,7 @@ async function main() {
     assert(splitRight, '会话行右键菜单里有「在右侧」那一项')
     await delay(700)
     // 总览收回去,别盖着中央区。
-    await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+    await closeSidebar(page)
     await delay(400)
     /*
      * **W6-a:两条会话落在同一条标签条上**(单叶政策,设计 §2.1)。被测的那件事

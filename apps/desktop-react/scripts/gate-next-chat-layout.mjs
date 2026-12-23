@@ -621,7 +621,7 @@ async function main() {
     await installProbe(page)
     const meter = new BroadcastMeter()
     await meter.start(record)
-    await waitFor('Dock 就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid^="dock-tile-"]'))), 30_000)
+    await waitFor('Dock 就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid^="entry-"]'))), 30_000)
     if (!(await rowsShown(page, [large.sessionId, medium.sessionId]))) await ensureOverview(page, `session-row-${large.sessionId}`)
     await waitFor('大、中两条会话的行都画出来', () => rowsShown(page, [large.sessionId, medium.sessionId]), 30_000)
     readings.firstScreenMs = Date.now() - launchedAt

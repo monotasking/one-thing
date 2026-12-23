@@ -17,16 +17,15 @@ const createTerminalTab = vi.fn(async (_cwd?: string) => {
   sessions.set(id, { state: 'live', input: vi.fn(() => Promise.resolve()) })
   return id
 })
-const terminalLauncherRegion = vi.fn(() => 'edge:bottom')
 const requestTerminalFocus = vi.fn()
-const placeRef = vi.fn()
+const placeEntryRef = vi.fn()
 const summonRef = vi.fn(() => 'edge' as const)
 
 const onTree = new Set<string>()
 
 vi.mock('../../terminal-launcher', () => ({
+  TERMINAL_ITEM_ID: 'terminal',
   createTerminalTab: (cwd?: string) => createTerminalTab(cwd),
-  terminalLauncherRegion: () => terminalLauncherRegion(),
 }))
 
 vi.mock('../registry', () => ({
@@ -39,7 +38,11 @@ vi.mock('../registry', () => ({
 }))
 
 vi.mock('../../../stage/store', () => ({
-  useStageStore: { getState: () => ({ placeRef, summonRef }) },
+  useStageStore: { getState: () => ({ summonRef }) },
+}))
+
+vi.mock('../../../stage/entries', () => ({
+  placeEntryRef: (itemId: string, ref: unknown) => placeEntryRef(itemId, ref),
 }))
 
 vi.mock('../../../workbench/store', () => ({
@@ -74,7 +77,7 @@ describe('第一次运行:新开一格并写进去', () => {
     await runScriptInTerminal({ shell: 'bash', script: 'ls -l', sessionId: 's1' })
     expect(createTerminalTab).toHaveBeenCalledTimes(1)
     expect(requestTerminalFocus).toHaveBeenCalledWith('t1')
-    expect(placeRef).toHaveBeenCalledTimes(1)
+    expect(placeEntryRef).toHaveBeenCalledExactlyOnceWith('terminal', { kind: 'terminal', key: 't1' })
     expect(sessions.get('t1')?.input).toHaveBeenCalledWith('ls -l\n')
     expect(summonRef).not.toHaveBeenCalled()
   })

@@ -75,6 +75,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { openFileOpenModeSubmenu } from './lib/file-open-mode-menu.mjs'
+import { openSidebar, placeEntry } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -194,37 +195,6 @@ async function clickSelector(page, selector) {
 }
 
 /**
- * 右键一块瓦,按菜单项的文案选一种打开方式。回 false = 菜单里没有那一项。
- *
- * 走的是**用户真走的那条路**(Dock 瓦的右键菜单 = 打开方式),不去改 store ——
- * 形态落定之后焦点跟不跟得过去,正是这条路上的事(设计 §3.5 规则 3)。
- */
-async function openAsFromDockMenu(page, tile, labelRe) {
-  const opened = await page.evaluate((id) => {
-    const el = document.querySelector(`[data-testid="dock-tile-${id}"]`)
-    if (!(el instanceof HTMLElement)) return false
-    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 40 }))
-    return true
-  }, tile)
-  if (!opened) return false
-  await delay(350)
-  const picked = await page.evaluate((source) => {
-    const re = new RegExp(source)
-    const items = Array.from(document.querySelectorAll('[role="menuitemradio"], [role="menuitem"]'))
-    const hit = items.find((el) => re.test(el.textContent ?? ''))
-    if (hit instanceof HTMLElement) {
-      hit.click()
-      return true
-    }
-    // 没命中就把菜单收掉,别让它挡住下一步。
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    return false
-  }, labelRe.source)
-  await delay(500)
-  return picked
-}
-
-/**
  * 把那条夹具会话的**行**摆到屏幕上(不点它)。
  *
  * 09-04 方向 A:总览的卡网格换成了树形列表,`card-<id>` 改名 `session-row-<id>`;
@@ -250,7 +220,7 @@ async function ensureOverviewRow(page, sessionId) {
   const rowShown = () =>
     page.evaluate((id) => Boolean(document.querySelector(`[data-session-id="${id}"]`)), sessionId)
   for (let attempt = 0; attempt < 2 && !(await rowShown()); attempt += 1) {
-    await clickSelector(page, '[data-testid="dock-tile-sessions"]')
+    await openSidebar(page)
     await delay(700)
   }
   await waitFor('总览画出那一行', rowShown)
@@ -436,6 +406,9 @@ async function main() {
     const secondId = (await rpc(record, 'sessions', 'create', { name: 'focus-gate-2' }))?.session?.id
     const thirdId = (await rpc(record, 'sessions', 'create', { name: 'focus-gate-3' }))?.session?.id
     if (!secondId || !thirdId) throw new Error('夹具会话没建够三条')
+    for (const id of [secondId, thirdId]) {
+      await rpc(record, 'sessions', 'updateWorkingDirectory', { sessionId: id, workingDirectory: workspaceRoot })
+    }
 
     console.log(`[2/3] 拉起应用(离屏 · 独立 --user-data-dir${STRICT ? ' · StrictMode' : ''})`)
     app = await electron.launch({
@@ -447,9 +420,11 @@ async function main() {
         ONETHING_REACT_DEV_SERVER_URL: '',
         /*
          * **离屏起窗**(09-04 S4,纪律「真机门不许抢用户的机器」的落地)。
-         * 窗子不 show()、不进 Dock;页面照样渲染、照样跑布局与 rAF。
+         * 窗子摆到屏外、不抢焦点、不进 Dock;光靠不 show() 的窗 rAF 会停,
+         * 而焦点要等下一帧才送到。
          */
         ONETHING_GATE_HEADLESS: '1',
+        ONETHING_GATE_OFFSCREEN: '1',
         ...(STRICT ? { ONETHING_GATE_DIST: 'dist-strict' } : {}),
       },
     })
@@ -474,7 +449,7 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid^="dock-tile"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid^="entry-"]'))),
     )
     // 进那条会话(门要走用户真正走的那条路)。
     await enterGateSession(page, sessionId)
@@ -483,7 +458,7 @@ async function main() {
 
     /* ── 场景 1:⌘F → Esc → ⌘F(用户报的那条)──────────────────────────── */
     scenario('树行 ↵ 开文件 → ⌘F → Esc → ⌘F 再开(用户报的那条;R1 之前第二次开不出来)')
-    await clickSelector(page, '[data-testid="dock-tile-files"]')
+    await clickSelector(page, '[data-testid="entry-files"]')
     await waitFor('文件树画出来', () =>
       page.evaluate(() =>
         Boolean(document.querySelector('[data-testid="files-tree"] [data-file-path]')),
@@ -638,128 +613,29 @@ async function main() {
       await assertNoOrphan(page, '收回检索面之后')
     }
 
-    /* ── 场景 3:架子切 tab ──────────────────────────────────────────── */
-    scenario('架子两 tab 切换 → 焦点在新层内;旧层 inert')
-    // 夹具:右键两块瓦,各自选「右侧栏」——「钉到边」是菜单里那一组的语义,
-    // 走的是用户真走的那条路(不去改 store)。
-    for (const tile of ['diff', 'sessions']) {
-      const pinned = await page.evaluate((id) => {
-        const el = document.querySelector(`[data-testid="dock-tile-${id}"]`)
-        if (!(el instanceof HTMLElement)) return false
-        el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 40 }))
-        return true
-      }, tile)
-      if (!pinned) continue
-      await delay(400)
-      const picked = await page.evaluate(() => {
-        const items = Array.from(
-          document.querySelectorAll('[role="menuitemradio"], [role="menuitem"]'),
-        )
-        const texts = items.map((el) => (el.textContent ?? '').trim())
-        // 语言两种都认:这道门跑在一个全新 store 上,界面语言跟系统走。
-        const right = items.find((el) => /右侧栏|Right/.test(el.textContent ?? ''))
-        if (right instanceof HTMLElement) right.click()
-        return { count: items.length, texts, hit: Boolean(right) }
-      })
-      console.log(
-        `  · 右键 ${tile}:菜单 ${picked.count} 项${picked.count ? `(${picked.texts.join(' / ')})` : ''},`
-          + `「右侧栏 / Right」${picked.hit ? '点到了' : '没找到'}`,
-      )
-      await delay(500)
-    }
-    /*
-     * **只数展开着的那些架子上的 tab**(2026-09-12「收起 ≠ 关闭」)。收起从今天起
-     * 不卸载树身,于是一条收成细梁的架子照样查得到 `[role="tab"]` —— 拿它来选
-     * 「切哪一格」会点进一块**此刻看不见**的面,而这一段要量的是焦点跟着切 tab
-     * 走。改的只是**读形态的方式**(`:not([data-shelf-collapsed])`),量什么一个字没动。
-     */
-    const shelf = await page.evaluate(() => ({
-      count: document.querySelectorAll('[data-shelf]:not([data-shelf-collapsed]) [role="tab"]').length,
-    }))
-    if (shelf.count < 2) {
-      skip('架子两 tab 切换', `夹具没搭起来 —— 此刻架子上只有 ${shelf.count} 个 tab`)
-    } else {
-      /*
-       * 点哪一条 tab 就量哪一条架子(W4:四条边各持一棵树,而前面几个场景可能
-       * 在别的边上也留了瓦 —— 点 A 边、量 B 边当然读不到焦点)。
-       */
-      const clickedSide = await page.evaluate(() => {
-        const tabs = Array.from(
-          document.querySelectorAll('[data-shelf]:not([data-shelf-collapsed]) [role="tab"]'),
-        )
-        const off = tabs.find((t) => t.getAttribute('aria-selected') !== 'true')
-        if (!(off instanceof HTMLElement)) return null
-        off.click()
-        return off.closest('[data-shelf]')?.getAttribute('data-shelf') ?? null
-      })
-      await delay(400)
-      /*
-       * ── W4:架子的身子换成了拼贴树,层次因此是**两级** ──────────────────
-       * 从前一格 tab 一层,每一层自己是一格 `shelf-layer`;现在**整条架子**一格
-       * `shelf-layer`(住户 = 它露脸的那格瓦 —— 召唤与跟焦按住户名精确取那一条边),
-       * 里面每一格 tab 是一格 `leaf`(`inert` 仍旧说两遍,判词在 `PaneLeaf` 的
-       * `PaneTabLayer` 上)。取件口随之从 `data-panel-layer=<瓦 id>` 换成
-       * `data-pane-tab=<refId>`;**这一条要守的三件事一个字没改**。
-       */
-      const state = await page.evaluate((side) => {
-        const body = document.querySelector(
-          side
-            ? `[data-shelf="${side}"] [data-shelf-body]`
-            : '[data-shelf]:not([data-shelf-collapsed]) [data-shelf-body]',
-        )
-        const layers = Array.from(body?.querySelectorAll('[data-pane-tab]') ?? [])
-        const active = document.activeElement
-        return {
-          inertOld: layers.filter((l) => l.hasAttribute('inert')).length,
-          focusInLive: layers.some(
-            (l) => !l.hasAttribute('inert') && active instanceof Node && l.contains(active),
-          ),
-          focusInShelf: Boolean(body && active instanceof Node && body.contains(active)),
-          onTab: active instanceof Element ? active.getAttribute('role') === 'tab' : false,
-          scopes: layers.map((l) => l.getAttribute('data-focus-scope')),
-          hostScope: body?.getAttribute('data-focus-scope') ?? null,
-        }
-      }, clickedSide)
-      assert(state.inertOld > 0, '旧层打上了 inert')
-      /*
-       * I4 的架子那一格在**这里**验,不在场景 6 —— 那时架子上多半已经空了
-       * (场景 5 的整页重载 + 场景 6 把瓦挪去别的形态)。层是按需挂载的东西,
-       * 只能在它确实在场的那一刻问。
-       */
-      assert(
-        state.hostScope === 'shelf-layer',
-        'I4 · shelf-layer:这条架子的身子带着 data-focus-scope',
-        `(读数 ${state.hostScope ?? '—'})`,
-      )
-      assert(
-        state.scopes.length > 0 && state.scopes.every((v) => v === 'leaf'),
-        '架子里每一格 tab 各是树上一格 `leaf`',
-        `(${state.scopes.length} 层:${[...new Set(state.scopes)].join(' / ') || '—'})`,
-      )
-      /*
-       * ── §11 拍点 2「切 tab 进内容」:W4 之后它是**裁定**,不再是侥幸 ────────
-       * W4 之前架子的 tab 条长在架子的 `<head>` 里、在每一格 `shelf-layer` 的
-       * **外面** —— 点一条 tab 之后焦点不在任何一层里,于是 `focus-follow` 的
-       * 「架子切 tab」那一发 `activateScope` 送得进去,这一条因此绿。
-       *
-       * W4 把那条 tab 条换成了**叶檐**(`LeafStrip`,它长在叶里、叶又长在层里),
-       * 那条路当场失效:注册表的「焦点已经在我里面就不往回拽」把它挡住,焦点
-       * 停在 tab 上。W4 交卷时曾把这一条**收弱**成「焦点还在这条架子里」。
-       *
-       * 09-05 裁定:**不收弱,把行为定死** —— tab 被激活(指针点击 / Enter /
-       * Space)→ 焦点进这片叶的内容;←/→ roving 仍旧留在 tab 上。四个区域
-       * (中央顶栏组 / 架子叶檐 / 浮窗根叶檐 / 分屏出来的叶)同一句话,产地只有
-       * 一处:`workbench/LeafStrip.tsx` 的 `useSelectIntoContent`。
-       *
-       * 所以这一条回到强的那一句,并且在 3b ③ 给**中央区**加了同款读数。
-       */
-      assert(
-        state.focusInLive,
-        '焦点落在新层内(§11 拍点 2:切 tab 进内容)',
-        `(在这条架子里:${state.focusInShelf} / 停在 tab 上:${state.onTab})`,
-      )
-      await assertNoOrphan(page, '切 tab 之后')
-    }
+    scenario('右架子上换一项 → 焦点进新的那一项;架子只露一项')
+    await placeEntry(page, 'notifications', 'edge:right')
+    await placeEntry(page, 'diff', 'edge:right')
+    await delay(500)
+    const swapped = await page.evaluate(() => {
+      const body = document.querySelector('[data-shelf="right"] [data-shelf-body]')
+      const active = document.activeElement
+      const layers = [...(body?.querySelectorAll('[data-pane-tab]') ?? [])]
+      const live = layers.filter((layer) => !layer.hasAttribute('inert'))
+      return {
+        panel: body?.getAttribute('data-panel') ?? null,
+        hostScope: body?.getAttribute('data-focus-scope') ?? null,
+        live: live.map((layer) => layer.getAttribute('data-pane-tab')),
+        focusInLive: live.some((layer) => active instanceof Node && layer.contains(active)),
+        tabs: document.querySelectorAll('[data-shelf="right"] [role="tab"]').length,
+      }
+    })
+    assert(swapped.live[0]?.startsWith('diff:'), '后放上去的那一项占住了右架子', `(${swapped.panel ?? '—'})`)
+    assert(swapped.live.length === 1, '架子里只有一层是活的', `(${swapped.live.join(' / ') || '—'})`)
+    assert(swapped.tabs === 0, '架子上不排标签', `(${swapped.tabs} 个)`)
+    assert(swapped.hostScope === 'shelf-layer', '架子的身子带着 shelf-layer 作用域', `(${swapped.hostScope ?? '—'})`)
+    assert(swapped.focusInLive, '焦点落在新的那一项里')
+    await assertNoOrphan(page, '架子上换了一项之后')
 
     /* ── 场景 3b:中央叶两 tab 切换(W1)────────────────────────────────
      *
@@ -778,7 +654,7 @@ async function main() {
       )
       await enterGateSession(page, sessionId)
       if (!(await hasFileRow(page))) {
-        await clickSelector(page, '[data-testid="dock-tile-files"]')
+        await clickSelector(page, '[data-testid="entry-files"]')
         await delay(500)
       }
       const rowCss = '[data-testid="files-tree"] [data-file-path][data-file-type="file"]'
@@ -974,7 +850,7 @@ async function main() {
        * 第一版用了 sessions,场景 16 的 ② 当场变成「那条架子上只有 1 个 tab」的跳过,
        * 门还是绿的,少的那几条读数一声不吭。这正是这只文件里已经立过的那条判例。
        */
-      const floatUp = await openAsFromDockMenu(page, 'diff', /^(Float|浮窗)$/)
+      const floatUp = await placeEntry(page, 'diff', 'float')
       await delay(400)
       const floatBox = floatUp
         ? await page.evaluate(() => {
@@ -1207,7 +1083,12 @@ async function main() {
     await waitFor('壳回来了', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="composer-input"]'))),
     )
-    const floatPrepared = await openAsFromDockMenu(page, 'diff', /浮窗|Float/)
+    await page.evaluate((css) => {
+      const tab = [...document.querySelectorAll(css)].find((el) => el.getAttribute('data-tab-id')?.startsWith('session:'))
+      if (tab instanceof HTMLElement) tab.click()
+    }, CENTER_TABS)
+    await delay(400)
+    const floatPrepared = await placeEntry(page, 'diff', 'float')
     const floatOpen = await page.evaluate(
       () => document.querySelectorAll('section[role="dialog"]').length,
     )
@@ -1226,7 +1107,7 @@ async function main() {
        * 场景 10 那种「点完之后焦点在哪儿」才必须用真鼠标点。
        */
       await page.evaluate(() => {
-        const box = document.querySelector('[data-testid="composer-input"]')
+        const box = [...document.querySelectorAll('[data-testid="composer-input"]')].find((el) => !el.closest('[inert]'))
         if (box instanceof HTMLElement) box.focus()
       })
       const ready = await page.evaluate(() => ({
@@ -1294,12 +1175,12 @@ async function main() {
     )
 
     for (const [key, labelRe] of [
-      ['float-layer', /浮窗|Float/],
-      ['stage-layer', /弹出|Popup/],
+      ['float-layer', 'float'],
+      ['stage-layer', 'stage'],
       // W2:「盖」退役,`full-layer` 顶上(菜单那一行也从「盖满」改成「全屏」)。
-      ['full-layer', /^(全屏|Full screen)$/],
+      ['full-layer', 'full'],
     ]) {
-      const picked = await openAsFromDockMenu(page, 'diff', labelRe)
+      const picked = await placeEntry(page, 'diff', labelRe)
       if (!picked) {
         skip(`${key} 的根带 data-focus-scope`, `Dock 菜单里没有 ${labelRe} 那一项`)
         continue
@@ -1504,10 +1385,10 @@ async function main() {
      * 行为),后者才是规则 3 说的「焦点跟着那块面走」。所以这一步只做准备,
      * 不断言 —— 三条读数量的是它开出来**之后**的三次挪动。
      */
-    const prepared = await openAsFromDockMenu(page, 'diff', /浮窗|Float/)
+    const prepared = await placeEntry(page, 'diff', 'float')
     if (!prepared) skip('准备:先把改动面开成浮窗', 'Dock 菜单里没有「浮窗 / Float」那一项')
     // 拼上舞台(菜单那条路 = 用户真走的路)。
-    const staged = await openAsFromDockMenu(page, 'diff', /弹出|Popup/)
+    const staged = await placeEntry(page, 'diff', 'stage')
     if (!staged) {
       skip('拼舞台之后焦点在舞台那一层里', 'Dock 菜单里没有「弹出 / Popup」那一项')
     } else {
@@ -1515,19 +1396,19 @@ async function main() {
       assert(at.layer === 'stage-layer', '拼舞台之后焦点在舞台那一层里', `(读数 ${JSON.stringify(at)})`)
       await assertNoOrphan(page, '拼舞台之后')
     }
-    const pinned = await openAsFromDockMenu(page, 'diff', /右侧栏|Right/)
+    const pinned = await placeEntry(page, 'diff', 'edge:right')
     if (!pinned) {
       skip('钉右边之后焦点在那条架子的层里', 'Dock 菜单里没有「右侧栏 / Right」那一项')
     } else {
       const at = await layerNow()
       assert(
-        at.layer === 'shelf-layer' && at.panel === 'diff',
+        at.layer === 'shelf-layer' && at.panel?.startsWith('diff:'),
         '钉右边之后焦点在**装着这块面**的那一层里',
         `(读数 ${JSON.stringify(at)})`,
       )
       await assertNoOrphan(page, '钉右边之后')
     }
-    const floated = await openAsFromDockMenu(page, 'diff', /浮窗|Float/)
+    const floated = await placeEntry(page, 'diff', 'float')
     if (!floated) {
       skip('撕成浮窗之后焦点在那扇窗里', 'Dock 菜单里没有「浮窗 / Float」那一项')
     } else {
@@ -1583,7 +1464,7 @@ async function main() {
      * 「收回去」。走菜单点名回「面板内 / Dock」那一档,状态从此确定。
      */
     if (!(await hasFileRow(page))) {
-      await clickSelector(page, '[data-testid="dock-tile-files"]')
+      await clickSelector(page, '[data-testid="entry-files"]')
       await delay(500)
     }
     await waitFor('文件树画出一行**文件**', () => hasFileRow(page))
@@ -2111,19 +1992,16 @@ async function main() {
     await assertNoOrphan(page, '④-a 召唤收掉浮窗之后')
 
     /* ② 钉在架子上、切走了 tab → 露出来 + 焦点进,形态零变化。 */
-    const shelved = await openAsFromDockMenu(page, 'search', /右侧栏|Right/)
+    const shelved = await placeEntry(page, 'search', 'edge:right')
     if (!shelved) {
       skip('② 架子上切走 tab → 召唤把它露出来并把焦点送进去', 'Dock 菜单里没有「右侧栏 / Right」那一项')
     } else {
       // 把活动 tab 切到别人身上(架子上此刻至少还有前面几个场景钉上去的那几块面)。
       const switched = await page.evaluate(() => {
-        const tabs = Array.from(document.querySelectorAll('[data-shelf] [role="tab"]'))
-        const off = tabs.find((t) => t.getAttribute('aria-selected') !== 'true')
-        if (off instanceof HTMLElement) {
-          off.click()
-          return { count: tabs.length, ok: true }
-        }
-        return { count: tabs.length, ok: false }
+        const other = document.querySelector('[data-testid="entry-diff"]')
+        if (!(other instanceof HTMLElement)) return { count: 0, ok: false }
+        other.click()
+        return { count: 2, ok: true }
       })
       await delay(450)
       if (!switched.ok) {
@@ -2180,8 +2058,7 @@ async function main() {
         await delay(700)
         const shelvesAfter = await shelvesRaw()
         const collapsedNow = await page.evaluate(() =>
-          Boolean(document.querySelector('[data-shelf]'))
-            && document.querySelectorAll('[data-shelf] [role="tab"]').length === 0,
+          document.querySelector('[data-shelf="right"]')?.hasAttribute('data-shelf-collapsed') === true,
         )
         // 这道门把 search 钉在**右边**(上一步走的就是菜单里那一项),所以直接读那一格。
         const readShelf = (list) =>
@@ -2246,16 +2123,17 @@ async function main() {
      * 与 ④-b(收起整条)两步各量了一遍。09-04 的真机读数也单独走过它。
      */
     const subjectOnScreen = () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="diff-panel"]')))
+      page.evaluate(() => {
+        const el = document.querySelector('[data-testid="changes-panel"]')
+        return Boolean(el && !el.closest('[inert]'))
+      })
     /** 把 files 送回 Dock,**不动它的记忆**:架子走栏头那颗 X(closeShelf 自己留记忆),别的形态走退层链。 */
     const subjectBackToDock = async () => {
       for (let i = 0; i < 6 && (await subjectOnScreen()); i += 1) {
         const closedShelf = await page.evaluate(() => {
-          const shelf = document.querySelector('[data-shelf]')
+          const shelf = document.querySelector('[data-testid="changes-panel"]')?.closest('[data-shelf]')
           if (!shelf) return false
-          const x = Array.from(shelf.querySelectorAll('button[aria-label]')).find((b) =>
-            /^(关闭整栏|Close all in)/.test(b.getAttribute('aria-label') ?? ''),
-          )
+          const x = shelf.querySelector('[data-testid="panel-hide"]')
           if (x instanceof HTMLElement) {
             x.click()
             return true
@@ -2267,11 +2145,11 @@ async function main() {
       }
     }
     const MEMORY_FORMS = [
-      { key: 'stage', label: '弹窗(舞台)', menu: /^(Popup|弹窗)$/ },
-      { key: 'float', label: '浮窗', menu: /^(Float|浮窗)$/ },
+      { key: 'stage', label: '弹窗(舞台)', menu: 'stage' },
+      { key: 'float', label: '浮窗', menu: 'float' },
       // W2:「盖满」那一行改成「全屏」——记忆里那一档同步换名(persist v10 迁的就是它)。
-      { key: 'full', label: '全屏', menu: /^(Full screen|全屏)$/ },
-      { key: 'edge', label: '钉右边', menu: /^(Right|右边)$/ },
+      { key: 'full', label: '全屏', menu: 'full' },
+      { key: 'edge', label: '钉右边', menu: 'edge:right' },
       /*
        * **钉左边只在 strict 档量**(09-04 S4)。用户 09-04 报的那一形原话是
        * 「files 记忆钉**左**架子」—— 而 09-04 S3 补的 ①-c 只种了右边。两条边在
@@ -2279,13 +2157,13 @@ async function main() {
        * 一形(那会动 118 这个基线数);strict 档是**照用户报的那一形**跑的,
        * 左右都要在场。
        */
-      ...(STRICT ? [{ key: 'edge-left', label: '钉左边', menu: /^(Left|左边)$/ }] : []),
+      ...(STRICT ? [{ key: 'edge-left', label: '钉左边', menu: 'edge:left' }] : []),
     ]
     for (const form of MEMORY_FORMS) {
       await subjectBackToDock()
-      const seeded = await openAsFromDockMenu(page, 'diff', form.menu)
+      const seeded = await placeEntry(page, 'diff', form.menu)
       if (!seeded) {
-        skip(`①-c 记忆=${form.label}`, `Dock 菜单里没有「${form.menu.source}」那一项`)
+        skip(`①-c 记忆=${form.label}`, `Dock 菜单里没有「${form.menu}」那一项`)
         continue
       }
       await delay(300)
@@ -2310,7 +2188,7 @@ async function main() {
         return {
           testid: el?.getAttribute?.('data-testid') ?? el?.tagName ?? null,
           scope: el?.closest?.('[data-focus-scope]')?.getAttribute('data-focus-scope') ?? null,
-          inPane: Boolean(layer?.querySelector('[data-testid="diff-panel"]')),
+          inPane: Boolean(layer?.querySelector('[data-testid="changes-panel"]')),
         }
       })
       assert(
@@ -2336,7 +2214,7 @@ async function main() {
         const layer = el?.closest?.('[data-focus-scope$="-layer"]') ?? null
         return {
           testid: el?.getAttribute?.('data-testid') ?? el?.tagName ?? null,
-          inPane: Boolean(layer?.querySelector('[data-testid="diff-panel"]')),
+          inPane: Boolean(layer?.querySelector('[data-testid="changes-panel"]')),
         }
       })
       assert(
@@ -2508,13 +2386,14 @@ async function main() {
     const w7tRowsCss = '[data-testid="files-tree"] [data-file-path][data-file-type="file"]'
     let w7tFixture = null
     {
+      await page.evaluate(() => localStorage.removeItem('onething.workbench'))
       await page.goto(shellUrl())
       await waitFor('壳回来了', () =>
         page.evaluate(() => Boolean(document.querySelector('[data-testid="composer-input"]'))),
       )
       await enterGateSession(page, sessionId)
       if (!(await hasFileRow(page))) {
-        await clickSelector(page, '[data-testid="dock-tile-files"]')
+        await clickSelector(page, '[data-testid="entry-files"]')
         await delay(500)
       }
       await ensureFilesInteractive(page)

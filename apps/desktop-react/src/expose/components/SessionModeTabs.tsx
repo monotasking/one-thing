@@ -1,9 +1,8 @@
-import { useMemo, type ComponentType } from 'react'
+import { useMemo } from 'react'
 import { CodeXml, MessageSquare } from '../../components/icons'
 import { useT } from '../../i18n'
 import { sessionSidebar } from '../../data/sessions-sidebar'
 import { Segmented, type SegmentedOption } from '../../ui/Segmented'
-import type { StripHeaderProps } from '../../workbench/kinds'
 import { useExposeStore } from '../store'
 import { sidebarModeOf, type SidebarMode } from '../sidebar-model'
 import { useSessionSidebarUi } from '../sidebar-store'
@@ -43,7 +42,7 @@ export function switchSidebarMode(mode: SidebarMode): void {
   useExposeStore.getState().enterSession(listed, { quiet: true })
 }
 
-export function SessionModeTabs({ placement }: { placement: 'strip' | 'inline' }) {
+export function SessionModeTabs() {
   const t = useT()
   const mode = useSessionSidebarUi((st) => st.mode)
   const options = useMemo<Array<SegmentedOption<SidebarMode>>>(
@@ -54,21 +53,8 @@ export function SessionModeTabs({ placement }: { placement: 'strip' | 'inline' }
     [t],
   )
   return (
-    <div className={placement === 'strip' ? s.modeStrip : s.modeInline} data-testid="session-mode-tabs">
+    <div className={s.modeInline} data-testid="session-mode-tabs">
       <Segmented options={options} value={mode} label={t('sessionSidebar.modeLabel')} onChange={switchSidebarMode} />
     </div>
   )
-}
-
-/** 叶的标签条上那一格(`ContentKind.stripHeader` 交出去的组件)。 */
-function SessionModeStripHeader(_props: StripHeaderProps) {
-  return <SessionModeTabs placement="strip" />
-}
-
-/**
- * 会话总览这块瓦自带的头:新会话列表在场(新后端)时是这两格,旧后端下答 `undefined` —— 叶的标签条照常画
- * 「会话」那一格,与从前逐字相同。只许在连通之后问(挑数据层的那一下要等连通落定)。
- */
-export function sessionsStripHeader(): ComponentType<StripHeaderProps> | undefined {
-  return sessionSidebar() ? SessionModeStripHeader : undefined
 }

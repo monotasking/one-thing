@@ -56,6 +56,7 @@ import electronBinary from 'electron'
 import { fakeProviderAiSettings, FAKE_PROVIDER_ENV } from '../../../scripts/lib/gate-fake-provider.mjs'
 import * as harness from './lib/next-desktop-harness.mjs'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
+import { closeSidebar, openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -1681,7 +1682,7 @@ async function runScenarios(page, ctx) {
         sessionId,
       )
     for (let attempt = 0; attempt < 3 && !(await rowShown()); attempt += 1) {
-      await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+      await openSidebar(page).catch(() => undefined)
       await delay(600)
     }
     await waitFor('总览画出那一行', rowShown)
@@ -1693,7 +1694,7 @@ async function runScenarios(page, ctx) {
       return n >= Math.min(expect, 20) ? n : undefined
     })
     // 总览收回去,别盖着中央区。
-    await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+    await closeSidebar(page)
     await delay(500)
   }
 

@@ -1,31 +1,56 @@
 .panel {
+  display: flex;
   height: 100%;
   overflow-y: auto;
-  padding: var(--sp-5);
   background: var(--pane-face);
+  padding: var(--sp-5);
 }
 
-.head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-3);
-  margin-block-end: var(--sp-4);
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, var(--app-tile-w));
+  gap: var(--sp-5);
+  justify-content: center;
+  width: 100%;
+  max-width: calc(5 * var(--app-tile-w) + 4 * var(--sp-5));
+  margin: auto;
 }
-.subtitle {
-  flex: 1;
-  min-width: 0;
+
+.app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
   color: var(--text-1);
   font-size: var(--fs-meta);
-  line-height: var(--lh-body);
+  cursor: default;
 }
 
-.count {
-  flex: none;
-  color: var(--text-1);
-  font-size: var(--fs-micro);
+.face {
+  display: grid;
+  place-items: center;
+  width: var(--app-tile-face);
+  height: var(--app-tile-face);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--app-tile-r);
+  background: var(--pane-face);
+  color: var(--text-2);
+  transition: background-color var(--dur) var(--ease);
 }
-.note {
-  flex: none;
+
+.app:hover .face {
+  background: var(--st-hover);
   color: var(--text-1);
-  font-size: var(--fs-micro);
+}
+
+.icon {
+  width: var(--sp-5);
+  height: var(--sp-5);
+}
+
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

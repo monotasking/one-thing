@@ -23,7 +23,6 @@
   --st-sel-hover: color-mix(in srgb, var(--role-sel-tint, rgb(var(--accent-rgb))) 16%, transparent);
   --scrim: var(--role-scrim, color-mix(in srgb, var(--text-1) 40%, transparent));
   --glass: color-mix(in srgb, var(--role-raised, var(--ui-surface-floating-bg)) 55%, transparent);
-  --dock-sep: color-mix(in srgb, var(--text-1) 14%, transparent);
   --accent-soft: rgba(var(--accent-rgb), 0.12);
   --accent-ring: rgba(var(--accent-rgb), 0.18);
   --tint-accent: rgba(var(--accent-rgb), 0.12);

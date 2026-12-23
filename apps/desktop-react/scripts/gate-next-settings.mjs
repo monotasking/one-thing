@@ -101,7 +101,7 @@ function writeMcpScript(dir) {
 
 async function openSettingsPage(page, id) {
   if (!(await page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))))) {
-    await clickTestId(page, 'dock-tile-settings')
+    await clickTestId(page, 'entry-settings')
     await waitFor('设置开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))), 10_000, 20)
   }
   await clickTestId(page, `settings-nav-${id}`)
@@ -258,10 +258,10 @@ async function main() {
       const win = BrowserWindow.getAllWindows().find((one) => !one.isDestroyed())
       win.setSize(1280, 860)
     })
-    await waitFor('Dock 上的「设置」瓦就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-settings"]'))), 20_000)
+    await waitFor('Dock 上的「设置」瓦就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-settings"]'))), 20_000)
 
     process.stdout.write('\n[4/9] ① 扩展页列得出,而且没有任何服务商行\n')
-    await clickTestId(page, 'dock-tile-settings')
+    await clickTestId(page, 'entry-settings')
     await waitFor('设置开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))), 10_000, 20)
     const nav = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="settings-nav-"]')].map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
     check(['extensions', 'connectors', 'permissions'].every((id) => nav.includes(id)), `导航里有「扩展」「连接器」「已授权」(列着:${nav.join(' / ')})`)

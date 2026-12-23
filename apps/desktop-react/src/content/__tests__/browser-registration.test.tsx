@@ -29,7 +29,7 @@ describe('内容种类', () => {
   })
 })
 
-describe('Dock 那块瓦', () => {
+describe('浏览器入口', () => {
   it('降格成**启动瓦**:三口都在,而且 `level` 是 app', () => {
     const launcher = stageLauncherOf(BROWSER_ITEM_ID)
     expect(launcher).toBeTruthy()
@@ -38,7 +38,7 @@ describe('Dock 那块瓦', () => {
     expect(launcher?.residentKind).toBe(BROWSER_KIND)
     expect(launcher?.MenuRows).toBeTruthy()
     expect(findItem(BROWSER_ITEM_ID)?.level).toBe('app')
-    expect(findItem(BROWSER_ITEM_ID)?.defaultPlacement).toBeUndefined()
+    expect(findItem(BROWSER_ITEM_ID)?.defaultPlacement).toEqual({ kind: 'center' })
   })
 })
 

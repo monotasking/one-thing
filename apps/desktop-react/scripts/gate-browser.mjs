@@ -637,7 +637,7 @@ async function main() {
 
     console.log('\n[2/10] 点 Dock 上那块浏览器瓦')
     const clicked = await page.evaluate(() => {
-      const tile = document.querySelector('[data-testid="dock-tile-browser"]')
+      const tile = document.querySelector('[data-testid="entry-browser"]')
       if (!(tile instanceof HTMLElement)) return false
       tile.click()
       return true

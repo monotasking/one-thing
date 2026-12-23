@@ -29,6 +29,7 @@ import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { fakeProviderAiSettings, FAKE_PROVIDER_ENV } from '../../../scripts/lib/gate-fake-provider.mjs'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
+import { closeSidebar, openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -914,7 +915,7 @@ async function main() {
       const rowShown = () => page.evaluate((id) =>
         Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId)
       for (let n = 0; n < 3 && !(await rowShown()); n += 1) {
-        await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+        await openSidebar(page).catch(() => undefined)
         await delay(600)
       }
       await waitFor('总览画出那一行', rowShown)
@@ -924,7 +925,7 @@ async function main() {
           .querySelectorAll('[data-testid="chat-stream"] [data-message-id]').length)
         return n >= Math.min(expect, 8) ? n : undefined
       })
-      await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+      await closeSidebar(page)
       await delay(600)
     }
 

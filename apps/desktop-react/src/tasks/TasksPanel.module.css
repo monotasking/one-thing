@@ -20,13 +20,6 @@
   border-bottom: var(--bw-1) solid var(--line-1);
 }
 
-.title {
-  margin: 0;
-  font-size: var(--fs-title);
-  font-weight: 600;
-  color: var(--text-1);
-}
-
 .spacer {
   flex: 1;
   min-width: 0;

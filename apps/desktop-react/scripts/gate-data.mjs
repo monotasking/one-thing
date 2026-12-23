@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 // Electron 本体不在这个应用里重装一份 —— 理由见 gate-connect.mjs 顶部那段。
 import electronBinary from 'electron'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -220,9 +221,9 @@ async function main() {
      */
     // 按 data-testid 点,不按 aria-label —— 后者是翻译过的文案,会跟着系统语言变。
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     const rendered = await waitFor('总览画出会话行', async () => {
       const rows = await page.evaluate(() =>
         Array.from(document.querySelectorAll('[data-session-id]')).map(el => ({

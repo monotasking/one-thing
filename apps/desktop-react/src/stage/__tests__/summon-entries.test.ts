@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { focusTree } from '../../focus/registry'
-import { openStageItem, summonStageItem } from '../open-item'
+import { summonStageItem } from '../entries'
 import { useStageStore } from '../store'
 import { initialStageState } from '../transitions'
 import { useWorkbenchStore } from '../../workbench/store'
@@ -82,7 +82,7 @@ function snapshot() {
 const WATCHED = [
   'toggleShelfCollapsed',
   'activateShelfTab',
-  'closeToDock',
+  'closeItem',
   'closeFloat',
   'focusFloat',
   'openAs',
@@ -122,22 +122,6 @@ async function effectsOf(run: () => void): Promise<string[]> {
   }
 }
 
-/** 同一份现场跑两条路,答两份快照 + 两份效果日志。`focused` = 焦点在不在这块瓦里。 */
-async function bothEntries(id: string, seed: Partial<StageState>, focused = false) {
-  const spy = vi.spyOn(focusTree, 'isOwnerActive').mockImplementation((owner) => focused && owner === id)
-  try {
-    seedStage(seed)
-    // 鼠标那条:Dock 的瓦 / 「所有应用」里那格都调它。
-    const clickEffects = await effectsOf(() => openStageItem(id))
-    const byClick = snapshot()
-    seedStage(seed)
-    // 键盘那条:`toggle:<面>` 那族命令调它。
-    const keyEffects = await effectsOf(() => summonStageItem(id))
-    return { byClick, byKey: snapshot(), clickEffects, keyEffects }
-  } finally {
-    spy.mockRestore()
-  }
-}
 
 beforeEach(() => {
   useStageStore.setState({ ...initialStageState })
@@ -146,103 +130,6 @@ beforeEach(() => {
 
 afterEach(() => {
   useStageStore.setState({ ...initialStageState })
-})
-
-describe('点瓦与快捷键是同一件事', () => {
-  /**
-   * 第一条是**结构**的:两个名字指着同一只函数。它比下面每一条状态断言都强 ——
-   * 状态断言只能证「今天这几格现场一样」,这一条证的是「**没有第二份实现**
-   * 可供下一个人只改其中一条」。
-   */
-  it('两个入口在源码层面就是同一只函数(判词在 open-item.ts)', () => {
-    expect(openStageItem).toBe(summonStageItem)
-  })
-
-  it('① 在 Dock 里(没打开)—— 两条都按记忆开出来', async () => {
-    const { byClick, byKey, clickEffects, keyEffects } = await bothEntries('files', {
-      memory: { files: { kind: 'float', rect: { x: 120, y: 80, w: 640, h: 480 } } },
-    })
-    expect(byClick).toBe(byKey)
-    expect(clickEffects).toEqual(keyEffects)
-    expect(useStageStore.getState().placements.files?.kind).toBe('float')
-  })
-
-  it('② 钉在架子上、架子收着 —— 两条都展开并点名', async () => {
-    const seed: Partial<StageState> = {
-      shelves: {
-        ...initialStageState.shelves,
-        right: { ...initialStageState.shelves.right, tabs: ['sessions', 'files'], activeId: 'sessions', collapsed: true },
-      },
-    }
-    const { byClick, byKey, clickEffects, keyEffects } = await bothEntries('files', seed)
-    expect(byClick).toBe(byKey)
-    expect(clickEffects).toEqual(keyEffects)
-    // 第二态的效果**逐字**钉住(裁定 4:分流表只有一份,所以次序也只有一份):
-    // 先点名那一格 → 再展开整条架子 → 最后把键盘送进去。
-    expect(clickEffects).toEqual([
-      'activateShelfTab(["right","files"])',
-      'toggleShelfCollapsed(["right"])',
-      'focus(shelf-layer#files)',
-    ])
-    expect(useStageStore.getState().shelves.right.collapsed).toBe(false)
-    expect(useStageStore.getState().shelves.right.activeId).toBe('files')
-    // 闪一下那一格从前只有鼠标那条有(它长在 `clickDockIcon` 的架子支上)。
-    expect(useStageStore.getState().flashPinned).toBe(1)
-  })
-
-  it('③ 浮窗已经在最上面、焦点不在里面 —— 两条都只送焦点,形态一个字不动', async () => {
-    const seed: Partial<StageState> = { placements: { files: { kind: 'float' } } }
-    const { byClick, byKey, clickEffects, keyEffects } = await bothEntries('files', seed, false)
-    expect(byClick).toBe(byKey)
-    expect(clickEffects).toEqual(keyEffects)
-    /*
-     * **只有落焦一句,而且排在提交之后**(裁定 4)。反证:把 `itemSummonTarget.focus`
-     * 换回同步的 `focusTree.activateScope`,`await Promise.resolve()` 之前它就已经
-     * 记下了 —— 那时这条仍旧绿,所以这一条真正钉住的是「一句、而且是那一句」;
-     * 时机那一半由 `gate:focus` 与 `focus-follow-settle` 那两组真机/时序用例守。
-     */
-    expect(clickEffects).toEqual(['focus(float-layer#files)'])
-    /*
-     * 这一条正是 A7 的原始现场:从前点瓦走 `focusFloatIn`(把它挪到 floatOrder
-     * 末位 —— 它已经在末位,于是零反馈),按键走 `focus`。今天两条都是后者。
-     */
-    expect(useStageStore.getState().placements.files?.kind).toBe('float')
-  })
-
-  it('④ 浮窗在最上面、焦点就在里面 —— 两条都收起来(A8:点瓦从前永远收不掉)', async () => {
-    const seed: Partial<StageState> = { placements: { files: { kind: 'float' } } }
-    const { byClick, byKey, clickEffects, keyEffects } = await bothEntries('files', seed, true)
-    expect(byClick).toBe(byKey)
-    expect(clickEffects).toEqual(keyEffects)
-    expect(clickEffects).toEqual(['closeToDock(["files"])'])
-    expect(useStageStore.getState().placements.files?.kind ?? 'dock').toBe('dock')
-  })
-
-  it('④ 之二 钉在架子上、看得见、焦点在里面 —— 两条都收整条架子(不是关掉它)', async () => {
-    const seed: Partial<StageState> = {
-      shelves: {
-        ...initialStageState.shelves,
-        right: { ...initialStageState.shelves.right, tabs: ['files'], activeId: 'files', collapsed: false },
-      },
-    }
-    const { byClick, byKey, clickEffects, keyEffects } = await bothEntries('files', seed, true)
-    expect(byClick).toBe(byKey)
-    expect(clickEffects).toEqual(keyEffects)
-    // 收的是**整条架子**,不是 `closeToDock` —— 效果日志把这句话钉死。
-    expect(clickEffects).toEqual(['toggleShelfCollapsed(["right"])'])
-    expect(useStageStore.getState().shelves.right.collapsed).toBe(true)
-    // 收的是架子,那块瓦仍旧钉在上面。
-    expect(useStageStore.getState().shelves.right.tabs).toEqual(['files'])
-  })
-
-  it('store 上那一口 `clickDockIcon` 也只是转发(AppShell 的小丸与 Dock 的两处仍在叫它)', () => {
-    seedStage({ placements: { files: { kind: 'float' } } })
-    useStageStore.getState().clickDockIcon('files')
-    const byStoreDoor = snapshot()
-    seedStage({ placements: { files: { kind: 'float' } } })
-    summonStageItem('files')
-    expect(byStoreDoor).toBe(snapshot())
-  })
 })
 
 /**
@@ -376,6 +263,7 @@ describe('A9 全屏中召唤别的瓦', () => {
     const unregister = registerStageLauncher('a9-launcher', {
       open: () => { fullSeenByOpen.push(useWorkbenchStore.getState().full) },
       dragRef: () => null,
+      residentKind: 'a9-kind',
     })
     seedStage({
       shelves: {
@@ -448,19 +336,6 @@ describe('启动瓦:dragRef 答不出时按种类找驻留(W7-c 裁定 6)', () =
 
     expect(opened, '`open()` 一次都不叫 —— 它已经开着了').toBe(0)
     expect(useStageStore.getState().shelves.right.collapsed, '收着的架子被展开了').toBe(false)
-  })
-
-  it('不自述 `residentKind` 的启动瓦照旧直接 `open()`(缺席 = 没有这个退路)', () => {
-    let opened = 0
-    registerStageLauncher('w7c-plain', { open: () => { opened += 1 }, dragRef: () => null })
-    seedStage({})
-    useWorkbenchStore.setState({
-      regions: { [edgeRegion('right')]: makeLeaf('L-res', [REF], 0) },
-    })
-
-    summonStageItem('w7c-plain')
-
-    expect(opened).toBe(1)
   })
 
   it('哪儿都没开着时也照旧 `open()`', () => {

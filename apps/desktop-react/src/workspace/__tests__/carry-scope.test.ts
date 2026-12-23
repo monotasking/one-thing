@@ -5,7 +5,7 @@ import { useWorkspaceStore } from '../store'
 import { DEFAULT_SPACE_ID } from '../types'
 import { startPerSpaceLayout, stopPerSpaceLayout } from '../layout-scope'
 import { STAGE_PER_SPACE, useStageStore } from '../../stage/store'
-import { GLOBAL_ITEMS, SESSION_ITEMS, STAGE_ITEMS, findItem } from '../../stage/items'
+import { STAGE_ITEMS, findItem } from '../../stage/items'
 import { PANEL_KIND, panelRef } from '../../stage/panel-ref'
 import {
   WORKBENCH_PER_SPACE,
@@ -201,10 +201,10 @@ describe('形态机那一半:浮窗 rect 与位置记忆', () => {
     expect(stage().memory[SPACE_TILE]).toBeDefined()
   })
 
-  it('在 B 把它关回 Dock,切回 A 它照旧收着(**先剥后携**在这一侧同样成立)', () => {
+  it('在 B 把它关掉,切回 A 它照旧收着(**先剥后携**在这一侧同样成立)', () => {
     stage().openAs(APP_TILE, { kind: 'float' })
     switchTo('ws-work')
-    stage().closeToDock(APP_TILE)
+    stage().closeItem(APP_TILE)
     // 「开着的浮窗有哪几扇」是树的投影(产地 `stage/residency.ts`),关回 Dock 就没了。
     expect(stage().floatOrder).not.toContain(APP_TILE)
 
@@ -250,30 +250,7 @@ describe('伴随面的账不被携带碰(session-continuity §3.4 末条)', () =
   })
 })
 
-describe('Dock 分隔线的分组:逐字同今天(拍点 1)', () => {
-  /*
-   * 分组读的是 `dockGroup`(纯视觉),**不是** `level`(作用域)。这一条钉的正是
-   * 「改名不改行为」:照 `level` 画的话分组会变成
-   * 「files diff terminal browser search sessions providers music notifications ｜
-   *   workspace settings apps」—— 那是一次用户可感知的变化,而缺省 = 保持旧行为。
-   */
-  it('两组的成员与次序,与 09-10 之前一字不差', () => {
-    expect(SESSION_ITEMS.map((i) => i.id)).toEqual(['files', 'diff', 'git', 'terminal', 'board'])
-    expect(GLOBAL_ITEMS.map((i) => i.id)).toEqual([
-      // 2026-09-13:`providers` 那一块瓦退役(模型服务并进设置页),所以这张名单
-      // 短了一格。**次序与别的成员一个字没动** —— 这一条钉的是「改一块瓦不许
-      // 顺手重排 Dock」。
-      // 2026-09-17:「我的清单」(`todo`,待办 T3)一格插在音乐之后;别的成员与次序一个字没动。
-      // 内存面板(`memory`)排在待办之后,其余顺序不变。
-      // 2026-10-26:「任务」(`tasks`,只有新后端有)一格插在通知之后;别的成员与次序一个字没动。
-      'browser', 'search', 'sessions', 'notifications', 'tasks',
-      'workspace', 'music', 'todo', 'memory', 'settings', 'apps',
-    ])
-  })
-
-  it('两组合起来就是整张表(一块瓦不许两边都不在)', () => {
-    expect([...SESSION_ITEMS, ...GLOBAL_ITEMS]).toHaveLength(STAGE_ITEMS.length)
-  })
+describe('哪些入口随人走', () => {
 
   it('app 级只有 §2.2 表上那三块 —— 其余全 space(拍点 2:通知也是 space)', () => {
     expect(STAGE_ITEMS.filter((i) => i.level === 'app').map((i) => i.id))
@@ -282,7 +259,7 @@ describe('Dock 分隔线的分组:逐字同今天(拍点 1)', () => {
        * 在做哪个项目」无关,切工作区不该让它消失。次序 = `STAGE_ITEMS` 的声明序,
        * 而浏览器那一行排在这三块之前。
        */
-      .toEqual(['browser', 'workspace', 'settings', 'apps'])
+      .toEqual(['browser', 'apps', 'workspace', 'settings'])
     expect(findItem('notifications')?.level).toBe('space')
   })
 })

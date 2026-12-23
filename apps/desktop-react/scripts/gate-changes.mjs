@@ -54,6 +54,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { decodePng } from './lib/png.mjs'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 /**
@@ -633,7 +634,7 @@ async function main() {
 
     /** 进一条会话(走用户真正走的那条路:总览里点那一行)。 */
     const enter = async (sessionId) => {
-      await clickSelector(page, '[data-testid="dock-tile-sessions"]')
+      await openSidebar(page)
       await waitFor('总览画出那一行', () =>
         page.evaluate((id) => Boolean(document.querySelector(`[data-session-id="${id}"]`)), sessionId),
       )
@@ -650,9 +651,9 @@ async function main() {
     console.log('\n[4/7] ① 点「改动」瓦 —— 面板在中央区、列 1 行、diff 体里有那一行 `+`')
     await enter(sessionA)
     await waitFor('改动瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-diff"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-diff"]'))),
     )
-    await clickSelector(page, '[data-testid="dock-tile-diff"]')
+    await clickSelector(page, '[data-testid="entry-diff"]')
     const panelRoot = await waitFor('改动面画出来', () =>
       page.evaluate(
         () => document.querySelector('[data-testid="changes-panel"]')?.getAttribute('data-changes-root') ?? null,
@@ -1078,7 +1079,7 @@ async function main() {
     const tabsBefore = await page.evaluate(
       () => document.querySelectorAll('[data-testid="changes-panel"]').length,
     )
-    await clickSelector(page, '[data-testid="dock-tile-diff"]')
+    await clickSelector(page, '[data-testid="entry-diff"]')
     await delay(600)
     const tabsAfter = await page.evaluate(
       () => document.querySelectorAll('[data-testid="changes-panel"]').length,
@@ -1122,7 +1123,7 @@ async function main() {
         requestAnimationFrame(tick)
       }
       requestAnimationFrame(tick)
-      const tile = document.querySelector('[data-testid="dock-tile-diff"]')
+      const tile = document.querySelector('[data-testid="entry-diff"]')
       if (!(tile instanceof HTMLElement)) throw new Error('改动瓦不在 DOM 里')
       // 起表**就在按下去的前一行** —— 门自己那一次往返不算进产品的时间。
       P.t0 = performance.now()

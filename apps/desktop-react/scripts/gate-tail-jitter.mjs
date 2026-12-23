@@ -91,6 +91,7 @@ import {
   readNextDiscovery,
 } from './lib/next-desktop-harness.mjs'
 import { describeFrameEnvironment, readFrameEnvironment } from './lib/gate-frame-environment.mjs'
+import { closeSidebar, openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -1524,7 +1525,7 @@ async function measureSessions({ page, cdp, warmId, sessionId, openSession }) {
    * 「列已经填满视口」由被量的那一轮自己长出来(96 行 × 22.4px ≈ 3 屏),不必靠热身垫。
    */
   await openSession(warmId)
-  await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+  await closeSidebar(page)
   await delay(800)
 
   /* 热身一轮(吃掉冷开张),跑在热身那条会话上,不量 */
@@ -2034,14 +2035,14 @@ async function main() {
       const rowShown = () => page.evaluate((x) =>
         Boolean(document.querySelector(`[data-testid="session-row-${x}"]`)), id)
       for (let n = 0; n < 3 && !(await rowShown()); n += 1) {
-        await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+        await openSidebar(page).catch(() => undefined)
         await delay(600)
       }
       await waitFor('总览画出那一行', rowShown)
       await clickTestId(page, `session-row-${id}`)
       await waitFor('聊天区就位', () => page.evaluate(() =>
         Boolean(window.__jLeaf().querySelector('[data-testid="chat-stream"]'))))
-      await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+      await closeSidebar(page)
       await delay(800)
     }
     await measureSessions({ page, cdp, warmId, sessionId, openSession })
@@ -2221,25 +2222,13 @@ async function mainNext() {
      *  · Dock 瓦是**召唤**不是开关:架子开着而焦点不在它上面时第一下只是把焦点送过去,第二下才收起。
      *    所以「收走」按结果判(那一行落进 `[data-shelf-collapsed]`),最多点三下。
      */
-    const rowShelf = (id) => page.evaluate((x) => {
-      const el = document.querySelector(`[data-testid="session-row-${x}"]`)
-      if (!el) return 'absent'
-      return el.closest('[data-shelf-collapsed]') ? 'collapsed' : 'open'
-    }, id)
     const openSession = async (id) => {
-      if ((await rowShelf(id)) === 'collapsed') {
-        await clickTestId(page, 'dock-tile-sessions')
-        await waitFor('会话列表那格架子召回来', async () => ((await rowShelf(id)) === 'open' ? true : undefined), 10_000)
-      }
+      await openSidebar(page)
       await ensureOverview(page, `session-row-${id}`)
       await clickTestId(page, `session-row-${id}`)
       await waitFor('聊天区就位', () => page.evaluate(() =>
         Boolean(window.__jLeaf().querySelector('[data-testid="chat-stream"]'))))
-      for (let n = 0; n < 3 && (await rowShelf(id)) !== 'collapsed'; n += 1) {
-        await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
-        await delay(600)
-      }
-      if ((await rowShelf(id)) !== 'collapsed') throw new Error('会话列表那格架子收不走(点了三下 Dock 瓦)')
+      await closeSidebar(page)
       await delay(800)
     }
     await measureSessions({ page, cdp, warmId, sessionId, openSession })

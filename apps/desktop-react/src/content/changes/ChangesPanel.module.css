@@ -19,27 +19,27 @@
   display: flex;
   align-items: baseline;
   gap: var(--sp-2);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
+  overflow: hidden;
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
   cursor: grab;
 }
 
-.repo::-webkit-scrollbar {
-  display: none;
-}
-
 .repoName {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--fs-label);
   font-weight: 600;
   color: var(--text-1);
 }
 .branch {
-  flex: none;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-mono);
   font-size: var(--files-meta-fs);
   color: var(--text-3);

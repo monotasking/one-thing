@@ -68,7 +68,7 @@ export function MemoryPanel() {
   return (
     <section className={s.panel} aria-labelledby="memory-panel-title" data-testid="memory-panel">
       <header className={s.head}>
-        <h2 id="memory-panel-title" className={s.title}>{t('item.memory')}</h2>
+        <h2 id="memory-panel-title" className="visually-hidden">{t('item.memory')}</h2>
         <span className={s.spacer} />
         <Tooltip content={t('memory.releaseHint')}>
           <AsyncButton

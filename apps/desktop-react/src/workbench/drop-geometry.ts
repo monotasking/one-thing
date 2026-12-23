@@ -125,7 +125,7 @@ export function measureDropGeometry(): DropGeometry {
       }
     }
   }
-  return { window: windowRect(), leaves, strips, nodrop, shelves, collapsed }
+  return { window: dropAreaRect(), leaves, strips, nodrop, shelves, collapsed }
 }
 
 /**
@@ -190,13 +190,9 @@ function rectOf(el: Element): Rect {
   return { left: box.left, top: box.top, width: box.width, height: box.height }
 }
 
-/**
- * 窗口矩形。**从 0 起、按 `innerWidth/innerHeight`** —— 边带判的是「离这扇窗的
- * 边多近」,而形态机全套(`snapSideAt` / `clampFloatRect` / Dock 唤醒带)读的
- * 都是同一个视口口径。换一种量法(比如壳根元素的矩形)会让吸边与撕出在
- * 全屏 / 让位这些形下悄悄错开几个像素。
- */
-function windowRect(): Rect {
+export function dropAreaRect(): Rect {
   if (typeof window === 'undefined') return { left: 0, top: 0, width: 0, height: 0 }
-  return { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+  const area = document.querySelector('[data-drop-area]')
+  const rect = area ? rectOf(area) : null
+  return rect && rect.width > 0 ? rect : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
 }

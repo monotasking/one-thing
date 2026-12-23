@@ -46,6 +46,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -339,9 +340,9 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid^="dock-tile"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid^="entry-"]'))),
     )
-    await clickSelector(page, '[data-testid="dock-tile-sessions"]')
+    await openSidebar(page)
     await waitFor('总览画出那一行', () =>
       page.evaluate(id => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId),
     )
@@ -420,7 +421,7 @@ async function main() {
       const value = await page.evaluate(() => window.__d0 ?? null)
       return value && value.rpcOk ? value : undefined
     })
-    await clickSelector(page, '[data-testid="dock-tile-sessions"]')
+    await openSidebar(page)
     await waitFor('总览画出那一行', () =>
       page.evaluate(id => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId),
     )

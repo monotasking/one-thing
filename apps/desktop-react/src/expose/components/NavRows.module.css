@@ -65,6 +65,10 @@
  */
 
 /* 次要入口(新会话列表底下的「添加目录…」,S4-b 笔 5):字与图标各淡一档(样例页)。 */
+.row[aria-pressed='true'] {
+  background: var(--entry-on-face);
+}
+
 .row[data-tone='muted'] {
   color: var(--text-2);
 }

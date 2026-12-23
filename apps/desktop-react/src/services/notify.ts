@@ -58,7 +58,7 @@ export const NOTIFY_FATE: Record<NotifyLevel, NotifyFate> = {
  * 不另开特权浮层:通知中心是一块普通的瓦。
  */
 function openNotificationCenter(): void {
-  useStageStore.getState().clickDockIcon(NOTIFICATIONS_ITEM_ID)
+  useStageStore.getState().summonItem(NOTIFICATIONS_ITEM_ID, 'reveal')
 }
 
 /**

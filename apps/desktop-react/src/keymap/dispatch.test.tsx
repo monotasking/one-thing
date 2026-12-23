@@ -207,16 +207,7 @@ describe('规则 1 / 2:焦点跟着「打开」走(09-03 R2)', () => {
      * 第一句红(面还在)。
      */
     expect(useStageStore.getState().placements.search).toBeUndefined()
-    /*
-     * **这一句量的是「焦点没人手动搬」**:形态当场就变了,而那扇窗还挂着一帧走
-     * 出场动画(`FloatWindow` 的 `held`),所以此刻第一响应者**仍然**是检索面 ——
-     * 归还要等那一层真的卸载。换句话说 `summonItem` 一个 `.focus()` 都没发,
-     * 焦点回哪儿从头到尾是树的事(§4.5 的结构归还)。
-     * 真机上「收完之后焦点回到按键之前那个输入框」由 `gate:focus` 场景 14 步④量,
-     * 那是这条链唯一量得准的地方(jsdom 没有那一帧)。
-     * 反证:在 `case 'hide'` 里补一句手动 `activateScope('composer')` → 这里红。
-     */
-    expect(firstResponder()).toBe('search')
+    expect(firstResponder()).toBe('composer')
   })
 })
 

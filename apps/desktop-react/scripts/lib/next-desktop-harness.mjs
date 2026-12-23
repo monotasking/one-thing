@@ -35,6 +35,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { openSidebar } from './shell-entries.mjs'
 
 export const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const repoRoot = path.resolve(appRoot, '../..')
@@ -370,18 +371,9 @@ export async function revealInSessionList(page, testId) {
   }, testId)
 }
 
-/**
- * 会话总览不在屏上就从 Dock 叫出来(在屏上再点一次会把它收起,所以先看:总览开着 = 导航那一行在)。
- * 开着而要找的那一行还没出现(刚经契约建的会话,推送与目录清单还在路上),就等它,不去碰 Dock 那块瓦;
- * 在另一种模式里就换过去(`revealInSessionList`)。
- */
 export async function ensureOverview(page, probeTestId) {
-  if ((await revealInSessionList(page, probeTestId)) === 'shown') return
-  if (!(await hasTestId(page, 'expose-nav')) && !(await hasTestId(page, probeTestId))) {
-    await waitFor('Dock 上的「会话总览」瓦就位', () => hasTestId(page, 'dock-tile-sessions'))
-    await clickTestId(page, 'dock-tile-sessions')
-  }
-  await waitFor(`总览画出 ${probeTestId}`, async () => (await revealInSessionList(page, probeTestId)) === 'shown')
+  await openSidebar(page)
+  await waitFor(`会话列表画出 ${probeTestId}`, async () => (await revealInSessionList(page, probeTestId)) === 'shown')
 }
 
 /** 在活动那一层的输入框里「打」一段话(落文本 + 一次 input,与 gate-chat 同一手)。 */

@@ -12,7 +12,7 @@
  *  ⑤ 主聊天里一次开三个线程、另写给丙一句:按开的先后排、要同意的自己露出来、点「允许」接着做;工具行写线程标题不写短号;
  *  ⑥ 正文里的 `T3` 画成「图标 + 标题」,点了进丙;查不到的短号原样是字;
  *  ⑦ 看板行尾「标为完成 / 重新打开」:行、侧栏、瓦上的点跟着变;
- *  ⑧ 窗拉到 900 宽:右架子收成窄条,页面不横向溢出;⑨ axe;⑩ 聊天标题原地改名;
+ *  ⑧ 窗拉到 900 宽(应用的最小窗宽):右架子变窄让位,页面不横向溢出;⑨ axe;⑩ 聊天标题原地改名;
  *  ⑪ 编程会话开线程:看板不自己弹,瓦亮点,看板跟着当前会话走;删会话连线程一起删。
  *
  * 纪律(harness 文件头):产物进门自己的构建目录(不碰 `dist/` 与 `dist-electron/`)、屏外档、临时 `--user-data-dir`、
@@ -37,6 +37,7 @@ import {
   readNextDiscovery,
   waitFor,
 } from './lib/next-desktop-harness.mjs'
+import { placeEntry } from './lib/shell-entries.mjs'
 
 const args = gateArgs()
 const buildDir = path.resolve(args.get('build-dir') || path.join(appRoot, 'node_modules/.cache/gate-next-desktop'))
@@ -114,7 +115,7 @@ const readProject = (page) =>
       }),
       thread: side && {
         shelf: side.closest('[data-shelf]').getAttribute('data-shelf'),
-        title: side.closest('[data-shelf]').querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? '',
+        title: side.closest('[data-shelf]').querySelector('[data-testid="panel-title"]')?.textContent ?? '',
         frame: rect(side),
         main: rect([...side.querySelectorAll('[data-testid="chat-stream"]')].find(shown) ?? null),
         messages: [...side.querySelectorAll('[data-message-id]')].map((el) => ({ role: el.getAttribute('data-role'), text: el.textContent ?? '' })),
@@ -122,7 +123,7 @@ const readProject = (page) =>
         focusInComposer: Boolean(active?.closest?.('[data-testid="composer-input"]') && side.contains(active)),
       },
       refCurrent: [...(main?.querySelectorAll('[data-testid="thread-refs"] [aria-current]') ?? [])].map((el) => el.getAttribute('data-testid')),
-      tileDot: Boolean(document.querySelector('[data-testid="dock-tile-board"] [data-testid="dock-unread"]')),
+      tileDot: Boolean(document.querySelector('[data-testid="entry-board"] [data-entry-dot]')),
       title: document.querySelector('[data-testid="topbar-tabs"] [role="tab"][aria-selected="true"]')?.textContent ?? '',
       messages: [...(main?.querySelectorAll('[data-message-id]') ?? [])].map((el) => ({ role: el.getAttribute('data-role'), text: el.textContent ?? '', mentions: [...el.querySelectorAll('button[data-ref-kind="thread"]')].map((one) => ({ text: one.textContent ?? '', icon: Boolean(one.querySelector('svg')) })) })),
       refs: [...(main?.querySelectorAll('[data-testid="thread-refs"]') ?? [])].flatMap((el) =>
@@ -145,24 +146,11 @@ const readBoard = async (page) => (await readProject(page))?.rows ?? null
 const titled = (read, title) => Boolean(read?.title.includes(title))
 const threadTitled = (read, title) => Boolean(read?.thread?.title.includes(title))
 const showBoard = async (page) => {
-  if ((await readProject(page))?.board === null) await clickTestId(page, 'dock-tile-board')
+  if ((await readProject(page))?.board === null) await clickTestId(page, 'entry-board')
   return waitFor('看板露出来', async () => {
     const read = await readProject(page)
     return read?.board ? read : undefined
   }, 5000, 30)
-}
-
-async function placeBoard(page, key) {
-  await page.evaluate(() => {
-    const tile = document.querySelector('[data-testid="dock-tile-board"]')
-    const r = tile.getBoundingClientRect()
-    tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }))
-  })
-  await waitFor('打开方式的菜单', () => page.evaluate((words) => {
-    const row = [...document.querySelectorAll('[role="menu"] [role="menuitemradio"], [role="menu"] [role="menuitem"]')].find((el) => words.includes((el.textContent ?? '').trim()))
-    row?.click()
-    return Boolean(row)
-  }, msg(key)), 5000, 30)
 }
 
 /** 侧栏里项目那一行的亮点(念出来的那句;不亮 = null)。 */
@@ -248,7 +236,7 @@ async function main() {
     check(opened.board === null && near(opened.main.width, opened.frame.width), `看板不自己弹,聊天占满整片叶(${opened.main.width} / ${opened.frame.width})`)
     await shot(page, '01-project')
     check(await stampMainChat(page), '记下主聊天那片聊天流')
-    await clickTestId(page, 'dock-tile-board')
+    await clickTestId(page, 'entry-board')
     const boarded = await waitFor('看板两行都到', async () => {
       const read = await readProject(page)
       return read?.rows.length === 2 ? read : undefined
@@ -268,11 +256,11 @@ async function main() {
     check(await mainChatSame(page), '主聊天是同一个 DOM 节点')
 
     process.stdout.write('\n[5/12] ② 右键瓦换打开位置:左架子 → 再回右架子\n')
-    await placeBoard(page, 'dock.edgeLeft')
+    await placeEntry(page, 'board', 'edge:left')
     await waitFor('看板搬到左架子', async () => (await readProject(page))?.boardShelf === 'left', 5000, 30)
     await delay(400)
     await shot(page, '03-board-left')
-    await placeBoard(page, 'dock.edgeRight')
+    await placeEntry(page, 'board', 'edge:right')
     await waitFor('看板搬回右架子', async () => (await readProject(page))?.boardShelf === 'right', 5000, 30)
     check(await mainChatSame(page), '左右都摆得过去,主聊天的 DOM 节点没换')
     await ensureOverview(page, `session-row-${project}`)
@@ -429,11 +417,10 @@ async function main() {
     await delay(500)
     const narrow = await readProject(page)
     await shot(page, '10-narrow')
-    const collapsed = await page.evaluate(() => document.querySelector('[data-shelf="right"]')?.hasAttribute('data-shelf-collapsed') ?? false)
-    check(narrow.board === null && collapsed && narrow.pageOverflow <= 0 && narrow.main.right <= narrow.frame.right, `900 宽:右架子自己收成窄条,聊天 ${narrow.main.width} 不溢出`)
+    check(narrow.board?.width >= 240 && narrow.main.width >= 400 && narrow.boardOverflow <= 0 && narrow.pageOverflow <= 0 && narrow.main.right <= narrow.frame.right, `900 宽:右架子变窄到 ${narrow.board?.width},聊天 ${narrow.main.width},都不溢出`)
     await setWindowWidth(app, page, 1440)
     await delay(500)
-    if ((await readProject(page)).board === null) await clickTestId(page, 'dock-tile-board')
+    if ((await readProject(page)).board === null) await clickTestId(page, 'entry-board')
     await waitFor('拉宽之后看板回来', async () => (await readProject(page))?.boardShelf === 'right', 5000, 30)
 
     // ⑩ 聊天标题:顶带左边那一格(会话的身份格)。
@@ -486,7 +473,7 @@ async function main() {
     process.stdout.write('\n[12/12] ⑪ 编程会话开线程:看板跟着当前会话走;连线程一起删\n')
     await waitFor('点瓦收起看板(没拿焦点时第一下先送焦点)', async () => {
       if ((await readProject(page))?.board === null) return true
-      await clickTestId(page, 'dock-tile-board')
+      await clickTestId(page, 'entry-board')
       return undefined
     }, 5000, 400)
     const coding = (await nextCall(record, 'session', 'create', { kind: 'coding', title: '编程 · 庚', workdir })).id
@@ -507,7 +494,7 @@ async function main() {
     check(codingOpened.board === null, '看板没有自己弹开,瓦上亮点')
     check(isMsg(await projectLightOf(page, coding), 'sessionSidebar.lightAttention'), '列表里编程会话那一行亮点')
     await shot(page, '12-coding-thread')
-    await clickTestId(page, 'dock-tile-board')
+    await clickTestId(page, 'entry-board')
     const codingBoard = await waitFor('看板打开,里面是辛', async () => {
       const read = await readProject(page)
       return read?.rows.some((r) => r.id === codingThread) ? read : undefined

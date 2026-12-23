@@ -34,10 +34,7 @@ afterEach(() => {
 })
 
 /** 「摆出来」是 stage store 里的事实(AutoFocusSearch 叶子自己去问)。 */
-const placeSessions = () =>
-  useStageStore.setState((s) => ({
-    placements: { ...s.placements, sessions: { kind: 'edge', side: 'right' } },
-  }))
+const placeSessions = () => void focusTree.activateScope('expose')
 
 const searchRow = () => screen.getByTestId('expose-search-row')
 const searchBox = () => screen.getByLabelText('筛选会话') as HTMLInputElement
@@ -148,7 +145,7 @@ describe('搜索行:一行字 ⇄ 一只输入框(同一行的两种形)', () =>
 })
 
 describe('落点三档(restingTarget)', () => {
-  it('摆出来的那一刻落在**搜索行那颗钮**上(第三档);没摆出来就不抢', () => {
+  it('点名到这块面时落在**搜索行那颗钮**上(第三档);没点名就不抢', () => {
     render(<ExposeView />)
     expect(document.activeElement).not.toBe(searchRow())
     act(() => placeSessions())

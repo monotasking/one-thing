@@ -306,8 +306,8 @@ async function main() {
     check(JSON.stringify(envProxy.seen) === JSON.stringify([`POST http://${MODEL_HOST}/v1/chat/completions`]) && setProxy.seen.length === 0, '环境变量那台代理的账上恰好一条模型请求(按绝对地址转发,不开隧道)', JSON.stringify(envProxy.seen))
 
     process.stdout.write('\n[5/8] ② 新后端下「网络」页画得出来\n')
-    await waitFor('Dock 上的「设置」瓦就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-settings"]'))), 20_000)
-    await clickTestId(page, 'dock-tile-settings')
+    await waitFor('Dock 上的「设置」瓦就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-settings"]'))), 20_000)
+    await clickTestId(page, 'entry-settings')
     await waitFor('设置开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))), 10_000, 20)
     const nav = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="settings-nav-"]')].map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
     check(nav.includes('network'), '设置页导航里列着「网络」', nav.join(' / '))

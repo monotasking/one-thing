@@ -1,0 +1,13 @@
+.foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  border-block-start: var(--bw-1) solid var(--line-1);
+}
+
+.space {
+  flex: 1;
+  min-width: 0;
+}

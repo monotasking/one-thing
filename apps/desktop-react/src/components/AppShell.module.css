@@ -5,12 +5,22 @@
   overflow: hidden;
   background: var(--surface-0);
   --topbar-lead: var(--titlebar-traffic-w);
+  --topbar-own-lead: 0px;
+}
+
+.shell[data-sidebar='collapsed'] {
   --topbar-own-lead: var(--topbar-lead);
 }
 
-.shell:has(.frame > [data-shelf='left']:not([data-shelf-collapsed])) {
-  --topbar-own-lead: 0px;
+.shell[data-host-fullscreen='true'] {
+  --topbar-lead: var(--sp-4);
 }
+
+.shell[data-host-traffic='none'] {
+  --topbar-lead: 0px;
+  --content-lead-left: var(--sp-5);
+}
+
 .frame {
   flex: 1;
   min-height: 0;
@@ -19,28 +29,30 @@
 
 .column {
   flex: 1;
-  min-width: min(var(--center-min-w), 100%);
+  min-width: 0;
   overflow: clip;
   display: flex;
   flex-direction: column;
 }
-.shell[data-host-fullscreen='true'] {
-  --topbar-lead: var(--sp-4);
-}
-.shell[data-host-traffic='none'] {
-  --topbar-lead: 0px;
-  --content-lead-left: var(--sp-5);
-}
-.main {
+
+.area {
   flex: 1;
   min-height: 0;
+  display: flex;
+}
+
+.stack {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: auto minmax(min(var(--center-min-w), 100%), 1fr) auto;
   grid-template-rows: minmax(0, 1fr) auto;
   grid-template-areas:
-    'center'
-    'shelfBottom';
+    'shelfLeft center shelfRight'
+    'shelfBottom shelfBottom shelfBottom';
 }
+
 .center {
   position: relative;
   grid-area: center;
@@ -49,36 +61,3 @@
   display: flex;
   flex-direction: column;
 }
-.chatArea {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-.dock {
-  position: fixed;
-  z-index: var(--z-dock);
-  --dock-align-x: 0px;
-  --dock-align-y: 0px;
-  --dock-hide-x: 0px;
-  --dock-hide-y: 0px;
-  transform: translate(
-    calc(var(--dock-align-x) + var(--dock-hide-x)),
-    calc(var(--dock-align-y) + var(--dock-hide-y))
-  );
-  transition: transform var(--dur-enter) var(--ease-out);
-}
-.edgeBottom { bottom: var(--dock-edge-gap); }
-.edgeTop { top: calc(var(--topbar-h) + var(--dock-edge-gap)); }
-.edgeLeft { left: var(--dock-edge-gap); }
-.edgeRight { right: var(--dock-edge-gap); }
-.alignXStart { left: var(--sp-3); }
-.alignXCenter { left: 50%; --dock-align-x: -50%; }
-.alignXEnd { right: var(--sp-3); }
-.alignYStart { top: calc(var(--topbar-h) + var(--sp-3)); }
-.alignYCenter { top: 50%; --dock-align-y: -50%; }
-.alignYEnd { bottom: var(--sp-3); }
-.edgeBottom.hidden { --dock-hide-y: calc(100% + var(--sp-5)); }
-.edgeTop.hidden { --dock-hide-y: calc(-100% - var(--topbar-h) - var(--sp-5)); }
-.edgeLeft.hidden { --dock-hide-x: calc(-100% - var(--sp-5)); }
-.edgeRight.hidden { --dock-hide-x: calc(100% + var(--sp-5)); }

@@ -99,7 +99,7 @@ function ListScreen({ backend }: { backend: TasksBackend }) {
   return (
     <>
       <div className={s.head}>
-        <h2 className={s.title}>{t('item.tasks')}</h2>
+        <h2 className="visually-hidden">{t('item.tasks')}</h2>
         <span className={s.spacer} />
         {starters.length > 0 ? (
           <Button variant="secondary"

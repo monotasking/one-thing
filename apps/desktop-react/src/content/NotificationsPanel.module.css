@@ -14,13 +14,6 @@
   border-bottom: 1px solid var(--line-1);
 }
 
-.title {
-  margin: 0;
-  font-size: var(--fs-title);
-  font-weight: 600;
-  color: var(--text-1);
-}
-
 .spacer {
   flex: 1;
 }

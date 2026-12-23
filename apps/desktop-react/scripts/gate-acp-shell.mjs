@@ -79,6 +79,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import { AxeBuilder } from '@axe-core/playwright'
 import electronBinary from 'electron'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -386,7 +387,7 @@ async function main() {
     const byId = new Map(roster.map((row) => [row.config.id, row]))
 
     // ── ① 设置页「Agent」 ─────────────────────────────────────────────────
-    await click(page, '[data-testid="dock-tile-settings"]')
+    await click(page, '[data-testid="entry-settings"]')
     await waitFor('设置页就位', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-nav-agents"]'))),
     )
@@ -452,7 +453,7 @@ async function main() {
     )
     step(agentFamilies.length === 0, `① 模型服务名册里没有 agent 那一家(实测:${agentFamilies.join(',') || '无'})`)
 
-    await click(page, '[data-testid="dock-tile-settings"]')
+    await click(page, '[data-testid="entry-settings"]')
     await waitFor('设置页已收回', () =>
       page.evaluate(() => !document.querySelector('[data-testid="settings-panel"]')),
     )
@@ -464,7 +465,7 @@ async function main() {
     const rowShown = () =>
       page.evaluate((id) => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId)
     for (let attempt = 0; attempt < 3 && !(await rowShown()); attempt += 1) {
-      await click(page, '[data-testid="dock-tile-sessions"]')
+      await openSidebar(page)
       await delay(500)
     }
     await waitFor('总览画出那一行', rowShown)
@@ -563,7 +564,7 @@ async function main() {
     const agentRowShown = () =>
       page.evaluate((id) => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), agentSessionId)
     for (let attempt = 0; attempt < 3 && !(await agentRowShown()); attempt += 1) {
-      await click(page, '[data-testid="dock-tile-sessions"]')
+      await openSidebar(page)
       await delay(500)
     }
     await waitFor('总览画出 agent 会话那一行', agentRowShown)
@@ -673,7 +674,7 @@ async function main() {
     const permRowShown = () =>
       page.evaluate((id) => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), permSessionId)
     for (let attempt = 0; attempt < 3 && !(await permRowShown()); attempt += 1) {
-      await click(page, '[data-testid="dock-tile-sessions"]')
+      await openSidebar(page)
       await delay(500)
     }
     await waitFor('总览画出 perm 会话那一行', permRowShown)
@@ -768,7 +769,7 @@ async function main() {
     // 它只活一秒(`sleep 1; echo hi` 之后 agent 就 release)—— 立刻右键终端瓦。菜单一旦画出来就不再
     // 跟着名单变(没有常驻订阅),所以只要补拉那一发赶在 release 之前回来就读得到。
     await page.evaluate(() => {
-      const tile = document.querySelector('[data-testid="dock-tile-terminal"]')
+      const tile = document.querySelector('[data-testid="entry-terminal"]')
       if (!(tile instanceof HTMLElement)) throw new Error('找不到终端瓦')
       const rect = tile.getBoundingClientRect()
       tile.dispatchEvent(
@@ -820,7 +821,7 @@ async function main() {
     const richRowShown = () =>
       page.evaluate((id) => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), richSessionId)
     for (let attempt = 0; attempt < 3 && !(await richRowShown()); attempt += 1) {
-      await click(page, '[data-testid="dock-tile-sessions"]')
+      await openSidebar(page)
       await delay(500)
     }
     await waitFor('总览画出 rich 会话那一行', richRowShown)
@@ -938,7 +939,7 @@ async function main() {
           return el instanceof HTMLElement && el.checkVisibility() ? el.textContent : undefined
         })
       for (let attempt = 0; attempt < 3 && !(await importRowShown()); attempt += 1) {
-        await click(page, '[data-testid="dock-tile-sessions"]')
+        await openSidebar(page)
         await delay(500)
       }
       const importLabel = await waitFor('会话侧栏里「从 Agent 导入…」那一行', importRowShown)
@@ -1073,7 +1074,7 @@ async function main() {
       }
       step(Boolean(latchedRow), `⑨ 连 kill 之后闩上:${trail.join(' → ') || '(没开始)'};backoff=${JSON.stringify(latchedRow?.backoff ?? null)}`)
 
-      await click(page, '[data-testid="dock-tile-settings"]')
+      await click(page, '[data-testid="entry-settings"]')
       await waitFor('设置页就位', () =>
         page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-nav-agents"]'))),
       )

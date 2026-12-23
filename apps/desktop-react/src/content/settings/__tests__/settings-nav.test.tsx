@@ -42,8 +42,8 @@ describe('设置页导航', () => {
     render(<SettingsMock />)
     await act(async () => void fireEvent.click(screen.getByTestId('settings-nav-models')))
     expect(screen.getByTestId('settings-page-models').getAttribute('data-layout')).toBe('fill')
-    await act(async () => void fireEvent.click(screen.getByTestId('settings-nav-dock')))
-    expect(screen.getByTestId('settings-page-dock').getAttribute('data-layout')).toBe('form')
+    await act(async () => void fireEvent.click(screen.getByTestId('settings-nav-open')))
+    expect(screen.getByTestId('settings-page-open').getAttribute('data-layout')).toBe('form')
   })
 
   it('**存档是不可信输入**:水合一份 `page: "nope"` 的存档 → 落回通用页', () => {

@@ -352,8 +352,7 @@ export function returnTargetOf(
   nodes: FocusTreeNodes,
   node: ScopeNode | undefined,
 ): FocusReturnTarget | null {
-  const seat = node?.returnTo
-  if (seat) {
+  for (let seat = node?.returnTo; seat; seat = seat.before) {
     const back = nodes.get(seat.instanceId)
     if (isReachablyInteractive(nodes, back) && acceptsFocus(seat.element)) {
       return { instanceId: back.instanceId, element: seat.element }

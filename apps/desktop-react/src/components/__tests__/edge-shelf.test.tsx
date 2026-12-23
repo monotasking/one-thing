@@ -26,9 +26,9 @@ const pointerAt = (type: string, x = 0, y = 0) =>
   new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y })
 
 const NAME: Record<ShelfSide, string> = {
-  left: '左侧栏',
-  right: '右侧栏',
-  bottom: '底栏',
+  left: '左架子',
+  right: '右架子',
+  bottom: '底架',
 }
 
 function setViewport(w: number, h: number) {
@@ -50,25 +50,6 @@ describe('四边架子', () => {
     }
   })
 
-  it('后退 / 前进排在 sidebar 开关钮的左边(展开在檐上、收起在顶栏)', () => {
-    setViewport(1600, 1100)
-    render(<AppShell />)
-    openOnEdge('files', 'left')
-    openOnEdge('diff', 'right')
-    const left = screen.getByRole('complementary', { name: NAME.left })
-    const nav = within(left).getByTestId('nav-arrows')
-    const collapse = within(left).getByLabelText('收起左侧栏')
-    expect(nav.compareDocumentPosition(collapse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const right = screen.getByRole('complementary', { name: NAME.right })
-    expect(within(right).queryByTestId('nav-arrows')).toBeNull()
-
-    fireEvent.click(collapse)
-    const lead = screen.getByTestId('topbar-shelf-toggles-lead')
-    const moved = within(lead).getByTestId('nav-arrows')
-    const expand = within(lead).getByLabelText('展开左侧栏')
-    expect(moved.compareDocumentPosition(expand) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
   it('对边摆不下时拒绝并保持原样:窄窗里钉了左边就钉不上右边', () => {
     setViewport(1024, 768)
     render(<AppShell />)
@@ -81,167 +62,61 @@ describe('四边架子', () => {
 
   it('空架子不渲染 —— 也就不占一丝布局', () => {
     render(<AppShell />)
-    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(document.querySelector('[data-shelf]')).toBeNull()
     openOnEdge('files', 'bottom')
-    expect(screen.getAllByRole('complementary')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-shelf]')).toHaveLength(1)
     expect(screen.getByRole('complementary', { name: NAME.bottom })).toBeTruthy()
   })
-
-  it('收起 = 细梁在、形态口在;树身仍挂着但 inert', () => {
-    render(<AppShell />)
-    openOnEdge('files', 'bottom')
-    const shelf = screen.getByRole('complementary', { name: NAME.bottom })
-    fireEvent.click(within(screen.getByTestId('topbar')).getByLabelText('收起底栏'))
-    expect(useStageStore.getState().shelves.bottom.collapsed).toBe(true)
-    expect(shelf.hasAttribute('data-shelf-collapsed')).toBe(true)
-    expect(within(shelf).getByLabelText('展开底栏')).toBeTruthy()
-    expect(within(screen.getByTestId('topbar')).getByLabelText('展开底栏')).toBeTruthy()
-    const body = shelf.querySelector('[data-shelf-body="bottom"]') as HTMLElement
-    expect(body).toBeTruthy()
-    expect(body.hasAttribute('inert')).toBe(true)
-    expect(within(body).queryAllByRole('tab', { hidden: true }).length).toBeGreaterThan(0)
-  })
-
-  it('点细梁展开回去,tab 次序与活动 tab 一个都没动', () => {
-    render(<AppShell />)
-    openOnEdge('files', 'left')
-    openOnEdge('diff', 'left')
-    fireEvent.click(screen.getByLabelText('收起左侧栏'))
-    fireEvent.click(within(screen.getByRole('complementary', { name: NAME.left })).getByLabelText('展开左侧栏'))
-    const shelf = useStageStore.getState().shelves.left
-    expect(shelf.collapsed).toBe(false)
-    expect(shelf.tabs).toEqual(['files', 'diff'])
-    expect(shelf.activeId).toBe('diff')
-  })
 })
 
-describe('架子收起后,收 / 展钮搬到顶栏', () => {
-  const topbar = () => screen.getByTestId('topbar')
+describe('面板檐', () => {
+  const shelfOf = (side: ShelfSide) => screen.getByRole('complementary', { name: NAME[side] })
+  const hide = (side: ShelfSide) => fireEvent.click(within(shelfOf(side)).getByTestId('panel-hide'))
 
-  it('左架子:收起后顶栏出现那颗钮,按它展开', () => {
+  it.each(['left', 'right', 'bottom'] as const)('%s:檐上只有名字、更多、收起', (side) => {
+    setViewport(1600, 1100)
     render(<AppShell />)
-    openOnEdge('files', 'left')
-    fireEvent.click(screen.getByLabelText('收起左侧栏'))
-    expect(useStageStore.getState().shelves.left.collapsed).toBe(true)
-
-    const expand = within(topbar()).getByLabelText('展开左侧栏')
-    expect(expand).toBeTruthy()
-    fireEvent.click(expand)
-    expect(useStageStore.getState().shelves.left.collapsed).toBe(false)
-    expect(within(topbar()).queryByLabelText('展开左侧栏')).toBeNull()
+    openOnEdge('files', side)
+    const chrome = shelfOf(side).querySelector('[data-pane-chrome]') as HTMLElement
+    expect(within(chrome).getByText('目录')).toBeTruthy()
+    expect(within(chrome).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['更多', '收起'])
+    expect(within(chrome).queryAllByRole('tab')).toHaveLength(0)
   })
 
-  it('右架子:收起后顶栏尾格出现那颗钮,按它展开', () => {
+  it('收起:整条让出来不占宽,内容还挂着但 inert;再展开是同一个节点', () => {
+    setViewport(1600, 1100)
     render(<AppShell />)
     openOnEdge('files', 'right')
-    fireEvent.click(within(topbar()).getByLabelText('收起右侧栏'))
+    const shelf = shelfOf('right')
+    const layer = document.querySelector('[data-pane-tab="panel:files"]')
+    hide('right')
     expect(useStageStore.getState().shelves.right.collapsed).toBe(true)
-
-    const expand = within(topbar()).getByLabelText('展开右侧栏')
-    expect(expand).toBeTruthy()
-    fireEvent.click(expand)
-    expect(useStageStore.getState().shelves.right.collapsed).toBe(false)
-    expect(within(topbar()).queryByLabelText('展开右侧栏')).toBeNull()
+    expect(shelf.style.width).toBe('0px')
+    expect(shelf.querySelector('[data-shelf-body="right"]')?.hasAttribute('inert')).toBe(true)
+    act(() => useStageStore.getState().toggleShelfCollapsed('right'))
+    expect(document.querySelector('[data-pane-tab="panel:files"]')).toBe(layer)
   })
 
-  it('底架:顶栏右端那颗向下的钮常驻,图标与 aria-pressed 分得清开 / 合', () => {
+  it('「更多」里选一个打开位置,立刻搬过去', () => {
+    setViewport(1600, 1100)
     render(<AppShell />)
-    openOnEdge('files', 'bottom')
-    const collapse = within(topbar()).getByLabelText('收起底栏')
-    expect(collapse.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(collapse)
-    expect(useStageStore.getState().shelves.bottom.collapsed).toBe(true)
-
-    const expand = within(topbar()).getByLabelText('展开底栏')
-    expect(expand.getAttribute('aria-pressed')).toBe('false')
-    fireEvent.click(expand)
-    expect(useStageStore.getState().shelves.bottom.collapsed).toBe(false)
-    expect(within(topbar()).getByLabelText('收起底栏').getAttribute('aria-pressed')).toBe('true')
+    openOnEdge('files', 'left')
+    fireEvent.click(within(shelfOf('left')).getByTestId('panel-more'))
+    const menu = screen.getByRole('menu')
+    expect(within(menu).getAllByRole('menuitemradio').map((row) => row.textContent)).toEqual(['左架子', '右架子', '底架', '中间', '浮窗', '弹窗', '全屏'])
+    expect(within(menu).getByTestId('place-edge:left').getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(within(menu).getByTestId('place-edge:right'))
+    expect(useStageStore.getState().placements.files).toEqual({ kind: 'edge', side: 'right' })
+    expect(useStageStore.getState().memory.files).toMatchObject({ kind: 'edge', side: 'right' })
   })
 
-  it('右架子:顶栏尾格那颗钮也常驻,并且排在「下侧」那颗的右边', () => {
+  it('「更多」里的关闭真的收掉这一项', async () => {
+    setViewport(1600, 1100)
     render(<AppShell />)
     openOnEdge('files', 'right')
-    openOnEdge('diff', 'bottom')
-    const trailing = screen.getByTestId('topbar-shelf-toggles-trailing')
-    const toggles = within(trailing).getAllByRole('button')
-    expect(toggles.map((b) => b.getAttribute('data-shelf-toggle'))).toEqual(['bottom', 'right'])
-    expect(within(trailing).getByLabelText('收起右侧栏').getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(within(trailing).getByLabelText('收起右侧栏'))
-    expect(within(trailing).getByLabelText('展开右侧栏').getAttribute('aria-pressed')).toBe('false')
-  })
-})
-
-describe('架子檐:只剩「收起」,弹出与关整栏进叶菜单', () => {
-  function leafMenu(side: ShelfSide) {
-    const shelf = document.querySelector(`[data-shelf="${side}"]`) as HTMLElement
-    const chrome = shelf.querySelector('[data-pane-chrome]') as HTMLElement
-    act(() => {
-      fireEvent.contextMenu(chrome, { clientX: 10, clientY: 10 })
-    })
-    return screen.getByRole('menu', { name: '标签动作' })
-  }
-
-  it('右架子的檐右端只有一颗「关闭」钮,不再画 sidebar 图标', () => {
-    render(<AppShell />)
-    openOnEdge('files', 'right')
-    const shelf = screen.getByRole('complementary', { name: NAME.right })
-    const close = within(shelf).getByLabelText(`关闭${NAME.right}`)
-    expect(close.parentElement?.querySelectorAll(':scope > button')).toHaveLength(1)
-    expect(close.closest('[data-pane-chrome]')).toBeTruthy()
-    expect(within(shelf).queryByLabelText(`收起${NAME.right}`)).toBeNull()
-    expect(screen.queryByLabelText(`弹出 ${NAME.right} 为浮窗`)).toBeNull()
-    expect(screen.queryByLabelText(`关闭整栏 ${NAME.right}`)).toBeNull()
-  })
-
-  it('檐上那颗 ✕ = 真的关掉这一栏(清空内容,不是收成细梁)', () => {
-    render(<AppShell />)
-    openOnEdge('files', 'right')
-    const shelf = screen.getByRole('complementary', { name: NAME.right })
-    act(() => {
-      fireEvent.click(within(shelf).getByLabelText(`关闭${NAME.right}`))
-    })
+    fireEvent.click(within(shelfOf('right')).getByTestId('panel-more'))
+    await act(async () => { fireEvent.click(screen.getByTestId('place-close')) })
     expect(useWorkbenchStore.getState().regions['edge:right']).toBeUndefined()
-    expect(useStageStore.getState().shelves.right.collapsed).toBe(false)
-    expect(screen.queryByRole('complementary', { name: NAME.right })).toBeNull()
-  })
-
-  it('叶菜单里的「弹出为浮窗」:瓦的架子弹出去,与从前那颗钮走 edgeToFloat 同一个结果', () => {
-    render(<AppShell />)
-    openOnEdge('files', 'right')
-    const menu = leafMenu('right')
-    act(() => {
-      fireEvent.click(within(menu).getByText(`弹出 ${NAME.right} 为浮窗`))
-    })
-    expect(useStageStore.getState().placements.files).toEqual({ kind: 'float' })
-  })
-
-  it('只装着文件的架子:「弹出为浮窗」不灰,点了整条架子进一扇新窗', () => {
-    render(<AppShell />)
-    act(() => {
-      useStageStore.getState().placeRef({ kind: 'file', key: '/tmp/a.md' }, 'edge:right')
-    })
-    const menu = leafMenu('right')
-    const row = within(menu).getByText(`弹出 ${NAME.right} 为浮窗`).closest('button')
-    expect(row).toHaveProperty('disabled', false)
-    act(() => {
-      fireEvent.click(row as HTMLElement)
-    })
-    expect(useWorkbenchStore.getState().regions['edge:right']).toBeUndefined()
-    const win = useStageStore.getState().floatOrder[0]
-    expect(win?.startsWith('win-')).toBe(true)
-    expect(useWorkbenchStore.getState().regions[`float:${win}`]).toBeTruthy()
-  })
-
-  it('叶菜单里的「关闭整栏」= 从前那颗钮走的 closeShelf', () => {
-    render(<AppShell />)
-    openOnEdge('files', 'right')
-    const menu = leafMenu('right')
-    act(() => {
-      fireEvent.click(within(menu).getByText(`关闭整栏 ${NAME.right}`))
-    })
-    expect(useWorkbenchStore.getState().regions['edge:right']).toBeUndefined()
-    expect(useStageStore.getState().placements.files).toBeUndefined()
   })
 })
 
@@ -292,10 +167,10 @@ describe('同组 tab 是 keep-alive 的', () => {
     render(<AppShell />)
     openOnEdge('files', 'right')
     openOnEdge('terminal', 'right')
-    act(() => useStageStore.getState().closeToDock('terminal'))
+    act(() => useStageStore.getState().closeItem('terminal'))
     expect(layer('terminal')).toBeNull()
     expect(layer('files')).toBeTruthy()
-    act(() => useStageStore.getState().edgeToFloat('files'))
+    act(() => useStageStore.getState().openAs('files', { kind: 'float' }))
     expect(layerInShelf('right', 'files')).toBeNull()
     expect(document.querySelector('[data-shelf="right"]')).toBeNull()
     expect(layer('files')).toBeTruthy()
@@ -309,7 +184,7 @@ describe('厚度把手的三条结束路径', () => {
     setViewport(1600, 1100)
     render(<AppShell />)
     openOnEdge('files', 'left')
-    const handle = screen.getByRole('separator', { name: '调整左侧栏厚度' })
+    const handle = screen.getByRole('separator', { name: '调整左架子厚度' })
     act(() => {
       fireEvent(handle, pointerAt('pointerdown'))
       handle.dispatchEvent(pointerAt('pointermove', 300))
@@ -343,11 +218,11 @@ describe('厚度把手的三条结束路径', () => {
       const handle = grabHandle()
       expect(paintedNow()).toBe('300px')
       act(() => { fire(handle) })
-      expect(paintedNow()).toBe(`${SHELF_DEFAULT_THICKNESS}px`)
-      expect(thicknessNow()).toBe(SHELF_DEFAULT_THICKNESS)
+      expect(paintedNow()).toBe(`${SHELF_DEFAULT_THICKNESS.left}px`)
+      expect(thicknessNow()).toBe(SHELF_DEFAULT_THICKNESS.left)
       act(() => { handle.dispatchEvent(pointerAt('pointerup', 300)) })
-      expect(paintedNow()).toBe(`${SHELF_DEFAULT_THICKNESS}px`)
-      expect(thicknessNow()).toBe(SHELF_DEFAULT_THICKNESS)
+      expect(paintedNow()).toBe(`${SHELF_DEFAULT_THICKNESS.left}px`)
+      expect(thicknessNow()).toBe(SHELF_DEFAULT_THICKNESS.left)
     })
   }
 })
@@ -375,37 +250,5 @@ describe('收展:宽度与下界一起过渡,内容淡出而不是当场抹掉',
     const hidden = css.slice(css.indexOf('.bodyHidden {')).split('}')[0]
     expect(hidden).toMatch(/visibility:\s*hidden/)
     expect(hidden).not.toMatch(/content-visibility/)
-  })
-})
-
-describe('左架子的檐 = 窗口顶上那一行(10-09)', () => {
-  const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '')
-  const read = (rel: string) =>
-    strip(readFileSync(resolve(__dirname, rel), 'utf-8'))
-  const block = (src: string, selector: string) =>
-    src.slice(src.indexOf(selector)).split('}')[0]
-
-  it('左架子的檐让出红绿灯那一截,自己是拖窗把手', () => {
-    const shelf = read('../EdgeShelf.module.css')
-    const chrome = block(shelf, '.sideLeft [data-pane-chrome] {')
-    expect(chrome).toMatch(/padding-inline-start:\s*var\(--topbar-lead\)/)
-    expect(chrome).toMatch(/-webkit-app-region:\s*drag/)
-    expect(shelf).toMatch(/\.sideLeft \[data-pane-chrome\] button \{\s*-webkit-app-region:\s*no-drag/)
-    expect(shelf).not.toMatch(/\[data-pane-chrome\] \[role='tab'\]/)
-  })
-
-  it('右架子的檐也是拖窗把手;下架子不贴窗顶,所以不是', () => {
-    const shelf = read('../EdgeShelf.module.css')
-    const chrome = block(shelf, '.sideRight [data-pane-chrome] {')
-    expect(chrome).toMatch(/-webkit-app-region:\s*drag/)
-    expect(chrome).not.toMatch(/padding-inline-start/)
-    expect(shelf).toMatch(/\.sideRight \[data-pane-chrome\] button \{\s*-webkit-app-region:\s*no-drag/)
-    expect(shelf).not.toMatch(/\[data-pane-chrome\] \[role='tab'\]/)
-    expect(shelf).not.toMatch(/\.sideBottom \[data-pane-chrome\]/)
-  })
-
-  it('--strip-lead 整格退役(檐上的标签不再对那条竖线)', () => {
-    expect(read('../EdgeShelf.module.css')).not.toMatch(/--strip-lead/)
-    expect(read('../../workbench/LeafStrip.module.css')).not.toMatch(/--strip-lead/)
   })
 })

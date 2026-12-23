@@ -34,7 +34,7 @@ export function ChangesHeader({
     <div className={s.head} data-panel-head="" data-testid="changes-head">
       
       
-      <Tooltip content={repoRoot}>
+      <Tooltip content={view?.branch ? `${repoRoot} · ${view.branch}` : repoRoot}>
         <div
           className={s.repo}
           data-testid="changes-repo"

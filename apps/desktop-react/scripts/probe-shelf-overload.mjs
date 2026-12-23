@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -211,9 +212,9 @@ async function main() {
 
     // 开总览 → 点那一行 → 那条会话进中央区(冷载 50MB,这一段不计价)。
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
-    await page.evaluate(() => document.querySelector('[data-testid="dock-tile-sessions"]').click())
+    await openSidebar(page)
     await waitFor('总览画出那一行', () =>
       page.evaluate((id) => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sid),
     )

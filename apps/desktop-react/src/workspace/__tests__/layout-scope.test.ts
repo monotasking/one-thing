@@ -143,14 +143,10 @@ describe('六个面一起换装', () => {
 })
 
 describe('偏好不跟着空间走', () => {
-  it('Dock 的位置与身量、界面语言:换空间一个字都不变', () => {
-    useStageStore.getState().setDockEdge('left')
-    useStageStore.getState().setDockSize('lg')
+  it('界面语言:换空间一个字都不变', () => {
     useStageStore.getState().setLocale('en')
     useWorkspaceStore.getState().switchTo('ws-work')
     const st = useStageStore.getState()
-    expect(st.dockEdge).toBe('left')
-    expect(st.dockSize).toBe('lg')
     expect(st.locale).toBe('en')
   })
 })

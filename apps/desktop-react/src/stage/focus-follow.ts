@@ -4,13 +4,15 @@ import { LAYER_SCOPE_OF, peekOpenRequest, takeOpenRequest } from './summon'
 import { useStageStore } from './store'
 import type { FocusScopeId } from '../focus/types'
 import type { Placement, ShelfSide, StageState } from './types'
+import { refId } from '../workbench/kinds'
+import { panelRef } from './panel-ref'
 
 /**
  * **「挪到哪,焦点跟到哪」的唯一接线处**(09-03 R2,设计 §3.5 规则 3 与 §11 拍点 2)。
  *
  * ── 为什么是一处,不是六处 ──────────────────────────────────────────────────
  * 「形态落定」在 store 上有六七个动作各能促成一次(`openAs` / `clickDockIcon` /
- * `summonItem` / `stageToFloat` / `stageToEdge` / `floatToEdge` / `edgeToFloat`),
+ * `summonItem` / `openAs`),
  * 而它们最后都汇进**同一个纯函数**(`transitions.openAs`)、写**同一格事实**
  * (`placements[id]`)。焦点该不该跟过去,判据只与那格事实的**前后差**有关,
  * 与「是哪一句 action 促成的」无关 —— 所以这件事只该有一处判,而且判的是差值。
@@ -72,7 +74,7 @@ export function focusFollowTarget(
     if (!prev && id !== openedByKeyboard) continue
     if (prev && samePlace(prev, next)) continue
     const scope = LAYER_SCOPE_OF[next.kind]
-    if (scope) return { scope, owner: id }
+    if (scope) return { scope, owner: next.kind === 'center' ? refId(panelRef(id)) : id }
   }
   /*
    * **程序置顶一扇已经开着的浮窗**(设计 §5 最后一行:「`FloatWindow.focusFloat`

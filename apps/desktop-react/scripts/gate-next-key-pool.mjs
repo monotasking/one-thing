@@ -126,8 +126,8 @@ const backendKeys = async (record) => (await nextCall(record, 'credentials', 'li
 
 async function openSettingsPage(page, id) {
   if (!(await hasTestId(page, 'settings-panel'))) {
-    await waitFor('Dock 上的「设置」瓦就位', () => hasTestId(page, 'dock-tile-settings'), 20_000)
-    await clickTestId(page, 'dock-tile-settings')
+    await waitFor('Dock 上的「设置」瓦就位', () => hasTestId(page, 'entry-settings'), 20_000)
+    await clickTestId(page, 'entry-settings')
     await waitFor('设置开了', () => hasTestId(page, 'settings-panel'), 10_000)
   }
   await waitFor(`导航里有 ${id} 那一页`, () => hasTestId(page, `settings-nav-${id}`), 10_000)
@@ -144,7 +144,7 @@ async function openKeyPool(page) {
 
 async function closeSettings(page) {
   if (!(await hasTestId(page, 'settings-panel'))) return
-  await clickTestId(page, 'dock-tile-settings')
+  await clickTestId(page, 'entry-settings')
   await waitFor('设置收起(让出聊天区)', async () => !(await hasTestId(page, 'settings-panel')), 10_000)
 }
 

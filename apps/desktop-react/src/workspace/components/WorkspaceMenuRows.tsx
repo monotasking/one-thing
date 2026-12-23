@@ -66,6 +66,7 @@ export function WorkspaceMenuRows({ onOpenOverview, onCreate, onDone }: Props) {
       <MenuSeparator />
 
       <MenuItem
+        testId="workspace-overview"
         onClick={() => {
           onOpenOverview()
           onDone()

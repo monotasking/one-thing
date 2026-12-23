@@ -45,6 +45,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { pressEntry } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -654,9 +655,9 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('检索瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-search"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-apps"]'))),
     )
-    await clickSelector(page, '[data-testid="dock-tile-search"]')
+    await pressEntry(page, 'search')
     await waitFor('检索面板就位', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="search-panel"] input'))),
     )
@@ -814,7 +815,7 @@ async function main() {
      * 恒 `owner`,所以那一行在真数据下**永远画不出来**。注入证的是「画它的逻辑在」。
      * ═══════════════════════════════════════════════════════════════════ */
     console.log('\n[7/7] S4a:tab 随注册表 / 分组 / total / 放宽 / 两颗徽 / 读者模式行')
-    await clickSelector(page, '[data-testid="dock-tile-search"]')
+    await pressEntry(page, 'search')
     await waitFor('检索面板重新开出来', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="search-panel"] input'))),
     )
@@ -940,9 +941,9 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('检索瓦回到位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-search"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-apps"]'))),
     )
-    await clickSelector(page, '[data-testid="dock-tile-search"]')
+    await pressEntry(page, 'search')
     await waitFor('检索面板重开', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="search-panel"] input'))),
     )
@@ -1323,9 +1324,9 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('检索瓦回到位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-search"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-apps"]'))),
     )
-    await clickSelector(page, '[data-testid="dock-tile-search"]')
+    await pressEntry(page, 'search')
     await waitFor('检索面板在注入之后开出来', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="search-panel"] input'))),
     )
@@ -1519,9 +1520,9 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('检索瓦回到位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-search"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-apps"]'))),
     )
-    await clickSelector(page, '[data-testid="dock-tile-search"]')
+    await pressEntry(page, 'search')
     await waitFor('检索面板在注入之后开出来', () =>
       page.evaluate(() => Boolean(document.querySelector('[data-testid="search-panel"] input'))),
     )

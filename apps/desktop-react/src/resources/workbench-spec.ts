@@ -157,10 +157,10 @@ export function workbenchResourceSpec(): SerializedResourceSpec {
         home: 'shell',
       },
       summon: {
-        title: 'Summon a Dock tile: open it if closed, reveal it if covered, focus it',
+        title: 'Summon a panel: open it if closed, reveal it if covered, focus it',
         params: {
           type: 'object',
-          properties: { item: { type: 'string', description: 'The Dock tile id, e.g. "sessions".' } },
+          properties: { item: { type: 'string', description: 'The panel id, e.g. "files".' } },
           required: ['item'],
         },
         effects: ['ui_change'],

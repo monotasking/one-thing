@@ -160,8 +160,8 @@ async function mountAllMessages(page) {
 
 async function openAppearance(page) {
   if (!(await hasTestId(page, 'settings-panel'))) {
-    await waitFor('Dock 上的「设置」瓦就位', () => hasTestId(page, 'dock-tile-settings'), 20_000)
-    await clickTestId(page, 'dock-tile-settings')
+    await waitFor('Dock 上的「设置」瓦就位', () => hasTestId(page, 'entry-settings'), 20_000)
+    await clickTestId(page, 'entry-settings')
     await waitFor('设置开了', () => hasTestId(page, 'settings-panel'), 10_000)
   }
   await clickTestId(page, 'settings-nav-appearance')
@@ -212,7 +212,7 @@ async function main() {
       return value && (value.rpcOk || value.error) ? value : undefined
     }, 90_000)
     await cdp.send('Performance.enable')
-    await waitFor('Dock 就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid^="dock-tile-"]'))), 30_000)
+    await waitFor('Dock 就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid^="entry-"]'))), 30_000)
     if (!(await rowsShown(page, [large.sessionId]))) await ensureOverview(page, `session-row-${large.sessionId}`)
     await waitFor('大会话那一行画出来', () => rowsShown(page, [large.sessionId]), 30_000)
     await delay500()

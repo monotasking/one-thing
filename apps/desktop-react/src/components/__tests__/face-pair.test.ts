@@ -36,7 +36,7 @@ describe('脸与檐配对', () => {
       }
     }
     expect(offenders).toEqual([])
-    expect(pairs).toBe(5)
+    expect(pairs).toBe(6)
   })
 
   it('--code-face 不在根上声明:缺省落在读它的地方', () => {
@@ -54,7 +54,6 @@ describe('脸与檐配对', () => {
     'content/MusicPanel',
     'content/NotificationsPanel',
     'content/changes/ChangesPanel',
-    'content/kinds/ShelfAppPicker',
     'content/todo/TodoPanel',
     'search/components/SearchPanel',
     'tasks/TasksPanel',

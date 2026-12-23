@@ -6,7 +6,7 @@ import { SettingsMock } from '../content/SettingsMock'
 import { DEFAULT_SETTINGS_PAGE, SETTINGS_PAGES } from '../content/settings/pages'
 import { useSettingsNav } from '../content/settings/store'
 import { AppsPanel } from '../content/AppsPanel'
-import { summonStageItem } from '../stage/open-item'
+import { summonStageItem } from '../stage/entries'
 import { STAGE_ITEMS, itemAvailable } from '../stage/items'
 import { useStageStore } from '../stage/store'
 import { initialStageState } from '../stage/transitions'
@@ -29,12 +29,12 @@ import {
 /** 今天的新后端(假服务商那一档)挂着的契约里与壳有关的那几份 —— 有 `git` / `workspace` / `mcp` 也不等于壳里那几块已经会说它们。 */
 const NEXT_CONTRACTS = ['backend', 'session', 'models', 'cost', 'spaces', 'workspace', 'git', 'terminal', 'settings', 'credentials', 'mcp', 'extensions', 'proxy', 'job']
 /** 实现还走旧接口的瓦与页(新后端下不画)。 */
-const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser']
+const LEGACY_TILES = ['search', 'music', 'todo', 'memory']
 /** 已接上新后端的(说真契约)与壳本地的(什么都不要)。 */
-const WIRED_TILES = ['sessions', 'terminal', 'diff', 'files', 'workspace']
+const WIRED_TILES = ['terminal', 'diff', 'files', 'workspace']
 /** 只有新后端才有的瓦(`nextOnly`):旧后端下不画,新后端下看它要的那份契约。 */
 const NEXT_ONLY_TILES = ['tasks', 'board', 'git']
-const KEPT_TILES = [...WIRED_TILES, 'notifications', 'settings', 'apps']
+const KEPT_TILES = [...WIRED_TILES, 'browser', 'notifications', 'settings', 'apps']
 const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
 
 beforeEach(() => {
@@ -73,22 +73,21 @@ describe('判据', () => {
 })
 
 describe('新后端下 B 组不画、不响', () => {
-  it('Dock 上实现还走旧接口的瓦一块都不在(新后端挂着同名契约也不画),已接上的与壳本地的照旧在;旧后端下全在', () => {
+  it('入口:已接上的与壳本地的两种后端下都在,只有新后端才有的旧后端下不画', () => {
     const { unmount } = render(<AppShell />)
-    for (const id of [...LEGACY_TILES, ...KEPT_TILES]) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeTruthy()
-    for (const id of NEXT_ONLY_TILES) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeNull()
+    for (const id of KEPT_TILES) expect(screen.queryByTestId(`entry-${id}`)).toBeTruthy()
+    for (const id of NEXT_ONLY_TILES) expect(screen.queryByTestId(`entry-${id}`)).toBeNull()
     unmount()
     act(() => settleBackendContracts(NEXT_CONTRACTS))
     render(<AppShell />)
-    for (const id of LEGACY_TILES) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeNull()
-    for (const id of [...KEPT_TILES, ...NEXT_ONLY_TILES]) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeTruthy()
+    for (const id of [...KEPT_TILES, ...NEXT_ONLY_TILES]) expect(screen.queryByTestId(`entry-${id}`)).toBeTruthy()
   })
 
   it('「所有应用」里不列它们;召唤它们(快捷键 / AI 的 toggle)是一个不响的键', () => {
     act(() => settleBackendContracts(NEXT_CONTRACTS))
     render(<AppsPanel />)
     for (const id of LEGACY_TILES) expect(screen.queryByTestId(`apps-row-${id}`)).toBeNull()
-    expect(screen.queryByTestId('apps-row-sessions')).toBeTruthy()
+    expect(screen.queryByTestId('apps-row-files')).toBeTruthy()
     expect(STAGE_ITEMS.filter((item) => !itemAvailable(item.id)).map((item) => item.id).sort()).toEqual([...LEGACY_TILES].sort())
     const before = useStageStore.getState().placements
     summonStageItem('search')
@@ -136,11 +135,10 @@ describe('新后端下 B 组不画、不响', () => {
     expect(requires).toEqual({ status: undefined, agent: LEGACY_RPC, background: 'task' })
   })
 
-  it('三张表上自述真契约的只有已接上新后端的那几行(会话总览 session、终端 terminal、改动与提交历史 git、目录 workspace、后台命令 task),别的不是 LEGACY_RPC 就是什么都不要', () => {
+  it('三张表上自述真契约的只有已接上新后端的那几行(终端 terminal、改动与提交历史 git、目录 workspace、后台命令 task),别的不是 LEGACY_RPC 就是什么都不要', () => {
     const real = (requires: string | undefined) => requires !== undefined && requires !== LEGACY_RPC
     expect(Object.fromEntries(STAGE_ITEMS.filter((item) => real(item.requires)).map((item) => [item.id, item.requires]))).toEqual({
       files: 'workspace',
-      sessions: 'session',
       board: 'session',
       tasks: 'job',
       terminal: 'terminal',
@@ -163,7 +161,7 @@ describe('新后端下 B 组不画、不响', () => {
   it('反证:已接上的瓦认的是它说的那份契约 —— 新后端没挂 session / terminal / git / workspace / spaces 时它们也不画', () => {
     act(() => settleBackendContracts(NEXT_CONTRACTS.filter((id) => !['session', 'terminal', 'git', 'workspace', 'spaces'].includes(id))))
     render(<AppShell />)
-    for (const id of WIRED_TILES) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeNull()
-    for (const id of KEPT_TILES.filter((one) => !WIRED_TILES.includes(one))) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeTruthy()
+    for (const id of WIRED_TILES) expect(screen.queryByTestId(`entry-${id}`)).toBeNull()
+    for (const id of KEPT_TILES.filter((one) => !WIRED_TILES.includes(one))) expect(screen.queryByTestId(`entry-${id}`)).toBeTruthy()
   })
 })

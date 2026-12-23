@@ -96,6 +96,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 // Electron 本体不在这个应用里重装一份 —— 理由见 gate-connect.mjs 顶部那段。
 import electronBinary from 'electron'
+import { closeSidebar, openSidebar, placeEntry } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -187,7 +188,7 @@ const SEED_SESSIONS = 400
  * 'sessions' 排头是刻意的:它是这块壳最重的一块面板(整份会话网格),
  * 「重面板 + 轻面板混在一组」才是用户报障时的现场。
  */
-const SHELF_PANELS = ['sessions', 'diff', 'terminal']
+const SHELF_PANELS = ['settings', 'diff', 'terminal']
 
 /** 场景③注入的那条长消息:5k 字。 */
 const LONG_MESSAGE = `性能门·长消息 ${'流式回放的稳态帧率是这一段要量的东西。'.repeat(200)}`.slice(0, 5000)
@@ -1456,7 +1457,7 @@ async function main() {
     if (want('1')) {
     console.log(`\n[3/9] 场景① 冷开会话总览(${SEED_SESSIONS} 条会话)`)
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
     // 数据先到位再计时:这一格量的是**画**的开销,不是等网络的开销。
     await waitFor('会话数据到达渲染层', () =>
@@ -1466,8 +1467,9 @@ async function main() {
       }),
     )
 
+    await closeSidebar(page)
     const cold = await recordTrace(cdp, 'cold-sessions', async () => {
-      const measured = await measureClickToPaint(page, 'dock-tile-sessions', '[data-session-id]')
+      const measured = await measureClickToPaint(page, '[data-sidebar-toggle="topbar"]', '[data-testid="app-sidebar"]:not([data-collapsed]) [data-session-id]')
       // 让渲染跑完最后一拍再停录,免得把收尾那几帧切在录制窗口外面。
       await delay(400)
       return measured
@@ -1791,7 +1793,6 @@ async function main() {
     /* `--only` 的闸只裹一层壳,里面一行不动 —— 重排缩进会把多行模板串里的空白也改掉。 */
     if (want('2') || want('3')) {
     console.log('\n[5/9] 切成「钉栏」默认档并进一条会话(场景②③ 共用这个现场)')
-    await switchDefaultOpenToPinned(page)
     targetId = created[0]
     await enterSession(page, targetId)
     console.log('  ✓ 已进入会话,聊天区起底完成')
@@ -1855,11 +1856,11 @@ async function main() {
     }
     // 脚印量两次:重面板在前台 / 轻面板在前台。keep-alive 的**代价**恰恰是第二个数
     // ——「前台是 terminal,可 sessions 那 400 张卡还挂着」值多少内存,这一行说了算。
-    for (const front of ['sessions', 'terminal']) {
-      const index = pinned.indexOf(front)
-      await page.evaluate(i => {
-        document.querySelectorAll('[data-shelf="right"] [role="tab"]')[i]?.click()
-      }, index)
+    for (const front of ['settings', 'terminal']) {
+      await page.evaluate(id => {
+        const shown = document.querySelector('[data-shelf-body="right"]')?.dataset.panel === id
+        if (!shown) document.querySelector(`[data-testid="entry-${id}"]`)?.click()
+      }, front)
       await delay(400)
       const fp = await measureFootprint(cdp)
       console.log(
@@ -2369,57 +2370,6 @@ async function main() {
 }
 
 /**
- * 把默认打开档改成「钉栏」再重载,顺带**抹掉逐项记忆**。
- *
- * 做法是**改设置再重载**,不是伪造整份持久化状态:`defaultOpen` 是个标量、
- * `memory` 是个字典,两者形状都稳定;而 placements / shelves 的形状会随形态机
- * 演进,手写一份迟早对不上。版本号从应用自己刚写下的那份里读回来 —— 不硬编码。
- *
- * `memory` 必须清:打开的解析序是「显式手势 > 记忆 > 全局默认档」,
- * 而场景①刚刚把 sessions 开到过舞台上,那一次就写下了「sessions 回舞台」的记忆。
- * 不清它,后面点 Dock 上的 sessions 会**开到舞台**而不是钉到架子上 ——
- * 08-30 首跑就是这么踩的:场景②量到 23ms「很快」,因为最重的那块面板
- * 根本没进那条架子。量到的快,是场景没对上。
- *
- * ── 09-01:两格住在两处了,而且**要清的不止记忆**(T-W1 之后)────────────
- * 从前这两格都在 `state` 顶层,一句 `{...state, defaultOpen, memory:{}}` 就够。
- * T-W1 把**家具**挪进了 `state.byWorkspace[<空间 id>]`,而 `defaultOpen` 留在顶层
- * —— 分界是「这是不是用户在这个空间里摆好的东西」(判据见
- * `src/workspace/per-space.ts` 文件头):
- *
- *     defaultOpen  → **偏好**,跨空间共享,仍在 `state.defaultOpen`;
- *     memory / placements / shelves / floats → **家具**,每空间一份,在账里。
- *
- * 旧写法把 `memory` 写进了一个**没人读**的槽,于是重载后 sessions 照旧按记忆
- * 开到舞台。而真机上把记忆清对之后**还是红**(读数:`placements:["sessions"]`)
- * —— 第二个原因浮出来:场景①刚把 sessions 开在舞台上,它**已经开着**了,
- * 那时点 Dock 上那颗瓦是「切换/聚焦」而不是「按默认档重新打开」,所以它永远
- * 挪不到架子上。两个原因叠在一起,才是报障里那行「实际:files / terminal」。
- *
- * 所以这里要的不是「清一格记忆」,而是**一张空工作台**:整格家具删掉。
- * 删格而不是写一份空的 —— `shelves` 有自己的形状(四条边),手写一份迟早与
- * 形态机对不上;而账上没有这一格时,应用自己会摊开它的出厂布局
- * (`spreadSpace` → `factory()`)。**让应用产出形状,门只负责把格拿掉。**
- */
-async function switchDefaultOpenToPinned(page) {
-  const ok = await page.evaluate(() => {
-    const KEY = 'onething.stage'
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return false
-    const parsed = JSON.parse(raw)
-    // 偏好留在顶层;家具整本账清空 = 每个空间都回出厂布局(空工作台)。
-    parsed.state = { ...(parsed.state ?? {}), defaultOpen: 'pinned', byWorkspace: {} }
-    localStorage.setItem(KEY, JSON.stringify(parsed))
-    return true
-  })
-  if (!ok) throw new Error('localStorage 里没有 onething.stage —— 应用还没落过盘')
-  await page.reload()
-  await waitFor('重载后 Dock 就位', () =>
-    page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-files"]'))),
-  )
-}
-
-/**
  * 把点名的几块面板钉到右架子上,返回**真的钉上去了**的那一批 id(= tab 次序)。
  * 次序由 store 自己说了算,不由这里的输入次序猜 —— 读 DOM 上的 tablist。
  *
@@ -2434,51 +2384,9 @@ async function switchDefaultOpenToPinned(page) {
  * 那一行,`openAs` 既执行也写记忆)。
  */
 async function pinPanels(page, ids) {
-  for (const id of ids) {
-    await page.evaluate(tile => {
-      const el = document.querySelector(`[data-testid="dock-tile-${tile}"]`)
-      el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 300 }))
-    }, id)
-    await delay(250)
-    const picked = await page.evaluate(() => {
-      /*
-       * **落点那一排是 `menuitemradio`,不是 `menuitem`**(`ui/Menu` 的 `MenuItem`:
-       * 传了 `checked` 就换角色)。只问 `menuitem` 的话这一排一项都取不到 ——
-       * 09-05 本批第一趟真机就红在这里,而报错说的是「没有『右边』」,像是文案变了。
-       */
-      const items = Array.from(document.querySelectorAll('[role="menuitem"],[role="menuitemradio"]'))
-      // 「右边」那一项:`dock.edgeRight` 的两份文案,整串比对(「右边」不与别的项撞)。
-      const right = items.find(el => /^(右边|Right)$/.test((el.textContent ?? '').trim()))
-      if (right instanceof HTMLElement) right.click()
-      else document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-      // 挑不中时把菜单上有什么一并交回来 —— 门红的时候要说得出「看见的是什么」。
-      return { ok: Boolean(right), saw: items.map(el => (el.textContent ?? '').trim()) }
-    })
-    if (!picked.ok) {
-      throw new Error(
-        `Dock 瓦「${id}」的右键菜单里没有「钉到边 ▸ 右边」—— 夹具的取件口变了。`
-          + `菜单上这几项:${picked.saw.length ? picked.saw.join(' | ') : '(一项都没有,菜单没开出来)'}`,
-      )
-    }
-    await delay(300)
-  }
-  const count = await page.evaluate(
-    () => document.querySelectorAll('[data-shelf="right"] [role="tab"]').length,
-  )
-  // tab 上没有 id(它是界面文案),所以「第 i 个 tab 是哪块面板」靠点一下问 DOM:
-  // 点完 data-panel 就是答案。这一步在计时之外,多花几拍无所谓。
-  const order = []
-  for (let i = 0; i < count; i += 1) {
-    order.push(
-      await page.evaluate(async index => {
-        const tabs = document.querySelectorAll('[data-shelf="right"] [role="tab"]')
-        tabs[index]?.click()
-        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
-        return document.querySelector('[data-shelf-body="right"]')?.dataset.panel ?? ''
-      }, i),
-    )
-  }
-  return order
+  await openSidebar(page)
+  for (const id of ids) await placeEntry(page, id, 'edge:right')
+  return ids
 }
 
 /**
@@ -2492,9 +2400,9 @@ async function measureScrollSurvival(page, pinned) {
   const light = pinned.indexOf(SHELF_PANELS[1])
   const pick = i =>
     page.evaluate(async index => {
-      document.querySelectorAll('[data-shelf="right"] [role="tab"]')[index]?.click()
+      document.querySelector(`[data-testid="entry-${index}"]`)?.click()
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
-    }, i)
+    }, pinned[i])
   await pick(heavy)
   const before = await page.evaluate(() => {
     const body = document.querySelector('[data-shelf-body="right"]')
@@ -2527,9 +2435,8 @@ async function measureScrollSurvival(page, pinned) {
 async function measureTabSwitch(page, index, expectedPanel) {
   return page.evaluate(
     async ({ i, panel }) => {
-      const tabs = document.querySelectorAll('[data-shelf="right"] [role="tab"]')
-      const target = tabs[i]
-      if (!target) throw new Error(`右架子上没有第 ${i} 个 tab`)
+      const target = document.querySelector(`[data-testid="entry-${panel}"]`)
+      if (!target) throw new Error(`左侧栏里没有第 ${i} 个入口 ${panel}`)
       const started = performance.now()
       target.click()
       await new Promise((resolve, reject) => {
@@ -2612,13 +2519,7 @@ async function openSessionAsSecondTab(page, sessionId) {
     return Boolean(below)
   })
   await delay(800)
-  // 总览收回去,别盖着那条条(点瓦是开关,所以先问再点)。
-  for (let i = 0; i < 2; i += 1) {
-    const there = await page.evaluate(() => Boolean(document.querySelector('[data-float-body], [data-testid="overview-root"]')))
-    if (!there) break
-    await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
-    await delay(400)
-  }
+  await closeSidebar(page)
   return opened
 }
 
@@ -2638,7 +2539,7 @@ async function ensureOverviewRow(page, sessionId) {
     page.evaluate(id => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId)
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (await there()) break
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await delay(600)
   }
   await waitFor('总览画出那一行', there)
@@ -2673,11 +2574,11 @@ async function enterSession(page, sessionId) {
  * 末尾连等两次 rAF 是刻意的:第一次回调时这一帧的样式与布局还没提交,
  * 第二次才落在「上一帧已经画完」之后。
  */
-async function measureClickToPaint(page, testId, appearSelector) {
+async function measureClickToPaint(page, pressSelector, appearSelector) {
   return page.evaluate(
     async ({ id, selector }) => {
-      const el = document.querySelector(`[data-testid="${id}"]`)
-      if (!el) throw new Error(`点不到:[data-testid="${id}"]`)
+      const el = document.querySelector(id)
+      if (!el) throw new Error(`点不到:${id}`)
       const started = performance.now()
       el.click()
       await new Promise(resolve => {
@@ -2693,7 +2594,7 @@ async function measureClickToPaint(page, testId, appearSelector) {
         cards: document.querySelectorAll(selector).length,
       }
     },
-    { id: testId, selector: appearSelector },
+    { id: pressSelector, selector: appearSelector },
   )
 }
 

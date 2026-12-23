@@ -43,6 +43,7 @@ import {
   readNextDiscovery,
   waitFor,
 } from './lib/next-desktop-harness.mjs'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const args = gateArgs()
 const buildDir = path.resolve(args.get('build-dir') || path.join(appRoot, 'node_modules/.cache/gate-next-desktop'))
@@ -177,7 +178,7 @@ async function commitRename(page, name) {
 async function enterSession(page, id) {
   const overviewShown = await page.evaluate(() => [...document.querySelectorAll('[data-testid="expose-nav"]')].some((el) => !el.closest('[inert]') && el.getBoundingClientRect().width > 0))
   if (!overviewShown) {
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await waitFor('会话总览叫到前面', () => page.evaluate(() => [...document.querySelectorAll('[data-testid="expose-nav"]')].some((el) => !el.closest('[inert]') && el.getBoundingClientRect().width > 0)), 10_000, 20)
   }
   await ensureOverview(page, `session-row-${id}`)
@@ -242,10 +243,10 @@ async function main() {
     })
 
     process.stdout.write('\n[4/9] ① 新后端下「目录」瓦画得出;进编程会话、点瓦 → 根是工作目录,第一层与磁盘逐条相等\n')
-    await waitFor('Dock 上的「目录」瓦就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-files"]'))), 20_000)
+    await waitFor('Dock 上的「目录」瓦就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-files"]'))), 20_000)
     check(true, '新后端下 Dock 上有「目录」瓦')
     await enterSession(page, coding)
-    await clickTestId(page, 'dock-tile-files')
+    await clickTestId(page, 'entry-files')
     const root = await waitFor('文件面板画出根', async () => {
       const value = await visibleRoot(page)
       return value && value.startsWith('/') ? value : undefined
@@ -353,7 +354,7 @@ async function main() {
     await shot(page, '07-after-restart')
 
     await enterSession(page, chat)
-    await clickTestId(page, 'dock-tile-files')
+    await clickTestId(page, 'entry-files')
     const homeRoot = await waitFor('没有工作目录的会话:开的是家目录', async () => {
       const value = await visibleRoot(page)
       return value === fakeHome ? value : undefined

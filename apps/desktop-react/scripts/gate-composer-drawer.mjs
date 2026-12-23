@@ -74,6 +74,7 @@ import { _electron as electron } from 'playwright'
 import { installComposerDockProbe } from './lib/composer-dock.mjs'
 import electronBinary from 'electron'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(here, '../..')
@@ -644,7 +645,7 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
     const rowShown = () =>
       page.evaluate(
@@ -652,7 +653,7 @@ async function main() {
         sessionId,
       )
     for (let attempt = 0; attempt < 3 && !(await rowShown()); attempt += 1) {
-      await clickTestId(page, 'dock-tile-sessions')
+      await openSidebar(page)
       await delay(500)
     }
     await waitFor('总览画出那一行', rowShown)
@@ -1112,7 +1113,7 @@ async function main() {
     console.log('\n[7/7] (g) 打开的目录(不是工作目录)也能 @')
     await clearInput(page)
     await page.evaluate(() => {
-      const tile = document.querySelector('[data-testid="dock-tile-files"]')
+      const tile = document.querySelector('[data-testid="entry-files"]')
       if (tile instanceof HTMLElement) {
         tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 40 }))
       }

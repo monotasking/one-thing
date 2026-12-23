@@ -290,56 +290,14 @@ export const zh = {
   'ask.joiner': '、',
   'ask.openLink': '打开链接',
 
-  /* ── Dock 与右键菜单 ──────────────────────────────────────────────── */
-  /** 整条 Dock 的地标名(`<nav aria-label>`)。Dock 挂在 `<main>` 外面,没有地标
-   * 就是一块「不在任何地标里」的页面内容(axe region);它是一排通往各块面的入口,
-   * 所以地标类型是导航而不是补充说明。 */
-  'dock.label': '应用坞',
-  'dock.add': '添加',
-  'dock.openWith': '打开方式',
-  'dock.openStage': '弹窗',
-  'dock.openFloat': '浮窗',
-  'dock.openFull': '全屏',
-  'dock.openPinned': '钉在右侧',
-  'dock.edge': '停靠边',
-  'dock.edgeBottom': '下边',
-  'dock.edgeTop': '上边',
-  'dock.edgeLeft': '左边',
-  'dock.edgeRight': '右边',
-  'dock.align': '沿边位置',
-  'dock.alignStart': '靠前',
-  'dock.alignCenter': '居中',
-  'dock.alignEnd': '靠后',
-  'dock.size': '大小',
-  'dock.sizeSm': '小',
-  'dock.sizeMd': '中',
-  'dock.sizeLg': '大',
-  'dock.magnify': '磁性放大',
-  'dock.magnifyHint': '指针滑过时脚下的图标鼓起来;关掉之后整条纹丝不动',
-  'dock.magnifyLevel': '放大幅度',
-  'dock.magnifySm': '小',
-  'dock.magnifyMd': '中',
-  'dock.magnifyLg': '大',
-  'dock.runningDot': '运行中指示点',
-  'dock.runningDotHint': '正开着的那几块瓦上画一颗小圆点',
-  /* **在 Dock 上隐藏**(W7-p 裁定 7,审计 A 的 A10)。从前这一档只在「所有应用」
-   * 那块面里有一颗开关 —— 一个「把这块瓦从条上收走」的动作,却要先打开另一块面
-   * 才找得到。右键这一行与那颗开关是**同一格状态**(`stage.hiddenItems`),
-   * 常驻 Dock 的那几块瓦禁灰不消失(判词在 ui/Menu 的 `disabled` 上)。 */
-  'dock.hideTile': '在 Dock 上隐藏',
-  'dock.settings': 'Dock 设置…',
-
-  /* ── Dock 上那几块瓷砖的名字(是界面标签,不是内容) ───────────────── */
   'item.files': '文件',
   /* W6-a:那块瓦现在是**目录**的启动瓦(一个目录一份面板)。 */
   'item.dirs': '目录',
-  'item.viewer': '查看器',
   'item.diff': '改动',
   'item.git': '提交历史',
   'item.terminal': '终端',
   'item.board': '看板',
   'item.browser': '浏览器',
-  'item.sessions': '会话总览',
   'item.search': '检索',
   'item.notifications': '通知',
   'item.settings': '设置',
@@ -407,22 +365,7 @@ export const zh = {
   'memory.hardLine': '硬上限',
   'memory.softLine': '软上限',
 
-  /* ── 所有应用(Dock 露面管理)─────────────────────────────────────── */
-  'apps.subtitle': '这台壳里能打开的全部。关掉一行,它的 Dock 瓦就不见了 —— 随时能从这里打开它。',
-  'apps.inDock': '显示在 Dock',
-  'apps.showRow': '在 Dock 上显示{name}',
-  'apps.alwaysInDock': '常驻 Dock',
-  'apps.open': '打开{name}',
-  'apps.hiddenCount': '已隐藏 {count} 块',
-
   /* ── 舞台 / 钉栏 ──────────────────────────────────────────────────── */
-  'stage.pinToEdge': '钉到边',
-  'stage.toFloat': '变浮窗',
-  'float.toStage': '上舞台',
-  'float.toDock': '收回 Dock',
-  /* W4:浮窗那颗 ✕ 关的是**这扇窗**,里面的标签全部转为隐藏(设计 §2.2)——
-     所以它不叫「收回 Dock」:那句话只对瓦说得通,而一扇窗里可能装着文件。 */
-  'float.close': '关闭这扇窗',
   /* 一扇窗还什么都没显示时的兜底无障碍名(树刚建、内容未定的那一帧)。 */
   'float.window': '浮窗',
   /* ── 真全屏(W2,设计 §4)────────────────────────────────────────────── */
@@ -431,39 +374,29 @@ export const zh = {
   /* 这一种进不了全屏时的结构化拒绝(今天只有聊天;W5 撤)。 */
   'full.refused': '这一格不能全屏',
   /* ── 四边架子(W2:钉栏泛化成四条边,名字按边给) ─────────────────── */
-  'shelf.labelLeft': '左侧栏',
-  'shelf.labelRight': '右侧栏',
-  'shelf.labelBottom': '底栏',
-  'shelf.collapse': '收起{name}',
-  'shelf.popOut': '弹出 {name} 为浮窗',
-  'shelf.closeAll': '关闭整栏 {name}',
-  'shelf.close': '关闭{name}',
-  'shelf.expand': '展开{name}',
+  'place.title': '打开位置',
+  'place.titleOf': '{name}的打开位置',
+  'place.left': '左架子',
+  'place.right': '右架子',
+  'place.bottom': '底架',
+  'place.center': '中间',
+  'place.float': '浮窗',
+  'place.stage': '弹窗',
+  'place.full': '全屏',
+  'place.more': '更多',
+  'place.hide': '收起',
+  'place.behind': '这一栏里还有',
+  'sidebar.label': '左侧栏',
+  'sidebar.strip': '入口',
+  'sidebar.collapse': '收起左侧栏',
+  'sidebar.expand': '展开左侧栏',
+  'sidebar.resize': '调整左侧栏宽度',
+  'shelf.labelLeft': '左架子',
+  'shelf.labelRight': '右架子',
+  'shelf.labelBottom': '底架',
   'shelf.resize': '调整{name}厚度',
-  'shelf.railMenu': '{name}细梁动作',
-  'shelf.railHideAll': '隐藏收起把手(所有边)',
-  'shelf.railToggle': '收起后显示把手',
-  'shelf.pickApp': '选择应用',
-  'shelf.pickAppHint': '这一栏还没有标签。选一个应用打开。',
 
   /* ── 设置面 ───────────────────────────────────────────────────────── */
-  'settings.dockDisplay': 'Dock 显示方式',
-  'settings.dockDisplayHint': 'Dock 始终是浮层;自动隐藏时移到那条边才滑出来',
-  'settings.shelfRail': '收起后的把手',
-  'settings.shelfRailHint': '架子收起来之后留不留一条可点的细梁;隐藏后收起的架子零厚度,用快捷键或点 Dock 那块瓦照样展开',
-  'settings.shelfRailShown': '显示',
-  'settings.shelfRailHidden': '隐藏',
-  'settings.tabFaceShelf': '左架子的标签',
-  'settings.tabFaceShelfHint': '「只有图标」时一格只画一枚图标,悬停出名字,关闭走右键菜单;左架子窄,这一档放得下更多格',
-  'settings.tabFacePane': '其他区域的标签',
-  'settings.tabFacePaneHint': '顶栏、浮窗与其余架子的标签;「图标 + 文字」按内容定宽,悬停时右端出现关闭按钮',
-  'settings.tabFaceIcon': '只有图标',
-  'settings.tabFaceText': '图标 + 文字',
-  'settings.dockAlways': '常驻',
-  'settings.dockAutohide': '自动隐藏',
-  'settings.defaultOpen': '默认打开方式',
-  'settings.defaultOpenHint': '点 Dock 图标时的落点:弹窗居中,浮窗可拖可缩,钉栏常驻右侧',
-  'settings.defaultOpenNote': '只有从没被放过的瓦才用得上它 —— 放过一次,它就记住你放的地方',
   'settings.workdir': '工作目录',
   'settings.language': '语言 / Language',
   'settings.localeSystem': '跟随系统',
@@ -471,7 +404,6 @@ export const zh = {
   'settings.localeEn': 'English',
 
   'settings.sectionGeneral': '通用',
-  'settings.sectionDock': 'Dock',
   'settings.sectionKeymap': '快捷键',
 
   /* ── 设置页分页(2026-09-13)。导航行与页标题共用一个键。 ───────────────
@@ -2600,6 +2532,7 @@ export const zh = {
    * ────────────────────────────────────────────────────────────────────── */
   'workspace.defaultName': '默认',
   'workspace.current': '当前',
+  'workspace.switcher': '工作区:{name}',
   'workspace.overviewEntry': '工作区总览…',
   'workspace.create': '新建工作区',
   'workspace.createNamed': '新建「{name}」工作区…',

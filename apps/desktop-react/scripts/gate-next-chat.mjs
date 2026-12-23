@@ -402,7 +402,7 @@ async function main() {
     const record = await waitFor('桌面拉起的那台新后端写出发现文件', () => readNextDiscovery(nextStore))
     check(record.pid !== seeder.child.pid, `桌面自己拉起了新后端(pid ${record.pid})`)
 
-    await waitFor('Dock 就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid^="dock-tile-"]'))))
+    await waitFor('Dock 就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid^="entry-"]'))))
     if (!(await rowsShown(page, [seededA, seededB]))) await ensureOverview(page, `session-row-${seededA}`)
     await waitFor('两条预建会话都画出来', () => rowsShown(page, [seededA, seededB]))
     readings.firstScreenMs = Date.now() - launchedAt
@@ -1212,21 +1212,21 @@ async function stepHiddenBGroup({ page, record }) {
   const { contracts } = await nextCall(record, 'backend', 'status', {})
   check(['git', 'workspace', 'terminal', 'session'].every((id) => contracts.includes(id)), `backend.status 答的契约清单里挂着 git / workspace / terminal / session(${contracts.join(' / ')})`)
   const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser']
-  const KEPT_TILES = ['sessions', 'terminal', 'diff', 'files', 'workspace', 'tasks', 'board', 'notifications', 'settings', 'apps']
+  const KEPT_TILES = ['terminal', 'diff', 'files', 'workspace', 'tasks', 'board', 'notifications', 'settings', 'apps']
   const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
-  const KEPT_PAGES = ['general', 'models', 'extensions', 'connectors', 'appearance', 'dock', 'open', 'network', 'permissions', 'usage', 'workspace', 'keymap']
+  const KEPT_PAGES = ['general', 'models', 'extensions', 'connectors', 'appearance', 'open', 'network', 'permissions', 'usage', 'workspace', 'keymap']
   const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)
 
-  const tiles = await shown([...LEGACY_TILES, ...KEPT_TILES].map((id) => `dock-tile-${id}`))
-  check(LEGACY_TILES.every((id) => !tiles.includes(`dock-tile-${id}`)), `Dock 上一块都不在(${LEGACY_TILES.join(' / ')})`, tiles.join(' '))
-  check(KEPT_TILES.every((id) => tiles.includes(`dock-tile-${id}`)), `已接上的与壳本地的照旧在(${KEPT_TILES.join(' / ')})`, tiles.join(' '))
+  const tiles = await shown([...LEGACY_TILES, ...KEPT_TILES].map((id) => `entry-${id}`))
+  check(LEGACY_TILES.every((id) => !tiles.includes(`entry-${id}`)), `Dock 上一块都不在(${LEGACY_TILES.join(' / ')})`, tiles.join(' '))
+  check(KEPT_TILES.every((id) => tiles.includes(`entry-${id}`)), `已接上的与壳本地的照旧在(${KEPT_TILES.join(' / ')})`, tiles.join(' '))
 
-  await clickTestId(page, 'dock-tile-apps')
+  await clickTestId(page, 'entry-apps')
   await waitFor('「所有应用」开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="apps-panel"]'))), 10_000, 20)
   const rows = await shown([...LEGACY_TILES, ...KEPT_TILES].map((id) => `apps-row-${id}`))
   check(rows.sort().join(' ') === KEPT_TILES.map((id) => `apps-row-${id}`).sort().join(' '), `「所有应用」里只列 ${KEPT_TILES.join(' / ')}`, rows.join(' '))
 
-  await clickTestId(page, 'dock-tile-settings')
+  await clickTestId(page, 'entry-settings')
   await waitFor('设置开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))), 10_000, 20)
   const nav = await page.evaluate(() => Array.from(document.querySelectorAll('[data-testid^="settings-nav-"]')).map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
   check(
@@ -1503,7 +1503,7 @@ async function stepTerminal({ page, cdp, cutProxy, record, run }) {
   ))
 
   const before = (await nextCall(record, 'terminal', 'list', {})).items.map((item) => item.terminalId)
-  await clickTestId(page, 'dock-tile-terminal')
+  await clickTestId(page, 'entry-terminal')
   const opened = await waitFor('新后端多出一个终端', async () => {
     const fresh = (await nextCall(record, 'terminal', 'list', {})).items.filter((item) => !before.includes(item.terminalId))
     return fresh.length === 1 ? fresh[0] : undefined
@@ -1681,8 +1681,8 @@ async function stepGitChanges({ page, record, run }) {
   await nextCall(record, 'git', 'status', { sessionId, refresh: true })
   await openSession(sessionId)
 
-  check(await page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-diff"]'))), 'Dock 上有「改动」瓦(新后端挂着 git 契约)')
-  await clickTestId(page, 'dock-tile-diff')
+  check(await page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-diff"]'))), 'Dock 上有「改动」瓦(新后端挂着 git 契约)')
+  await clickTestId(page, 'entry-diff')
   const clean = await waitFor('那个目录的改动面开出来、是干净的', async () => {
     const panel = await panelOf(workdir)
     return panel?.clean ? panel : undefined

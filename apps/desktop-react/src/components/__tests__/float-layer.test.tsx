@@ -20,7 +20,7 @@ describe('FloatLayer 出场:同一实例连续在场,不闪', () => {
       const node = win(container)
       expect(node).toBeTruthy()
 
-      act(() => useStageStore.getState().closeToDock('files'))
+      act(() => useStageStore.getState().closeItem('files'))
       expect(win(container)).toBe(node)
       expect(node!.isConnected).toBe(true)
       expect(node!.className).toContain('leaving')
@@ -39,7 +39,7 @@ describe('FloatLayer 出场:同一实例连续在场,不闪', () => {
       act(() => useStageStore.getState().openAs('files', { kind: 'float' }))
       const node = win(container)
 
-      act(() => useStageStore.getState().closeToDock('files'))
+      act(() => useStageStore.getState().closeItem('files'))
       act(() => useStageStore.getState().openAs('files', { kind: 'float' }))
       expect(win(container)).toBe(node)
       expect(node!.className).not.toContain('leaving')
@@ -61,7 +61,7 @@ describe('FloatLayer 出场:同一实例连续在场,不闪', () => {
       const both = container.querySelectorAll('section')
       expect(both.length).toBe(2)
 
-      act(() => useStageStore.getState().closeToDock('files'))
+      act(() => useStageStore.getState().closeItem('files'))
       act(() => void vi.advanceTimersByTime(EXIT_MS + 10))
       const rest = container.querySelectorAll('section')
       expect(rest.length).toBe(1)
@@ -87,7 +87,7 @@ describe('动效档「无」:关浮窗立即卸载,不留 120ms 的空壳', () =
     act(() => useStageStore.getState().openAs('files', { kind: 'float' }))
     expect(container.querySelector('section')).toBeTruthy()
 
-    act(() => useStageStore.getState().closeToDock('files'))
+    act(() => useStageStore.getState().closeItem('files'))
     expect(container.querySelector('section')).toBeNull()
   })
 
@@ -95,7 +95,7 @@ describe('动效档「无」:关浮窗立即卸载,不留 120ms 的空壳', () =
     document.documentElement.setAttribute('data-motion-tier', 'standard')
     const { container } = render(<FloatLayer />)
     act(() => useStageStore.getState().openAs('files', { kind: 'float' }))
-    act(() => useStageStore.getState().closeToDock('files'))
+    act(() => useStageStore.getState().closeItem('files'))
     expect(container.querySelector('section')).toBeTruthy()
     expect(container.querySelector('section')!.className).toContain('leaving')
   })

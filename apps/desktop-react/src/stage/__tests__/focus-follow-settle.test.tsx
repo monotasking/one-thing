@@ -147,13 +147,13 @@ describe('键盘开面 → 焦点进那块面', () => {
     expect(document.activeElement).toBe(composerInput())
   })
 
-  it('**真卸载仍然归还**:那块面收回 Dock,焦点回到开它之前那个输入框', async () => {
+  it('**真卸载仍然归还**:那块面关掉,焦点回到开它之前那个输入框', async () => {
     render(<Shell />)
     act(() => composerInput()?.focus())
     summonOpen()
     expect(layer()?.contains(document.activeElement)).toBe(true)
     act(() => {
-      useStageStore.getState().closeToDock('files')
+      useStageStore.getState().closeItem('files')
     })
     await flushMicrotasks()
     expect(layer()).toBeNull()

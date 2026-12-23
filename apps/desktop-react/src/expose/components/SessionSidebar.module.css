@@ -31,37 +31,17 @@
  * 列表顶上那几行(新会话 / 添加工作目录 / 搜索):左右与列表同一个页边距(图标列的中心落在红灯中心那条线上),
  * 行与行贴着;上面离檐一小格、下面与第一节隔一小格(样例页 2 / 6)。 */
 .nav {
+  --nav-edge: calc(var(--content-lead-left) - var(--expose-glyph-w) / 2 - var(--sp-2));
   flex: none;
-  position: relative;   /* 功能行那块薄膜的定位参考系。 */
+  position: relative;
   display: flex;
   flex-direction: column;
-  /*
-   * 右内边距单独给:功能行右端那一格(快捷键)要与**头带的开关**、**行内的时间**落在
-   * 同一条竖线上。左边那条是「图标列中心对着红灯中心」的对齐线,右边没有那条线,
-   * 只能按行内内容的右缘量(2026-10-26 量出来是 18)。
-   */
-  padding: var(--sidebar-nav-pad-top) calc(var(--sp-2) + var(--sp-2) + 2px) var(--sidebar-nav-pad-bottom)
-    calc(var(--content-lead-left) - var(--expose-glyph-w) / 2 - var(--sp-2));
+  padding: var(--sidebar-nav-pad-top) var(--nav-edge) var(--sidebar-nav-pad-bottom);
 }
 
 /* 行尾那一小格快捷键(淡字,`ui/Kbd` 的 plain 形):不参与收缩,标题让它。 */
 .hint {
   flex: none;
-}
-
-/* ── 模式钮 ───────────────────────────────────────────────────────────────
- * 檐上那一形:檐自己已经让出红绿灯那一截(`--topbar-lead`,判词在 EdgeShelf.module.css),这枚钮紧接着坐,
- * 在檐里垂直居中 —— 与灯同一条中线。 */
-.modeStrip {
-  /*
-   * 2026-10-26:**不吃剩余宽度**。它从前是 `flex: 1 1 auto`(独占标签条时撑满整条),
-   * 而叶里多开一格之后它与标签条并排 —— 那时撑满会把标签条挤到右端、连名字一起挤没。
-   * 它只占自己内容那么宽,后面剩多少都给标签条。
-   */
-  flex: none;
-  min-width: 0;
-  display: flex;
-  align-items: center;
 }
 
 /*
@@ -269,8 +249,8 @@
  */
 .navVeil {
   position: absolute;
-  left: calc(var(--content-lead-left) - var(--expose-glyph-w) / 2 - var(--sp-2) + 2px);
-  right: calc(var(--sp-2) + var(--sp-2) + 2px - 2px);
+  left: var(--nav-edge);
+  right: var(--nav-edge);
   top: 0;
   height: var(--expose-nav-row-h);
   border-radius: var(--r-hover);

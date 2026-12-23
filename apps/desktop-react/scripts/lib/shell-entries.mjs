@@ -1,0 +1,82 @@
+const APPS_ONLY = ['search', 'todo', 'music', 'memory']
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function until(page, read, arg, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (await page.evaluate(read, arg)) return true
+    await pause(50)
+  }
+  return false
+}
+
+const sidebarShown = () => {
+  const el = document.querySelector('[data-testid="app-sidebar"]')
+  return Boolean(el && !el.hasAttribute('data-collapsed') && el.getBoundingClientRect().width > 100)
+}
+
+const pressToggle = (place) => document.querySelector(`[data-sidebar-toggle="${place}"]`)?.click()
+
+export async function openSidebar(page) {
+  if (await page.evaluate(sidebarShown)) return
+  await page.evaluate(pressToggle, 'topbar')
+  if (!(await until(page, sidebarShown))) throw new Error('左侧栏没有摊开')
+}
+
+export async function closeSidebar(page) {
+  if (!(await page.evaluate(sidebarShown))) return
+  await page.evaluate(pressToggle, 'sidebar')
+  const gone = () => (document.querySelector('[data-testid="app-sidebar"]')?.getBoundingClientRect().width ?? 0) < 1
+  if (!(await until(page, gone))) throw new Error('左侧栏没有收起')
+}
+
+export async function pressEntry(page, id) {
+  await openSidebar(page)
+  const press = (testId) => {
+    const el = document.querySelector(`[data-testid="${testId}"]`)
+    if (!el) return false
+    el.click()
+    return true
+  }
+  if (!APPS_ONLY.includes(id)) {
+    if (!(await until(page, press, `entry-${id}`))) throw new Error(`左侧栏里没有入口 ${id}`)
+    return
+  }
+  if (!(await until(page, press, 'entry-apps'))) throw new Error('左侧栏里没有「所有应用」')
+  if (!(await until(page, press, `apps-row-${id}`))) throw new Error(`「所有应用」里没有 ${id}`)
+}
+
+export async function placeEntry(page, id, key) {
+  await openSidebar(page)
+  const inApps = APPS_ONLY.includes(id)
+  const press = (testId) => {
+    const el = document.querySelector(`[data-testid="${testId}"]`)
+    if (!el) return false
+    el.click()
+    return true
+  }
+  const openMenu = (testId) => {
+    const el = document.querySelector(`[data-testid="${testId}"]`)
+    if (!el) return false
+    const r = el.getBoundingClientRect()
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.top + 8 }))
+    return true
+  }
+  if (inApps && !(await until(page, press, 'entry-apps'))) throw new Error('左侧栏里没有「所有应用」')
+  if (!(await until(page, openMenu, inApps ? `apps-row-${id}` : `entry-${id}`))) throw new Error(`没有入口 ${id}`)
+  if (!(await until(page, press, `place-${key}`))) throw new Error(`${id} 的菜单里没有 place-${key}`)
+  await pause(500)
+  return true
+}
+
+export async function hidePanel(page, testId) {
+  const press = (id) => {
+    let host = document.querySelector(`[data-testid="${id}"]`)?.parentElement ?? null
+    while (host && !host.querySelector('[data-testid="panel-hide"]')) host = host.parentElement
+    const hide = host?.querySelector('[data-testid="panel-hide"]')
+    if (!hide) return false
+    hide.click()
+    return true
+  }
+  if (!(await until(page, press, testId))) throw new Error(`${testId} 的檐上没有收起钮`)
+}

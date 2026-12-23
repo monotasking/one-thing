@@ -57,6 +57,7 @@ import {
   FAKE_PROVIDER_ENV,
 } from '../../../scripts/lib/gate-fake-provider.mjs'
 import { seedLargeLedger, lastSeqOfLedger } from './lib/seed-large-ledger.mjs'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -379,7 +380,7 @@ async function main() {
       const rowShown = () => page.evaluate((id) =>
         Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId)
       for (let n = 0; n < 5 && !(await rowShown()); n += 1) {
-        await clickTestId('dock-tile-sessions').catch(() => undefined)
+        await openSidebar(page)
         await delay(500)
       }
       await waitFor(`总览画出会话 ${sessionId} 那一行`, rowShown)

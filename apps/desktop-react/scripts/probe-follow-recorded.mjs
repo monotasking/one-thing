@@ -28,6 +28,7 @@ import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { installSampler, summarize } from './probe-follow-aba.mjs'
 import { startManualFollowProbe } from './lib/probe-manual-follow.mjs'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -194,7 +195,7 @@ async function main() {
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
     await waitFor('renderer ready', () => page.evaluate(() => window.__d0?.rpcOk))
     const click = id => page.evaluate(id => { const n = document.querySelector(`[data-testid="${id}"]`); n?.click(); return Boolean(n) }, id)
-    await click('dock-tile-sessions')
+    await openSidebar(page)
     await waitFor('historical session', () => page.evaluate(id => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId))
     await click(`session-row-${sessionId}`)
     await waitFor('historical content', () => page.evaluate(() => document.querySelectorAll('[data-message-id]').length > 5))

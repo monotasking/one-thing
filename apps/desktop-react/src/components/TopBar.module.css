@@ -41,14 +41,3 @@
 .lead button {
   -webkit-app-region: no-drag;
 }
-.shelfToggles {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  -webkit-app-region: no-drag;
-}
-
-.shelfToggles button {
-  -webkit-app-region: no-drag;
-}

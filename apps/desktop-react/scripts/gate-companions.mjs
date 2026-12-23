@@ -54,6 +54,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -242,9 +243,9 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
-    await clickTestId(page, 'dock-tile-sessions')
+    await openSidebar(page)
     await waitFor('总览画出两行', () =>
       page.evaluate(
         ([a, b]) =>
@@ -256,7 +257,7 @@ async function main() {
     await enterSession(page, idA)
 
     // 「目录」那块启动瓦:点它 = 开**环境会话的 workdir** 那棵树。
-    await clickTestId(page, 'dock-tile-files')
+    await clickTestId(page, 'entry-files')
     await waitFor('甲的目录树上屏', () =>
       page.evaluate((root) =>
         Boolean(document.querySelector(`[data-testid="files-root"][data-root="${root}"]`)),

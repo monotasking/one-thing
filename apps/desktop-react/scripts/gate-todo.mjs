@@ -37,6 +37,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { pressEntry } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const mainEntry = path.join(appRoot, 'dist-electron/main.cjs')
@@ -212,10 +213,10 @@ async function main() {
       return found && found.owner === 'backend' ? found : undefined
     }, 60_000)
     await waitFor('渲染层完成一次 RPC 往返', () => page.evaluate(() => window.__d0?.rpcOk === true), 60_000)
-    await waitFor('Dock 就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-todo"]'))), 60_000)
+    await waitFor('Dock 就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-apps"]'))), 60_000)
 
     console.log('\n[1/13] Dock 瓦开出待办窗:头画在叶的标签条上')
-    await page.click('[data-testid="dock-tile-todo"]')
+    await pressEntry(page, 'todo')
     const head = await waitFor('头出现', () => page.evaluate(() => {
       const header = document.querySelector('[data-testid="todo-header"]')
       if (!header) return undefined
@@ -468,7 +469,7 @@ async function main() {
      * 两件事:悬停时头上真有一层预示(标签那一档的预示是条腾出来的空位,头上没有格可腾),松手真的并进去。
      */
     console.log('\n[11/13] 拖到自带的头上 = 插进这片叶')
-    await page.click('[data-testid="dock-tile-music"]')
+    await pressEntry(page, 'music')
     const spots = await waitFor('音乐那一格与待办的头都在屏上', () => page.evaluate(() => {
       const music = document.querySelector('[data-tab-id="panel:music"]')
       const header = document.querySelector('[data-testid="todo-header"]')

@@ -261,7 +261,7 @@ export const FOCUS_SCOPES: Readonly<Record<FocusScopeId, FocusScopeSpec>> = {
     answers: SESSION_NEW_ANSWERS,
   },
   search: { id: 'search', kind: 'region', labelKey: 'item.search', answers: SEARCH_ANSWERS },
-  expose: { id: 'expose', kind: 'region', labelKey: 'item.sessions', answers: EXPOSE_ANSWERS },
+  expose: { id: 'expose', kind: 'region', labelKey: 'sidebar.label', answers: EXPOSE_ANSWERS },
   /*
    * 消息流。**W5-b 起它是一族带 owner 的实例**(裁定 6,照下面 `leaf` 那一格
    * 的样板):会话多开之后同一个 scope id 会有好几份 —— 一片会话叶一份,
@@ -354,7 +354,6 @@ export const FOCUS_SCOPES: Readonly<Record<FocusScopeId, FocusScopeSpec>> = {
    * labelKey 复用 Dock 瓦那一句(i18n 纪律:同一句话只该有一个键)。
    */
   browser: { id: 'browser', kind: 'region', labelKey: 'item.browser', answers: BROWSER_ANSWERS },
-  dock: { id: 'dock', kind: 'region', labelKey: 'dock.label' },
   /*
    * 聊天右边那条「上下文明细」抽屉(10-26,读数环 →「明细」开出来)。一条会话一份实例,owner = 那条会话的 id。
    * **三件声明**:落点是收起钮(实例答);认 Esc = 收起(实例侧 `onEscape`);没有局部键。行为档 `region`:它是聊天旁边一块并列的面,Tab 走得出去,没有「点外面就关」。

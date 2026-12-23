@@ -1,6 +1,6 @@
 import { focusTree } from '../focus/registry'
 import { runAfterCommit } from '../focus/after-commit'
-import { focusIntoScopeOf, parseRefId } from './kinds'
+import { focusIntoScopeOf, parseRefId, partsOfContent, refId } from './kinds'
 import type { ActivateReason } from './../focus/types'
 import type { ContentRefId } from './kinds'
 
@@ -64,7 +64,9 @@ export function focusIntoRef(id: ContentRefId, reason: ActivateReason = 'switch-
   const into = ref ? focusIntoScopeOf(ref) : undefined
   if (into && focusTree.activateScope(into, { owner: id, reason })) return true
   if (into && focusTree.activateScope(into, { reason })) return true
-  return focusTree.activateScope('leaf', { owner: id, reason })
+  if (focusTree.activateScope('leaf', { owner: id, reason })) return true
+  const parts = ref ? partsOfContent(ref) : null
+  return parts?.some((part) => focusIntoRef(refId(part), reason)) ?? false
 }
 
 /**

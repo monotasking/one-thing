@@ -21,7 +21,7 @@
  *     —— 见下面「⑤ 的第三次口径更正」。
  *  ⑥ **文件面的根跟着换**:它按活跃会话的工作目录取,而会话跟着空间走 ——
  *     这一条证的是那条传导链真的通(壳这边一个字的空间参数都没加)。
- *  ⑦ **四条架子的快捷键**(09-01 用户放权):⌘⌥←/→/↓/↑ 各管各的一侧,
+ *  ⑦ **三条架子的快捷键**(09-01 用户放权):⌘⌥←/→/↓/↑ 各管各的一侧,
  *     再按一次就展开(收/展是可逆的开关,不是「关掉整栏」)。
  *  ⑧ **家具按空间隔离**(T-W1):切过去是**出厂布局**、旧空间那套原样留在账上、
  *     切回来逐格相同。用户原话:「架子、文件树整套都是新的一套,之前的留在那个空间」。
@@ -92,6 +92,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
+import { hidePanel, openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -121,7 +122,7 @@ const WORK_NAME = '工作区门 · 第二个空间'
  * ── 为什么这不是绕开产品 ────────────────────────────────────────────────
  * 绑的是**产品自己那条改绑路**的结果(`onething.keymap` 的 overrides,设置页录一次
  * 写的就是这一格),命令本身一个字没动 —— 「想要的人自己绑一个」正是那次裁定的
- * 原话。键位挑 **⌘⌥1 / ⌘⌥2**:出厂全表零冲突(带 ⌥ 的只有四条架子与两条换序,
+ * 原话。键位挑 **⌘⌥1 / ⌘⌥2**:出厂全表零冲突(带 ⌥ 的只有三条架子与两条换序,
  * 都是方向键),所以这一对不会与任何一条真命令抢。
  *
  * 剩下那几段「切到某个空间」不需要量时间,走的是产品的切换器(`switchSpace`)。
@@ -290,29 +291,14 @@ async function openPanel(page, itemId, readySelector) {
   while (Date.now() < deadline) {
     last = await page.evaluate(css => Boolean(document.querySelector(css)), readySelector)
     if (last) return
-    await clickSelector(page, `[data-testid="dock-tile-${itemId}"]`).catch(() => {})
-    await delay(250)
+    await clickSelector(page, `[data-testid="entry-${itemId}"]`).catch(() => {})
+    if (itemId === 'workspace') {
+      await delay(200)
+      await clickSelector(page, '[data-testid="workspace-overview"]').catch(() => {})
+    }
+    await delay(400)
   }
   throw new Error(`超时:${itemId} 面没开出来(等的是 ${readySelector})`)
-}
-
-/**
- * **关掉某块 Dock 面** —— 照 `stage/open-item.ts` 的**召唤四态**点,而不是把瓦当
- * 两态开关点一下就算数。
- *
- * 四态是:没开就开 / 看不见就露出来 / **看得见没聚焦就只聚焦** / 焦点已在里面才收起。
- * 于是「关掉一块开着但没聚焦的面」在今天是**两下**,而不是一下(判词与真机逐次
- * 读数写在 ⑫ 那一步的注释里)。封顶 3 下:四态里最远的一条路就是三步,再多就不是
- * 「点不到」而是「点了不管用」—— 那时让调用处那句 `assert` 当场红,别在这里等。
- *
- * `stillOpen()` 由调用处给:这只函数不认识任何一块面的账长什么样。
- */
-async function closeStageItem(page, itemId, stillOpen) {
-  for (let i = 0; i < 3; i += 1) {
-    if (!(await stillOpen())) return
-    await clickSelector(page, `[data-testid="dock-tile-${itemId}"]`)
-    await delay(250)
-  }
 }
 
 /**
@@ -475,7 +461,7 @@ function regionOfRefIn(persisted, spaceId, refId) {
   return null
 }
 
-/** 某个空间那一格里,四条架子各自收起了没有。 */
+/** 某个空间那一格里,三条架子各自收起了没有。 */
 function collapsedOf(persisted, spaceId) {
   const shelves = persisted?.state?.byWorkspace?.[spaceId]?.shelves
   if (!shelves) return null
@@ -714,7 +700,7 @@ async function main() {
     // ⑤ 的量尺,装在窗口起来之后、任何一次切换之前(`buffered: true`,装早了也不亏)。
     await installFrameProbe(page)
 
-    await openPanel(page, 'sessions', '[data-session-id]')
+    await openSidebar(page)
     const inDefault = await waitFor('默认空间的卡画出来', async () => {
       const seen = await readCards(page)
       return seen.count > 0 ? seen : undefined
@@ -757,12 +743,12 @@ async function main() {
     const afterSwitch = await readCards(page)
     assert(!afterSwitch.skeleton, '⑤ 切换那一刻屏幕上没有骨架(禁全屏骨架闪)')
     assert(
-      afterSwitch.count === 0,
-      '⑧ **面板开合也是家具**:默认空间开着的会话面没有跟到第二个空间来',
+      afterSwitch.titles.every(t => !t.includes('默认空间')),
+      '⑧ 左侧栏跟着换:默认空间的会话一条都没带过来',
     )
 
     // 在第二个空间把会话面开出来,顺带看它只装着这个空间的会话。
-    await openPanel(page, 'sessions', '[data-session-id]')
+    await openSidebar(page)
     const inWork = await waitFor('第二个空间的卡画出来', async () => {
       const seen = await readCards(page)
       return seen.count > 0 ? seen : undefined
@@ -871,7 +857,7 @@ async function main() {
     const before = new Set((await rpc(record, 'sessions', 'listMeta', {})).sessions.map(s => s.id))
     // 上一步开了文件面,会话面让位给了它 —— 先把会话面开回来,那颗「+」才在 DOM 里。
     /* 09-04 方向 A:组头那颗 `+` 随项目组退役,「新会话」搬到工具栏。 */
-    await openPanel(page, 'sessions', '[data-testid="expose-new-session"]')
+    await openSidebar(page)
     await clickSelector(page, '[data-testid="expose-new-session"]')
     const fresh = await waitFor('core 侧看到那条新会话', async () => {
       const listed = await rpc(record, 'sessions', 'listMeta', {})
@@ -921,7 +907,7 @@ async function main() {
     }
 
 
-    console.log('\n[8/13] 四条架子的快捷键:⌘⌥←/→/↓/↑ 各开各收')
+    console.log('\n[8/13] 三条架子的快捷键:⌘⌥←/→/↓/↑ 各开各收')
     /*
      * 读数口是**盘上那份 stage 档案**(`onething.stage` 的 byWorkspace),不是
      * 页面里的探针变量:它同时证「键真的接上了」与「状态真的落进了当前空间那一格」。
@@ -941,7 +927,6 @@ async function main() {
       { side: 'left', key: 'ArrowLeft' },
       { side: 'right', key: 'ArrowRight' },
       { side: 'bottom', key: 'ArrowDown' },
-      { side: 'top', key: 'ArrowUp' },
     ]
     for (const { side, key } of SHELF_KEYS) {
       await pressCombo(page, key, { meta: true, alt: true })
@@ -961,19 +946,19 @@ async function main() {
 
     console.log('\n[9/13] 家具按空间隔离:切过去是出厂,切回来原样')
     const furnishedInDefault = collapsedOf(await readStagePersist(page), DEFAULT_SPACE_ID)
-    console.log('  · 默认空间此刻的四条架子:', JSON.stringify(furnishedInDefault))
+    console.log('  · 默认空间此刻的三条架子:', JSON.stringify(furnishedInDefault))
     assert(
-      furnishedInDefault.left && furnishedInDefault.bottom && furnishedInDefault.top && !furnishedInDefault.right,
-      '⑧ 默认空间里摆好了一套可辨认的家具(左/下/上收起,右展开)',
+      furnishedInDefault.left && furnishedInDefault.bottom && !furnishedInDefault.right,
+      '⑧ 默认空间里摆好了一套可辨认的家具(左/下收起,右展开)',
     )
 
     await switchSpace(page, workId)
     const inWorkSpace = collapsedOf(await readStagePersist(page), workId)
-    console.log('  · 第二个空间此刻的四条架子:', JSON.stringify(inWorkSpace))
+    console.log('  · 第二个空间此刻的三条架子:', JSON.stringify(inWorkSpace))
     assert(
       inWorkSpace === null
-        || (!inWorkSpace.left && !inWorkSpace.right && !inWorkSpace.top && !inWorkSpace.bottom),
-      '⑧ **首进这个空间 = 出厂布局**(四条架子都是展开的),不是把默认空间那套端过来',
+        || (!inWorkSpace.left && !inWorkSpace.right && !inWorkSpace.bottom),
+      '⑧ **首进这个空间 = 出厂布局**(三条架子都是展开的),不是把默认空间那套端过来',
     )
     // 旧空间那一格**原样留在账上** —— 这是「之前的留在那个空间」那句话的字面读数。
     assert(
@@ -1011,7 +996,7 @@ async function main() {
     const drawerSeen = await waitFor('模型药丸读出这个空间的默认', async () => {
       const text = await page.evaluate(() => {
         const b = [...document.querySelectorAll('button')].find(x =>
-          (x.getAttribute('aria-label') || '').startsWith('Pick a model'),
+          /^(Pick a model|Choose model)/.test(x.getAttribute('aria-label') || ''),
         )
         return (b?.textContent || '').trim()
       })
@@ -1092,7 +1077,7 @@ async function main() {
     }, DEFAULT_SPACE_ID)
     await page.reload()
     await waitFor('Dock 回来了', async () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-workspace"]'))))
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-workspace"]'))))
 
     await openPanel(page, 'workspace', '[data-testid^="workspace-switch-"]')
     await delay(250)
@@ -1134,9 +1119,8 @@ async function main() {
      * 四态里最远的一条路是「露出来 → 聚焦 → 收起」)。它仍然是一句**前提**:
      * 关不掉当场红,而 ⑫ 要证的那句(切回 A 那格旧影被剥掉)一个字没松。
      */
-    await closeStageItem(page, 'workspace', async () =>
-      regionOfRefIn(await readWorkbenchPersist(page), workId, 'panel:workspace') !== null,
-    )
+    await hidePanel(page, 'workspace-create')
+    await delay(400)
     assert(
       regionOfRefIn(await readWorkbenchPersist(page), workId, 'panel:workspace') === null,
       '⑫ 前提:在 B 里它确实被关掉了(照召唤四态点到它真的不在树上 —— 判词见上)',
@@ -1290,7 +1274,7 @@ async function main() {
 
     /* ⑬f / ⑬g 浏览器叶:⌘T 开浏览器标签,⌘N **也是浏览器标签**(报障那一句)。 */
     let browserWhy = ''
-    await clickSelector(page, '[data-testid="dock-tile-browser"]').catch(e => {
+    await clickSelector(page, '[data-testid="entry-browser"]').catch(e => {
       browserWhy = `点不到那块瓦:${e.message}`
     })
     const browserLeaf = await (async () => {
@@ -1313,7 +1297,7 @@ async function main() {
        * 「后端拒」「摆了但账没落」三种。
        */
       const tabsSeen = await rpc(record, 'resources', 'read', { ref: 'browser:@all', name: 'tabs' }).catch(e => ({ error: e.message }))
-      const tileSeen = await page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-browser"]')))
+      const tileSeen = await page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-browser"]')))
       console.log('  · ⑬f/⑬g 现场:瓦在场 =', tileSeen, '/ 账上 tabs =', JSON.stringify(tabsSeen?.value ?? tabsSeen), '/ 树上叶 =', JSON.stringify(leavesOfPersist(await readWorkbenchPersist(page), DEFAULT_SPACE_ID).map(l => l.tabs)))
       /*
        * **真因在上面那行现场读数里**(2026-09-12 实测):这道门起的 core 是
@@ -1383,7 +1367,7 @@ async function main() {
       await delay(200)
     }
     let terminalWhy = ''
-    await clickSelector(page, '[data-testid="dock-tile-terminal"]').catch(e => {
+    await clickSelector(page, '[data-testid="entry-terminal"]').catch(e => {
       terminalWhy = `点不到那块瓦:${e.message}`
     })
     let terminalLeaf = null
@@ -1397,7 +1381,7 @@ async function main() {
       terminalWhy = terminalWhy || e.message
     })
     if (!terminalLeaf) {
-      const tileSeen = await page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-terminal"]')))
+      const tileSeen = await page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-terminal"]')))
       const caps = await rpc(record, 'capabilities', 'get', {}).catch(() => null)
       console.log('  · ⑬h 现场:瓦在场 =', tileSeen, '/ capabilities.terminal =', caps?.terminal ?? '(问不到)')
       // 同上:attach 上去的壳没有 terminal 宿主(`hasTerminalHost()` 为假)。
@@ -1426,7 +1410,7 @@ async function main() {
     await app.close()
     app = undefined
     console.log(
-      `\n[workspace-gate] ok —— 切换真的换世界(列表 / 归属 / provider 设置 / 凭证 / 面不掀且这一拍不卡 / 家具 / 四条架子键`
+      `\n[workspace-gate] ok —— 切换真的换世界(列表 / 归属 / provider 设置 / 凭证 / 面不掀且这一拍不卡 / 家具 / 三条架子键`
         + ` / 全局瓦携带 / 标签族 ⌘T·⌘N·⌘⇧]·⌘1·⌘9·⌘W+⌘⇧T)`
         + `(截图:${path.relative(appRoot, shotDir)}/)`,
     )

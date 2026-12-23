@@ -21,7 +21,6 @@ import { activateScopeAfterCommit } from '../focus/after-commit'
 import { findSession } from './projection'
 import { notify } from '../services/notify'
 import { t } from '../i18n'
-import { SESSIONS_ITEM_ID } from '../stage/items'
 import { useStageStore } from '../stage/store'
 import {
   foldFlatIntoDefaultSpace,
@@ -31,7 +30,6 @@ import {
   type PerSpaceState,
 } from '../workspace/per-space'
 import { DEFAULT_SPACE_ID } from '../workspace/types'
-import { formOf } from '../stage/transitions'
 import { refId } from '../workbench/kinds'
 import { useWorkbenchStore } from '../workbench/store'
 import { ALL_SCOPE } from './scopes'
@@ -563,19 +561,6 @@ export const useExposeStore = create<ExposeStore>()(
          * 买的是「万一等会儿开 Quick Look」,付的是每一次冷开 2.3MB。
          */
         void useSessionsSource.getState().ensureChapters(sessionId)
-        /*
-         * 「进入」之后这块面收不收,看它的**形态**(08-30 用户拍板):
-         *  - 舞台 / 浮窗是**瞬态形**——点开、选完、即走,「进入」的语义就是活干完了,
-         *    收回 Dock(已在 Dock 时是恒等变换,不必先判)。
-         *  - 钉在边上(edge)是**常驻形**——用户把它固定成了工作面,选一条会话是
-         *    这块面的日常动作,不是谢幕;收掉它等于把用户刚安置好的家具搬走。
-         * 同一个动作按落点分岔,分岔判据只有这一处 —— 纯函数(transitions.enterSession)
-         * 仍然不认识 Placement,这层壳才是那个唯一的接缝。
-         */
-        const stage = useStageStore.getState()
-        if (!quiet && formOf(stage, SESSIONS_ITEM_ID) !== 'edge') {
-          stage.closeToDock(SESSIONS_ITEM_ID)
-        }
       },
 
       /**

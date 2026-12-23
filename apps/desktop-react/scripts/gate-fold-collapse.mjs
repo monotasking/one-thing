@@ -111,6 +111,7 @@ import electronBinary from 'electron'
 import { fakeProviderAiSettings, FAKE_PROVIDER_ENV } from '../../../scripts/lib/gate-fake-provider.mjs'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
 import { geometryLogCollector } from './lib/geometry-log-collector.mjs'
+import { closeSidebar, openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -1096,14 +1097,14 @@ async function main() {
       const rowShown = () => page.evaluate((x) =>
         Boolean(document.querySelector(`[data-testid="session-row-${x}"]`)), id)
       for (let n = 0; n < 3 && !(await rowShown()); n += 1) {
-        await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+        await openSidebar(page).catch(() => undefined)
         await delay(600)
       }
       await waitFor('总览画出那一行', rowShown)
       await clickTestId(page, `session-row-${id}`)
       await waitFor('聊天区就位', () => page.evaluate(() =>
         Boolean(window.__fLeaf().querySelector('[data-testid="chat-stream"]'))))
-      await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+      await closeSidebar(page)
       await delay(700)
     }
 

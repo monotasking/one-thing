@@ -82,6 +82,7 @@ import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
 import { describeFrameEnvironment, ENVIRONMENT_UNQUALIFIED_EXIT, readFrameEnvironment } from './lib/gate-frame-environment.mjs'
 import { startChunkedFakeProvider } from './lib/gate-stream-provider.mjs'
 import { fakeProviderAiSettings, FAKE_PROVIDER_ENV } from '../../../scripts/lib/gate-fake-provider.mjs'
+import { openSidebar } from './lib/shell-entries.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -648,9 +649,9 @@ async function main() {
     })
     await installProbe(page)
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
     )
-    await page.evaluate(() => document.querySelector('[data-testid="dock-tile-sessions"]').click())
+    await openSidebar(page)
     await waitFor('总览画出两行', () =>
       page.evaluate(
         ([a, b]) =>

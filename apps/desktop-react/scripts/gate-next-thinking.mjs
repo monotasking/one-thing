@@ -245,8 +245,8 @@ async function selectFamily(page, id) {
 
 async function openSettingsPage(page, id) {
   if (!(await hasTestId(page, 'settings-panel'))) {
-    await waitFor('Dock 上的「设置」瓦就位', () => hasTestId(page, 'dock-tile-settings'), 20_000)
-    await clickTestId(page, 'dock-tile-settings')
+    await waitFor('Dock 上的「设置」瓦就位', () => hasTestId(page, 'entry-settings'), 20_000)
+    await clickTestId(page, 'entry-settings')
     await waitFor('设置开了', () => hasTestId(page, 'settings-panel'), 10_000)
   }
   await clickTestId(page, `settings-nav-${id}`)
@@ -255,7 +255,7 @@ async function openSettingsPage(page, id) {
 
 async function closeSettings(page) {
   if (!(await hasTestId(page, 'settings-panel'))) return
-  await clickTestId(page, 'dock-tile-settings')
+  await clickTestId(page, 'entry-settings')
   await waitFor('设置收起', async () => !(await hasTestId(page, 'settings-panel')), 10_000)
 }
 

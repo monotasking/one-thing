@@ -3,9 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import { setDragPresentation, setDropFeedback, useDragSource } from '../ui/drag'
 import { useT } from '../i18n'
 import { announce } from '../ui/a11y/live-region'
-import { floatMinOfItem } from '../stage/items'
 import { useLiveTitleStore } from '../stage/live-title'
-import { panelIdOf } from '../stage/panel-ref'
 import { defaultFloatRect, floatRectForGrab, FALLBACK_VIEWPORT } from '../stage/transitions'
 import { dropRef } from './drop-commit'
 import { stickyDropTargetAt, targetRectOf } from './drop'
@@ -675,7 +673,7 @@ function feedbackOf(
      * 640、松手落出 800 —— 预示就不再是预示。 */
     const rect = floatRectForGrab(
       pointer,
-      defaultFloatRect(viewport, floatMinOfItem(panelIdOf(ref))),
+      defaultFloatRect(viewport),
       viewport,
     )
     return {

@@ -196,3 +196,26 @@
 .chrome [data-tab-renaming] [data-tab-close] {
   visibility: hidden;
 }
+
+.chrome[data-panel] {
+  --tab-soft-bar-h: var(--panel-header-h);
+  box-shadow: none;
+}
+
+.chrome[data-panel] .header,
+.lead {
+  padding-inline-start: var(--panel-header-lead);
+}
+
+.lead {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--tab-soft-bar-h);
+}
+
+.chrome[data-panel] .actions {
+  gap: var(--bw-3);
+  padding-inline: var(--bw-3) var(--tab-soft-inset);
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { FocusEvent as ReactFocusEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { useT } from '../../i18n'
 import { useSessionsList, useSessionsSource } from '../../data/sessions-source'
 import { hoverSessionRow, leaveSessionRow } from '../../data/chat-prefetch'
@@ -247,6 +247,12 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
     [],
   )
   const closeMenu = useCallback(() => setMenu(null), [])
+  const showRowOnKeyboardFocus = useCallback((e: ReactFocusEvent<HTMLDivElement>) => {
+    if (e.target === e.currentTarget && e.currentTarget.matches(':focus-visible')) useExposeStore.getState().focusGrid()
+  }, [])
+  const hideRowOnBlur = useCallback((e: ReactFocusEvent<HTMLDivElement>) => {
+    if (e.target === e.currentTarget) useExposeStore.setState({ focusVisible: false })
+  }, [])
   /*
    * 改名的两口。`commit` 走渲染层那只编排件(它收回形态、打那一发、没成播报);
    * `cancel` 只翻形态 —— 两口都**入参带 id 或不带**照旧是身份恒定的回调
@@ -405,7 +411,9 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
         className={s.tree}
         role="tree"
         tabIndex={0}
-        aria-label={t('item.sessions')}
+        onFocus={showRowOnKeyboardFocus}
+        onBlur={hideRowOnBlur}
+        aria-label={t('sidebar.label')}
         aria-activedescendant={activeId ? treeNodeDomId(activeId) : undefined}
         data-testid="expose-tree"
         onPointerOver={onTreePointerOver}
