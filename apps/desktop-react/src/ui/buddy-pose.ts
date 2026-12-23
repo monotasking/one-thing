@@ -1,11 +1,22 @@
-export type BuddyMood = 'look' | 'work'
+export type LivelyMood = 'look' | 'work' | 'call'
+export type RestingMood = 'fail' | 'rest' | 'done'
+export type BuddyMood = LivelyMood | RestingMood
 
 export interface BuddyPose {
   ring: string
   eyes: readonly [number, number]
   eyeY: number
   eyeHeight: number
+  lift: number
 }
+
+export const RESTING_EYES: Readonly<Record<RestingMood, string>> = {
+  fail: 'M22.8 29.8l6.4 6.4M29.2 29.8l-6.4 6.4M34.8 29.8l6.4 6.4M41.2 29.8l-6.4 6.4',
+  rest: 'M22.6 34.5h6.8M34.6 34.5h6.8',
+  done: 'M22.6 34.6q3.4 -5 6.8 0M34.6 34.6q3.4 -5 6.8 0',
+}
+
+export const isResting = (mood: BuddyMood): mood is RestingMood => mood in RESTING_EYES
 
 const CENTER_X = 32
 const CENTER_Y = 33
@@ -14,6 +25,9 @@ const EYE_GAP = 6
 const EYE_HEIGHT = 5.2
 const LOOK_CYCLE_S = 4.2
 const WORK_CYCLE_S = 2.6
+const CALL_CYCLE_S = 2.8
+const HOP_S = 0.36
+const HOP_HEIGHT = 7
 
 const smooth = (value: number): number => {
   const x = Math.min(1, Math.max(0, value))
@@ -35,6 +49,11 @@ function ringPath(seconds: number, tilt: number): string {
   return `${path}Z`
 }
 
+function hop(seconds: number): number {
+  const beat = (seconds % CALL_CYCLE_S) / HOP_S
+  return beat < 2 ? HOP_HEIGHT * Math.sin((beat % 1) * Math.PI) : 0
+}
+
 function gaze(seconds: number, mood: BuddyMood): { x: number; y: number; open: number } {
   if (mood === 'work') {
     return {
@@ -42,6 +61,9 @@ function gaze(seconds: number, mood: BuddyMood): { x: number; y: number; open: n
       y: 4.6,
       open: 0.72 - 0.6 * blinkAt(seconds % WORK_CYCLE_S, 2),
     }
+  }
+  if (mood === 'call') {
+    return { x: 0, y: -1, open: 1.25 - 1.1 * blinkAt(seconds % CALL_CYCLE_S, 1.9) }
   }
   const now = seconds % LOOK_CYCLE_S
   const aside = smooth((now - 1) / 0.25) - smooth((now - 2.4) / 0.25)
@@ -59,6 +81,7 @@ export function buddyPose(seconds: number, mood: BuddyMood): BuddyPose {
     eyes: [CENTER_X + x - EYE_GAP, CENTER_X + x + EYE_GAP],
     eyeY: CENTER_Y + y,
     eyeHeight: EYE_HEIGHT * open,
+    lift: mood === 'call' ? hop(seconds) : 0,
   }
 }
 

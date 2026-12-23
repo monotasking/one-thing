@@ -69,6 +69,8 @@ export const MIN_BUSY_MS = 250
 
 export const CARD_FLIP_MS = 180
 
+export const REQUEST_SWAP_GUARD_MS = 500
+
 export const SESSION_PREFETCH_HOVER_MS = 180
 
 export const DRAWER_MS = 80

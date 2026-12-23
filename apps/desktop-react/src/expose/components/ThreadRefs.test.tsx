@@ -27,28 +27,55 @@ function board(...rows: SidebarThreadRow[]) {
 }
 const draw = (...ordinals: number[]) => render(<ThreadRefs sessionId="proj" refs={ordinals.map(ref)} streaming={false} />)
 
-beforeEach(() => useProjectDrawerStore.setState({ bySession: {} }))
+const order = () => [...document.querySelectorAll('[data-testid^="thread-ref-s"]')].map((el) => el.getAttribute('data-testid')!.slice('thread-ref-'.length))
+const asking = () => [...document.querySelectorAll('[data-asking]')].map((el) => el.getAttribute('data-testid')!.slice('thread-ref-'.length))
+const clock = { ahead: 0 }
+const settle = () => {
+  clock.ahead += 1000
+}
+
+beforeEach(() => {
+  const real = performance.now.bind(performance)
+  clock.ahead = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => real() + clock.ahead)
+  useProjectDrawerStore.setState({ bySession: {} })
+})
 afterEach(() => {
+  vi.restoreAllMocks()
   holder.backend = undefined
   holder.threads = undefined
 })
 
 describe('ThreadRefs', () => {
-  it('进行中写它在做什么;做完就地换成结果,同一个节点', () => {
-    const set = board(row(1, { status: 'running', doing: { kind: 'tool', tool: 'bash', detail: 'npm test' } }))
+  it('进行中把命令说成人话;做完就地换成结果,同一个节点', () => {
+    const set = board(row(1, { status: 'running', doing: { kind: 'tool', tool: 'bash', detail: 'curl -s https://pi.dev/docs' } }))
     draw(1)
     const line = screen.getByTestId('thread-ref-s1')
-    expect(line.textContent).toMatch(/npm test/)
-    expect(line.textContent).toMatch(/进行中|Running/)
+    expect(line.textContent).toMatch(/(正在读取|Reading) pi\.dev$/)
     set(row(1, { status: 'completed', summary: '都过了。另附说明' }))
     expect(screen.getByTestId('thread-ref-s1')).toBe(line)
     expect(line.textContent).toMatch(/都过了。$/)
+  })
+
+  it('认不出的命令照原样写', () => {
+    board(row(1, { status: 'running', doing: { kind: 'tool', tool: 'bash', detail: 'python deploy.py' } }))
+    draw(1)
+    expect(screen.getByTestId('thread-ref-s1').textContent).toContain('python deploy.py')
+  })
+
+  it('请求翻成人话时,原文也在;认不出的只写原文', () => {
+    const set = board(row(1, { status: 'waiting-approval', wants: 'curl -s https://pi.dev/docs' }))
+    draw(1)
+    expect(screen.getByTestId('thread-ref-s1').textContent).toMatch(/pi\.dev.*curl -s https:\/\/pi\.dev\/docs/)
+    set(row(1, { status: 'waiting-approval', wants: 'python deploy.py' }))
+    expect(screen.getByTestId('thread-ref-s1').textContent!.match(/python deploy\.py/g)).toHaveLength(1)
   })
 
   it('点一行:抽屉翻到那个线程;受阻的「回复」也是', () => {
     board(row(1, { status: 'blocked', reason: '缺账号' }))
     draw(1)
     expect(screen.getByTestId('thread-ref-s1').textContent).toContain('缺账号')
+    settle()
     fireEvent.click(screen.getByTestId('thread-ref-reply-s1'))
     expect(useProjectDrawerStore.getState().bySession.proj).toMatchObject({ open: true, thread: 's1' })
     expect(screen.getByTestId('thread-ref-open-s1').getAttribute('aria-current')).toBe('true')
@@ -59,6 +86,7 @@ describe('ThreadRefs', () => {
     const answer = vi.fn(async () => ({ ok: true as const }))
     holder.threads = { answer }
     draw(1)
+    settle()
     fireEvent.click(screen.getByTestId('thread-ref-allow-s1'))
     expect(answer).toHaveBeenCalledWith('s1', '删除 a.ts', 'allow')
     expect((screen.getByTestId('thread-ref-allow-s1') as HTMLButtonElement).disabled).toBe(true)
@@ -72,19 +100,56 @@ describe('ThreadRefs', () => {
     const send = vi.fn(async () => ({ ok: true as const }))
     holder.threads = { send }
     draw(1)
+    settle()
     fireEvent.click(screen.getByTestId('thread-ref-retry-s1'))
     expect(send).toHaveBeenCalledWith('s1', expect.any(String))
     set(row(1, { status: 'running' }))
     await waitFor(() => expect(screen.queryByTestId('thread-ref-retry-s1')).toBeNull())
   })
 
-  it('一组:要你处理的不用展开就在;点头一行展开其余', () => {
-    board(row(1, { status: 'running' }), row(2, { status: 'blocked' }), row(3, { status: 'completed' }))
+  it('顺序固定:状态怎么变,行都不挪', () => {
+    const set = board(row(1, { status: 'completed' }), row(2, { status: 'running' }), row(3, { status: 'failed' }))
+    draw(3, 1, 2)
+    expect(order()).toEqual(['s1', 's2', 's3'])
+    set(row(1, { status: 'failed' }), row(2, { status: 'completed' }), row(3, { status: 'running' }))
+    expect(order()).toEqual(['s1', 's2', 's3'])
+  })
+
+  it('一次只展开一个请求:后来的抢不走,答完接着往下,点别的就换过去', () => {
+    const wants = { status: 'waiting-approval', wants: 'python a.py' } as const
+    const busy = { status: 'running' } as const
+    const set = board(row(1, busy), row(2, wants), row(3, wants))
     draw(1, 2, 3)
-    expect(screen.queryByTestId('thread-ref-s1')).toBeNull()
-    expect(screen.getByTestId('thread-ref-s2')).toBeTruthy()
+    expect(asking()).toEqual(['s2'])
+    set(row(1, wants), row(2, wants), row(3, wants))
+    expect(asking()).toEqual(['s2'])
+    set(row(1, wants), row(2, busy), row(3, wants))
+    expect(asking()).toEqual(['s3'])
+    fireEvent.click(screen.getByTestId('thread-ref-open-s1'))
+    expect(asking()).toEqual(['s1'])
+    expect(useProjectDrawerStore.getState().bySession.proj?.thread ?? null).toBeNull()
+  })
+
+  it('刚换上来的那一下点不动,过半秒才认', () => {
+    const wants = { status: 'waiting-approval', wants: 'python a.py' } as const
+    const set = board(row(1, wants), row(2, wants))
+    const answer = vi.fn(async () => ({ ok: true as const }))
+    holder.threads = { answer }
+    draw(1, 2)
+    set(row(1, { status: 'running' }), row(2, wants))
+    fireEvent.click(screen.getByTestId('thread-ref-allow-s2'))
+    expect(answer).not.toHaveBeenCalled()
+    settle()
+    fireEvent.click(screen.getByTestId('thread-ref-allow-s2'))
+    expect(answer).toHaveBeenCalledWith('s2', 'python a.py', 'allow')
+  })
+
+  it('五个起:队伍站着,要你处理的不用展开就在;点头一行露出其余', () => {
+    board(row(1, { status: 'running' }), row(2, { status: 'blocked' }), row(3, { status: 'completed' }), row(4, { status: 'idle' }), row(5, { status: 'running' }))
+    draw(1, 2, 3, 4, 5)
+    expect(document.querySelectorAll('[data-testid^="thread-squad-"]')).toHaveLength(5)
+    expect(order()).toEqual(['s2'])
     fireEvent.click(screen.getByTestId('thread-refs-head'))
-    expect(screen.getByTestId('thread-ref-s1')).toBeTruthy()
-    expect(screen.getByTestId('thread-ref-s3')).toBeTruthy()
+    expect(order()).toEqual(['s1', 's2', 's3', 's4', 's5'])
   })
 })

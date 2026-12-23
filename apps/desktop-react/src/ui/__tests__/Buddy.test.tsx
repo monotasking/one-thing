@@ -40,6 +40,25 @@ describe('Buddy', () => {
     advance(500)
     expect(faceOf(none.container)).toBe(rest)
   })
+
+  it('出错、停下、办完都不动,三张脸各不一样', () => {
+    const faces = (['fail', 'rest', 'done'] as const).map((mood) => {
+      const { container } = render(<Buddy mood={mood} />)
+      const before = faceOf(container)
+      advance(500)
+      expect(faceOf(container)).toBe(before)
+      return before
+    })
+    expect(new Set(faces).size).toBe(3)
+  })
+
+  it('神态换了,接着按新的动', () => {
+    const { container, rerender } = render(<Buddy mood="done" />)
+    rerender(<Buddy mood="work" />)
+    const before = faceOf(container)
+    advance(300)
+    expect(faceOf(container)).not.toBe(before)
+  })
 })
 
 describe('buddyPose', () => {
@@ -50,8 +69,16 @@ describe('buddyPose', () => {
     }
   })
 
+  it('叫你时跳两下就歇,别的神态脚不离地', () => {
+    const lifts = Array.from({ length: 280 }, (_, index) => buddyPose(index / 100, 'call').lift)
+    expect(Math.max(...lifts)).toBeGreaterThan(5)
+    expect(Math.max(...lifts.slice(75))).toBe(0)
+    expect(buddyPose(0.18, 'work').lift).toBe(0)
+  })
+
   it('眼睛高度始终为正,眨眼不会翻过去', () => {
     for (let at = 0; at < 20; at += 0.01) {
+      expect(buddyPose(at, 'call').eyeHeight).toBeGreaterThan(0)
       expect(buddyPose(at, 'look').eyeHeight).toBeGreaterThan(0)
       expect(buddyPose(at, 'work').eyeHeight).toBeGreaterThan(0)
     }

@@ -368,16 +368,16 @@ async function main() {
     await nextCall(record, 'session', 'send', { sessionId: project, text: groupText })
     const asking = await waitFor('要同意的那个线程自己露出来', async () => (await readProject(page))?.refs.find((r) => r.status === 'waiting-approval'), 20_000, 30)
     check(asking.text.includes('curl'), `不用展开就看得见它想做什么(${asking.text})`)
-    await clickVisible(page, '[data-testid="thread-refs-head"]')
-    const grouped = await waitFor('展开后四个线程都在', async () => {
+    const grouped = await waitFor('四个线程一行一个都在', async () => {
       const refs = (await readProject(page))?.refs ?? []
       return refs.length === 4 && refs.some((r) => r.status === 'running') && refs.some((r) => r.status === 'completed') ? refs : undefined
     }, 20_000, 30)
     check(new Set(grouped.map((r) => r.messageId)).size === 1 && grouped[0].messageId !== before && grouped.some((r) => r.id === threadC), '丙挪到最近写给它的那条消息底下,旧消息不留')
-    await delay(400)
+    check(grouped[0].id === threadC, `按开的先后排:先开的丙在最上(${grouped.map((r) => r.status).join(' / ')})`)
+    await delay(600)
     await shot(page, '04b-ref-group')
     const axeGroup = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="thread-refs"]').withTags(axeTags).analyze()
-    check(axeGroup.violations.length === 0, '展开的一组线程 axe 零违例', axeDetail(axeGroup))
+    check(axeGroup.violations.length === 0, '一组线程 axe 零违例', axeDetail(axeGroup))
     await clickVisible(page, `[data-testid="thread-ref-allow-${asking.id}"]`)
     await waitFor('点允许之后它不再等', async () => {
       const one = (await readProject(page))?.refs.find((r) => r.id === asking.id)
