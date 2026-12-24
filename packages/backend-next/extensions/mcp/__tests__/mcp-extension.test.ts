@@ -241,7 +241,7 @@ describe('mcp 扩展:连接与登记', () => {
 })
 
 describe('mcp 扩展:调用', () => {
-  it('run 转发 tools/call:text 块拼起来、别的块一句「<type> 块」;isError 与服务器抛错都是结果不 ok 带原因;chat 会话(没有工作目录)也能用;每次调用问人(mcp_call)', async () => {
+  it('run 转发 tools/call:text 块拼起来、别的块一句「<type> 块」(不是图片的图片块写明没交给模型);isError 与服务器抛错都是结果不 ok 带原因;chat 会话(没有工作目录)也能用;每次调用问人(mcp_call)', async () => {
     const fake = new FakeMcpServer([tool('echo'), tool('fail'), tool('boom')], async (name, args) => {
       if (name === 'echo') return { content: [{ type: 'text', text: `收到 ${String(args.text)}` }, { type: 'text', text: '第二块' }, { type: 'image', data: 'aGk=', mimeType: 'image/png' }] }
       if (name === 'fail') return { content: [{ type: 'text', text: '参数不对' }], isError: true }
@@ -267,11 +267,47 @@ describe('mcp 扩展:调用', () => {
     expect((await session.idle())?.outcome).toBe('completed')
     expect(fake.calls).toEqual([{ name: 'echo', args: { text: 'hi' } }, { name: 'fail', args: {} }, { name: 'boom', args: {} }])
     const [echo, fail, boom] = toolParts(session)
-    expect(echo).toEqual({ toolId: 'mcp__srv__echo', ok: true, text: '收到 hi\n第二块\nimage 块' })
+    expect(echo).toEqual({ toolId: 'mcp__srv__echo', ok: true, text: '收到 hi\n第二块\nimage 块(不是 PNG、JPEG、GIF、WebP 图片,没交给模型)' })
     expect(fail.ok).toBe(false)
     expect(fail.text).toContain('参数不对')
     expect(boom.ok).toBe(false)
     expect(boom.text).toContain('服务器里炸了')
+  })
+
+  it('图片块(和带图片 blob 的 resource 块)存成附图,文字里写「[图片 N]」;下一次请求的 tool_result 里带着图;文字超过 32KB 被截断时图还在;看不了图的模型拿到一句说明', async () => {
+    const png = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.from([0, 0, 0, 56, 0, 0, 0, 28]), Buffer.alloc(9), Buffer.from('IEND')])
+    const long = '树'.repeat(20_000)
+    const fake = new FakeMcpServer([tool('look')], async () => ({
+      content: [
+        { type: 'text', text: long },
+        { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
+        { type: 'resource', resource: { uri: 'shot://2', mimeType: 'image/png', blob: png.toString('base64') } },
+      ],
+    }))
+    const { w, mcp } = await open({ srv: fake })
+    await configure(w, [{ ...stdio('srv'), approval: 'auto' }])
+    await waitForCard(mcp, 'srv', (c) => c.status === 'connected')
+    const session = await w.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
+    await session.loadTools(['mcp:srv'])
+    w.fake.script([{ toolCalls: [{ id: 'c1', name: 'mcp__srv__look', args: {} }] }, { parts: [{ kind: 'text', text: '看到了' }] }])
+    await session.send({ text: '看一眼' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    const reply = session.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant')
+    const part = reply?.parts.find((p) => p.kind === 'tool')
+    const result = part?.kind === 'tool' ? part.result : undefined
+    expect(result !== undefined && 'text' in result ? result.media?.map((m) => [m.name, m.ref.mime]) : null).toEqual([['look 的图片 1', 'image/png'], ['look 的图片 2', 'image/png']])
+    expect(result !== undefined && 'text' in result ? result.fullBytes : null).toBeGreaterThan(32 * 1024)
+    const sent = w.fake.requests.at(-1)!.messages.flatMap((m) => m.content).find((p) => p.kind === 'tool_result')
+    expect(sent?.kind === 'tool_result' ? sent.media?.map((m) => [m.kind, m.mime, Buffer.from(m.data, 'base64').equals(png)]) : null).toEqual([['image', 'image/png', true], ['image', 'image/png', true]])
+    expect(sent?.kind === 'tool_result' ? sent.content.length : 0).toBeLessThan(long.length)
+
+    await session.configure({ set: { model: { providerId: 'fake', modelId: 'fake-1' } } })
+    w.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
+    await session.send({ text: '再说一句' })
+    await session.idle()
+    const again = w.fake.requests.at(-1)!.messages.flatMap((m) => m.content).find((p) => p.kind === 'tool_result')
+    expect(again?.kind === 'tool_result' ? again.media : 'none').toBeUndefined()
+    expect(again?.kind === 'tool_result' ? again.content : '').toContain('look 的图片 1')
   })
 
   it('工具名里不合法的字符换成 _、撞名加 _2;同一台服务器 list_changed 之后旧名字的 id 不变', async () => {

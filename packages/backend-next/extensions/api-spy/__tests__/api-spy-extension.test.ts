@@ -134,6 +134,7 @@ describe('抓包口:Anthropic Messages', () => {
           { role: 'user', content: [{ type: 'text', text: '看看仓库' }] },
           { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'bash', input: { command: 'ls' } }] },
           { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'README.md' }] },
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_2', content: [{ type: 'text', text: '截图' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }] }] },
         ],
       }),
     })
@@ -144,12 +145,13 @@ describe('抓包口:Anthropic Messages', () => {
     expect(body).toContain('event: message_stop')
 
     const listed = await spy().queries.captures({})
-    expect(listed.items[0]).toMatchObject({ protocol: 'anthropic-messages', stream: true, toolCount: 1, messageCount: 3 })
+    expect(listed.items[0]).toMatchObject({ protocol: 'anthropic-messages', stream: true, toolCount: 1, messageCount: 4 })
     const capture = await spy().queries.capture({ id: listed.items[0]!.id })
     expect(capture.system).toBe('先读代码再动手。')
     expect(capture.tools[0]?.name).toBe('bash')
     expect(capture.messages[1]?.blocks[0]).toMatchObject({ kind: 'tool_use', name: 'bash', id: 'toolu_1', json: { command: 'ls' } })
     expect(capture.messages[2]?.blocks[0]).toMatchObject({ kind: 'tool_result', id: 'toolu_1', text: 'README.md' })
+    expect(capture.messages[3]?.blocks[0]).toMatchObject({ kind: 'tool_result', id: 'toolu_2', text: '截图\n[图片 image/png]' })
     expect(capture.headers['anthropic-version']).toBe('2023-06-01')
     expect(Object.keys(capture.headers)).not.toContain('x-api-key')
   })

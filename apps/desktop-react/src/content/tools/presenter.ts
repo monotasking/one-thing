@@ -2,6 +2,8 @@ import type { BlockModel } from '../model/blocks'
 import type { ProjectedToolCall, ToolRowModel } from '../model/segments'
 import { baseToolRow } from './row'
 import { changesDiffBlock } from './presenters/edit'
+import { readImageBlock } from './presenters/read'
+import { toolOutputText } from './result'
 
 
 export type { ProjectedToolCall }
@@ -36,9 +38,13 @@ export const defaultToolPresenter: ToolPresenter = {
   row: (call) => baseToolRow(call),
   detail: (call) => {
     const diff = changesDiffBlock(call)
+    const image = readImageBlock(call)
+    const said = image ? toolOutputText(call) : undefined
     const output = objectOutputOf(call.result)
     const body: BlockModel[] =
-      output === undefined
+      image
+        ? [image, ...(said ? [{ kind: 'code', lang: null, source: said, closed: true } as const] : [])]
+        : output === undefined
         ? [{ kind: 'source-fallback', reason: 'tool-default', source: stringifyToolPayload(call) }]
         : output === ''
           ? []

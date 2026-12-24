@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { COMPACTED_MESSAGE_ID_PREFIX } from '@onething/contract/stages'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { clampMaxTokens, DEFAULT_MAX_OUTPUT_TOKENS, historyCompactExtension } from '../history-compact-extension.js'
-import { isSummary, splitTurns } from '../history-compact-turns.js'
+import { isSummary, messageText, splitTurns } from '../history-compact-turns.js'
 
 const SCENARIO_TIMEOUT_MS = 20_000
 
@@ -143,5 +143,11 @@ describe('上下文压缩扩展', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(isSummary(user(`${COMPACTED_MESSAGE_ID_PREFIX}7`, ''))).toBe(true)
     expect(isSummary(user('m1', '[此前对话的摘要]\nS1'))).toBe(false)
     expect(isSummary({ id: `${COMPACTED_MESSAGE_ID_PREFIX}7`, role: 'system', content: [] })).toBe(false)
+  })
+
+  it('转录里工具结果带的图写成「[附件 名字]」,不把图片数据写进摘要请求', () => {
+    const media = { kind: 'image' as const, mime: 'image/png', name: 'look 的图片 1', data: 'iVBORw0KGgo=' }
+    const text = messageText({ id: 'm1', role: 'user', content: [{ kind: 'tool_result', toolUseId: 't1', content: '树', isError: false, media: [media] }] })
+    expect(text).toBe('[工具结果 t1]\n树\n[附件 look 的图片 1]')
   })
 })

@@ -16,7 +16,7 @@ function partText(part: ModelContentPart): string {
     case 'image':
     case 'document': return attachmentLabel(part.name)
     case 'tool_use': return `[调用 ${part.name} ${JSON.stringify(part.input ?? {})}]`
-    case 'tool_result': return `[${part.isError ? '工具出错' : '工具结果'} ${part.toolUseId}]\n${part.content}`
+    case 'tool_result': return [`[${part.isError ? '工具出错' : '工具结果'} ${part.toolUseId}]`, part.content, ...(part.media ?? []).map((media) => attachmentLabel(media.name))].join('\n')
   }
 }
 

@@ -900,7 +900,8 @@ function shapedResult(part: ToolPart, result: ToolResult, extras: ViewExtras): u
     const body = extras.blobs?.get(ref.hash)
     if (body && 'text' in body) return withFacts(part.toolId, body.text)
     if (body && 'base64' in body && body.mime?.startsWith('image/')) {
-      return { content: [{ type: 'image', data: body.base64, mimeType: body.mime }] }
+      const said = 'text' in result && typeof result.text === 'string' && result.text !== '' ? [{ type: 'text', text: result.text }] : []
+      return { content: [...said, { type: 'image', data: body.base64, mimeType: body.mime }] }
     }
     return deferredResult(part.id, ref.bytes, ref.hash)
   }

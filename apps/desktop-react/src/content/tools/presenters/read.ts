@@ -47,7 +47,7 @@ export const readPresenter: ToolPresenter = {
   },
 }
 
-function readImageBlock(call: ProjectedToolCall): BlockModel | undefined {
+export function readImageBlock(call: ProjectedToolCall): BlockModel | undefined {
   const attachment = imageAttachmentOf(call.result)
   const mimeType = attachment?.mimeType ?? detailString(call, 'mimeType')
   if (!attachment && !mimeType?.startsWith('image/')) return undefined

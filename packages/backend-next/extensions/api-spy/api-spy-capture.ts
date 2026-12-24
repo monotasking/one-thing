@@ -309,7 +309,15 @@ function contentText(content: unknown): string {
 function blockText(block: unknown): string {
   if (typeof block === 'string') return clip(block)
   if (isRecord(block) && typeof block.text === 'string') return clip(block.text)
+  if (isRecord(block) && (block.type === 'image' || block.type === 'input_image')) return `[图片 ${imageMediaOf(block)}]`
   return ''
+}
+
+function imageMediaOf(block: Record<string, unknown>): string {
+  const source = isRecord(block.source) ? block.source : block
+  if (typeof source.media_type === 'string') return source.media_type
+  const url = typeof block.image_url === 'string' ? block.image_url : ''
+  return /^data:([^;,]+)/.exec(url)?.[1] ?? 'image'
 }
 
 function textBlock(text: string): ApiSpyBlock {

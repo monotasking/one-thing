@@ -7,6 +7,7 @@ import { parseCompactMarker } from '../../content/compact/marker'
 import { bashPresenter } from '../../content/tools/presenters/bash'
 import { editPresenter } from '../../content/tools/presenters/edit'
 import { readPresenter } from '../../content/tools/presenters/read'
+import { defaultToolPresenter } from '../../content/tools/presenter'
 import { toolResultReference } from '../../content/tools/result'
 import { formatBytes } from '../../format/quantity'
 import { t } from '../../i18n'
@@ -293,6 +294,20 @@ describe('folded-view:工具卡(笔 6a)', () => {
       kind: 'diff', file: 'src/a.ts', source: ' a\n-b\n+B\n+B2\n c', stat: { add: 2, del: 1 },
       hunks: [{ lines: [{ kind: 'ctx', text: 'a' }, { kind: 'del', text: 'b' }, { kind: 'add', text: 'B' }, { kind: 'add', text: 'B2' }, { kind: 'ctx', text: 'c' }] }],
     }])
+  })
+
+  it('别的工具(如 MCP)的结果带图又带字:取到图后抽屉先画图、再画那段字,不再把整份结果当 JSON 摊开', () => {
+    const ref = { hash: 'e'.repeat(64), bytes: 40_000, mime: 'image/png' }
+    const session = build(
+      call(5, 'shot', 'mcp__cu__look', { app: 'Notes' }),
+      result(6, 'shot', { result: { text: '窗口 备忘录\n[图片 1]', media: [{ name: 'look 的图片 1', ref }] }, ok: true, decision: 'allow' }),
+      ended(7),
+    )
+    const after = callsById(foldedView(session, [], { blobs: new Map([[ref.hash, { base64: 'QUJD', mime: 'image/png' }]]) }))
+    expect(defaultToolPresenter.detail(after.get('shot')!)).toEqual([
+      { kind: 'image', ref: { kind: 'url', url: 'data:image/png;base64,QUJD' }, alt: '' },
+      { kind: 'code', lang: null, source: '窗口 备忘录\n[图片 1]', closed: true },
+    ])
   })
 
   it('结果截过(fullBytes):引用带前 200 字的开头与全文字节数;全文到手是全文,完整输出已清掉(cleared)是截过的那份加一句「完整输出只在对话进行中保留」', () => {
