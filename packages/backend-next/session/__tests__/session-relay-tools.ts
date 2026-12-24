@@ -16,7 +16,6 @@ class RelaySendTool extends Tool<{ readonly to: string; readonly text: string }>
   readonly id = 'relay_send'
   readonly description = '往另一个会话发一句话'
   readonly inputSchema = { type: 'object', properties: { to: { type: 'string' }, text: { type: 'string' } }, required: ['to', 'text'] }
-  readonly effects: readonly string[] = []
   constructor(private readonly api: ExtensionApi) { super() }
   parse(args: unknown): { to: string; text: string } { return { to: this.requireString(args, 'to'), text: this.requireString(args, 'text') } }
   async run(args: { to: string; text: string }): Promise<ToolResultData> {
@@ -28,7 +27,6 @@ class RelayOpenTool extends Tool<{ readonly title: string; readonly text: string
   readonly id = 'relay_open'
   readonly description = '开一个 chat 子会话并发第一句话'
   readonly inputSchema = { type: 'object', properties: { title: { type: 'string' }, text: { type: 'string' } }, required: ['title', 'text'] }
-  readonly effects: readonly string[] = []
   constructor(private readonly api: ExtensionApi) { super() }
   parse(args: unknown): { title: string; text: string } { return { title: this.requireString(args, 'title'), text: this.requireString(args, 'text') } }
   async run(args: { title: string; text: string }): Promise<ToolResultData> {
@@ -42,7 +40,6 @@ class RelayLaterTool extends Tool<{ readonly to: string; readonly text: string }
   readonly id = 'relay_later'
   readonly description = '工具返回之后再往另一个会话发一句话'
   readonly inputSchema = { type: 'object', properties: { to: { type: 'string' }, text: { type: 'string' } }, required: ['to', 'text'] }
-  readonly effects: readonly string[] = []
   constructor(private readonly api: ExtensionApi, private readonly later: Promise<unknown>[]) { super() }
   parse(args: unknown): { to: string; text: string } { return { to: this.requireString(args, 'to'), text: this.requireString(args, 'text') } }
   run(args: { to: string; text: string }): Promise<ToolResultData> {
@@ -55,7 +52,6 @@ class RelayNotifyTool extends Tool<{ readonly to: string; readonly text: string 
   readonly id = 'relay_notify'
   readonly description = '往另一个会话推一条状态通知'
   readonly inputSchema = { type: 'object', properties: { to: { type: 'string' }, text: { type: 'string' } }, required: ['to', 'text'] }
-  readonly effects: readonly string[] = []
   constructor(private readonly api: ExtensionApi) { super() }
   parse(args: unknown): { to: string; text: string } { return { to: this.requireString(args, 'to'), text: this.requireString(args, 'text') } }
   async run(args: { to: string; text: string }): Promise<ToolResultData> {
@@ -68,7 +64,6 @@ class RelayWaitTool extends Tool<Record<string, never>> {
   readonly id = 'relay_wait'
   readonly description = '等测试开闸'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
   constructor(private readonly gate: RelayExports['gate']) { super() }
   parse(): Record<string, never> { return {} }
   async run(): Promise<ToolResultData> {
@@ -82,9 +77,11 @@ class RelayDangerTool extends Tool<Record<string, never>> {
   readonly id = 'relay_danger'
   readonly description = '要人放行才跑'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = ['danger']
   parse(): Record<string, never> { return {} }
-  run(_args: Record<string, never>, _ctx: ToolContext): Promise<ToolResultData> { return Promise.resolve({ text: '危险的事做了' }) }
+  async run(_args: Record<string, never>, ctx: ToolContext): Promise<ToolResultData> {
+    await ctx.sys.ask({ kind: 'danger', title: 'relay_danger {}' })
+    return { text: '危险的事做了' }
+  }
 }
 
 export const relayExtension = defineExtension({

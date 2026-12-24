@@ -13,7 +13,6 @@ class ManualTool extends Tool<Record<string, never>> {
   readonly id = 'manual'
   readonly description = '回一整本手册'
   readonly inputSchema = { type: 'object', properties: {} }
-  readonly effects: readonly string[] = []
   parse(): Record<string, never> { return {} }
   run(): Promise<{ text: string }> { return Promise.resolve({ text: manual }) }
 }

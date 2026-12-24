@@ -20,7 +20,7 @@ import { resolveAttachments, resolveIoOf } from './session-attachment-resolve.js
 import { attachmentInputsOf, prepareAttachments, rejectUnsupportedByModel, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
 import { changedBlocks } from './session-context-update.js'
 import type { SessionSettings, SettingsChange } from './session-settings.js'
-import { SessionTaskState, identityOf, stableJson, type ThinkingOf } from './session-task.js'
+import { SessionTaskState, identityOf, stableJson, yoloOf, type ThinkingOf } from './session-task.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
@@ -258,7 +258,7 @@ export class Session {
   }
 
   private yolo(): boolean {
-    return this.projectYolo() ?? ownYolo(this.state.meta)
+    return yoloOf(this.state.meta, this.projectYolo()).value
   }
 
   async loadTools(names: readonly string[]): Promise<{ loadedTools: readonly string[] }> {

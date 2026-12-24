@@ -1,4 +1,5 @@
 import type { ToolResultData } from '@onething/contract/stages'
+import { TOUCHES_NOTHING, type ToolTouches } from '../toolkit-touches.js'
 import { Tool, type ToolContext } from '../toolkit-tool.js'
 
 const CALL_NAME = /^#?(\d+)$/
@@ -11,7 +12,6 @@ export class StopTool extends Tool<StopArgs> {
   readonly id = 'stop'
   readonly textFile = 'toolkit/tools/toolkit-tool-stop.md'
   readonly inputSchema = { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }
-  readonly effects: readonly string[] = []
 
   parse(args: unknown): StopArgs {
     const id = this.requireString(args, 'id').trim()
@@ -20,11 +20,11 @@ export class StopTool extends Tool<StopArgs> {
     return { number: Number(match[1]) }
   }
 
-  override touches(): Promise<readonly string[]> {
-    return Promise.resolve([])
+  override touches(): Promise<ToolTouches> {
+    return Promise.resolve(TOUCHES_NOTHING)
   }
 
-  override askTitle(args: StopArgs): string {
+  override callLabel(args: StopArgs): string {
     return `stop #${args.number}`
   }
 

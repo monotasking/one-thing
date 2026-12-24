@@ -19,7 +19,6 @@ async function textsWith(files: Record<string, string>): Promise<ExtensionTexts>
 class WordsTool extends Tool {
   readonly id = 'words_probe'
   readonly inputSchema = { type: 'object', properties: { path: { type: 'string' }, limit: { type: 'integer' } }, required: ['path'] }
-  readonly effects: readonly string[] = []
   constructor(readonly textFile: string | null, readonly textValues: TextValues = {}, readonly description: string | null = null, readonly tier: 'resident' | 'on-demand' = 'resident') { super() }
   parse(args: unknown): unknown { return args }
   run(): Promise<ToolResultData> { return Promise.resolve({ text: '' }) }

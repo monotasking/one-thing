@@ -398,7 +398,7 @@ describe('mcp 扩展:服务器反过来问人(elicitation)', () => {
     return { text: toolParts(session)[0]?.text, asked }
   }
 
-  it('空表单:经这次在飞调用的 askPermission 问人,卡的标题是服务器那句原话、效果 mcp_consent;放行答 accept', async () => {
+  it('空表单:经这次在飞调用的 ctx.sys.ask 问人,卡的标题是服务器那句原话、效果 mcp_consent;放行答 accept', async () => {
     const { text, asked } = await callAsk(askingServer({ type: 'object', properties: {} }), ['allow', 'allow'])
     expect(asked[1]).toEqual({ title: '允许操作计算器吗?', effects: ['mcp_consent'] })
     expect(text).toBe('accept')
@@ -455,10 +455,10 @@ describe('mcp 扩展:服务器反过来问人(elicitation)', () => {
     expect(logs.filter((row) => row.msg === 'mcp elicitation declined')).toEqual([expect.objectContaining({ level: 'warn', serverId: 'srv', reason: 'no-in-flight-call' })])
   })
 
-  it('URL 模式与带字段的表单:不问人(askPermission 不被调)、答 decline、各记一行 info 带原因码', async () => {
+  it('URL 模式与带字段的表单:不问人(ctx.sys.ask 不被调)、答 decline、各记一行 info 带原因码', async () => {
     const lines: Array<Record<string, unknown>> = []
     const log = createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) })
-    const inFlight = { askPermission: () => { throw new Error('不该问人') }, sessionId: 's1' } as unknown as ToolContext
+    const inFlight = { sys: { ask: () => { throw new Error('不该问人') } }, sessionId: 's1' } as unknown as ToolContext
     expect(await answerMcpElicitation({ serverId: 'srv', params: { mode: 'url', message: '去浏览器登录', url: 'https://example.invalid/login', elicitationId: 'e1' }, inFlight, log })).toEqual({ action: 'decline' })
     expect(await answerMcpElicitation({ serverId: 'srv', params: { message: '填名字', requestedSchema: { type: 'object', properties: { name: { type: 'string' } } } }, inFlight, log })).toEqual({ action: 'decline' })
     expect(lines.map((row) => [row.level, row.reason])).toEqual([['info', 'url-mode'], ['info', 'form-fields']])
@@ -493,9 +493,9 @@ describe('mcp 扩展:环境块文案', () => {
 })
 
 describe('McpTool 与工具 id', () => {
-  it('tier on-demand、效果 mcp_call、不限工作目录、没有用法段', () => {
+  it('tier on-demand、没有用法段', () => {
     const mcpTool = new McpTool({ id: 'mcp__s__x', remoteName: 'x', description: 'd', inputSchema: { type: 'object' } }, { call: () => Promise.resolve({ text: '' }), approval: () => 'ask', approveAutomatically: () => Promise.resolve() })
-    expect([mcpTool.tier, mcpTool.effects, mcpTool.refusal(null), mcpTool.usage]).toEqual(['on-demand', ['mcp_call'], null, undefined])
+    expect([mcpTool.tier, mcpTool.usage]).toEqual(['on-demand', undefined])
     expect(mcpTool.parse(undefined)).toEqual({})
     expect(() => mcpTool.parse([1])).toThrow('参数要是一个 JSON 对象')
   })

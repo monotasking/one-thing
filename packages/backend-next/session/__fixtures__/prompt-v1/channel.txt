@@ -195,6 +195,5 @@ Search the web and return candidate sources (title, URL, snippet). Use web_fetch
 ══ 环境块(挂在下一条用户消息前面) ══
 
 <system-reminder>
-names: #微信 WeChat chat with "小明" (the user reads you here) (write)
 date: 2026-01-15
 </system-reminder>

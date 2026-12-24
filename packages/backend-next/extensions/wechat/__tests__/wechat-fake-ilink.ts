@@ -48,8 +48,16 @@ export interface FakeIlinkMessage {
   readonly item_list?: ReadonlyArray<{ readonly type: number; readonly text_item?: { readonly text: string } }>
 }
 
+export interface FakeIlinkTyping {
+  readonly to: string
+  readonly ticket: string
+  readonly status: number
+}
+
 export interface FakeIlink {
   readonly base: string
+  readonly typings: FakeIlinkTyping[]
+  typingRets(rets: readonly number[]): void
   readonly requests: FakeIlinkRequest[]
   readonly sent: FakeIlinkSent[]
   readonly uploads: FakeIlinkUpload[]
@@ -98,6 +106,8 @@ export async function startFakeIlink(): Promise<FakeIlink> {
   const sent: FakeIlinkSent[] = []
   const uploads: FakeIlinkUpload[] = []
   const clientIds: string[] = []
+  const typings: FakeIlinkTyping[] = []
+  const typingRets: number[] = []
   const batches: Array<readonly FakeIlinkMessage[]> = []
   const rets: number[] = []
   const cdn: number[] = []
@@ -194,6 +204,12 @@ export async function startFakeIlink(): Promise<FakeIlink> {
         : { upload_param: uploadParam })
     }
     if (url.pathname === '/ilink/bot/sendmessage') return send(body, res)
+    if (url.pathname === '/ilink/bot/getconfig') return json(res, { ret: 0, typing_ticket: `ticket-${String(body?.ilink_user_id)}` })
+    if (url.pathname === '/ilink/bot/sendtyping') {
+      const ret = typingRets.shift() ?? 0
+      if (ret === 0) typings.push({ to: String(body?.ilink_user_id), ticket: String(body?.typing_ticket), status: Number(body?.status) })
+      return json(res, { ret })
+    }
     res.writeHead(404)
     res.end()
   }
@@ -211,6 +227,8 @@ export async function startFakeIlink(): Promise<FakeIlink> {
     sent,
     uploads,
     clientIds,
+    typings,
+    typingRets: (next) => { typingRets.push(...next) },
     count: (path) => requests.filter((request) => request.path === path).length,
     confirm: (fields = {}) => {
       state.status = { status: 'confirmed', bot_token: FAKE_BOT_TOKEN, baseurl: state.base, ilink_bot_id: 'bot-1@im.bot', ilink_user_id: FAKE_OWNER_ID, ...fields }

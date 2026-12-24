@@ -170,7 +170,7 @@ function settled<Value>(own: Value | undefined, preset: SettingPreset<Value> | u
   return preset === undefined ? fallback : { value: preset.value, source: preset.from, note: null }
 }
 
-function yoloOf(meta: FoldedMeta, projectYolo: boolean | null): Resolved<boolean> {
+export function yoloOf(meta: FoldedMeta, projectYolo: boolean | null): Resolved<boolean> {
   if (projectYolo !== null) return { value: projectYolo, source: SOURCES.parent, note: null }
   const by = meta.settings.yolo?.by
   return { value: ownYolo(meta), source: by === undefined ? SOURCES.default : by === 'user' ? SOURCES.own : SOURCES['creation-default'], note: null }

@@ -1,10 +1,10 @@
-import { createReadStream, promises as fs } from 'node:fs'
-import { createInterface } from 'node:readline'
 import type { ToolResultData } from '@onething/contract/stages'
 import { FILE_LINES_DEFAULT_LIMIT } from '@onething/backend-next/handle'
 import { FileTool } from '../toolkit-file-tool.js'
 import { TOOL_RESULT_INLINE_LIMIT_BYTES } from '../toolkit-clip.js'
-import type { TableQuestion, ToolContext } from '../toolkit-tool.js'
+import type { OpenedFile } from '../toolkit-opened-file.js'
+import { TOUCHES_NOTHING, type ToolTouches } from '../toolkit-touches.js'
+import type { ToolContext } from '../toolkit-tool.js'
 
 export const READ_DEFAULT_LIMIT_LINES = FILE_LINES_DEFAULT_LIMIT
 export const READ_MAX_LINE_CHARS = 2000
@@ -34,7 +34,6 @@ export class ReadTool extends FileTool<ReadArgs> {
   readonly textFile = 'toolkit/tools/toolkit-tool-read.md'
   readonly textValues = { defaultLimit: READ_DEFAULT_LIMIT_LINES, pageKb: READ_OUTPUT_LIMIT_BYTES / 1024, maxLineChars: READ_MAX_LINE_CHARS }
   readonly inputSchema = { type: 'object', properties: { path: { type: 'string' }, offset: { type: 'integer' }, limit: { type: 'integer' } }, required: ['path'] }
-  readonly effects = ['fs_read']
   protected readonly access = 'read'
 
   parse(args: unknown): ReadArgs {
@@ -51,27 +50,24 @@ export class ReadTool extends FileTool<ReadArgs> {
     }
   }
 
-  override async touches(args: ReadArgs, ctx: Pick<ToolContext, 'workdir'>): Promise<readonly string[]> {
-    return args.handle === null ? super.touches(args, ctx) : []
-  }
-
-  override async insideTable(args: ReadArgs, question: TableQuestion): Promise<boolean> {
-    return args.handle === null ? super.insideTable(args, question) : true
+  override async touches(args: ReadArgs, ctx: Pick<ToolContext, 'workdir'>): Promise<ToolTouches> {
+    return args.handle === null ? super.touches(args, ctx) : TOUCHES_NOTHING
   }
 
   async run(args: ReadArgs, ctx: ToolContext): Promise<ToolResultData> {
     if (args.handle !== null) return this.readHandle(args.handle, args, ctx)
-    const absolute = this.resolve(ctx.workdir, args.path)
-    const stat = await fs.stat(absolute).catch(async (err: unknown) => {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT' && await ctx.outputs.owns(absolute)) return null
+    const file = await ctx.sys.open(args.path, 'read')
+    const facts = await file.facts().catch(async (err: unknown) => {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT' && await ctx.outputs.owns(file.path)) return null
       throw err
     })
-    if (stat === null) return { text: ctx.text('result removed', { path: args.path }) }
-    await ctx.outputs.markRead(absolute)
-    if (stat.isDirectory()) return { text: ctx.text('result directory', { path: args.path }) }
-    if (await looksBinary(absolute)) return { text: ctx.text('result binary', { path: args.path, bytes: stat.size }) }
+    if (facts === null) return { text: ctx.text('result removed', { path: args.path }) }
+    await ctx.outputs.markRead(file.path)
+    if (facts.isDirectory) return { text: ctx.text('result directory', { path: args.path }) }
+    const head = await file.head(BINARY_SNIFF_BYTES)
+    if (head.includes(0)) return { text: ctx.text('result binary', { path: args.path, bytes: facts.size }) }
     const truncated = (raw: string): string => `${raw.slice(0, READ_MAX_LINE_CHARS)}${ctx.text('result line-truncated', { chars: raw.length })}`
-    const page = await readPage(absolute, args.offset, args.limit, truncated)
+    const page = await readPage(file, args.offset, args.limit, truncated)
     if (page.lines.length === 0) return { text: page.totalSeen === 0 ? ctx.text('result empty', { path: args.path }) : ctx.text('result beyond', { path: args.path, lines: page.totalSeen, offset: args.offset }) }
     const last = args.offset + page.lines.length - 1
     const width = String(last).length
@@ -104,42 +100,24 @@ export class ReadTool extends FileTool<ReadArgs> {
   }
 }
 
-async function readPage(file: string, offset: number, limit: number, truncated: (raw: string) => string): Promise<ReadPage> {
-  const stream = createReadStream(file, { encoding: 'utf8' })
-  const reader = createInterface({ input: stream, crlfDelay: Infinity })
+async function readPage(file: OpenedFile, offset: number, limit: number, truncated: (raw: string) => string): Promise<ReadPage> {
   const lines: string[] = []
   const lineNumberWidthAtMost = String(offset + limit - 1).length
   let seen = 0
   let bytes = 0
   let reachedEnd = true
-  try {
-    for await (const raw of reader) {
-      seen++
-      if (seen < offset) continue
-      const line = raw.length > READ_MAX_LINE_CHARS ? truncated(raw) : raw
-      bytes += lineNumberWidthAtMost + 1 + Buffer.byteLength(line, 'utf8') + 1
-      if (lines.length >= limit || (lines.length > 0 && bytes > READ_NUMBERED_LINES_BUDGET_BYTES)) {
-        reachedEnd = false
-        break
-      }
-      lines.push(line)
+  for await (const raw of file.lines()) {
+    seen++
+    if (seen < offset) continue
+    const line = raw.length > READ_MAX_LINE_CHARS ? truncated(raw) : raw
+    bytes += lineNumberWidthAtMost + 1 + Buffer.byteLength(line, 'utf8') + 1
+    if (lines.length >= limit || (lines.length > 0 && bytes > READ_NUMBERED_LINES_BUDGET_BYTES)) {
+      reachedEnd = false
+      break
     }
-  } finally {
-    reader.close()
-    stream.destroy()
+    lines.push(line)
   }
   return { lines, reachedEnd, totalSeen: seen }
-}
-
-async function looksBinary(file: string): Promise<boolean> {
-  const handle = await fs.open(file, 'r')
-  try {
-    const buffer = Buffer.alloc(BINARY_SNIFF_BYTES)
-    const { bytesRead } = await handle.read(buffer, 0, BINARY_SNIFF_BYTES, 0)
-    return buffer.subarray(0, bytesRead).includes(0)
-  } finally {
-    await handle.close()
-  }
 }
 
 export const readTool = new ReadTool()

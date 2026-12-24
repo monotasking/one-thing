@@ -14,7 +14,6 @@ export interface CapabilityManifest {
   readonly id: string
   readonly surface: CapabilitySurface
   readonly usageUnit: CapabilityUsageUnit
-  readonly effects: readonly string[]
 }
 
 export type CapabilityCredential =

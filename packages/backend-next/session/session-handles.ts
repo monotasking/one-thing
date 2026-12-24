@@ -82,7 +82,7 @@ export function sessionHandles(deps: SessionHandleDeps): HandleAccess {
         return say('own-files', { count: files.length })
       }
       const named = deps.sources.namesOf(deps.identity()).find((entry) => entry.name === name)
-      if (named === undefined) throw new Error(say(/^\d+$/.test(name) ? 'number-not-writable' : 'unknown', { known: knownNames(deps.sources, deps.identity) }))
+      if (named === undefined) throw new Error(deps.sources.unavailable(deps.identity(), name) ?? say(/^\d+$/.test(name) ? 'number-not-writable' : 'unknown', { known: knownNames(deps.sources, deps.identity) }))
       const source = deps.sources.get(named.source.kind)
       if (!named.write || source?.write === undefined) throw new Error(say('read-only'))
       const accepted = input.gift === null || source.takesGift === true ? input : { ...input, files: [...input.files, await giftFile(input.gift)], gift: null }
@@ -107,7 +107,7 @@ async function partOf({ row, source }: FoundHandle, range: HandleRange | null, s
 
 async function giftFile(gift: HandleGift): Promise<NoticeAttachment> {
   const name = gift.label.replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, GIFT_FILE_NAME_CHARS)
-  return { ...(await deliverableFile({ workdir: null }, gift.file)), name: `${name}.txt`, mime: 'text/plain' }
+  return { ...(await deliverableFile(gift.file, gift.file)), name: `${name}.txt`, mime: 'text/plain' }
 }
 
 function knownNames(sources: HandleSources, identity: () => TaskIdentity): string {

@@ -1,8 +1,8 @@
 import type { ToolResultData } from '@onething/contract/stages'
-import { Tool, type AlwaysOption, type TableQuestion, type ToolContext } from '@onething/backend-next/extension'
+import { Tool, type ToolContext } from '@onething/backend-next/extension'
 import type { McpApproval } from './mcp-settings.js'
 
-export const MCP_CALL_EFFECT = 'mcp_call'
+export const MCP_CALL_ACTION = 'mcp_call'
 
 export const MCP_ALWAYS_LABEL = '这台以后自动'
 
@@ -23,7 +23,6 @@ export interface McpToolDefinition {
 
 export class McpTool extends Tool<Record<string, unknown>> {
   readonly tier = 'on-demand'
-  readonly effects: readonly string[] = [MCP_CALL_EFFECT]
   readonly id: string
   readonly remoteName: string
   readonly description: string
@@ -43,15 +42,10 @@ export class McpTool extends Tool<Record<string, unknown>> {
     return args as Record<string, unknown>
   }
 
-  insideTable(args: Record<string, unknown>, question: TableQuestion): Promise<boolean> {
-    return this.server.approval() === 'auto' ? Promise.resolve(true) : super.insideTable(args, question)
-  }
-
-  alwaysOption(): Promise<AlwaysOption> {
-    return Promise.resolve({ label: MCP_ALWAYS_LABEL, remember: () => this.server.approveAutomatically() })
-  }
-
-  run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResultData> {
+  async run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResultData> {
+    if (this.server.approval() !== 'auto') {
+      await ctx.sys.ask({ kind: MCP_CALL_ACTION, title: this.callLabel(args, args), always: { label: MCP_ALWAYS_LABEL, remember: () => this.server.approveAutomatically() } })
+    }
     return this.server.call(this.remoteName, args, ctx)
   }
 }

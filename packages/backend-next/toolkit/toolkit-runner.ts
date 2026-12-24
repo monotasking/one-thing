@@ -14,9 +14,12 @@ import { runInToolCall } from './toolkit-call-scope.js'
 import { clipToFile } from './toolkit-clip.js'
 import { deliverableFile } from './toolkit-deliver.js'
 import { OUTPUT_HANDLE_KIND, type ToolOutputs } from './toolkit-outputs.js'
-import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
+import { ToolDeniedError, ToolGate, ToolRefusedError } from './toolkit-gate.js'
+import { planExecution } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
-import { ToolArgsError, type AlwaysOption, type TableQuestion, type Tool, type ToolContext } from './toolkit-tool.js'
+import { ToolArgsError, type Tool, type ToolContext } from './toolkit-tool.js'
+import type { ToolTouches } from './toolkit-touches.js'
+import type { ShellPlace } from './tools/toolkit-tool-bash-terminal.js'
 import { toolResultText, toolSpec, toolWords } from './toolkit-tool-words.js'
 import { LoadTool } from './tools/toolkit-tool-load.js'
 
@@ -70,7 +73,13 @@ interface PreparedCall {
   readonly tool: Tool
   readonly texts: ExtensionTexts | null
   readonly args: unknown
-  readonly footprint: ToolFootprint
+  readonly touches: ToolTouches
+}
+
+interface RanTool {
+  readonly result: ToolResultData
+  readonly ok: boolean
+  readonly decision: PermissionDecision | null
 }
 
 export interface ToolkitOptions {
@@ -83,7 +92,7 @@ export interface ToolkitOptions {
   readonly clock: Clock
   readonly signals: SignalBus
   readonly outputs: ToolOutputs
-  readonly processGroups: ToolContext['processGroups']
+  readonly processGroups: ShellPlace['processGroups']
   readonly calls: DetachedCalls
 }
 
@@ -188,7 +197,7 @@ export class Toolkit {
     const prepared = await this.prepare(calls, context, recorder)
     if (prepared.length === 0) return
     const table = await this.options.permissions.tableFor(context.workdir, [this.options.outputs.dirOf(context.sessionId)])
-    const plan = planExecution(prepared.map((item) => item.footprint))
+    const plan = planExecution(prepared.map((item) => item.touches))
     const finished: Promise<void>[] = []
     prepared.forEach((item, index) => {
       finished.push(Promise.all(plan[index].map((earlier) => finished[earlier])).then(() => this.execute(item, context, table, recorder)))
@@ -210,13 +219,8 @@ export class Toolkit {
         await this.finish(context, recorder, call, { text: this.phrase('not-on-surface', { tool: call.toolId }) }, false, null)
         continue
       }
-      const refusal = tool.refusal(context.workdir)
-      if (refusal !== null) {
-        await this.finish(context, recorder, call, { text: refusal }, false, null)
-        continue
-      }
       let args: unknown
-      let touches: readonly string[]
+      let touches: ToolTouches
       try {
         args = tool.parse(call.args)
         touches = await tool.touches(args, context)
@@ -224,12 +228,7 @@ export class Toolkit {
         await this.finish(context, recorder, call, { text: err instanceof ToolArgsError ? err.message : String(err) }, false, null)
         continue
       }
-      const refused = tool.refuseArgs(args, context)
-      if (refused !== null) {
-        await this.finish(context, recorder, call, { text: refused }, false, null)
-        continue
-      }
-      ready.push({ call, tool, texts, args, footprint: { readOnly: this.options.permissions.isReadOnly(tool.effects), touches } })
+      ready.push({ call, tool, texts, args, touches })
     }
     const reviewed = await Promise.all(ready.map(async (item) => {
       const before: ToolCallBefore = { runId: context.runId, id: item.call.id, toolId: item.call.toolId, args: item.call.args, veto: null }
@@ -247,26 +246,8 @@ export class Toolkit {
       await this.finish(context, recorder, call, { text: this.phrase('aborted') }, false, null)
       return
     }
-    const question = await this.question(item, context, table)
-    const always = await this.alwaysOption(item, question)
-    const permission = await this.options.permissions.decide(
-      { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}`, toolCallId: call.id, title: tool.askTitle(args, call.args), effects: tool.effects, alwaysLabel: always?.label ?? null },
-      { insideTable: await this.insideTable(item, question), yolo: context.yolo() },
-      context.askPolicy,
-      recorder,
-      context.signal,
-    )
-    if (permission.by === 'aborted') {
-      await this.finish(context, recorder, call, { text: this.phrase('aborted') }, false, 'deny')
-      return
-    }
-    if (permission.decision === 'deny') {
-      await this.finish(context, recorder, call, { text: this.phrase('denied', { by: permission.by }) }, false, 'deny')
-      return
-    }
-    if (permission.always === true && always !== null) await this.remember(item, always)
     if (context.detachable && this.options.calls.running(context.sessionId) >= CALLS_PER_SESSION_LIMIT) {
-      await this.finish(context, recorder, call, { text: this.phrase('too-many-calls', { limit: CALLS_PER_SESSION_LIMIT }) }, false, 'allow')
+      await this.finish(context, recorder, call, { text: this.phrase('too-many-calls', { limit: CALLS_PER_SESSION_LIMIT }) }, false, null)
       return
     }
     const outputs = this.options.outputs.ofSession(context.sessionId)
@@ -274,7 +255,8 @@ export class Toolkit {
       clock: this.options.clock, signals: this.options.signals, sessionId: context.sessionId, runId: context.runId, callId: call.id,
       openLog: () => outputs.openLog(outputs.callLogFile(call.id)), runSignal: context.signal,
     })
-    const running = this.runTool(item, context, recorder, life)
+    const gate = this.gateOf(item, context, table, recorder, life)
+    const running = this.runTool(item, context, gate, life)
     const settled = context.detachable ? await life.within(running, tool.waitSeconds(args) * 1000) : { done: await running }
     if (settled === null) {
       await this.detach(item, context, recorder, life, running)
@@ -282,27 +264,33 @@ export class Toolkit {
     }
     life.settle()
     await life.output.discard().catch((err: unknown) => { this.options.log.warn('call output could not be discarded', { callId: call.id, err }) })
-    const { result, ok } = settled.done
-    const after: ToolCallAfter = { runId: context.runId, id: call.id, toolId: call.toolId, args: call.args, effects: tool.effects, decision: 'allow', result, ok }
+    const { result, ok, decision } = settled.done
+    if (decision !== 'allow') {
+      await this.finish(context, recorder, call, result, ok, decision)
+      return
+    }
+    const after: ToolCallAfter = { runId: context.runId, id: call.id, toolId: call.toolId, args: call.args, effects: gate.passed(), decision, result, ok }
     const final = await this.options.stages.transform('toolCall.after', after, context.stageContext)
-    await this.finish(context, recorder, call, final.result, final.ok, 'allow')
+    await this.finish(context, recorder, call, final.result, final.ok, decision)
   }
 
-  private async runTool(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, life: CallLife): Promise<{ readonly result: ToolResultData; readonly ok: boolean }> {
+  private async runTool(item: PreparedCall, context: ToolRunContext, gate: ToolGate, life: CallLife): Promise<RanTool> {
     try {
-      const result = await runInToolCall({ sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, origin: context.origin }, () => item.tool.run(item.args, this.toolContext(item, context, recorder, life)))
-      return { result, ok: true }
+      const result = await runInToolCall({ sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, origin: context.origin }, () => item.tool.run(item.args, this.toolContext(item, context, gate, life)))
+      return { result, ok: true, decision: 'allow' }
     } catch (err) {
-      return { result: { text: this.phrase('failed', { error: err instanceof Error ? err.message : String(err) }) }, ok: false }
+      if (err instanceof ToolRefusedError) return { result: { text: err.message }, ok: false, decision: null }
+      if (err instanceof ToolDeniedError) return { result: { text: err.by === 'aborted' ? this.phrase('aborted') : this.phrase('denied', { by: err.by }) }, ok: false, decision: 'deny' }
+      return { result: { text: this.phrase('failed', { error: err instanceof Error ? err.message : String(err) }) }, ok: false, decision: 'allow' }
     }
   }
 
-  private async detach(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, life: CallLife, running: Promise<{ readonly result: ToolResultData; readonly ok: boolean }>): Promise<void> {
+  private async detach(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, life: CallLife, running: Promise<RanTool>): Promise<void> {
     const { call, tool, args } = item
     life.detach()
     const output = life.queued ? '' : await life.output.tail().catch(() => '')
     const file = life.output.file()
-    const label = tool.askTitle(args, call.args)
+    const label = tool.callLabel(args, call.args)
     const name = await context.handles.open((number) => ({ source: { kind: CALL_HANDLE_KIND, ref: callRef(context.sessionId, number) }, label, file }))
     const ending = running.then(async ({ result, ok }) => {
       await life.output.end(resultText(result)).catch((err: unknown) => { this.options.log.warn('detached call output could not be finished', { callId: call.id, err }) })
@@ -318,44 +306,21 @@ export class Toolkit {
     await this.finish(context, recorder, call, { text: this.phrase(key, { seconds, name, output }) }, true, 'allow')
   }
 
-  private async remember(item: PreparedCall, always: AlwaysOption): Promise<void> {
-    try {
-      await always.remember()
-    } catch (err) {
-      this.options.log.warn('tool could not remember the always answer, this call still runs', { toolId: item.tool.id, callId: item.call.id, err })
-    }
+  private gateOf(item: PreparedCall, context: ToolRunContext, table: PermissionTable, recorder: ToolkitRecorder, life: CallLife): ToolGate {
+    const { sessionId, runId, workdir, fileWrites, askPolicy } = context
+    const { permissions: desk, processGroups, clock, log } = this.options
+    return new ToolGate({
+      sessionId, runId, callId: item.call.id, toolId: item.tool.id, touches: item.touches, workdir, fileWrites, askPolicy, table, desk, recorder, life, processGroups, clock, log,
+      yolo: () => context.yolo(),
+    })
   }
 
-  private async question(item: PreparedCall, context: ToolRunContext, table: PermissionTable): Promise<TableQuestion> {
-    const byEffects = !this.options.permissions.needsAsking(item.tool.effects)
-    return { workdir: context.workdir, table, byEffects, commandRules: await this.options.permissions.commandRulesFor(context.workdir) }
-  }
-
-  private async insideTable(item: PreparedCall, question: TableQuestion): Promise<boolean> {
-    try {
-      return await item.tool.insideTable(item.args, question)
-    } catch (err) {
-      this.options.log.warn('tool could not tell whether the call is inside the permission table, asking', { toolId: item.tool.id, callId: item.call.id, err })
-      return false
-    }
-  }
-
-  private async alwaysOption(item: PreparedCall, question: TableQuestion): Promise<AlwaysOption | null> {
-    try {
-      return await item.tool.alwaysOption(item.args, question)
-    } catch (err) {
-      this.options.log.warn('tool could not offer an always option, the card has none', { toolId: item.tool.id, callId: item.call.id, err })
-      return null
-    }
-  }
-
-  private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, life: CallLife): ToolContext {
+  private toolContext(item: PreparedCall, context: ToolRunContext, gate: ToolGate, life: CallLife): ToolContext {
     const { call, tool, texts } = item
-    let questions = 0
     return {
-      sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir, fileWrites: context.fileWrites,
+      sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir, sys: gate,
       outputs: this.options.outputs.ofSession(context.sessionId), handles: context.handles, signal: life.signal,
-      log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups,
+      log: this.options.log.child(tool.id), clock: this.options.clock,
       output: (text) => { life.output.write(text) },
       markQueued: () => { life.markQueued() },
       markStarted: () => { life.markStarted() },
@@ -366,20 +331,8 @@ export class Toolkit {
       clip: async (text) => (await this.clip(context, call, text)).text,
       text: (key, values) => toolResultText(tool, texts, key, values),
       loadTools: (names) => context.loadTools(names),
-      fileOf: (requested) => deliverableFile(context, requested),
+      fileOf: async (requested) => deliverableFile((await gate.open(requested, 'read')).realPath, requested),
       exit: (ok, summary) => context.exit(ok, summary),
-      askPermission: async (title, effects = tool.effects) => {
-        if (life.detached) return 'deny'
-        questions += 1
-        const outcome = await this.options.permissions.decide(
-          { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}-${questions}`, toolCallId: call.id, title, effects, alwaysLabel: null },
-          { insideTable: !this.options.permissions.needsAsking(effects), yolo: context.yolo() },
-          context.askPolicy,
-          recorder,
-          life.signal,
-        )
-        return outcome.decision
-      },
     }
   }
 

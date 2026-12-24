@@ -20,6 +20,11 @@ const ILINK_ENCRYPT_PACKED = 1
 export const ILINK_UPLOAD_IMAGE = 1
 export const ILINK_UPLOAD_FILE = 3
 
+export const ILINK_TYPING_ON = 1
+export const ILINK_TYPING_OFF = 2
+
+export type IlinkTyping = typeof ILINK_TYPING_ON | typeof ILINK_TYPING_OFF
+
 export interface IlinkBase {
   readonly base: string
   readonly pinned: boolean
@@ -206,6 +211,22 @@ export async function postItem(base: string, botToken: string, message: { readon
     }),
   })
   return { ret: numberField(await readJson(response, 'sendmessage'), 'ret') }
+}
+
+export async function fetchTypingTicket(base: string, botToken: string, peer: { readonly to: string; readonly contextToken: string }, signal: AbortSignal): Promise<string | null> {
+  const response = await fetch(`${base}/ilink/bot/getconfig`, {
+    method: 'POST', headers: headers(botToken), signal,
+    body: JSON.stringify({ ilink_user_id: peer.to, context_token: peer.contextToken, base_info: baseInfo() }),
+  })
+  return stringField(await readJson(response, 'getconfig'), 'typing_ticket')
+}
+
+export async function postTyping(base: string, botToken: string, typing: { readonly to: string; readonly ticket: string; readonly status: IlinkTyping }, signal: AbortSignal): Promise<IlinkSent> {
+  const response = await fetch(`${base}/ilink/bot/sendtyping`, {
+    method: 'POST', headers: headers(botToken), signal,
+    body: JSON.stringify({ ilink_user_id: typing.to, typing_ticket: typing.ticket, status: typing.status, base_info: baseInfo() }),
+  })
+  return { ret: numberField(await readJson(response, 'sendtyping'), 'ret') }
 }
 
 export async function requestUploadUrl(base: string, botToken: string, request: IlinkUploadRequest, signal: AbortSignal): Promise<IlinkUploadTarget> {

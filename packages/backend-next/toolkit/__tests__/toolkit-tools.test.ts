@@ -8,6 +8,7 @@ import type { ToolResultData } from '@onething/contract/stages'
 import type { TextValues } from '@onething/backend-next/extension'
 import { bashTool, insideWorkdir, readTool, ToolOutputs, writeTool, ToolArgsError, type Tool } from '../toolkit.js'
 import { toolResultText } from '../toolkit-tool-words.js'
+import { bareSystem } from './toolkit-bare-system.js'
 import { coreTexts } from './toolkit-core-texts.js'
 
 const texts = await coreTexts()
@@ -16,8 +17,8 @@ let workdir: string
 beforeEach(async () => { workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-')) })
 afterEach(async () => { await fs.rm(workdir, { recursive: true, force: true }) })
 const ctx = (tool: Tool = readTool) => ({
-  sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(workdir, '.sessions'), clock: systemClock, log: noopLogger }).ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')) }, clip: (text: string) => Promise.resolve(text), signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
-  output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: (key: string, values?: TextValues) => toolResultText(tool, texts, key, values), loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), askPermission: () => Promise.reject(new Error('核心三只工具不在跑到一半时问人')), fileOf: () => Promise.reject(new Error('核心三只工具不交文件')), exit: () => Promise.reject(new Error('不收场')), fileWrites: true,
+  sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(workdir, '.sessions'), clock: systemClock, log: noopLogger }).ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')) }, clip: (text: string) => Promise.resolve(text), signal: new AbortController().signal, log: noopLogger, clock: systemClock, sys: bareSystem(workdir),
+  output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: (key: string, values?: TextValues) => toolResultText(tool, texts, key, values), loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), fileOf: () => Promise.reject(new Error('核心三只工具不交文件')), exit: () => Promise.reject(new Error('不收场')),
 })
 
 describe('三个核心工具', () => {
@@ -29,14 +30,12 @@ describe('三个核心工具', () => {
     expect(await readTool.run(readTool.parse({ path: `../${path.basename(workdir)}/sub/a.txt` }), ctx())).toEqual(page)
     expect(() => readTool.parse({})).toThrow(ToolArgsError)
     expect(() => writeTool.parse({ path: 'x' })).toThrow(ToolArgsError)
-    expect(readTool.effects).toEqual(['fs_read'])
-    expect(writeTool.effects).toEqual(['fs_write'])
     const realWorkdir = await fs.realpath(workdir)
-    expect(await readTool.touches(readTool.parse({ path: 'sub/a.txt' }), ctx())).toEqual([path.join(realWorkdir, 'sub/a.txt')])
-    expect(await writeTool.touches(writeTool.parse({ path: './sub/../sub/new/b.txt', content: '' }), ctx())).toEqual([path.join(realWorkdir, 'sub/new/b.txt')])
+    expect(await readTool.touches(readTool.parse({ path: 'sub/a.txt' }), ctx())).toEqual({ read: [path.join(realWorkdir, 'sub/a.txt'), path.join(workdir, 'sub/a.txt')], write: [] })
+    expect(await writeTool.touches(writeTool.parse({ path: './sub/../sub/new/b.txt', content: '' }), ctx())).toEqual({ read: [], write: [path.join(realWorkdir, 'sub/new/b.txt'), path.join(workdir, 'sub/new/b.txt')] })
     await fs.symlink(path.join(workdir, 'sub/a.txt'), path.join(workdir, 'link.txt'))
-    expect(await writeTool.touches(writeTool.parse({ path: 'link.txt', content: '' }), ctx())).toEqual([path.join(realWorkdir, 'sub/a.txt')])
-    expect(await bashTool.touches(bashTool.parse({ command: 'ls' }), ctx())).toEqual(['*'])
+    expect(await writeTool.touches(writeTool.parse({ path: 'link.txt', content: '' }), ctx())).toEqual({ read: [], write: [path.join(realWorkdir, 'sub/a.txt'), path.join(workdir, 'link.txt')] })
+    expect(await bashTool.touches(bashTool.parse({ command: 'ls' }), ctx())).toEqual({ read: ['*'], write: ['*'] })
   })
 
   it('insideWorkdir:在工作目录之内答相对路径(根本身答空串),出界答 null;名字前缀相同的兄弟目录不算在内', () => {

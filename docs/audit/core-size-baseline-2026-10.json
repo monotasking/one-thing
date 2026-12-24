@@ -1,5 +1,12 @@
 {
   "features": {
+    "channel": {
+      "lines": 168,
+      "classes": [
+        "ChannelProgressWatch",
+        "Channels"
+      ]
+    },
     "clock": {
       "lines": 43,
       "classes": []
@@ -34,13 +41,13 @@
         "OAuthRefreshError",
         "OpenAIChatProvider",
         "OpenAIResponsesProvider",
-        "ProcessTool",
         "Provider",
         "ProviderHttpError",
         "SignalBatch",
         "StageTransformError",
         "Tool",
-        "ToolArgsError"
+        "ToolArgsError",
+        "ToolDeniedError"
       ]
     },
     "handle": {
@@ -163,14 +170,14 @@
       ]
     },
     "toolkit": {
-      "lines": 2024,
+      "lines": 2100,
       "classes": [
         "BashTool",
         "FileTool",
-        "ProcessTool",
         "ReadTool",
         "Tool",
         "ToolArgsError",
+        "ToolDeniedError",
         "ToolOutputs",
         "Toolkit",
         "WriteTool"
@@ -179,5 +186,5 @@
   },
   "rootLines": 307,
   "contractLines": 2655,
-  "totalLines": 17829
+  "totalLines": 18073
 }

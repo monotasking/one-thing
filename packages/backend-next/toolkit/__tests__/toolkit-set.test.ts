@@ -21,7 +21,6 @@ const outputs = new ToolOutputs({ sessionsDir: '/sessions-unused', clock: system
 class StubTool extends Tool {
   readonly description = '占位'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
   constructor(readonly id: string, readonly tier: 'resident' | 'on-demand' = 'resident') { super() }
   parse(args: unknown): unknown { return args }
   run(): Promise<ToolResultData> { return Promise.resolve({ text: this.id }) }
@@ -107,15 +106,14 @@ describe('工具集合', () => {
     kit.registerSet({ id: 'probe', members: ['probe_a'] }, 'ext:probe-tools')
     const load = new LoadTool(kit)
     expect(load.tier).toBe('resident')
-    expect(load.effects).toEqual([])
     expect(() => load.parse({ names: ['nope'] })).toThrow('工具 tools_load 的参数不对:没有叫 nope 的工具或工具集合;什么都没加载')
     expect(() => load.parse({ names: ['probe', 'read', 'local'] })).toThrow('工具 tools_load 的参数不对:read 已在面上;local 已在面上;什么都没加载')
     for (const bad of [{}, { names: [] }, { names: 'probe' }, { names: [''] }]) expect(() => load.parse(bad)).toThrow(ToolArgsError)
     expect(load.parse({ names: ['probe', 'probe_a', 'probe'] })).toEqual({ names: ['probe', 'probe_a'] })
     const loaded: (readonly string[])[] = []
     const ctx: ToolContext = {
-      sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir: null, outputs: outputs.ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')) }, clip: (text: string) => Promise.resolve(text), signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
-      output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: (key, values) => toolResultText(load, texts, key, values), loadTools: async (names) => { loaded.push(names) }, askPermission: () => Promise.reject(new Error('tools_load 不问人')), fileOf: () => Promise.reject(new Error('tools_load 不交文件')), exit: () => Promise.reject(new Error('不收场')), fileWrites: true,
+      sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir: null, outputs: outputs.ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')) }, clip: (text: string) => Promise.resolve(text), signal: new AbortController().signal, log: noopLogger, clock: systemClock, sys: { open: () => Promise.reject(new Error('tools_load 不开文件')), fetch: () => Promise.reject(new Error('tools_load 不连网')), start: () => Promise.reject(new Error('tools_load 不起进程')), ask: () => Promise.reject(new Error('tools_load 不问人')) },
+      output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: (key, values) => toolResultText(load, texts, key, values), loadTools: async (names) => { loaded.push(names) }, fileOf: () => Promise.reject(new Error('tools_load 不交文件')), exit: () => Promise.reject(new Error('不收场')),
     }
     expect(await load.run({ names: ['probe', 'probe_a'] }, ctx)).toEqual({ text: '已加载:probe, probe_a;下一次请求起可用' })
     expect(loaded).toEqual([['probe', 'probe_a']])

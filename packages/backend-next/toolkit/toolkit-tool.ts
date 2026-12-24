@@ -1,11 +1,12 @@
-import type { NoticeAttachment, PermissionDecision, SessionOrigin } from '@onething/contract/session-records'
+import type { NoticeAttachment, SessionOrigin } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { HandleAccess } from '@onething/backend-next/handle'
 import type { TextValues } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
-import type { CommandRules, PermissionTable } from '@onething/backend-next/permission'
+import type { ToolSystem } from './toolkit-gate.js'
 import type { SessionOutputs } from './toolkit-outputs.js'
+import { WRITES_ANYTHING, type ToolTouches } from './toolkit-touches.js'
 
 export interface ToolContext {
   readonly sessionId: string
@@ -14,13 +15,12 @@ export interface ToolContext {
   readonly callId: string
   readonly origin: SessionOrigin
   readonly workdir: string | null
-  readonly fileWrites: boolean
+  readonly sys: ToolSystem
   readonly outputs: SessionOutputs
   readonly handles: HandleAccess
   readonly signal: AbortSignal
   readonly log: Logger
   readonly clock: Clock
-  readonly processGroups: { track(pgid: number): () => void }
   output(text: string): void
   markQueued(): void
   markStarted(): void
@@ -28,21 +28,8 @@ export interface ToolContext {
   clip(text: string): Promise<string>
   text(key: string, values?: TextValues): string
   loadTools(names: readonly string[]): Promise<void>
-  askPermission(title: string, effects?: readonly string[]): Promise<PermissionDecision>
   fileOf(path: string): Promise<NoticeAttachment>
   exit(ok: boolean, summary: string): Promise<void>
-}
-
-export interface TableQuestion {
-  readonly workdir: string | null
-  readonly table: PermissionTable
-  readonly byEffects: boolean
-  readonly commandRules: CommandRules
-}
-
-export interface AlwaysOption {
-  readonly label: string
-  remember(): Promise<void>
 }
 
 export class ToolArgsError extends Error {
@@ -51,8 +38,6 @@ export class ToolArgsError extends Error {
     this.name = 'ToolArgsError'
   }
 }
-
-export const TOUCHES_EVERYTHING = '*'
 
 export const TOOL_WAIT_DEFAULT_SECONDS = 120
 
@@ -63,39 +48,20 @@ export interface ToolEnding {
   readonly summary: string
 }
 
-export const NO_WORKDIR_REFUSAL = '这个会话没有工作目录,工具不能跑'
-
 export abstract class Tool<Args = unknown> {
   abstract readonly id: string
   readonly description: string | null = null
   readonly textFile: string | null = null
   readonly textValues: TextValues = {}
   abstract readonly inputSchema: Record<string, unknown>
-  abstract readonly effects: readonly string[]
   readonly tier: 'resident' | 'on-demand' = 'resident'
   readonly usage?: string
 
   abstract parse(args: unknown): Args
   abstract run(args: Args, ctx: ToolContext): Promise<ToolResultData>
 
-  refusal(_workdir: string | null): string | null {
-    return null
-  }
-
-  refuseArgs(_args: Args, _place: Pick<ToolContext, 'workdir' | 'fileWrites'>): string | null {
-    return null
-  }
-
-  touches(_args: Args, _ctx: Pick<ToolContext, 'workdir' | 'sessionId'>): Promise<readonly string[]> {
-    return Promise.resolve([TOUCHES_EVERYTHING])
-  }
-
-  insideTable(_args: Args, question: TableQuestion): Promise<boolean> {
-    return Promise.resolve(question.byEffects)
-  }
-
-  alwaysOption(_args: Args, _question: TableQuestion): Promise<AlwaysOption | null> {
-    return Promise.resolve(null)
+  touches(_args: Args, _ctx: Pick<ToolContext, 'workdir' | 'sessionId'>): Promise<ToolTouches> {
+    return Promise.resolve(WRITES_ANYTHING)
   }
 
   waitSeconds(_args: Args): number {
@@ -107,7 +73,7 @@ export abstract class Tool<Args = unknown> {
     return { code: null, summary: clipped(text.split('\n').find((line) => line.trim() !== '')?.trim() ?? '', TOOL_ENDING_CHARS) }
   }
 
-  askTitle(_args: Args, rawArgs: unknown): string {
+  callLabel(_args: Args, rawArgs: unknown): string {
     return `${this.id} ${clipped(JSON.stringify(rawArgs))}`
   }
 

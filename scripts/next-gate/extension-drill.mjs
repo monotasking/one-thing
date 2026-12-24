@@ -13,7 +13,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const keep = process.argv.includes('--keep')
 const ID = 'drill-noop'
 const EXT_DIR = `${BACKEND_NEXT}/${EXTENSIONS_DIR}/${ID}`
-const FEATURE_MAP = 'skills/feature/feature-map.md'
+const FEATURE_MAP = '.agents/skills/feature/feature-map.md'
 const ALLOWED_TOUCHES = new Set([BUILTIN_ROSTER, FEATURE_MAP])
 
 function run(cmd, args, cwd, { allowFail = false } = {}) {

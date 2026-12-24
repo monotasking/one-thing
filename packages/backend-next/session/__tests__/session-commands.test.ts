@@ -71,6 +71,26 @@ describe('YOLO 开关', () => {
     expect(ofType(await session.records(), 'session/configured').map((r) => r.data)).toEqual([{ set: { yolo: true }, by: 'user' }, { set: { yolo: false }, by: 'user' }])
   })
 
+  it('线程的权限不超过项目:线程一轮跑到一半,项目关掉 YOLO,同一轮里下一次写外面就要问', async () => {
+    const project = await world.sessions.create({ kind: 'project', workdir: world.workdir, settings: { yolo: true } })
+    const thread = await world.sessions.create({ parentSessionId: project.id })
+    const outside = path.join(world.root, 'midway')
+    world.fake.script([
+      { toolCalls: [{ id: 'm1', name: 'write', args: { path: `${outside}-1.txt`, content: '1' } }] },
+      { toolCalls: [{ id: 'm2', name: 'bash', args: { command: 'sleep 0.5' } }, { id: 'm3', name: 'write', args: { path: `${outside}-2.txt`, content: '2' } }] },
+      { parts: [{ kind: 'text', text: '好' }] },
+    ])
+    await thread.send({ text: '连写两次' })
+    await waitFor(() => thread.fold().permissions.some((p) => p.toolCallId === 'm2'))
+    await project.configure({ set: { yolo: false } })
+    await waitFor(() => thread.pendingPermissions().length === 1)
+    expect(thread.pendingPermissions()[0].toolCallId).toBe('m3')
+    thread.respondPermission(thread.pendingPermissions()[0].requestId, 'deny')
+    expect((await thread.idle())?.outcome).toBe('completed')
+    expect(thread.fold().permissions.map((p) => [p.toolCallId, p.decision, p.by])).toEqual([['m1', 'allow', 'yolo'], ['m2', 'allow', 'yolo'], ['m3', 'deny', 'user']])
+    expect(await fs.stat(`${outside}-2.txt`).then(() => true, () => false)).toBe(false)
+  })
+
   it('线程读项目的开关:项目一切换,线程的下一个调用跟着变、线程环境里的 yolo 也变;切线程整条拒 YOLO_FOLLOWS_PROJECT', async () => {
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     const thread = await world.sessions.create({ parentSessionId: project.id })

@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs'
+import { promises as fs, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
@@ -30,7 +30,7 @@ const probeExtension = defineExtension({
 
 const ONE_PIXEL_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 const writeCall = (file: string, content: string): string => `!tool write ${JSON.stringify({ path: file, content })}`
-const writeTitle = (file: string, content: string): string => `write ${JSON.stringify({ path: file, content })}`
+const writeTitle = (r: Rig, file: string): string => `write ${path.join(realpathSync(r.w.workdir), file)}`
 
 async function relayRig(): Promise<Rig> {
   const r = await rig({ keyring: 'file', extensions: [agentExtension, threadsExtension, probeExtension, wechatExtension] })
@@ -80,7 +80,7 @@ describe('微信扩展:把通知发出去', { timeout: SCENARIO_TIMEOUT_MS }, ()
     const r = await relayRig()
     const channel = await started(r)
     const work = await workFor(r, channel, '修登录', writeCall('../a.txt', 'A'))
-    const prompt = `【修登录】要写文件:${writeTitle('../a.txt', 'A')}。回 1 允许,回 2 拒绝`
+    const prompt = `【修登录】要写文件:${writeTitle(r, '../a.txt')}。回 1 允许,回 2 拒绝`
     await sentText(r, prompt)
     say(r, 2, '1')
     await sentText(r, '已允许')
@@ -148,13 +148,13 @@ describe('微信扩展:在微信里批授权', { timeout: SCENARIO_TIMEOUT_MS },
     const r = await relayRig()
     const channel = await started(r)
     const first = await workFor(r, channel, '甲', writeCall('../a.txt', 'A'))
-    await sentText(r, `【甲】要写文件:${writeTitle('../a.txt', 'A')}。回 1 允许,回 2 拒绝`)
+    await sentText(r, `【甲】要写文件:${writeTitle(r, '../a.txt')}。回 1 允许,回 2 拒绝`)
     const second = await workFor(r, channel, '乙', writeCall('../b.txt', 'B'))
-    await sentText(r, `#2 【乙】要写文件:${writeTitle('../b.txt', 'B')}。回「2 1」允许,回「2 2」拒绝`)
+    await sentText(r, `#2 【乙】要写文件:${writeTitle(r, '../b.txt')}。回「2 1」允许,回「2 2」拒绝`)
     say(r, 2, '1')
     const waiting = [
-      { n: 1, sessionId: first.id, requestId: await requestOf(first), source: '甲', what: '写文件', title: writeTitle('../a.txt', 'A'), closed: false, acknowledged: false },
-      { n: 2, sessionId: second.id, requestId: await requestOf(second), source: '乙', what: '写文件', title: writeTitle('../b.txt', 'B'), closed: false, acknowledged: false },
+      { n: 1, sessionId: first.id, requestId: await requestOf(first), source: '甲', what: '写文件', title: writeTitle(r, '../a.txt'), closed: false, acknowledged: false },
+      { n: 2, sessionId: second.id, requestId: await requestOf(second), source: '乙', what: '写文件', title: writeTitle(r, '../b.txt'), closed: false, acknowledged: false },
     ]
     await sentText(r, whichPrompt(waiting))
     expect(answered(await first.records())).toEqual([])
@@ -174,14 +174,14 @@ describe('微信扩展:在微信里批授权', { timeout: SCENARIO_TIMEOUT_MS },
     const r = await relayRig()
     const channel = await started(r)
     const elsewhere = await workFor(r, channel, '别处答', writeCall('../c.txt', 'C'))
-    await sentText(r, `【别处答】要写文件:${writeTitle('../c.txt', 'C')}。回 1 允许,回 2 拒绝`)
+    await sentText(r, `【别处答】要写文件:${writeTitle(r, '../c.txt')}。回 1 允许,回 2 拒绝`)
     expect(elsewhere.respondPermission(await requestOf(elsewhere), 'deny')).toBe(true)
     await pump(r.w, async () => answered(await elsewhere.records()).length === 1)
     say(r, 2, '1')
     await pump(r.w, () => texts(r).filter((text) => text === ASK_HANDLED_REPLY).length === 1)
     expect(answered(await elsewhere.records())).toEqual([{ decision: 'deny', by: 'user' }])
     const aborted = await workFor(r, channel, '中止', writeCall('../d.txt', 'D'))
-    await sentText(r, `【中止】要写文件:${writeTitle('../d.txt', 'D')}。回 1 允许,回 2 拒绝`)
+    await sentText(r, `【中止】要写文件:${writeTitle(r, '../d.txt')}。回 1 允许,回 2 拒绝`)
     aborted.abort()
     await pump(r.w, async () => answered(await aborted.records()).length === 1)
     say(r, 3, '1')
@@ -189,7 +189,7 @@ describe('微信扩展:在微信里批授权', { timeout: SCENARIO_TIMEOUT_MS },
     const limited = await r.w.sessions.create({ kind: 'coding', workdir: r.w.workdir, title: '超时' })
     probe.timeouts.add(limited.id)
     await limited.send({ text: writeCall('../e.txt', 'E'), source: 'ext:test', origin: { sessionId: channel.id, messageId: channel.messageId } })
-    await sentText(r, `【超时】要写文件:${writeTitle('../e.txt', 'E')}。回 1 允许,回 2 拒绝`)
+    await sentText(r, `【超时】要写文件:${writeTitle(r, '../e.txt')}。回 1 允许,回 2 拒绝`)
     r.w.clock.advance(60_001)
     await pump(r.w, async () => answered(await limited.records()).length === 1, { tick: 0 })
     expect(answered(await aborted.records())).toEqual([{ decision: 'deny', by: 'aborted' }])
@@ -205,7 +205,7 @@ describe('微信扩展:在微信里批授权', { timeout: SCENARIO_TIMEOUT_MS },
     const r = await relayRig()
     const channel = await started(r)
     const work = await workFor(r, channel, '只认本人', writeCall('../f.txt', 'F'))
-    await sentText(r, `【只认本人】要写文件:${writeTitle('../f.txt', 'F')}。回 1 允许,回 2 拒绝`)
+    await sentText(r, `【只认本人】要写文件:${writeTitle(r, '../f.txt')}。回 1 允许,回 2 拒绝`)
     say(r, 2, '1', 'wx-2')
     await sentText(r, 'echo(1): 1', 'wx-2')
     expect((await work.status()).pendingPermissions).toBe(1)

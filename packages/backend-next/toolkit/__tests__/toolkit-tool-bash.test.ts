@@ -8,6 +8,8 @@ import { noopLogger } from '@onething/backend-next/logging'
 import { Processes } from '@onething/backend-next/process'
 import type { ToolResultData } from '@onething/contract/stages'
 import type { ToolContext } from '../toolkit-tool.js'
+import type { ShellPlace } from '../tools/toolkit-tool-bash-terminal.js'
+import { bareSystem } from './toolkit-bare-system.js'
 import { BASH_MAX_WAIT_SECONDS, TOOL_WAIT_DEFAULT_SECONDS, bashTool, ToolOutputs } from '../toolkit.js'
 
 const LOGS_OPENED_AT = 1_800_000_000_000
@@ -37,14 +39,15 @@ interface Run {
   readonly live: string[]
 }
 
-function context(patch: Partial<ToolContext> = {}): Run {
+function context(patch: Partial<ToolContext> = {}, processGroups: ShellPlace['processGroups'] = { track: () => () => undefined }): Run {
   const live: string[] = []
+  const signal = patch.signal ?? new AbortController().signal
   const ctx: ToolContext = {
     sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: outputs.ofSession('s'), handles, clip: (text) => Promise.resolve(text),
-    signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+    signal, log: noopLogger, clock: systemClock, sys: bareSystem(workdir, { signal, processGroups, output: (text) => { live.push(text) } }),
     output: (text) => { live.push(text) }, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const),
     text: () => { throw new Error('bash 跑的时候不读文字文件') },
-    loadTools: () => Promise.reject(new Error('bash 不加载工具')), askPermission: () => Promise.reject(new Error('bash 不在跑到一半时问人')), fileOf: () => Promise.reject(new Error('bash 不交文件')), exit: () => Promise.reject(new Error('不收场')), fileWrites: true,
+    loadTools: () => Promise.reject(new Error('bash 不加载工具')), fileOf: () => Promise.reject(new Error('bash 不交文件')), exit: () => Promise.reject(new Error('不收场')),
     ...patch,
   }
   return { ctx, live }
@@ -149,7 +152,7 @@ describe('bash 经管道跑(bash.md §2–§4)', () => {
     const processes = new Processes({ clock: systemClock, log: noopLogger, groupsFile })
     const savedGroups = async (): Promise<number[]> => (JSON.parse(await fs.readFile(groupsFile, 'utf8')) as { groups: number[] }).groups
     const controller = new AbortController()
-    const run = context({ signal: controller.signal, processGroups: { track: (pgid) => processes.trackGroup(pgid) } })
+    const run = context({ signal: controller.signal }, { track: (pgid) => processes.trackGroup(pgid) })
     const pending = bash({ command: 'echo $$; sleep 30' }, run)
     await waitFor(() => /\d+\r\n/.test(run.live.join('')))
     const running = await savedGroups()

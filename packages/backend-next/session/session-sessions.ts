@@ -134,6 +134,12 @@ export class Sessions implements NoticeBoard {
     return row.meta.spaceId
   }
 
+  channelOf(id: string): SessionChannel | null {
+    const meta = this.index.get(id)?.meta
+    const parent = meta?.parentSessionId === undefined ? undefined : this.index.get(meta.parentSessionId)?.meta
+    return meta?.channel ?? parent?.channel ?? null
+  }
+
   exists(id: string): boolean {
     return this.index.get(id) !== null || this.open_.has(id)
   }

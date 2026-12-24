@@ -7,14 +7,13 @@ import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import { defineExtension } from '@onething/backend-next/extension'
 import { createStderrLogger } from '@onething/backend-next/logging'
-import { Tool, type ToolContext } from '@onething/backend-next/toolkit'
+import { Tool, ToolDeniedError, type ToolContext } from '@onething/backend-next/toolkit'
 import { agentExtension } from '../../extensions/agent/agent-extension.js'
 import { buildWorld, type World } from './session-world.js'
 
 class ProbeTool extends Tool {
   readonly description = '探针'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
   constructor(readonly id: string, readonly tier: 'resident' | 'on-demand') { super() }
   parse(args: unknown): unknown { return args }
   run(): Promise<ToolResultData> { return Promise.resolve({ text: `${this.id} 跑了` }) }
@@ -152,11 +151,13 @@ describe('工具跑到一半问人', () => {
     readonly id = 'asker'
     readonly description = '跑到一半问人'
     readonly inputSchema = { type: 'object' }
-    readonly effects: readonly string[] = ['probe_ask']
     readonly decisions: PermissionDecision[] = []
     parse(args: unknown): unknown { return args }
     async run(_args: unknown, ctx: ToolContext): Promise<ToolResultData> {
-      const decision = await ctx.askPermission('服务器问:可以读 ~/.ssh 吗')
+      const decision = await ctx.sys.ask({ kind: 'probe_ask', title: '服务器问:可以读 ~/.ssh 吗' }).then(() => 'allow' as const, (err: unknown) => {
+        if (err instanceof ToolDeniedError) return 'deny' as const
+        throw err
+      })
       this.decisions.push(decision)
       return { text: `答了 ${decision}` }
     }
@@ -167,14 +168,12 @@ describe('工具跑到一半问人', () => {
     activate(api) { api.tools.register(tool) },
   })
 
-  it('askPermission 走同一张权限桌:账本 permission/asked 带这次调用的 id 与那句话、效果缺省是工具的效果;答了之后工具拿到决定', async () => {
+  it('ctx.sys.ask 走同一张权限桌:账本 permission/asked 带这次调用的 id、那句话与动作种类;答了之后工具拿到决定', async () => {
     const tool = new AskingTool()
     const w = world = await buildWorld({ extensions: [askingExtension(tool)] })
     w.fake.script([{ toolCalls: [{ id: 'c1', name: 'asker', args: {} }] }, { parts: [{ kind: 'text', text: '问完了' }] }])
     const session = await w.sessions.create({ workdir: w.workdir })
     await session.send({ text: '去问' })
-    await waitFor(() => session.pendingPermissions().length === 1)
-    session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
     await waitFor(() => session.pendingPermissions()[0]?.title === '服务器问:可以读 ~/.ssh 吗')
     const [question] = session.pendingPermissions()
     expect(question).toMatchObject({ toolCallId: 'c1', effects: ['probe_ask'] })
@@ -183,7 +182,6 @@ describe('工具跑到一半问人', () => {
     expect(tool.decisions).toEqual(['deny'])
     const asked = (await session.records()).filter((r) => r.type === 'permission/asked').map((r) => r.data)
     expect(asked).toEqual([
-      expect.objectContaining({ toolCallId: 'c1', effects: ['probe_ask'] }),
       expect.objectContaining({ requestId: question.requestId, toolCallId: 'c1', title: '服务器问:可以读 ~/.ssh 吗', effects: ['probe_ask'] }),
     ])
     const answered = (await session.records()).filter((r) => r.type === 'permission/answered').map((r) => r.data)
@@ -198,8 +196,6 @@ describe('工具跑到一半问人', () => {
     w.fake.script([{ toolCalls: [{ id: 'c1', name: 'asker', args: {} }] }])
     const session = await w.sessions.create({ workdir: w.workdir })
     await session.send({ text: '去问' })
-    await waitFor(() => session.pendingPermissions().length === 1)
-    session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
     await waitFor(() => session.pendingPermissions()[0]?.title === '服务器问:可以读 ~/.ssh 吗')
     const [question] = session.pendingPermissions()
     expect(session.abort('user')).toBe(true)

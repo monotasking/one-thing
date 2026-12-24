@@ -1,13 +1,21 @@
 import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
+import type { Clock } from '@onething/backend-next/clock'
 import type { Pty } from '@onething/backend-next/process'
-import { killProcessGroup } from '../toolkit-process-tool.js'
-import { NO_WORKDIR_REFUSAL, type ToolContext } from '../toolkit-tool.js'
+import { killProcessGroup } from '../toolkit-process-group.js'
 import { BashScreen, SCREEN_COLUMNS, SCREEN_ROWS, type ScreenText } from './toolkit-tool-bash-screen.js'
 
 export const BASH_TERMINAL_ENV = { TERM: 'xterm-256color', PAGER: 'cat', GIT_PAGER: 'cat', COLUMNS: String(SCREEN_COLUMNS), LINES: String(SCREEN_ROWS) } as const
 
 export const BASH_PIPE_DRAIN_MS = 2_000
+
+export interface ShellPlace {
+  readonly cwd: string
+  readonly clock: Clock
+  readonly signal: AbortSignal
+  readonly processGroups: { track(pgid: number): () => void }
+  output(text: string): void
+}
 
 export interface TerminalOutcome {
   readonly screen: ScreenText
@@ -17,9 +25,7 @@ export interface TerminalOutcome {
 
 export type BashChild = Pick<Pty, 'pid' | 'exited' | 'onData'>
 
-export async function spawnBash(ctx: ToolContext, command: string): Promise<BashChild> {
-  const cwd = ctx.workdir
-  if (cwd === null) throw new Error(NO_WORKDIR_REFUSAL)
+export async function spawnBash({ cwd, clock }: Pick<ShellPlace, 'cwd' | 'clock'>, command: string): Promise<BashChild> {
   if (!(await fs.stat(cwd).then((stat) => stat.isDirectory(), () => false))) throw new Error(`工作目录不在了:${cwd}`)
   const child = spawn('bash', ['-c', command], { cwd, env: bashEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true })
   await new Promise<void>((resolve, reject) => { child.once('spawn', resolve).once('error', reject) })
@@ -37,7 +43,7 @@ export async function spawnBash(ctx: ToolContext, command: string): Promise<Bash
   const exited = new Promise<Awaited<Pty['exited']>>((resolve) => {
     child.once('exit', (code, signal) => {
       killProcessGroup(pid)
-      const cancel = ctx.clock.setTimeout(() => { child.stdout.destroy(); child.stderr.destroy() }, BASH_PIPE_DRAIN_MS)
+      const cancel = clock.setTimeout(() => { child.stdout.destroy(); child.stderr.destroy() }, BASH_PIPE_DRAIN_MS)
       void closed.then(() => {
         cancel()
         resolve({ exitCode: code ?? 0, signal })
@@ -57,20 +63,20 @@ function bashEnv(): Record<string, string | undefined> {
   return env
 }
 
-export async function runInTerminal(ctx: ToolContext, command: string): Promise<TerminalOutcome> {
-  const child = await spawnBash(ctx, command)
+export async function runInTerminal(place: ShellPlace, command: string): Promise<TerminalOutcome> {
+  const child = await spawnBash(place, command)
   const screen = new BashScreen()
-  const untrack = ctx.processGroups.track(child.pid)
+  const untrack = place.processGroups.track(child.pid)
   child.onData((data) => {
-    ctx.output(data)
+    place.output(data)
     screen.write(data)
   })
   const onAbort = (): void => { killProcessGroup(child.pid) }
-  ctx.signal.addEventListener('abort', onAbort, { once: true })
-  if (ctx.signal.aborted) onAbort()
+  place.signal.addEventListener('abort', onAbort, { once: true })
+  if (place.signal.aborted) onAbort()
   const exit = await child.exited
   killProcessGroup(child.pid)
   untrack()
-  ctx.signal.removeEventListener('abort', onAbort)
+  place.signal.removeEventListener('abort', onAbort)
   return { screen: await screen.finish(), exitCode: exit.exitCode, signal: exit.signal }
 }

@@ -79,7 +79,6 @@ describe('一轮对话', () => {
       readonly id = 'echo'
       readonly description = '原样返回'
       readonly inputSchema = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] }
-      readonly effects: readonly string[] = []
       parse(args: unknown): { text: string } { return { text: this.requireString(args, 'text') } }
       run(args: { text: string }): Promise<{ text: string }> { return Promise.resolve({ text: `echo:${args.text}` }) }
     }
@@ -448,7 +447,6 @@ describe('一轮对话', () => {
       readonly id = 'flood'
       readonly description = '吐五万个字'
       readonly inputSchema = { type: 'object', properties: {} }
-      readonly effects: readonly string[] = []
       parse(): Record<string, never> { return {} }
       run(): Promise<{ text: string }> { return Promise.resolve({ text: `${'x'.repeat(50_000)}\n[done]` }) }
     }

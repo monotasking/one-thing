@@ -1,8 +1,8 @@
 import type { ToolResultData } from '@onething/contract/stages'
-import { Tool, type ExtensionApi, type ToolContext } from '@onething/backend-next/extension'
+import { Tool, type ExtensionApi, type ToolContext, type ToolTouches } from '@onething/backend-next/extension'
 
 export const PROJECT_TOOL_SET = 'project'
-export const SESSION_WRITE_EFFECT = 'session_write'
+export const SESSION_WRITE_ACTION = 'session_write'
 export const NEW_SESSION_TOUCH = 'session:new'
 
 const FORK_CONTEXT = 'fork'
@@ -25,7 +25,6 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
     },
     required: ['title', 'instructions'],
   }
-  readonly effects: readonly string[] = [SESSION_WRITE_EFFECT]
 
   constructor(private readonly api: ExtensionApi) {
     super()
@@ -37,11 +36,12 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
     return { title: this.requireString(args, 'title'), instructions: this.requireString(args, 'instructions'), fork: context === FORK_CONTEXT }
   }
 
-  touches(): Promise<readonly string[]> {
-    return Promise.resolve([NEW_SESSION_TOUCH])
+  touches(): Promise<ToolTouches> {
+    return Promise.resolve({ read: [], write: [NEW_SESSION_TOUCH] })
   }
 
   async run(args: ThreadOpenArgs, ctx: ToolContext): Promise<ToolResultData> {
+    await ctx.sys.ask({ kind: SESSION_WRITE_ACTION, title: `${this.id} ${args.title}` })
     const { id } = await this.api.sessions.create({ kind: 'coding', parentSessionId: ctx.sessionId, title: args.title, ...(args.fork ? { fork: { sessionId: ctx.sessionId, runId: ctx.runId, callId: ctx.callId } } : {}) })
     const name = `T${(await this.api.sessions.get(id)).meta.ordinal ?? '?'}`
     try {

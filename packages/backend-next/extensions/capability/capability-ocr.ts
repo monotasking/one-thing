@@ -5,7 +5,6 @@ export const OCR_CAPABILITY: CapabilityManifest = {
   id: 'ocr',
   surface: 'pipeline',
   usageUnit: 'page',
-  effects: ['net_fetch'],
 }
 
 export interface OcrRequest {

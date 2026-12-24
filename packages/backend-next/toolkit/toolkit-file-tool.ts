@@ -1,8 +1,8 @@
 import path from 'node:path'
-import { canonicalPath, canRead, canWrite } from '@onething/backend-next/permission'
-import { Tool, type TableQuestion, type ToolContext } from './toolkit-tool.js'
-
-const RELATIVE_PATH_WITHOUT_WORKDIR = '这个会话没有工作目录,请写绝对路径'
+import { canonicalPath } from '@onething/backend-next/permission'
+import { resolveToolPath } from './toolkit-tool-path.js'
+import { TOUCHES_NOTHING, type ToolTouches } from './toolkit-touches.js'
+import { Tool, type ToolContext } from './toolkit-tool.js'
 
 export function insideWorkdir(workdir: string, file: string): string | null {
   const root = path.resolve(workdir)
@@ -14,18 +14,20 @@ export function insideWorkdir(workdir: string, file: string): string | null {
 export abstract class FileTool<Args extends { readonly path: string }> extends Tool<Args> {
   protected abstract readonly access: 'read' | 'write'
 
-  override async touches(args: Args, ctx: Pick<ToolContext, 'workdir'>): Promise<readonly string[]> {
-    return [await canonicalPath(this.resolve(ctx.workdir, args.path))]
+  override async touches(args: Args, ctx: Pick<ToolContext, 'workdir'>): Promise<ToolTouches> {
+    return { ...TOUCHES_NOTHING, [this.access]: await this.namesOf(ctx.workdir, args.path) }
   }
 
-  override async insideTable(args: Args, question: TableQuestion): Promise<boolean> {
-    const real = await canonicalPath(this.resolve(question.workdir, args.path))
-    return this.access === 'read' ? canRead(question.table, real) : canWrite(question.table, real)
+  protected async namesOf(workdir: string | null, file: string): Promise<readonly string[]> {
+    const absolute = this.resolve(workdir, file)
+    return [...new Set([await canonicalPath(absolute), absolute])]
   }
 
-  protected resolve(workdir: string | null, relativeOrAbsolute: string): string {
-    if (path.isAbsolute(relativeOrAbsolute)) return path.resolve(relativeOrAbsolute)
-    if (workdir === null) throw this.argsError(`${RELATIVE_PATH_WITHOUT_WORKDIR}(收到的是 ${relativeOrAbsolute})`)
-    return path.resolve(workdir, relativeOrAbsolute)
+  private resolve(workdir: string | null, file: string): string {
+    try {
+      return resolveToolPath(workdir, file)
+    } catch (err) {
+      throw this.argsError((err as Error).message)
+    }
   }
 }

@@ -514,7 +514,6 @@ class SpaceWordTool extends Tool<Record<string, never>> {
   readonly id = 'space_word'
   readonly description = '答这个会话所在空间的那个词'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
 
   constructor(private readonly api: ExtensionApi, private readonly seen: string[]) {
     super()

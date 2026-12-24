@@ -51,7 +51,6 @@ export interface PermissionDeskOptions {
   readonly machine: PermissionMachine
   readonly settings: PermissionSettingsAccess
   readonly autoAllowEffects?: readonly string[]
-  readonly readOnlyEffects?: readonly string[]
 }
 
 interface Pending {
@@ -62,21 +61,15 @@ interface Pending {
 export class PermissionDesk {
   private readonly pendingBySession = new Map<string, Map<string, Pending>>()
   private readonly autoAllow: Set<string>
-  private readonly readOnly: Set<string>
   private readonly commandRuleBook: CommandRuleBook
 
   constructor(private readonly options: PermissionDeskOptions) {
     this.autoAllow = new Set(options.autoAllowEffects ?? ['fs_read'])
-    this.readOnly = new Set(options.readOnlyEffects ?? ['fs_read'])
     this.commandRuleBook = new CommandRuleBook(options.settings)
   }
 
   needsAsking(effects: readonly string[]): boolean {
     return effects.some((effect) => !this.autoAllow.has(effect))
-  }
-
-  isReadOnly(effects: readonly string[]): boolean {
-    return effects.every((effect) => this.readOnly.has(effect))
   }
 
   tableFor(workdir: string | null, alwaysReadable: readonly string[] = []): Promise<PermissionTable> {

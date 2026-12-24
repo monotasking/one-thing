@@ -65,7 +65,7 @@ export interface NamedHandle extends OpenName {
   readonly source: HandleSourceRef
 }
 
-export type HandleNamer = (identity: TaskIdentity) => readonly NamedHandle[]
+export type HandleNamer = (identity: TaskIdentity) => readonly (NamedHandle & { readonly unavailable?: string })[]
 
 export interface HandleDraft {
   readonly source: HandleSourceRef
@@ -94,6 +94,7 @@ export interface HandleSources {
   register(source: HandleSource): () => void
   registerNamer(namer: HandleNamer): () => void
   namesOf(identity: TaskIdentity): readonly NamedHandle[]
+  unavailable(identity: TaskIdentity, name: string): string | null
 }
 
 export function createHandleSources(initial: readonly HandleSource[]): HandleSources {
@@ -110,7 +111,8 @@ export function createHandleSources(initial: readonly HandleSource[]): HandleSou
       namers.add(namer)
       return () => { namers.delete(namer) }
     },
-    namesOf: (identity) => [...namers].flatMap((namer) => namer(identity)),
+    namesOf: (identity) => [...namers].flatMap((namer) => namer(identity)).filter((entry) => entry.unavailable === undefined),
+    unavailable: (identity, name) => [...namers].flatMap((namer) => namer(identity)).find((entry) => entry.name === name)?.unavailable ?? null,
   }
   for (const source of initial) sources.register(source)
   return sources

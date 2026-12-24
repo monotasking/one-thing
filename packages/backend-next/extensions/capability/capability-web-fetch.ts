@@ -5,7 +5,6 @@ export const WEB_FETCH_CAPABILITY: CapabilityManifest = {
   id: 'web_fetch',
   surface: 'tool',
   usageUnit: 'request',
-  effects: ['net_fetch'],
 }
 
 export interface WebFetchRequest {

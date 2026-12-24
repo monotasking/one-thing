@@ -371,6 +371,7 @@ describe('微信扩展:发回复', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     const session = await r.w.sessions.open(card.id)
     await session.send({ text: '桌面上打的' })
     await pump(r.w, () => r.fake.sent.length >= 2)
+    await session.idle()
     r.w.fake.respond(null)
     r.w.fake.script([{ fail: { name: 'ProviderHttpError', message: '服务商答 503。稍后再试' } }])
     await session.send({ text: '再问一句' })
@@ -419,12 +420,16 @@ describe('微信扩展:发回复', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(r.fake.count('/ilink/bot/sendmessage')).toBe(5 + 4 + 1)
   })
 
-  it('拿不到对方的 context_token:不发、lastError 写清', async () => {
+  it('拿不到对方的 context_token:写的时候当场报错、不发、不进 lastError', async () => {
     const r = await rig()
     await loggedIn(r)
     r.fake.deliver([textMessage(1, 'wx-1', '没带令牌', { context_token: '' })])
-    await pump(r.w, async () => (await r.wechat.queries.status({})).lastError !== null)
-    expect((await r.wechat.queries.status({})).lastError).toBe('没有对方最近一条消息给的 context_token,要发给他的消息没发出去')
+    const failed = async (): Promise<boolean> => {
+      const [card] = await wechatCards(r.w, 'wx-1')
+      return card !== undefined && JSON.stringify(await r.w.sessions.readLedger(card.id)).includes('对方还没在微信里发来过消息,微信不让先开口,这条没发出去')
+    }
+    await pump(r.w, failed)
+    expect((await r.wechat.queries.status({})).lastError).toBeNull()
     expect(r.fake.count('/ilink/bot/sendmessage')).toBe(0)
   })
 })

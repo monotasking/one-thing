@@ -1,10 +1,8 @@
-import { promises as fs } from 'node:fs'
-import path from 'node:path'
 import type { ToolResultData } from '@onething/contract/stages'
-import { canonicalPath, canRead } from '@onething/backend-next/permission'
 import { FileTool } from '../toolkit-file-tool.js'
 import type { HandleRange } from '@onething/backend-next/handle'
-import type { TableQuestion, ToolContext } from '../toolkit-tool.js'
+import type { ToolTouches } from '../toolkit-touches.js'
+import type { ToolContext } from '../toolkit-tool.js'
 
 const HANDLE_PATH = /^#(\S+)$/
 const GIVEN_HANDLE = /^#([^\s:]+)(?::(\d+)(?:-(\d+))?)?$/
@@ -21,7 +19,6 @@ export class WriteTool extends FileTool<WriteArgs> {
   readonly id = 'write'
   readonly textFile = 'toolkit/tools/toolkit-tool-write.md'
   readonly inputSchema = { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' }, from: { type: 'string' } }, required: ['path'] }
-  readonly effects = ['fs_write']
   protected readonly access = 'write'
 
   parse(args: unknown): WriteArgs {
@@ -48,18 +45,9 @@ export class WriteTool extends FileTool<WriteArgs> {
     return { name, range }
   }
 
-  override async touches(args: WriteArgs, ctx: Pick<ToolContext, 'workdir'>): Promise<readonly string[]> {
-    return args.handle === null ? super.touches(args, ctx) : [`handle:${args.handle}`]
-  }
-
-  override async insideTable(args: WriteArgs, question: TableQuestion): Promise<boolean> {
-    if (args.handle === null) return super.insideTable(args, question)
-    if (args.from === null || args.given !== null) return true
-    return canRead(question.table, await canonicalPath(this.resolve(question.workdir, args.from)))
-  }
-
-  override refuseArgs(args: WriteArgs, place: Pick<ToolContext, 'workdir' | 'fileWrites'>): string | null {
-    return args.handle === null && !place.fileWrites ? '这个会话只读,不能写文件;要改文件请开线程去做' : null
+  override async touches(args: WriteArgs, ctx: Pick<ToolContext, 'workdir'>): Promise<ToolTouches> {
+    if (args.handle === null) return super.touches(args, ctx)
+    return { read: args.from === null || args.given !== null ? [] : await this.namesOf(ctx.workdir, args.from), write: [`handle:${args.handle}`] }
   }
 
   async run(args: WriteArgs, ctx: ToolContext): Promise<ToolResultData> {
@@ -69,9 +57,8 @@ export class WriteTool extends FileTool<WriteArgs> {
       return { text: await ctx.handles.write(args.handle, { text: args.content, files, gift }) }
     }
     const content = args.content ?? ''
-    const absolute = this.resolve(ctx.workdir, args.path)
-    await fs.mkdir(path.dirname(absolute), { recursive: true })
-    await fs.writeFile(absolute, content)
+    const file = await ctx.sys.open(args.path, 'write')
+    await file.replace(content)
     return { text: `已写 ${args.path}(${Buffer.byteLength(content, 'utf8')} 字节)` }
   }
 }

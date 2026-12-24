@@ -23,6 +23,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { ApiKeySource, ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace, Sealed, StorageGate } from '@onething/backend-next/storage'
 import { currentToolCall, outsideToolCall, type Tool, type ToolSelection, type ToolSet } from '@onething/backend-next/toolkit'
+import type { Channel, ChannelRegistrations } from '@onething/backend-next/channel'
 import type { HandleNamer, HandleSource, HandleSources } from '@onething/backend-next/handle'
 import type { ChildHandle, ProcessRow, PtyHandle, PtyOptions, SpawnOptions, WorkerHandle, RunOptions, RunOutcome } from '@onething/backend-next/process'
 import type { PickHit, PickOptions, ReadingPack } from '@onething/backend-next/pick'
@@ -417,6 +418,7 @@ export interface ExtensionCollections {
   readonly pick: PickCollection
   readonly permissions: PermissionTables
   readonly handles: HandleSources
+  readonly channels: ChannelRegistrations
 }
 
 export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
@@ -436,6 +438,7 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly ledger: LedgerAccess
   readonly tools: { register(tool: Tool): () => void; registerSet(set: ToolSet): () => void; resolve(selection: readonly string[]): ToolSelection }
   readonly handles: { registerSource(source: HandleSource): () => void; registerNamer(namer: HandleNamer): () => void }
+  readonly channels: { register(channel: Channel): () => void }
   readonly models: ExtensionModelsApi
   readonly sessions: ExtensionSessionsApi<T>
   readonly signals: SignalEmitter
@@ -872,6 +875,19 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       registerNamer: (namer) => {
         const collections = wiring.collections()
         const unregister = collections.handles.registerNamer(namer)
+        wiring.onDispose(unregister)
+        collections.sessions.invalidate()
+        return () => {
+          unregister()
+          collections.sessions.invalidate()
+        }
+      },
+    },
+    channels: {
+      register: (channel) => {
+        if (!wiring.channels.includes(channel.id)) throw new ExtensionApiError(`扩展 ${wiring.id} 的清单没有声明渠道 ${channel.id},不能登记它`)
+        const collections = wiring.collections()
+        const unregister = collections.channels.register(channel)
         wiring.onDispose(unregister)
         collections.sessions.invalidate()
         return () => {

@@ -14,7 +14,7 @@ export const wechatStatusSchema = z.object({
 
 export type WechatStatus = z.infer<typeof wechatStatusSchema>
 
-export const wechatContract = defineContract('wechat', '微信(扩展 wechat 的):扫码登录一个微信机器人(iLink),扫码的人自动进白名单,开着时长轮询收消息;白名单里的联系人每人一个当前会话(不带本机工具的 chat 会话),会话里每一轮的回复与会话收到的通知(别处替它干活的回复、状态、授权提示、文件)都发回给对方,发送先落待发、重启后补发;对方在微信里回数字批授权。机器人令牌存在凭证池里(secret 条目),不落明文。', {
+export const wechatContract = defineContract('wechat', '微信(扩展 wechat 的):扫码登录一个微信机器人(iLink),扫码的人自动进白名单,开着时长轮询收消息;白名单里的联系人每人一个当前会话(带渠道的项目会话,没有工作目录),会话里写给 #微信 的话和文件、还有授权提示才发给对方,发送先落待发、断线或重启后按顺序补发;会话在跑时对方看到「正在输入」;对方在微信里回数字批授权。机器人令牌存在凭证池里(secret 条目),不落明文。', {
   commands: {
     login: {
       description: '开始扫码登录:向 iLink 取一张二维码,答 qrcode(给人扫的内容或网址,CLI 打出来在手机微信里打开或扫)与到期时刻 expiresAt;后端自己等扫码结果,成了把机器人令牌存进凭证池、把扫码那位的 iLink 用户 id 加进 wechat.allowlist(已在就不动)、开着就开始收消息,经信号 wechat.status 告知。再调一次会取消上一次在等的登录',

@@ -1,5 +1,5 @@
 import { ownModel } from '@onething/contract/session-fold'
-import { Tool, ToolArgsError, type ExtensionApi, type ToolContext } from '@onething/backend-next/extension'
+import { READS_ANYTHING, Tool, ToolArgsError, type ExtensionApi, type ToolContext, type ToolTouches } from '@onething/backend-next/extension'
 import type { ToolCallModelExports } from '../tool-call/tool-call-extension.js'
 import { collectEvidence } from './deep-search-evidence.js'
 import { DEEP_SEARCH_CONSUMER } from './deep-search-prompt.js'
@@ -22,7 +22,6 @@ export class DeepSearchTool extends Tool<DeepSearchArgs> {
     },
     required: ['question'],
   }
-  readonly effects: readonly string[] = []
 
   constructor(private readonly deps: DeepSearchToolDeps) {
     super()
@@ -32,6 +31,10 @@ export class DeepSearchTool extends Tool<DeepSearchArgs> {
     const question = this.requireString(args, 'question').trim()
     if (question.length === 0) throw new ToolArgsError(this.id, 'question 不能为空')
     return { question }
+  }
+
+  override touches(): Promise<ToolTouches> {
+    return Promise.resolve(READS_ANYTHING)
   }
 
   async run(args: DeepSearchArgs, ctx: ToolContext): Promise<{ text: string }> {

@@ -17,10 +17,11 @@
 
 | 对象 | 在哪 | 管什么 | 明确不管什么 |
 | --- | --- | --- | --- |
-| `Tool` 及其子类 | `toolkit/toolkit-tool.ts`、`toolkit-file-tool.ts`、`toolkit-process-tool.ts`、`tools/*` | 自述(id、说明、参数 schema、效果);`parse` 规范并校验参数;`touches` 答会碰哪些资源;`run` 真跑 | 权限、记账、并发、预算 |
+| `Tool` 及其子类 | `toolkit/toolkit-tool.ts`、`toolkit-file-tool.ts`、`tools/*` | 自述(id、说明、参数 schema);`parse` 规范并校验参数;`touches` 答会读什么、写什么;`run` 真跑,碰外面只经 `ctx.sys` | 权限、记账、并发、预算 |
 | `Toolkit` | `toolkit/toolkit-runner.ts` | 工具目录(登记、工具面);**一批调用的流水线**:`prepare` → `plan` → `execute`;发 `toolCall.before` / `toolCall.after` 两个相位(`stage:gate` 钉在这只文件);结果封顶 | 决定什么时候调模型、什么时候结束一轮 |
-| 调度(纯函数) | `toolkit/toolkit-schedule.ts` | 冲突判定 `footprintsConflict`;把一组脚印算成依赖表 `planExecution(footprints) → blockers[][]` | 任何 IO、任何 Promise |
-| `PermissionDesk` | `permission/` | 按效果判要不要问人、问、等答、超时 | 工具语义、顺序 |
+| `ToolGate` | `toolkit/toolkit-gate.ts` | 工具动手的那一刻:对不对得上 `touches`、在不在权限表内、要不要问人(`ctx.sys` 的 `open` / `fetch` / `start` / `ask`) | 工具语义、顺序 |
+| 调度(纯函数) | `toolkit/toolkit-schedule.ts` | 冲突判定 `touchesConflict`;把一组声明算成依赖表 `planExecution(touches) → blockers[][]` | 任何 IO、任何 Promise |
+| `PermissionDesk` | `permission/` | 问、等答、超时 | 工具语义、顺序 |
 | `ExtensionHost` | `extension/` | 两个相位的分发、预算、出错处置(`before` 出错 = 否决) | 调用顺序 |
 | `SessionRecorder.toolkit()` | `session/session-recorder.ts` | 把每一步落账:`toolCall/call`、`permission/asked / answered`、`toolCall/result` | 判断 |
 | 执行体(`local`) | `session/session-local-loop.ts` | 何时调模型、何时把一批调用交给 `Toolkit.runBatch`、何时再来一圈或结束 | 工具调用内部的任何一步 |
@@ -37,19 +38,18 @@
 1. 记 `toolCall/call`。
 2. 查工具在不在;不在 → 这条当场记 `toolCall/result`(不 ok),出局。
 3. `parse`:规范并校验参数;不合 → 当场记结果(不 ok),出局。
-4. 没有工作目录 → 当场记结果(不 ok),出局。
-5. 算脚印:`{ readOnly: 效果全在免问表里, touches: await tool.touches(args, workdir) }`。`FileTool` 的 `touches` 答**规范化的绝对路径**:文件存在用 `realpath`,不存在用最深存在的祖先的 `realpath` 拼剩余段,所以符号链接归到同一把 key,macOS 上已存在文件的大小写差异也归到一起(两个都还不存在的新文件只按字面比);`bash` 与没声明的工具答 `*`(一切)。
-6. 把这一批**都走完上面五步之后**,对还活着的调用一起发 `toolCall.before`(`Promise.all`),谁被否决谁当场记结果(不 ok,`decision: deny`),出局。`before` 的预算 30 秒,一起发是为了四条命令各审两秒时不要等八秒;阶段边界不变:这一步结束前没有任何调用开始跑。
+4. 算 `touches`:`{ read, write }`,各是一组资源名。`FileTool` 答**规范化的绝对路径**(外加字面路径):文件存在用 `realpath`,不存在用最深存在的祖先的 `realpath` 拼剩余段,所以符号链接归到同一把 key,macOS 上已存在文件的大小写差异也归到一起(两个都还不存在的新文件只按字面比);`bash` 与没声明的工具答读写都是 `*`(一切)。
+5. 把这一批**都走完上面四步之后**,对还活着的调用一起发 `toolCall.before`(`Promise.all`),谁被否决谁当场记结果(不 ok,`decision: deny`),出局。`before` 的预算 30 秒,一起发是为了四条命令各审两秒时不要等八秒;阶段边界不变:这一步结束前没有任何调用开始跑。
 
-准备段的产物:`PreparedCall[]`,每条是 `{ call, tool, args, footprint }`,出局的不在里面(它们的结果已经记完)。
+准备段的产物:`PreparedCall[]`,每条是 `{ call, tool, args, touches }`,出局的不在里面(它们的结果已经记完)。
 
 **调度段(纯函数)**
 
-`planExecution(prepared.map(p => p.footprint))` 答一张表:第 n 条的 blockers 是它前面所有与它冲突的下标。冲突 = 至少一方会改东西,且资源有交集(`*` 与一切有交集)。这个函数不碰 IO,十行,单独测。
+`planExecution(prepared.map(p => p.touches))` 答一张表:第 n 条的 blockers 是它前面所有与它冲突的下标。冲突 = 一方写的,另一方要读或要写(`*` 与任何资源有交集,与什么都不碰的没有)。这个函数不碰 IO,十行,单独测。
 
 **执行段(按表并发)**
 
-每条 `PreparedCall` 一个 Promise:等 blockers 全部结束 → 中止了就不跑 → 问权限(`fs_read` 免问;要问的记 `permission/asked`,等人或超时,记 `permission/answered`;拒了记结果不 ok,`decision: deny`)→ `tool.run` → `toolCall.after`(扩展可改结果与 ok,预算 2 秒,出错保持)→ 封顶 32KB(超出的完整文本由 `ToolOutputs` 存进会话目录的 `outputs/`)→ 记 `toolCall/result`。全部 Promise 建完后 `Promise.all`。
+每条 `PreparedCall` 一个 Promise:等 blockers 全部结束 → 中止了就不跑 → `tool.run`(每次经 `ctx.sys` 动手时才问:要问的记 `permission/asked`,等人或超时,记 `permission/answered`;拒了那一步抛错,记结果不 ok、`decision: deny`,不再走 `after`)→ `toolCall.after`(扩展可改结果与 ok,预算 2 秒,出错保持)→ 封顶 32KB(超出的完整文本由 `ToolOutputs` 存进会话目录的 `outputs/`)→ 记 `toolCall/result`。全部 Promise 建完后 `Promise.all`。
 
 执行体那边只剩一行:`await handle.toolkit.runBatch(response.toolCalls, index)`。
 
@@ -83,7 +83,7 @@
 - 真正的大头在模型请求本身和送进去的 token 数,这就是 U22 ② 的 32KB 封顶与「system 段逐字相同、历史只在尾部增长」(前缀缓存)要守的。
 - 账本每条调用两次 `write`(call、result),要问权限的再加两次;只有 `permission/answered` fsync。不是瓶颈。
 
-## 7. 与今天的差别,第一笔
+## 7. 与当时的差别,第一笔(10 月;名字已随第 10 期再改,以 §2、§3 为准)
 
 - `toolkit-runner.ts`:`run()` 拆成 `prepare(calls)` / `execute(prepared)`,外面套 `runBatch()`;`footprint()` 删掉(脚印在准备段产出)。
 - 新文件 `toolkit-schedule.ts`:`footprintsConflict` 搬进来,加 `planExecution`;纯函数,单测。

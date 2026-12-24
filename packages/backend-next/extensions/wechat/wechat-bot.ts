@@ -77,6 +77,10 @@ export class WechatBot {
     return this.snapshot()
   }
 
+  connected(): boolean {
+    return this.loggedIn && this.settings().enabled
+  }
+
   settingsChanged(): Promise<void> {
     return this.reconcile()
   }

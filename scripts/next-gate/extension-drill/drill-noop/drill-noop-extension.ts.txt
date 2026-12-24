@@ -5,7 +5,6 @@ class DrillEchoTool extends Tool<{ text: string }> {
   readonly id = 'drill_echo'
   readonly description = '演练用:原样返回'
   readonly inputSchema = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] }
-  readonly effects: readonly string[] = []
 
   parse(args: unknown): { text: string } {
     return { text: this.requireString(args, 'text') }

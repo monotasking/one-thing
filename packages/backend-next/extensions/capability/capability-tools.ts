@@ -6,8 +6,7 @@
  */
 import path from 'node:path'
 import type { ToolResultData } from '@onething/contract/stages'
-import type { FileAccess } from '@onething/backend-next/extension'
-import { FileTool, Tool, ToolArgsError, type ToolContext } from '@onething/backend-next/extension'
+import { FileTool, READS_ANYTHING, Tool, ToolArgsError, type ToolContext, type ToolTouches } from '@onething/backend-next/extension'
 import type { CapabilityPorts } from './capability-types.js'
 import type { CapabilityRegistry } from './capability-registry.js'
 import { selectionOf, type CapabilitySettings } from './capability-settings.js'
@@ -19,7 +18,6 @@ export interface CapabilityToolDeps {
   readonly registry: CapabilityRegistry
   readonly ports: CapabilityPorts
   readonly settings: (spaceId: string) => CapabilitySettings
-  readonly files: FileAccess
 }
 
 interface OcrArgs {
@@ -58,7 +56,6 @@ export class CapabilityWebSearchTool extends Tool<WebSearchArgs> {
     },
     required: ['query'],
   }
-  readonly effects: readonly string[] = ['net_fetch']
 
   constructor(private readonly deps: CapabilityToolDeps) {
     super()
@@ -75,11 +72,15 @@ export class CapabilityWebSearchTool extends Tool<WebSearchArgs> {
     }
   }
 
+  override touches(): Promise<ToolTouches> {
+    return Promise.resolve(READS_ANYTHING)
+  }
+
   async run(args: WebSearchArgs, ctx: ToolContext): Promise<ToolResultData> {
     const resolved = await this.deps.registry.resolve<WebSearchProvider>({
       capabilityId: 'web_search',
       spaceId: ctx.spaceId,
-      ports: this.deps.ports,
+      ports: gatedPorts(this.deps.ports, ctx),
       selection: selectionOf(this.deps.settings(ctx.spaceId).webSearch),
     })
     const request: WebSearchRequest = {
@@ -105,7 +106,6 @@ export class CapabilityWebFetchTool extends Tool<WebFetchArgs> {
     properties: { url: { type: 'string' } },
     required: ['url'],
   }
-  readonly effects: readonly string[] = ['net_fetch']
 
   constructor(private readonly deps: CapabilityToolDeps) {
     super()
@@ -115,11 +115,15 @@ export class CapabilityWebFetchTool extends Tool<WebFetchArgs> {
     return { url: this.requireString(args, 'url') }
   }
 
+  override touches(): Promise<ToolTouches> {
+    return Promise.resolve(READS_ANYTHING)
+  }
+
   async run(args: WebFetchArgs, ctx: ToolContext): Promise<ToolResultData> {
     const resolved = await this.deps.registry.resolve<WebFetchProvider>({
       capabilityId: 'web_fetch',
       spaceId: ctx.spaceId,
-      ports: this.deps.ports,
+      ports: gatedPorts(this.deps.ports, ctx),
       selection: selectionOf(this.deps.settings(ctx.spaceId).webFetch),
     })
     const page = await resolved.impl.fetchPage({ url: args.url, signal: ctx.signal })
@@ -145,7 +149,6 @@ export class CapabilityOcrTool extends FileTool<OcrArgs> {
     },
     required: ['path'],
   }
-  readonly effects: readonly string[] = ['fs_read', 'net_fetch']
   protected readonly access = 'read'
 
   constructor(private readonly deps: CapabilityToolDeps) {
@@ -157,19 +160,19 @@ export class CapabilityOcrTool extends FileTool<OcrArgs> {
   }
 
   async run(args: OcrArgs, ctx: ToolContext): Promise<ToolResultData> {
-    const file = this.resolve(ctx.workdir, args.path)
-    const data = await this.deps.files.readBytes(file, OCR_MAX_BYTES)
-    if (data === null) throw new ToolArgsError(this.id, `${args.path} 不是可读文件`)
+    const file = await ctx.sys.open(args.path, 'read')
+    const facts = await file.facts()
+    if (!facts.isFile || facts.size > OCR_MAX_BYTES) throw new ToolArgsError(this.id, `${args.path} 不是可读文件`)
     const resolved = await this.deps.registry.resolve<OcrProvider>({
       capabilityId: 'ocr',
       spaceId: ctx.spaceId,
-      ports: this.deps.ports,
+      ports: gatedPorts(this.deps.ports, ctx),
       selection: selectionOf(this.deps.settings(ctx.spaceId).ocr),
     })
     const result = await resolved.impl.recognize({
-      data,
-      filename: path.basename(file),
-      mimeType: OCR_MIME[path.extname(file).toLowerCase()],
+      data: await file.bytes(),
+      filename: path.basename(file.path),
+      mimeType: OCR_MIME[path.extname(file.path).toLowerCase()],
       purpose: 'text_recognition',
       signal: ctx.signal,
     })
@@ -180,6 +183,10 @@ export class CapabilityOcrTool extends FileTool<OcrArgs> {
 function renderOcr(pages: readonly { readonly index: number; readonly text: string; readonly finishReason?: 'stop' | 'length' }[]): string {
   if (pages.length === 0) return '没有识别到文字。'
   return pages.map((page) => `[第 ${page.index + 1} 页${page.finishReason === 'length' ? '(截断)' : ''}]\n${page.text}`).join('\n\n')
+}
+
+function gatedPorts(ports: CapabilityPorts, ctx: ToolContext): CapabilityPorts {
+  return { credential: (spaceId, credential) => ports.credential(spaceId, credential), fetch: (policy) => (...request) => ctx.sys.fetch(ports.fetch(policy), ...request) }
 }
 
 function renderSearchResults(results: readonly WebSearchResult[]): string {

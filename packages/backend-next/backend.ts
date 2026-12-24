@@ -1,5 +1,6 @@
 import os from 'node:os'
 import { backendContract } from '@onething/contract/backend'
+import { CHANNEL_TEXT_FILES, ChannelProgressWatch, Channels, channelHandleSource, channelNames } from '@onething/backend-next/channel'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { CredentialsBalance, CredentialsLogin, CredentialsPools, credentialsRoutes } from '@onething/backend-next/credentials'
 import { ExtensionHost, ExtensionSpaceScopes, createProviderHooks, defaultTextsRoot, extensionRoutes, loadTexts, nodeFileAccess, type ExtensionDefinition } from '@onething/backend-next/extension'
@@ -120,14 +121,14 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     settings: { get: (spaceId) => (settings.isSpaceOpen(spaceId) ? settings.get<ModelSettings>(MODEL_SETTINGS_ID, spaceId) : null), patch: (spaceId, patch) => settings.patch(MODEL_SETTINGS_ID, patch, spaceId) },
   })
   const permissions = new PermissionDesk({
-    clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write', 'net_fetch'], readOnlyEffects: ['fs_read', 'net_fetch'],
+    clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write', 'net_fetch'],
     machine: { home: os.homedir(), platform: process.platform, storePath: options.storeRoot },
     settings: { get: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID), patch: (patch) => settings.patch(PERMISSION_SETTINGS_ID, patch) },
   })
   const processes = new Processes({ clock, log: log.child('process'), groupsFile: storage.pathOf('run', 'process-groups.json') })
   processes.reapLeftoverGroups()
   const calls = new DetachedCalls({ clock, log: log.child('calls') })
-  const coreTexts = await loadTexts({ dir: defaultTextsRoot(), names: [...TOOLKIT_TEXT_FILES, ...SESSION_TEXT_FILES], files: nodeFileAccess, log: log.child('texts'), onChanged: () => { sessions.invalidate() } })
+  const coreTexts = await loadTexts({ dir: defaultTextsRoot(), names: [...TOOLKIT_TEXT_FILES, ...SESSION_TEXT_FILES, ...CHANNEL_TEXT_FILES], files: nodeFileAccess, log: log.child('texts'), onChanged: () => { sessions.invalidate() } })
   const outputs = new ToolOutputs({ sessionsDir: storage.pathOf('sessions'), clock, log: log.child('tool-outputs') })
   const toolkit = new Toolkit({
     coreTools: CORE_TOOLS, threadTools: THREAD_TOOLS, texts: coreTexts, stages: host, permissions, log: log.child('toolkit'), clock, signals,
@@ -146,7 +147,9 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const extensionScopes = new ExtensionSpaceScopes({ log: log.child('extension-spaces') })
   spaces.registerContent({ name: 'extensions', open: (spaceId) => extensionScopes.openSpace(spaceId), remove: (spaceId) => extensionScopes.closeSpace(spaceId) })
-  const handleSources = createHandleSources([outputHandleSource(), callHandleSource(calls)])
+  const channels = new Channels()
+  const handleSources = createHandleSources([outputHandleSource(), callHandleSource(calls), channelHandleSource(channels, coreTexts)])
+  handleSources.registerNamer(channelNames(channels, coreTexts))
   const sessions = await Sessions.open(storage, {
     spaces,
     stages: host, texts: coreTexts, models, toolkit, permissions, executors, signals, calls, outputs, handleSources, defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
@@ -165,7 +168,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
-    spaces: extensionScopes, providers, providerHooks, credentials, balances, logins, http, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker, permissions, handles: handleSources,
+    spaces: extensionScopes, providers, providerHooks, credentials, balances, logins, http, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker, permissions, handles: handleSources, channels,
     jobs: {
       start: (workflow, input, startOptions) => jobs.commands.start(workflow, input, startOptions),
       get: async (jobId) => (await jobs.get(jobId)).job,
@@ -177,6 +180,15 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   backend.own(sessions.onAppended(({ sessionId, record }) => {
     if (record.type === 'session/deleted') void calls.forgetSession(sessionId).then(() => outputs.removeSession(sessionId))
   }))
+  const progress = new ChannelProgressWatch({
+    channels, clock, log: log.child('channel'), seatOf: (sessionId) => sessions.channelOf(sessionId),
+    rowsOf: async (seat) => (await tasks.list()).filter((row) => {
+      const at = row.sessionId === null ? null : sessions.channelOf(row.sessionId)
+      return at?.id === seat.id && at.peer.id === seat.peer.id
+    }),
+  })
+  backend.own(sessions.onAppended(({ sessionId, inherited }) => { if (inherited !== true) progress.noted(sessionId) }))
+  backend.own(() => progress.dispose())
   backend.own(calls.onChanged((sessionId) => { sessions.invalidate(sessionId) }))
   backend.own(calls.onFinished((finished) => { void wakeFor(sessions, finished, log) }))
   backend.own(settings.onChange(MODEL_SETTINGS_ID, () => { sessions.invalidate() }))

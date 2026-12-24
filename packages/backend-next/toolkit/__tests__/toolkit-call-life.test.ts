@@ -13,6 +13,7 @@ import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Toolkit, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
 import { TOOL_WAIT_DEFAULT_SECONDS, Tool, type ToolContext } from '../toolkit-tool.js'
+import { ToolDeniedError } from '../toolkit-gate.js'
 import { ToolOutputs } from '../toolkit-outputs.js'
 import { coreTexts } from './toolkit-core-texts.js'
 
@@ -22,7 +23,6 @@ class SlowTool extends Tool {
   readonly id = 'slow'
   readonly description = '占位'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
   ctx: ToolContext | null = null
   finish: (text: string) => void = () => {}
   constructor(private readonly waitFor = TOOL_WAIT_DEFAULT_SECONDS, private readonly queued = false) { super() }
@@ -146,8 +146,7 @@ describe('工具调用有自己的寿命(task-model §2.5)', () => {
     const tool = new SlowTool(0)
     const { recorder } = recording()
     await toolkitOf(tool).runBatch([{ id: 'c1', toolId: 'slow', args: {}, requestIndex: 0 }], contextOf(new AbortController().signal), recorder)
-    const decision: PermissionDecision | undefined = await tool.ctx?.askPermission('可以吗')
-    expect(decision).toBe('deny')
+    await expect(tool.ctx?.sys.ask({ kind: 'probe', title: '可以吗' })).rejects.toBeInstanceOf(ToolDeniedError)
   })
 
   it('排着队还没开始的写「在排队」、登记表里是 queued;轮到了改成在跑', async () => {

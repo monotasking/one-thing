@@ -1,16 +1,15 @@
-import { TOUCHES_EVERYTHING } from './toolkit-tool.js'
+import { TOUCHES_EVERYTHING, type ToolTouches } from './toolkit-touches.js'
 
-export interface ToolFootprint {
-  readonly readOnly: boolean
-  readonly touches: readonly string[]
+export function touchesConflict(a: ToolTouches, b: ToolTouches): boolean {
+  return overlaps(a.write, [...b.read, ...b.write]) || overlaps(b.write, a.read)
 }
 
-export function footprintsConflict(a: ToolFootprint, b: ToolFootprint): boolean {
-  if (a.readOnly && b.readOnly) return false
-  if (a.touches.includes(TOUCHES_EVERYTHING) || b.touches.includes(TOUCHES_EVERYTHING)) return true
-  return a.touches.some((key) => b.touches.includes(key))
+function overlaps(written: readonly string[], touched: readonly string[]): boolean {
+  if (written.length === 0 || touched.length === 0) return false
+  if (written.includes(TOUCHES_EVERYTHING) || touched.includes(TOUCHES_EVERYTHING)) return true
+  return written.some((key) => touched.includes(key))
 }
 
-export function planExecution(footprints: readonly ToolFootprint[]): readonly (readonly number[])[] {
-  return footprints.map((footprint, index) => footprints.slice(0, index).flatMap((earlier, i) => (footprintsConflict(earlier, footprint) ? [i] : [])))
+export function planExecution(calls: readonly ToolTouches[]): readonly (readonly number[])[] {
+  return calls.map((call, index) => calls.slice(0, index).flatMap((earlier, i) => (touchesConflict(earlier, call) ? [i] : [])))
 }

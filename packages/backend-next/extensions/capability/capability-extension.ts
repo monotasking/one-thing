@@ -55,7 +55,7 @@ export const capabilityExtension = defineExtension({
         return EMPTY_SETTINGS
       }
     }
-    const toolDeps = { registry, ports, settings, files: api.files }
+    const toolDeps = { registry, ports, settings }
     const disposers = [
       api.tools.register(new CapabilityWebSearchTool(toolDeps)),
       api.tools.register(new CapabilityWebFetchTool(toolDeps)),

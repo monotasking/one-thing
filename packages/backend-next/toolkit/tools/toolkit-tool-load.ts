@@ -1,5 +1,6 @@
 import type { ToolResultData } from '@onething/contract/stages'
 import type { Toolkit } from '../toolkit-runner.js'
+import { READS_ANYTHING, type ToolTouches } from '../toolkit-touches.js'
 import { Tool, type ToolContext } from '../toolkit-tool.js'
 
 export const LOAD_TOOL_ID = 'tools_load'
@@ -9,7 +10,6 @@ export class LoadTool extends Tool<{ names: readonly string[] }> {
   readonly id = LOAD_TOOL_ID
   readonly textFile = LOAD_TOOL_TEXT_FILE
   readonly inputSchema = { type: 'object', properties: { names: { type: 'array', items: { type: 'string' }, minItems: 1 } }, required: ['names'] }
-  readonly effects: readonly string[] = []
 
   constructor(private readonly toolkit: Pick<Toolkit, 'tierOf'>) {
     super()
@@ -27,6 +27,10 @@ export class LoadTool extends Tool<{ names: readonly string[] }> {
     })
     if (problems.length > 0) throw this.argsError(`${problems.join(';')};什么都没加载`)
     return { names: unique }
+  }
+
+  override touches(): Promise<ToolTouches> {
+    return Promise.resolve(READS_ANYTHING)
   }
 
   async run(args: { names: readonly string[] }, ctx: ToolContext): Promise<ToolResultData> {

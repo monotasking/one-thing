@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { planExecution, type ToolFootprint } from '../toolkit-schedule.js'
+import { planExecution } from '../toolkit-schedule.js'
+import { READS_ANYTHING, TOUCHES_NOTHING, WRITES_ANYTHING, type ToolTouches } from '../toolkit-touches.js'
 
-const read = (file: string): ToolFootprint => ({ readOnly: true, touches: [file] })
-const write = (file: string): ToolFootprint => ({ readOnly: false, touches: [file] })
-const bash: ToolFootprint = { readOnly: false, touches: ['*'] }
+const read = (file: string): ToolTouches => ({ read: [file], write: [] })
+const write = (file: string): ToolTouches => ({ read: [], write: [file] })
+const bash = WRITES_ANYTHING
 
 describe('planExecution', () => {
   it('两个文件各成一条链:读 A、读 B、改 A、写 B、读 A、读 B', () => {
@@ -17,5 +18,14 @@ describe('planExecution', () => {
 
   it('同一文件的写排队,读等它前面所有碰这个文件的写', () => {
     expect(planExecution([write('X'), write('Y'), write('X'), read('X')])).toEqual([[], [], [0], [0, 2]])
+  })
+
+  it('什么都读的只和写冲突;什么都不碰的谁也不等', () => {
+    expect(planExecution([READS_ANYTHING, READS_ANYTHING, read('A'), write('A'), READS_ANYTHING, bash, TOUCHES_NOTHING])).toEqual([[], [], [], [0, 1, 2], [3], [0, 1, 2, 3, 4], []])
+  })
+
+  it('一个调用读一个、写另一个:两边都算', () => {
+    const copy: ToolTouches = { read: ['A'], write: ['handle:T1'] }
+    expect(planExecution([write('A'), copy, read('A'), { read: [], write: ['handle:T1'] }])).toEqual([[], [0], [0], [1]])
   })
 })

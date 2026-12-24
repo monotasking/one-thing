@@ -1,7 +1,7 @@
 import type { ElicitRequest, ElicitResult } from '@modelcontextprotocol/client'
-import type { ExtensionApi, ToolContext } from '@onething/backend-next/extension'
+import { ToolDeniedError, type ExtensionApi, type ToolContext } from '@onething/backend-next/extension'
 
-export const MCP_CONSENT_EFFECT = 'mcp_consent'
+export const MCP_CONSENT_ACTION = 'mcp_consent'
 
 export interface McpElicitation {
   readonly serverId: string
@@ -24,7 +24,10 @@ export async function answerMcpElicitation({ serverId, params, inFlight, log }: 
     log.warn('mcp elicitation declined', { serverId, reason: 'no-in-flight-call' })
     return { action: 'decline' }
   }
-  const decision = await inFlight.askPermission(params.message, [MCP_CONSENT_EFFECT])
+  const decision = await inFlight.sys.ask({ kind: MCP_CONSENT_ACTION, title: params.message }).then(() => 'allow' as const, (err: unknown) => {
+    if (err instanceof ToolDeniedError) return 'deny' as const
+    throw err
+  })
   log.info('mcp elicitation answered', { serverId, sessionId: inFlight.sessionId, decision })
   return decision === 'allow' ? { action: 'accept', content: {} } : { action: 'decline' }
 }

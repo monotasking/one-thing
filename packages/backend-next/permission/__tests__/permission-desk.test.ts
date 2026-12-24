@@ -72,12 +72,11 @@ describe('PermissionDesk', () => {
     expect(log).toEqual(['asked p1', 'asked p2', 'answered p1 allow user always', 'answered p2 allow user'])
   })
 
-  it('免问与只读是两件事:session_write 配进免问后不算要问,但仍不算只读;缺省只有 fs_read 既免问又只读,没有效果的算只读', () => {
+  it('session_write 配进免问后不算要问;缺省免问的只有 fs_read', () => {
     const desk = deskWith({ autoAllowEffects: ['fs_read', 'session_write'] })
-    expect([desk.needsAsking(['session_write']), desk.isReadOnly(['session_write'])]).toEqual([false, false])
-    expect([desk.isReadOnly(['fs_read']), desk.isReadOnly([]), desk.isReadOnly(['fs_read', 'fs_write'])]).toEqual([true, true, false])
+    expect([desk.needsAsking(['session_write']), desk.needsAsking([])]).toEqual([false, false])
     const plain = deskWith()
-    expect([plain.needsAsking(['session_write']), plain.needsAsking(['fs_read']), plain.isReadOnly(['fs_read'])]).toEqual([true, false, true])
+    expect([plain.needsAsking(['session_write']), plain.needsAsking(['fs_read'])]).toEqual([true, false])
   })
 
   it('等待有限且没人答:到点按拒绝处理', async () => {

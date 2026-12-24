@@ -5,7 +5,6 @@ export const WEB_SEARCH_CAPABILITY: CapabilityManifest = {
   id: 'web_search',
   surface: 'tool',
   usageUnit: 'request',
-  effects: ['net_fetch'],
 }
 
 export interface WebSearchRequest {

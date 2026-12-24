@@ -4,7 +4,7 @@ import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { ToolContext } from '@onething/backend-next/extension'
 import { CapabilityOcrTool, CapabilityWebFetchTool, CapabilityWebSearchTool, type CapabilityToolDeps } from '../capability-tools.js'
-import { nodeFileAccess } from '../../../extension/extension-files.js'
+import { FileOnDisk } from '../../../toolkit/toolkit-opened-file.js'
 import type { CapabilityPorts } from '../capability-types.js'
 import { createBuiltinCapabilityRegistry } from '../capability-providers.js'
 import { selectionOf } from '../capability-settings.js'
@@ -23,6 +23,15 @@ function ctx(spaceId = 's1'): ToolContext {
   return { spaceId, signal: new AbortController().signal } as ToolContext
 }
 
+function ctxIn(root: string, signal: AbortSignal): ToolContext {
+  const file = path.join(root, 'page.png')
+  const sys = {
+    open: () => Promise.resolve(new FileOnDisk(file, file, 'read')),
+    fetch: (send: typeof fetch, ...request: Parameters<typeof fetch>) => send(...request),
+  }
+  return { spaceId: 's1', workdir: root, signal, sys } as unknown as ToolContext
+}
+
 describe('capability tools', () => {
   it('web_search 按空间设置的选择解析 provider，并渲染结果', async () => {
     const search = vi.fn(async () => [{ title: 'A', url: 'https://a.example', snippet: 'ha' }])
@@ -31,7 +40,6 @@ describe('capability tools', () => {
       registry: { resolve } as unknown as CapabilityToolDeps['registry'],
       ports,
       settings: () => ({ webSearch: 'deepseek', webFetch: 'auto', ocr: 'auto', braveApiKey: '' }),
-      files: nodeFileAccess,
     }
     const tool = new CapabilityWebSearchTool(deps)
     const result = await tool.run(tool.parse({ query: 'q', count: 3 }), ctx())
@@ -49,7 +57,6 @@ describe('capability tools', () => {
       registry: { resolve: vi.fn(async () => ({ impl: { fetchPage } })) } as unknown as CapabilityToolDeps['registry'],
       ports,
       settings: () => ({ webSearch: 'auto', webFetch: 'auto', ocr: 'auto', braveApiKey: '' }),
-      files: nodeFileAccess,
     }
     const tool = new CapabilityWebFetchTool(deps)
     const result = await tool.run(tool.parse({ url: 'https://a.example' }), ctx())
@@ -66,10 +73,9 @@ describe('capability tools', () => {
         registry: { resolve: vi.fn(async () => ({ impl: { recognize } })) } as unknown as CapabilityToolDeps['registry'],
         ports,
         settings: () => ({ webSearch: 'auto', webFetch: 'auto', ocr: 'deepseek', braveApiKey: '' }),
-        files: nodeFileAccess,
       }
       const tool = new CapabilityOcrTool(deps)
-      const result = await tool.run(tool.parse({ path: 'page.png' }), { spaceId: 's1', workdir: root, signal: new AbortController().signal } as ToolContext)
+      const result = await tool.run(tool.parse({ path: 'page.png' }), ctxIn(root, new AbortController().signal))
       expect(textOf(result)).toContain('[第 1 页]')
       expect(textOf(result)).toContain('第二页')
       expect(recognize).toHaveBeenCalledWith(expect.objectContaining({ filename: 'page.png', mimeType: 'image/png' }))
@@ -98,10 +104,9 @@ describe('capability tools', () => {
         registry: createBuiltinCapabilityRegistry(),
         ports: { async credential() { return 'KEY' }, fetch: () => neverAnswers },
         settings: () => ({ webSearch: provider, webFetch: 'auto', ocr: 'auto', braveApiKey: 'KEY' }),
-        files: nodeFileAccess,
       }
       const stop = new AbortController()
-      const context = { spaceId: 's1', workdir: root, signal: stop.signal } as ToolContext
+      const context = ctxIn(root, stop.signal)
       const start = {
         web_search: () => { const tool = new CapabilityWebSearchTool(deps); return tool.run(tool.parse({ query: 'q' }), context) },
         web_fetch: () => { const tool = new CapabilityWebFetchTool(deps); return tool.run(tool.parse({ url: 'https://a.example' }), context) },

@@ -17,7 +17,6 @@ class ProbeTool extends Tool {
   readonly tier = 'on-demand'
   readonly description = '按需加载的探针工具'
   readonly inputSchema = { type: 'object', properties: { word: { type: 'string' } } }
-  readonly effects: readonly string[] = []
   parse(args: unknown): unknown { return args }
   run(): Promise<ToolResultData> { return Promise.resolve({ text: '探针跑了' }) }
 }

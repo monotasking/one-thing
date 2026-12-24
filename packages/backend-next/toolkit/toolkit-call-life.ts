@@ -7,13 +7,16 @@ export interface CallLifeOptions extends CallOutputOptions {
 
 export class CallLife {
   readonly output: CallOutput
-  readonly startedAt: number
+  startedAt: number
   queued = false
   detached = false
   private readonly controller = new AbortController()
   private readonly clock: Clock
   private readonly unlinkRun: () => void
   private onStarted: () => void = () => {}
+  private holds = 0
+  private heldSince = 0
+  private countdown: { readonly fire: () => void; remaining: number; since: number; cancel: () => void } | null = null
 
   constructor(options: CallLifeOptions) {
     this.output = new CallOutput(options)
@@ -45,14 +48,49 @@ export class CallLife {
   }
 
   async within<T>(work: Promise<T>, ms: number): Promise<{ readonly done: T } | null> {
-    if (ms <= 0) return null
-    const timer = { cancel: () => {} }
-    const late = new Promise<null>((resolve) => { timer.cancel = this.clock.setTimeout(() => { resolve(null) }, ms) })
+    if (ms <= 0 && this.holds === 0) return null
+    const late = new Promise<null>((resolve) => { this.countdown = { fire: () => { resolve(null) }, remaining: ms, since: 0, cancel: () => {} } })
+    if (this.holds === 0) this.resumeCountdown()
     try {
       return await Promise.race([work.then((done) => ({ done })), late])
     } finally {
-      timer.cancel()
+      this.countdown?.cancel()
+      this.countdown = null
     }
+  }
+
+  async held<T>(work: () => Promise<T>): Promise<T> {
+    if (this.holds === 0) {
+      this.heldSince = this.clock.now()
+      this.pauseCountdown()
+    }
+    this.holds += 1
+    try {
+      return await work()
+    } finally {
+      this.holds -= 1
+      if (this.holds === 0) {
+        if (!this.detached) this.startedAt += this.clock.now() - this.heldSince
+        this.resumeCountdown()
+      }
+    }
+  }
+
+  private pauseCountdown(): void {
+    if (this.countdown === null) return
+    this.countdown.cancel()
+    this.countdown.remaining -= this.clock.now() - this.countdown.since
+  }
+
+  private resumeCountdown(): void {
+    const { countdown } = this
+    if (countdown === null) return
+    if (countdown.remaining <= 0) {
+      countdown.fire()
+      return
+    }
+    countdown.since = this.clock.now()
+    countdown.cancel = this.clock.setTimeout(countdown.fire, countdown.remaining)
   }
 
   detach(): void {

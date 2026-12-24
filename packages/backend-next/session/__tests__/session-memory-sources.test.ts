@@ -17,7 +17,6 @@ import { buildWorld, type World } from './session-world.js'
 class ProbeTool extends Tool {
   readonly description: string
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
   constructor(readonly id: string, readonly tier: 'resident' | 'on-demand') {
     super()
     this.description = `${id} 的说明`

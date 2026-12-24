@@ -23,7 +23,6 @@ class EchoTool extends Tool<{ readonly text: string }> {
   readonly textFile = 'echoer-tool.md'
   readonly textValues = { limit: 3 }
   readonly inputSchema = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] }
-  readonly effects: readonly string[] = []
   parse(args: unknown): { readonly text: string } { return { text: this.requireString(args, 'text') } }
   run(args: { readonly text: string }, ctx: ToolContext): Promise<ToolResultData> { return Promise.resolve({ text: ctx.text('result echoed', { text: args.text }) }) }
 }

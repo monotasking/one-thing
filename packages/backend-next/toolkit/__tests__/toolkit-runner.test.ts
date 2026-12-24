@@ -12,12 +12,12 @@ import { PermissionDesk, canonicalPath, type PermissionDeskOptions, type Permiss
 import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Toolkit, type ToolCallInput, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
-import { Tool, type AlwaysOption, type ToolContext } from '../toolkit-tool.js'
+import { ToolDeniedError, commandRulesLabel } from '../toolkit-gate.js'
+import { Tool, type ToolContext } from '../toolkit-tool.js'
 import { CLIPPED_HEAD_BYTES, TOOL_RESULT_INLINE_LIMIT_BYTES } from '../toolkit-clip.js'
 import { ToolOutputs } from '../toolkit-outputs.js'
 import { CORE_TOOLS } from '../toolkit.js'
 import { toolWords } from '../toolkit-tool-words.js'
-import { commandRulesLabel } from '../tools/toolkit-tool-bash.js'
 import { coreTexts } from './toolkit-core-texts.js'
 
 const texts = await coreTexts()
@@ -25,7 +25,6 @@ const texts = await coreTexts()
 class CountingTool extends Tool {
   readonly description = '占位'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
   runs = 0
   constructor(readonly id: string) { super() }
   parse(args: unknown): unknown { return args }
@@ -38,7 +37,6 @@ class CountingTool extends Tool {
 class DocumentedTool extends Tool {
   readonly description: string | null = '占位'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
   constructor(readonly id: string, readonly tier: 'resident' | 'on-demand', readonly usage: string | undefined) { super() }
   parse(args: unknown): unknown { return args }
   run(): Promise<ToolResultData> { return Promise.resolve({ text: this.id }) }
@@ -48,7 +46,6 @@ class LoudTool extends Tool {
   readonly id = 'loud'
   readonly description = '占位'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
   constructor(private readonly bytes: number) { super() }
   parse(args: unknown): unknown { return args }
   run(): Promise<ToolResultData> { return Promise.resolve({ text: 'x'.repeat(this.bytes) }) }
@@ -58,7 +55,6 @@ class FixedTool extends Tool {
   readonly id = 'fixed'
   readonly description = '占位'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
   constructor(private readonly text: string) { super() }
   parse(args: unknown): unknown { return args }
   run(): Promise<ToolResultData> { return Promise.resolve({ text: this.text }) }
@@ -68,10 +64,13 @@ class AskingTool extends Tool {
   readonly id = 'asker'
   readonly description = '跑到一半问人'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
   parse(args: unknown): unknown { return args }
   async run(_args: unknown, ctx: ToolContext): Promise<ToolResultData> {
-    return { text: `答了 ${await ctx.askPermission('服务器问:可以吗', ['probe_ask'])}` }
+    const decision = await ctx.sys.ask({ kind: 'probe_ask', title: '服务器问:可以吗' }).then(() => 'allow', (err: unknown) => {
+      if (err instanceof ToolDeniedError) return 'deny'
+      throw err
+    })
+    return { text: `答了 ${decision}` }
   }
 }
 
@@ -79,22 +78,22 @@ class RememberingTool extends Tool {
   readonly id = 'remembering'
   readonly description = '卡上给「以后不再问」'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = ['probe_effect']
   readonly events: string[] = []
   constructor(private readonly rememberFails = false) { super() }
   parse(args: unknown): unknown { return args }
-  alwaysOption(): Promise<AlwaysOption> {
-    return Promise.resolve({
-      label: '以后都行',
-      remember: () => {
-        this.events.push('remember')
-        return this.rememberFails ? Promise.reject(new Error('记不住')) : Promise.resolve()
+  async run(_args: unknown, ctx: ToolContext): Promise<ToolResultData> {
+    await ctx.sys.ask({
+      kind: 'probe_effect', title: 'remembering',
+      always: {
+        label: '以后都行',
+        remember: () => {
+          this.events.push('remember')
+          return this.rememberFails ? Promise.reject(new Error('记不住')) : Promise.resolve()
+        },
       },
     })
-  }
-  run(): Promise<ToolResultData> {
     this.events.push('run')
-    return Promise.resolve({ text: '跑了' })
+    return { text: '跑了' }
   }
 }
 
@@ -314,7 +313,7 @@ describe('权限:一张表与 YOLO 开关', () => {
     })
   })
 
-  it('YOLO 下任何工具都不问:写表外、读敏感区、bash、工具跑到一半的 askPermission 都直接放行并记 waived;表内的调用照旧不记', async () => {
+  it('YOLO 下任何工具都不问:写表外、读敏感区、bash、工具跑到一半的 ctx.sys.ask 都直接放行并记 waived;表内的调用照旧不记', async () => {
     await withTableWorld(async ({ home, workdir, elsewhere, kit }) => {
       await fs.mkdir(path.join(home, '.aws'))
       await fs.writeFile(path.join(home, '.aws', 'credentials'), 'k')
@@ -327,18 +326,18 @@ describe('权限:一张表与 YOLO 开关', () => {
         call('c5', 'asker'),
       ], contextWith(['asker', 'bash', 'read', 'write'], workdir, () => true), recorder)
       expect(asked).toEqual([])
-      expect([...waived].sort()).toEqual(['perm-r-c1', 'perm-r-c2', 'perm-r-c3', 'perm-r-c5-1'])
+      expect([...waived].sort()).toEqual(['perm-r-c1', 'perm-r-c2', 'perm-r-c3', 'perm-r-c5'])
       expect([...results.values()].every((result) => result.ok)).toBe(true)
       expect(results.get('c3')?.text).toBe('hi\n[exit 0]')
       expect(results.get('c5')?.text).toBe('答了 allow')
     })
   })
 
-  it('普通模式 bash 每条都问,同一条命令再调一次照样问;工具跑到一半的 askPermission 照旧问', async () => {
+  it('普通模式 bash 每条都问,同一条命令再调一次照样问;工具跑到一半的 ctx.sys.ask 照旧问', async () => {
     await withTableWorld(async ({ workdir, desk, kit }) => {
       const { recorder, results, asked, waived } = recording({ desk, decision: 'allow' })
       await kit.runBatch([call('c1', 'bash', { command: 'echo hi' }), call('c2', 'asker'), call('c3', 'bash', { command: 'echo hi' })], contextWith(['asker', 'bash'], workdir), recorder)
-      expect([...asked].sort()).toEqual(['perm-r-c1', 'perm-r-c2-1', 'perm-r-c3'])
+      expect([...asked].sort()).toEqual(['perm-r-c1', 'perm-r-c2', 'perm-r-c3'])
       expect(waived).toEqual([])
       expect([results.get('c1'), results.get('c3')]).toEqual([{ text: 'hi\n[exit 0]', ok: true }, { text: 'hi\n[exit 0]', ok: true }])
       expect(results.get('c2')).toEqual({ text: '答了 allow', ok: true })
@@ -407,7 +406,7 @@ describe('权限:卡上的「以后不再问」(always)', () => {
     const allow = answering(desk, 'allow')
     await kit.runBatch([call('c2', 'remembering'), call('c3', 'asker')], contextWith(['asker', 'remembering']), allow.recorder)
     expect(remembering.events).toEqual(['remember', 'run', 'run'])
-    expect(allow.cards).toEqual([{ requestId: 'perm-r-c2', alwaysLabel: '以后都行' }, { requestId: 'perm-r-c3-1', alwaysLabel: null }])
+    expect(allow.cards).toEqual([{ requestId: 'perm-r-c2', alwaysLabel: '以后都行' }, { requestId: 'perm-r-c3', alwaysLabel: null }])
     expect(allow.results.get('c3')).toEqual({ text: '答了 allow', ok: true })
   })
 

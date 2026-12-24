@@ -20,6 +20,9 @@ const RETIRED = [
   { pattern: /\bBackgroundCommands\b|\bBackgroundCommandFact\b/g, instead: 'process/process-calls.ts 的 DetachedCalls 与 contract/stages.ts 的 CallFact' },
   { pattern: /\bBASH_DEFAULT_TIMEOUT_SECONDS\b/g, instead: 'TOOL_WAIT_DEFAULT_SECONDS:等到点不杀,转到后台' },
   { pattern: /\bargs:\s*\{\s*command:[^}]*\b(?:timeout|background):/g, instead: 'bash 只收 command 与 wait;wait: 0 马上转到后台' },
+  { pattern: /\bProcessTool\b/g, instead: '起命令经 ctx.sys.start(toolkit/toolkit-gate.ts)' },
+  { pattern: /\baskPermission\b/g, instead: 'ctx.sys.ask({ kind, title }),没放行抛 ToolDeniedError' },
+  { pattern: /\b(?:refuseArgs|TableQuestion|readOnlyEffects)\b/g, instead: '能不能做由 ctx.sys 在动手那一刻判(toolkit/toolkit-gate.ts)' },
 ]
 
 export function check(root = repoRoot) {
@@ -57,9 +60,10 @@ function selfTest() {
       "const table = new BackgroundCommands(options)",
       "const seconds = BASH_DEFAULT_TIMEOUT_SECONDS",
       "toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'sleep 30', background: true } }]",
+      "class Old extends ProcessTool { refuseArgs() { return ctx.askPermission('x') } }",
     ].join('\n'),
   }
-  withFixture(dirty, (root) => expectHits('retired-name-gate', '脏夹具', check(root).violations, 15))
+  withFixture(dirty, (root) => expectHits('retired-name-gate', '脏夹具', check(root).violations, 18))
   const clean = {
     [`${BACKEND_NEXT}/session/session-run.ts`]: "const start = { environmentHash, environment: { blocks } }\nstages.transform('memory', run)\n",
     'apps/desktop-react/src/data/next/models-next.ts': 'await task.queries.describe({ id })\nawait models.commands.setThinking({ level })\nsidebar.setWorkdir(id)\n',

@@ -37,7 +37,6 @@ class GateTool extends Tool {
   readonly id = 'gate'
   readonly description = '等测试放行'
   readonly inputSchema = { type: 'object' }
-  readonly effects: readonly string[] = []
 
   constructor(private readonly gate: Gate) {
     super()

@@ -77,7 +77,6 @@ describe('不是 bash 的工具回了大结果(task-model.md §4.2)', () => {
     readonly id = 'manual'
     readonly description = '回一整本手册'
     readonly inputSchema = { type: 'object', properties: {} }
-    readonly effects: readonly string[] = []
     parse(): Record<string, never> { return {} }
     run(): Promise<{ text: string }> { return Promise.resolve({ text: manual }) }
   }

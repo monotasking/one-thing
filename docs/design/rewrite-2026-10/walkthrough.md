@@ -33,7 +33,7 @@
 | `storage/` | store 根目录、布局表、原子写、通用账本 `Ledger<R>`、blob 库。 | L0 |
 | `provider/` | 服务商协议类:`Provider` 基类与 `OpenAIChatProvider`。核心只有协议,具体哪几家是扩展。 | L1 |
 | `permission/` | 权限桌:按效果判要不要问人,问就落账、等答。 | L2 |
-| `toolkit/` | 工具系统:`Tool` 基类 → `FileTool` / `ProcessTool` → `ReadTool` / `WriteTool` / `BashTool`(与服务商同一种层次),`Toolkit` 管线。 | L2 |
+| `toolkit/` | 工具系统:`Tool` 基类 → `FileTool` → `ReadTool` / `WriteTool` / `BashTool`(与服务商同一种层次),`Toolkit` 管线。 | L2 |
 | `provider-call/` | 用服务商干活:登记表 `ProviderRegistry`、调一次模型 `ModelCalls`。 | L2 |
 | `extension/` | 扩展宿主:装载、排序、激活、按阶段分发、合并补丁。 | L2 |
 | `session/` | 一个会话的一切:账本壳、索引、环境、命令面、Run、默认循环、ModelView、会话的 HTTP 路由(`session-routes.ts`,一个接口一行)。 | L3 |
@@ -211,7 +211,7 @@ async run(call: ToolCallInput, context: ToolRunContext, recorder: ToolkitRecorde
 }
 ```
 
-管线分三段(`toolkit.md`):准备段按模型顺序对每条调用落账 → 查工具 → `parse` 校验参数 → 算脚印,再对整批一起让扩展审(只能否决,审完才动);调度段算出谁等谁;执行段每条按**效果**授权 → `run` 执行 → 让扩展改结果 → 送给模型的那份封顶 32KB → 落账。超过 32KB 时完整输出写进 `sessions/<id>/outputs/<callId>.log`,记录里留头 8KB、尾巴和这个路径,模型用 `read` 读它不用问;关会话、重启后端都还在,会话删除或 7 天没读过才清(`task-model.md` §4.2)。工具是类:`Tool` 基类定四样自述(id、说明、参数 schema、效果)与两只方法(`parse`、`run`);`FileTool` 收着「只在工作目录里解析路径」,`ReadTool` 按行分页(`offset` / `limit`,缺省 400 行,32KB 封顶)、每行带行号、超长行截断、二进制与目录各有说法,所以它永远不需要 blob;`ProcessTool` 收着「起子进程、按注入的时钟超时、中止就杀」;`ReadTool` / `WriteTool` / `BashTool` 各二十行。每个工具自报 `effects`:`read` 是 `fs_read`,`write` 是 `fs_write`,`bash` 是 `shell_exec`。继承最多两层,与服务商那一套同形。权限桌(`permission/permission-desk.ts`)对 `fs_read` 直接放行,其余记一条 `permission/asked` 然后等:用户答了就 `permission/answered`,等待有上限且没人答就按拒绝处理。所有「不该跑」的情形(否决、没这个工具、参数不对、没工作目录、被拒)都走「结果不 ok」而不是抛错,模型会在下一圈看到那句话。
+管线分三段(`toolkit.md`):准备段按模型顺序对每条调用落账 → 查工具 → `parse` 校验参数 → 算会读什么、写什么,再对整批一起让扩展审(只能否决,审完才动);调度段算出谁等谁;执行段每条 `run` 执行,动手那一刻经 `ctx.sys` 判准不准 → 让扩展改结果 → 送给模型的那份封顶 32KB → 落账。超过 32KB 时完整输出写进 `sessions/<id>/outputs/<callId>.log`,记录里留头 8KB、尾巴和这个路径,模型用 `read` 读它不用问;关会话、重启后端都还在,会话删除或 7 天没读过才清(`task-model.md` §4.2)。工具是类:`Tool` 基类定三样自述(id、说明、参数 schema)与三只方法(`parse`、`touches`、`run`);`FileTool` 收着「只在工作目录里解析路径」,`ReadTool` 按行分页(`offset` / `limit`,缺省 400 行,32KB 封顶)、每行带行号、超长行截断、二进制与目录各有说法,所以它永远不需要 blob;工具不自己碰文件、进程和网络,只用 `ctx.sys`(`toolkit/toolkit-gate.ts`):读文件是 `fs_read`,写文件是 `fs_write`,起命令是 `shell_exec`,由门按实际动作记。继承最多两层,与服务商那一套同形。权限桌(`permission/permission-desk.ts`)对 `fs_read` 直接放行,其余记一条 `permission/asked` 然后等:用户答了就 `permission/answered`,等待有上限且没人答就按拒绝处理。所有「不该跑」的情形(否决、没这个工具、参数不对、没工作目录、被拒)都走「结果不 ok」而不是抛错,模型会在下一圈看到那句话。
 
 ### 3.7 收场
 
@@ -287,7 +287,7 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 | `TurnSetup` | 轮级:覆盖、问答策略、拒发、瞬态块 | `contract/stages.ts` |
 | `ModelView` | 模型这次请求看到的历史 | `session/session-model-view.ts` |
 | 阶段 / `transform` / `observe` / `Patch` | 扩展碰一轮的位置 / 两种挂法 / 补丁 | `contract/stages.ts`、`extension/` |
-| `Toolkit` / `Tool` → `FileTool` / `ProcessTool` / 效果 | 工具管线 / 工具的类层次 / 它声明的副作用 | `toolkit/` |
+| `Toolkit` / `Tool` → `FileTool` / `ToolGate` | 工具管线 / 工具的类层次 / 工具动手那一刻的检查 | `toolkit/` |
 | `PermissionDesk` | 权限卡的问与答 | `permission/` |
 | `Provider` / `OpenAIChatProvider` | 协议类;一家服务商是它的子类,住扩展里 | `provider/`、`extensions/deepseek/` |
 | `ModelCalls` / `ProviderRegistry` | 调一次模型 / 扩展登记的服务商表 | `provider-call/` |
