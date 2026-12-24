@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import type { BlockModel, DiffHunk } from '../../../model/blocks'
 import { CodeLines, type CodeLine } from '../../../code/CodeLines'
+import type { TextRange } from '../../../code/CodeText'
+import { pairChangedWords } from '../../../code/word-diff'
 import { useHighlight } from '../../../code/useHighlight'
 import type { HighlightedLines } from '../../../code/highlight'
 import { langOfPath } from '../../../../data/languages'
@@ -39,9 +41,10 @@ function Hunk({
   skip?: boolean
   wrap?: boolean
 }) {
-  const source = useMemo(() => hunk.lines.map((entry) => entry.text).join('\n'), [hunk])
-  const highlighted = useHighlight(source, lang)
-  const lines = useMemo(() => hunkCodeLines(hunk, highlighted), [hunk, highlighted])
+  const sides = useMemo(() => ({ before: sideOf(hunk, 'add'), after: sideOf(hunk, 'del') }), [hunk])
+  const before = useHighlight(sides.before, lang)
+  const after = useHighlight(sides.after, lang)
+  const lines = useMemo(() => hunkCodeLines(hunk, { before, after }), [hunk, before, after])
 
   return (
     <div className={s.hunk}>
@@ -51,19 +54,54 @@ function Hunk({
   )
 }
 
-export function hunkCodeLines(hunk: DiffHunk, highlighted?: HighlightedLines): CodeLine[] {
-  let oldNo = hunk.oldStart
-  let newNo = hunk.newStart
-  return hunk.lines.map((entry, index) => {
-    const line: CodeLine = {
-      text: entry.text,
-      ...(highlighted?.[index] ? { tokens: highlighted[index] } : {}),
-      ...(entry.kind !== 'add' && oldNo !== undefined ? { oldNo } : {}),
-      ...(entry.kind !== 'del' && newNo !== undefined ? { newNo } : {}),
-      ...(entry.kind === 'ctx' ? {} : { mark: entry.kind }),
+type OneSided = 'add' | 'del'
+
+export interface HunkColors {
+  readonly before?: HighlightedLines
+  readonly after?: HighlightedLines
+}
+
+function sideOf(hunk: DiffHunk, without: OneSided): string {
+  return hunk.lines.filter((entry) => entry.kind !== without).map((entry) => entry.text).join('\n')
+}
+
+function changedWords(lines: DiffHunk['lines']): ReadonlyMap<number, readonly TextRange[]> {
+  const words = new Map<number, readonly TextRange[]>()
+  for (let at = 0; at < lines.length;) {
+    const removedFrom = at
+    while (lines[at]?.kind === 'del') at += 1
+    const addedFrom = at
+    while (lines[at]?.kind === 'add') at += 1
+    if (at === removedFrom) {
+      at += 1
+      continue
     }
-    if (entry.kind !== 'add' && oldNo !== undefined) oldNo += 1
-    if (entry.kind !== 'del' && newNo !== undefined) newNo += 1
-    return line
+    const textOf = (from: number, to: number) => lines.slice(from, to).map((entry) => entry.text)
+    const paired = pairChangedWords(textOf(removedFrom, addedFrom), textOf(addedFrom, at))
+    paired.before.forEach((ranges, index) => words.set(removedFrom + index, ranges))
+    paired.after.forEach((ranges, index) => words.set(addedFrom + index, ranges))
+  }
+  return words
+}
+
+export function hunkCodeLines(hunk: DiffHunk, colors: HunkColors = {}): CodeLine[] {
+  const words = changedWords(hunk.lines)
+  const passed = { before: 0, after: 0 }
+  const numberAt = (start: number | undefined, index: number) => (start === undefined ? undefined : start + index)
+  return hunk.lines.map((entry, index) => {
+    const inBefore = entry.kind !== 'add'
+    const inAfter = entry.kind !== 'del'
+    const tokens = inAfter ? colors.after?.[passed.after] : colors.before?.[passed.before]
+    const oldNo = inBefore ? numberAt(hunk.oldStart, passed.before) : undefined
+    const newNo = inAfter ? numberAt(hunk.newStart, passed.after) : undefined
+    if (inBefore) passed.before += 1
+    if (inAfter) passed.after += 1
+    return {
+      text: entry.text,
+      ...(tokens ? { tokens } : {}),
+      ...(oldNo === undefined ? {} : { oldNo }),
+      ...(newNo === undefined ? {} : { newNo }),
+      ...(entry.kind === 'ctx' ? {} : { mark: entry.kind, words: words.get(index) }),
+    }
   })
 }

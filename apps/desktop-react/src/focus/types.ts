@@ -42,6 +42,7 @@ export type FocusScopeId =
   // `diff:<workdir>`,与 `files` 那一格逐字同型 —— 声明这一头与实例份数无关(§4.8)。
   | 'diff'
   | 'git'
+  | 'compare'
   | 'composer'
   | 'search'
   | 'expose'

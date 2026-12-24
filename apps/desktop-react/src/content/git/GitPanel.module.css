@@ -224,49 +224,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.letter {
-  flex: none;
-  width: var(--changes-letter-w);
-  font-family: var(--font-mono);
-  font-size: var(--files-meta-fs);
-  font-weight: 700;
-  color: var(--text-3);
-}
-
-.letter[data-change='added'],
-.letter[data-change='copied'] {
-  color: var(--ok);
-}
-
-.letter[data-change='deleted'] {
-  color: var(--danger);
-}
-
-.letter[data-change='modified'] {
-  color: var(--warn);
-}
-
-.dir {
-  margin-left: var(--sp-2);
-  color: var(--text-3);
-}
-
-.counts {
-  flex: none;
-  display: flex;
-  gap: var(--sp-1);
-  font-family: var(--font-mono);
-  font-size: var(--files-meta-fs);
-}
-
-.added {
-  color: color-mix(in srgb, var(--ok) 72%, var(--text-1));
-}
-
-.deleted {
-  color: color-mix(in srgb, var(--danger) 72%, var(--text-1));
-}
-
 .words {
   flex: none;
   max-height: var(--git-words-max);

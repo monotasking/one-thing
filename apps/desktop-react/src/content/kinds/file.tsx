@@ -52,6 +52,7 @@ registerContentKind(
     beforeClose: (ref) => askViewerClose(ref.key),
     dispose: (ref) => useViewerSource.getState().dispose(ref.key),
     companion: {},
+    focusInto: 'viewer',
   },
   import.meta.hot,
 )

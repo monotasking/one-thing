@@ -1,0 +1,31 @@
+.line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  color: var(--accent);
+}
+
+.name[data-change='added'],
+.name[data-change='copied'],
+.name[data-change='untracked'] {
+  color: var(--ok);
+}
+
+.name[data-change='deleted'] {
+  color: var(--text-3);
+}
+
+.name[data-change='conflicted'] {
+  color: var(--danger);
+}
+
+.aside,
+.conflict {
+  margin-left: var(--sp-2);
+  color: var(--text-3);
+}

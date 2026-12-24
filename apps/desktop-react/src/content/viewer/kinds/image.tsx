@@ -3,7 +3,7 @@ import { useT } from '../../../i18n'
 import { registerViewer, disposeRegistrations } from '../registry'
 import type { ViewerBodyProps } from '../registry'
 import { HonestState } from '../HonestState'
-import { CodeCanvas } from './code'
+import { CodePeek } from './code'
 import s from '../FileViewer.module.css'
 
 export const VIEWER_ZOOM_MIN = 0.1
@@ -71,7 +71,7 @@ export function ImageCanvas({
 function ImageBody({ file, view, onView, onReveal }: ViewerBodyProps) {
   if (file.kind !== 'image') return null
   if (view.showSource && file.svgSource !== undefined) {
-    return <CodeCanvas source={file.svgSource} lang="html" wrap={view.wrap} />
+    return <CodePeek source={file.svgSource} lang="html" wrap={view.wrap} />
   }
   return (
     <ImageCanvas

@@ -16,7 +16,7 @@ vi.mock('../../../../code/highlight', () => ({
     lang === null
       ? undefined
       : source.split('\n').map((text) => [{ content: text, color: '#123456', offset: 0 }]),
-  HIGHLIGHT_THEME: 'vitesse-light',
+  HIGHLIGHT_THEME: 'onething-light',
   resetHighlighterForTest: () => undefined,
 }))
 
@@ -205,10 +205,10 @@ describe('hunkCodeLines(纯函数)', () => {
     ])
   })
 
-  it('起始号缺席 = 那一列整列空着(碎片 diff),token 按下标落到行上', () => {
+  it('起始号缺席 = 那一列整列空着(碎片 diff),改前改后各按自己那一版的颜色', () => {
     const lines = hunkCodeLines(
       { lines: [{ kind: 'add', text: 'x' }, { kind: 'del', text: 'y' }] },
-      [[{ content: 'x', color: '#1', offset: 0 }], [{ content: 'y', color: '#2', offset: 0 }]],
+      { after: [[{ content: 'x', color: '#1', offset: 0 }]], before: [[{ content: 'y', color: '#2', offset: 0 }]] },
     )
     expect(lines.map((line) => [line.oldNo, line.newNo])).toEqual([
       [undefined, undefined],

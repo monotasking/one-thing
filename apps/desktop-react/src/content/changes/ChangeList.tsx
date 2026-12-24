@@ -1,45 +1,12 @@
 import { ButtonBase } from '../../ui/ButtonBase'
 import { OpenDot } from '../../ui/OpenDot'
 import { useRowWindow } from '../files/useRowWindow'
-import type { GitChangedFile, GitFileStatus } from '../../data/changes-source'
+import { splitPath } from '../../ui/PathText'
+import { ChangedName } from '../git/ChangedName'
+import type { GitChangedFile } from '../../data/changes-source'
 import type { MessageKey } from '../../i18n'
 import s from './ChangesPanel.module.css'
 
-
-const STATUS_LETTER: Readonly<Record<GitFileStatus, string>> = {
-  modified: 'M',
-  added: 'A',
-  deleted: 'D',
-  renamed: 'R',
-  copied: 'C',
-  untracked: '?',
-  conflicted: '!',
-  typechange: 'T',
-}
-
-const STATUS_TONE: Readonly<Partial<Record<GitFileStatus, string>>> = {
-  added: s.toneAdd,
-  untracked: s.toneAdd,
-  deleted: s.toneDel,
-  conflicted: s.toneWarn,
-}
-
-export const STATUS_LABEL: Readonly<Record<GitFileStatus, MessageKey>> = {
-  modified: 'diff.statusM',
-  added: 'diff.statusA',
-  deleted: 'diff.statusD',
-  renamed: 'diff.statusR',
-  copied: 'diff.statusC',
-  untracked: 'diff.statusU',
-  conflicted: 'diff.statusX',
-  typechange: 'diff.statusT',
-}
-
-export function splitPath(path: string): { dir: string; name: string } {
-  const at = path.lastIndexOf('/')
-  if (at < 0) return { dir: '', name: path }
-  return { dir: path.slice(0, at + 1), name: path.slice(at + 1) }
-}
 
 export interface ChangeListProps {
   files: readonly GitChangedFile[]
@@ -88,7 +55,6 @@ export function ChangeList({
       {win.shown.map((file, offset) => {
         const index = start + offset
         const at = splitPath(file.path)
-        const letter = STATUS_LETTER[file.status] ?? '·'
         const openState = openStateOf(file)
         return (
           <div
@@ -118,26 +84,7 @@ export function ChangeList({
                 onOpen(file, true)
               }}
             >
-              <span className={`${s.letter} ${STATUS_TONE[file.status] ?? ''}`} aria-hidden="true">
-                {letter}
-              </span>
-              
-              <span className="visually-hidden">{t(STATUS_LABEL[file.status])}</span>
-              <span className={s.path}>
-                
-                {at.dir && <span className={s.pathDir}>{at.dir}</span>}
-                <span className={s.pathName}>{at.name}</span>
-                
-                {file.oldPath && <span className={s.pathOld}>{t('diff.renamedFrom', { from: file.oldPath })}</span>}
-              </span>
-              {file.binary ? (
-                <span className={s.statBinary}>{t('diff.binaryShort')}</span>
-              ) : (
-                <span className={s.stat}>
-                  {file.add ? <span className={s.statAdd}>{`+${file.add}`}</span> : null}
-                  {file.del ? <span className={s.statDel}>{`−${file.del}`}</span> : null}
-                </span>
-              )}
+              <ChangedName name={at.name} dir={at.dir} change={file.status} from={file.oldPath ?? null} />
             </ButtonBase>
             
             {openState !== null && (

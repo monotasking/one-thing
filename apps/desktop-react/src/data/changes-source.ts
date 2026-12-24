@@ -209,6 +209,7 @@ export function isChangesUpkeepLive(): boolean {
 
 export function useChangesLive(root: string): void {
   useEffect(() => {
+    if (!root) return
     const release = openRoots.hold(root)
     void statusQuery.get(root).ensure()
     return release

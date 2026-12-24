@@ -52,6 +52,50 @@ export function lineDiff(oldLines: readonly string[], newLines: readonly string[
   return { lines, blocks: blocksOf(lines) }
 }
 
+export interface LineChange {
+  readonly oldAt: number
+  readonly oldCount: number
+  readonly newAt: number
+  readonly newCount: number
+}
+
+export function lineChanges(oldLines: readonly string[], newLines: readonly string[]): LineChange[] {
+  const { head, midOld, midNew } = withoutCommonEnds(oldLines, newLines)
+  const changes: { oldAt: number; oldCount: number; newAt: number; newCount: number }[] = []
+  let oldAt = head
+  let newAt = head
+  let open: (typeof changes)[number] | null = null
+  for (const step of diffMiddle(midOld, midNew)) {
+    if (step.kind === 'ctx') {
+      open = null
+      oldAt += 1
+      newAt += 1
+      continue
+    }
+    if (open === null) {
+      open = { oldAt, oldCount: 0, newAt, newCount: 0 }
+      changes.push(open)
+    }
+    if (step.kind === 'del') {
+      open.oldCount += 1
+      oldAt += 1
+    } else {
+      open.newCount += 1
+      newAt += 1
+    }
+  }
+  return changes
+}
+
+function withoutCommonEnds(oldLines: readonly string[], newLines: readonly string[]) {
+  const shared = Math.min(oldLines.length, newLines.length)
+  let head = 0
+  while (head < shared && oldLines[head] === newLines[head]) head += 1
+  let tail = 0
+  while (tail < shared - head && oldLines[oldLines.length - 1 - tail] === newLines[newLines.length - 1 - tail]) tail += 1
+  return { head, tail, midOld: oldLines.slice(head, oldLines.length - tail), midNew: newLines.slice(head, newLines.length - tail) }
+}
+
 type Step =
   | { kind: 'ctx'; oldAt: number }
   | { kind: 'del'; oldAt: number }

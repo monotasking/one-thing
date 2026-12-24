@@ -164,12 +164,17 @@ describe('比对表:旧表每一条在新表里都有唯一的落点', () => {
       'view.zoomIn',
       'view.zoomOut',
       'view.zoomReset',
+      'change.previous',
+      'change.next',
+      'change.previousFile',
+      'change.nextFile',
+      'change.swap',
     ])
   })
 })
 
 describe('结构键一格都不在表里(§4.3 的封闭裁定)', () => {
-  it('每一条出厂绑定都带修饰键 —— 方向键 / ↵ / Space / Tab 不进任何表', () => {
+  it('每一条出厂绑定都带修饰键(功能键除外) —— 方向键 / ↵ / Space / Tab 不进任何表', () => {
     /*
      * 这一条是**派发器相位**的前提:那唯一的监听跑在**捕获**相位,它跑在元素级
      * onKeyDown 之前。之所以仍然抢不走那些键,靠的就是命令表里一条裸结构键都
@@ -184,7 +189,7 @@ describe('结构键一格都不在表里(§4.3 的封闭裁定)', () => {
          * 更糟:下一个人会把它删掉。
          */
         const bare = !combo.meta && !combo.ctrl && !combo.alt && !combo.offHand
-        expect(bare, `${command.id} ${key(combo)}`).toBe(false)
+        expect(bare && !/^f\d+$/.test(combo.key), `${command.id} ${key(combo)}`).toBe(false)
       }
     }
   })

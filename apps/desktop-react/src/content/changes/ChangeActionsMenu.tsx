@@ -7,7 +7,8 @@ import {
   useFileOpenMode,
 } from '../../data/file-open-mode'
 import { openFileInCurrentTarget } from '../viewer/open-target'
-import { splitPath } from './ChangeList'
+import { splitPath } from '../../ui/PathText'
+import { copyWithNotice, quoteFileInChat } from '../git/git-open'
 import type { GitChangedFile } from '../../data/changes-source'
 
 
@@ -22,12 +23,14 @@ export function ChangeActionsMenu({
   y,
   onClose,
   onOpenChange,
+  onOpenChangeInNewTab,
 }: {
   target: ChangeActionsTarget
   x: number
   y: number
   onClose: () => void
   onOpenChange: () => void
+  onOpenChangeInNewTab: () => void
 }) {
   const t = useT()
   const mode = useFileOpenMode((st) => st.mode)
@@ -45,6 +48,14 @@ export function ChangeActionsMenu({
         }}
       >
         {t('diff.menuOpenChange')}
+      </MenuItem>
+      <MenuItem
+        onClick={() => {
+          onClose()
+          onOpenChangeInNewTab()
+        }}
+      >
+        {t('compare.openInNewTab')}
       </MenuItem>
       <MenuItem
         disabled={!onDisk}
@@ -74,6 +85,23 @@ export function ChangeActionsMenu({
 
       <MenuSeparator />
       
+      <MenuItem
+        disabled={!onDisk}
+        onClick={() => {
+          onClose()
+          if (target.absPath) quoteFileInChat(target.absPath)
+        }}
+      >
+        {t('git.quote')}
+      </MenuItem>
+      <MenuItem
+        onClick={() => {
+          onClose()
+          void copyWithNotice(target.file.path)
+        }}
+      >
+        {t('git.copyPath')}
+      </MenuItem>
       <MenuItem
         disabled={!onDisk}
         onClick={() => {

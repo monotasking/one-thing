@@ -11,11 +11,27 @@ const buildDir = path.resolve(args.get('build-dir') || path.join(appRoot, 'node_
 const shotsDir = args.get('shots') ? path.resolve(args.get('shots')) : null
 const OLDER = 1500
 const zh = readFileSync(path.join(appRoot, 'src/i18n/zh.ts'), 'utf8')
+const COMPARED = 'src/repo-watch.ts'
 const said = (key) => new RegExp(`'${key.replaceAll('.', '\\.')}': '([^']*)'`).exec(zh)?.[1] ?? key
 
 function check(ok, label, detail = '') {
   process.stdout.write(`  ${ok ? '✓' : '✗'} ${label}${detail === '' ? '' : ` —— ${detail}`}\n`)
   if (!ok) throw new Error(label)
+}
+
+function seedComparedFile(repo) {
+  const file = path.join(repo, COMPARED)
+  const before = readFileSync(path.join(appRoot, 'src/data/git-source.ts'), 'utf8')
+  writeFileSync(file, before)
+  git(repo, ['add', COMPARED])
+  git(repo, ['commit', '-q', '-m', '新增:看着仓库的变化'])
+  const lines = before.split('\n')
+  lines.splice(200, 6)
+  lines.splice(150, 2, 'const WATCHED = 400', 'const LIMIT = 20', "const label = 'watch'", 'export const limitOf = (count: number): number => Math.min(count, LIMIT)')
+  lines.splice(90, 0, 'export interface Watched {', '  readonly root: string', '  readonly at: number', '}', '')
+  lines[60] = lines[60].replace(/\w+/, 'renamed')
+  lines[20] = `${lines[20]} // 改过`
+  writeFileSync(file, lines.join('\n'))
 }
 
 async function main() {
@@ -103,11 +119,11 @@ async function main() {
     await waitFor('列出两个文件', () => page.evaluate(() => document.querySelectorAll('[data-git-file]').length === 2))
     await shot('02-commit')
     await click('[data-git-file="src/theme/deep/ink.ts"]')
-    await waitFor('改动标签画出那个文件的新行', async () => (await textOf('[data-git-section="src/theme/deep/ink.ts"]')).includes('export const ink = 1'))
+    await waitFor('改动标签画出那个文件的新行', async () => (await textOf('[data-compare-file="src/theme/deep/ink.ts"]')).includes('export const ink = 1'))
     const tab = await page.evaluate(() => [...document.querySelectorAll('[data-testid="topbar"] [role="tab"]')].map((one) => one.textContent))
-    check(tab.some((text) => text.includes('新增:深色主题')), '改动标签在标题栏里', tab.join(' / '))
+    check(tab.some((text) => text.includes('ink.ts')), '改动标签在标题栏里,写着文件名', tab.join(' / '))
     await shot('03-changes')
-    await axe('[data-testid="git-changes"]', '看改动')
+    await axe('[data-testid="compare-view"]', '看改动')
 
     process.stdout.write('\n[3] 搜索、作者、翻到底\n')
     await click('[data-testid="git-search"]')
@@ -193,6 +209,81 @@ async function main() {
     await size(900, 820)
     await shot('12-narrow')
     rmSync(path.join(repo, 'README.md'))
+
+    process.stdout.write('\n[9] 没提交的改动:并排、连线、一处一处走、去文件里打字\n')
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
+    await size(1440, 900)
+    seedComparedFile(repo)
+    await page.evaluate(() => [...document.querySelectorAll('[role="alert"] button, [role="status"] button')].at(-1)?.click())
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await waitFor('列表里有刚提交的那一笔', () => page.evaluate(() => [...document.querySelectorAll('[data-git-commit]')].some((one) => one.textContent.includes('看着仓库的变化'))))
+    await delay(500)
+    await click('[data-git-commit]')
+    await waitFor('没提交的改动里有那个文件', () => page.evaluate((file) => Boolean(document.querySelector(`[data-git-file="${file}"]`)), COMPARED))
+    await click(`[data-git-file="${COMPARED}"]`)
+    const compared = `[data-compare-file="${COMPARED}"]`
+    const clickRadio = (text) => page.evaluate(([view, wanted]) => [...document.querySelectorAll(`${view} [role="radio"]`)].find((one) => one.textContent === wanted).click(), [compared, text])
+    await waitFor('左右两栏都画出来', () => page.evaluate((view) => document.querySelectorAll(`${view} [data-compare-pane]`).length === 2 && document.querySelectorAll(`${view} path[data-change]`).length > 0, compared))
+    await delay(800)
+    await shot('13-compare')
+    await axe('[data-testid="compare-view"]', '并排看改动')
+    const colors = await page.evaluate((view) => new Set([...document.querySelectorAll(`${view} [data-row-line] span`)].map((one) => getComputedStyle(one).color)).size, compared)
+    check(colors >= 4, '两边的代码都有颜色', `${colors} 种`)
+    const pairGap = await page.evaluate((view) => {
+      const topOf = (side) => document.querySelector(`${view} [data-row-line][data-side="${side}"][data-on]`)?.getBoundingClientRect().top
+      return Math.abs(topOf('before') - topOf('after'))
+    }, compared)
+    check(pairGap <= 1, '当前这一处,左右开头在同一高度', `差 ${pairGap}px`)
+    await page.focus(`${compared} [data-testid="compare-scroll"]`)
+    const landed = []
+    for (let step = 0; step < 3; step += 1) {
+      await page.keyboard.press('F7')
+      await delay(120)
+      landed.push(await page.evaluate((view) => document.querySelector(`${view} path[data-on]`)?.getAttribute('data-change'), compared))
+    }
+    check(landed.join() === '1,2,3', 'F7 一处一处走', landed.join(' → '))
+    await shot('14-compare-next')
+    const frames = await page.evaluate(async (view) => {
+      const scroller = document.querySelector(`${view} [data-testid="compare-scroll"]`)
+      const costs = []
+      for (let top = 0; top < scroller.scrollHeight - scroller.clientHeight; top += 90) {
+        const started = performance.now()
+        scroller.scrollTop = top
+        scroller.dispatchEvent(new Event('scroll'))
+        costs.push(performance.now() - started)
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+      }
+      return costs.sort((a, b) => a - b)[Math.floor(costs.length * 0.95)]
+    }, compared)
+    check(frames < 12, '滚动时每一下的计算', `95 分位 ${frames.toFixed(1)}ms`)
+    await click(`${compared} [data-testid="compare-fold"]`)
+    await waitFor('没改动的行收起来', () => page.evaluate((view) => document.querySelectorAll(`${view} [data-compare-unfold]`).length > 0, compared))
+    await shot('15-compare-folded')
+    await click(`${compared} [data-testid="compare-fold"]`)
+    await clickRadio(said('compare.merged'))
+    await waitFor('合并成一栏', () => page.evaluate((view) => document.querySelectorAll(`${view} [data-compare-pane]`).length === 1, compared))
+    await shot('16-compare-merged')
+    await clickRadio(said('compare.split'))
+    await page.focus(`${compared} [data-testid="compare-scroll"]`)
+    await page.keyboard.press('F4')
+    await waitFor('F4 到了文件里', () => page.evaluate(() => Boolean([...document.querySelectorAll('[data-testid="viewer-editor"]')].find((one) => one.getBoundingClientRect().width > 0))))
+    await delay(500)
+    await shot('17-file')
+    await axe('[data-testid="file-viewer"]', '看文件')
+    await page.keyboard.type('typedRightHere()')
+    await delay(400)
+    await shot('18-typing')
+    await page.keyboard.press('F4')
+    await waitFor('刚打的字出现在改动里', () => page.evaluate((view) => {
+      const shown = document.querySelector(view)
+      return shown.checkVisibility({ visibilityProperty: true }) && shown.getBoundingClientRect().width > 0 && !shown.closest('[inert]') && shown.textContent.includes('typedRightHere()')
+    }, compared))
+    check(true, '没保存的字也出现在改动里')
+    await shot('19-typed-compare')
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] })
+    await delay(700)
+    await shot('20-compare-dark')
+    await axe('[data-testid="compare-view"]', '深色下并排看改动')
     check(pageErrors.length === 0, '页面没有报错', pageErrors.join('\n'))
     process.stdout.write('\n[gate:next-git] ok\n')
   } finally {

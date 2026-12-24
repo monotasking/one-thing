@@ -19,7 +19,7 @@ import '../presenters'
 vi.mock('../../code/highlight', () => ({
   loadHighlighter: () => Promise.resolve(undefined),
   highlight: () => undefined,
-  HIGHLIGHT_THEME: 'vitesse-light',
+  HIGHLIGHT_THEME: 'onething-light',
   resetHighlighterForTest: () => undefined,
 }))
 

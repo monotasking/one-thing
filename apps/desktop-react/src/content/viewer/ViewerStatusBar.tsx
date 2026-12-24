@@ -19,10 +19,10 @@ export interface ViewerStatusBarProps {
   savedAt: number | undefined
   saveError: string | undefined
   conflict: boolean
-  editing: boolean
+  dirty: boolean
   reading: boolean
   onSave: () => void
-  onEditDone: () => void
+  onShowChange: (() => void) | undefined
   onJump: () => void
   onFind: () => void
   onKeymap: (id: string) => void
@@ -42,10 +42,10 @@ export function ViewerStatusBar({
   savedAt,
   saveError,
   conflict,
-  editing,
+  dirty,
   reading,
   onSave,
-  onEditDone,
+  onShowChange,
   onJump,
   onFind,
   onKeymap,
@@ -98,7 +98,12 @@ export function ViewerStatusBar({
         ) : null}
       </span>
 
-      {editing && (
+      {onShowChange && (
+        <ButtonBase className={s.statusLink} data-testid="viewer-show-change" onClick={onShowChange}>
+          {t('compare.label')}
+        </ButtonBase>
+      )}
+      {(dirty || saving) && (
         <ButtonBase
           className={s.statusLink}
           disabled={saving}
@@ -110,13 +115,6 @@ export function ViewerStatusBar({
           {t(saving ? 'common.saving' : 'viewer.save')}
         </ButtonBase>
       )}
-      {editing && (
-        <ButtonBase className={s.statusLink} data-testid="viewer-edit-done" onClick={onEditDone}>
-          {t('viewer.editDone')}
-        </ButtonBase>
-      )}
-
-      
       {keymaps.length > 1 && (
         <ButtonBase
           className={vim ? `${s.statusLink} ${s.statusLinkOn}` : s.statusLink}
@@ -160,7 +158,7 @@ export function ViewerStatusBar({
       )}
       {lineCount !== undefined && (
         <ButtonBase className={s.statusLink} data-testid="viewer-jump" onClick={onJump}>
-          {t('viewer.lineReadout', { line: `${view.currentLine || 1}` })}
+          {t('viewer.lineReadout', { line: `${view.caretLine || view.currentLine || 1}` })}
         </ButtonBase>
       )}
     </div>

@@ -29,19 +29,11 @@ export function MarkdownCanvas({ path, source }: { path: string; source: string 
   )
 }
 
-function MarkdownBody({ file, view }: ViewerBodyProps) {
+function MarkdownBody(props: ViewerBodyProps) {
+  const { file, view, typing } = props
   if (file.kind !== 'markdown') return null
-  if (view.showSource) {
-    return (
-      <CodeCanvas
-        source={file.content}
-        lang="markdown"
-        wrap={view.wrap}
-        currentLine={view.currentLine}
-      />
-    )
-  }
-  return <MarkdownCanvas path={file.path} source={file.content} />
+  if (view.showSource) return <CodeCanvas {...props} lang="markdown" />
+  return <MarkdownCanvas path={file.path} source={typing?.text ?? file.content} />
 }
 
 const MARKDOWN_VIEW_MODES = [
@@ -55,7 +47,6 @@ registerViewer({
   Body: MarkdownBody,
   viewModes: MARKDOWN_VIEW_MODES,
   viewModesLabelKey: 'viewer.mdView',
-  editable: true,
   lineCount: ({ file, view }) =>
     file.kind === 'markdown' && view.showSource ? splitLines(file.content).length : undefined,
   statusItems: ({ view, onView }) =>

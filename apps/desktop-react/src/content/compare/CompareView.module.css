@@ -1,0 +1,211 @@
+.view {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--pane-face);
+  outline: 0;
+}
+
+.tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--bw-1) * 2);
+  height: var(--change-bar-h);
+  padding: 0 var(--sp-3) 0 var(--sp-2);
+  border-bottom: var(--bw-1) solid var(--line-1);
+  overflow: hidden;
+}
+
+.rule {
+  flex: none;
+  align-self: center;
+  height: var(--sp-4);
+  margin: 0 var(--sp-1);
+}
+
+.counter {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.choice {
+  flex: none;
+  width: auto;
+  margin-left: var(--sp-1);
+}
+
+.count {
+  margin-left: auto;
+  padding-left: var(--sp-2);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.files {
+  display: flex;
+  width: var(--change-picture-w);
+  max-width: 100%;
+  height: var(--change-files-h);
+}
+
+.heads {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: var(--change-head-h);
+  border-bottom: var(--bw-1) solid var(--line-1);
+  font-size: var(--fs-meta);
+}
+
+.heads[data-shape='split'] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.heads[data-mapped] {
+  padding-right: var(--change-map-w);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: 0 var(--sp-3);
+}
+
+.head + .head {
+  border-left: var(--bw-1) solid var(--line-1);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+.path bdi {
+  direction: ltr;
+}
+
+.path b {
+  font-weight: 600;
+}
+
+.dir {
+  color: var(--text-3);
+}
+
+.version {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.banner {
+  flex: none;
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3);
+  border-bottom: var(--bw-1) solid var(--line-1);
+  background: var(--surface-1);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+}
+
+.said {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-6);
+  color: var(--text-2);
+  text-align: center;
+}
+
+.saidLine {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.skeleton {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+
+.skeleton i {
+  height: var(--files-skel-h);
+  border-radius: var(--r-1);
+  background: var(--st-hover);
+}
+
+.pictures {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.pictureCell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: var(--sp-4);
+}
+
+.pictureCell + .pictureCell {
+  border-left: var(--bw-1) solid var(--line-1);
+}
+
+.picture {
+  max-width: min(100%, var(--change-picture-w));
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: var(--sp-5);
+  margin: 0;
+  max-width: calc(100% - var(--sp-6));
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  box-shadow: var(--elev-pop);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translateX(-50%);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--dur-enter) var(--ease-out);
+  pointer-events: none;
+}
+
+.hint[data-shown] {
+  visibility: visible;
+  opacity: 1;
+}

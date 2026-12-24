@@ -11,6 +11,10 @@ export type { ViewerFile } from './viewer-kinds'
 
 export type EditableViewerFile = Extract<ViewerFile, { kind: 'code' | 'markdown' }>
 
+export function acceptsTyping(file: ViewerFile | null): file is EditableViewerFile {
+  return isEditableFile(file) && !file.truncated
+}
+
 export function isEditableFile(file: ViewerFile | null): file is EditableViewerFile {
   return file?.kind === 'code' || file?.kind === 'markdown'
 }
@@ -22,6 +26,7 @@ export interface ViewerView {
   zoomMode: 'fit' | 'actual'
   scale: number
   currentLine: number
+  caretLine?: number
   keymap: string
   vimMode: 'normal' | 'insert'
 }
@@ -38,6 +43,10 @@ export interface ViewerEdit {
 export function isDirty(file: ViewerFile | null, edit: ViewerEdit): boolean {
   if (!isEditableFile(file) || edit.draft === null) return false
   return edit.draft !== file.content
+}
+
+export function textOnScreen(file: EditableViewerFile, edit: ViewerEdit): string {
+  return edit.draft ?? file.content
 }
 
 export type SaveOutcome =
@@ -69,7 +78,7 @@ export interface ViewerSourceState {
 
   setView(path: string, patch: Partial<ViewerView>): void
   setScrollTop(path: string, top: number): void
-  setEditing(path: string, on: boolean): void
+  startEditing(path: string): void
   setDraft(path: string, text: string): void
   save(path: string): Promise<SaveOutcome>
 
@@ -163,7 +172,13 @@ export const viewerSaveMutation: Mutation<ViewerSaveInput, ViewerSaveDone> = cre
               live.file && isEditableFile(live.file)
                 ? { ...live.file, content: input.draft, mtimeMs: result.mtimeMs ?? live.file.mtimeMs }
                 : live.file,
-            edit: { ...live.edit, error: undefined, conflict: false, savedAt: Date.now() },
+            edit: {
+              ...live.edit,
+              draft: live.edit.draft === input.draft ? null : live.edit.draft,
+              error: undefined,
+              conflict: false,
+              savedAt: Date.now(),
+            },
           },
         },
       }
@@ -262,7 +277,7 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
       ...live,
       file: next,
       pending: null,
-      edit: keepEdit ? live.edit : { ...EMPTY_EDIT },
+      edit: keepEdit && isDirty(live.file, live.edit) ? live.edit : { ...EMPTY_EDIT, editing: live.file === null && live.edit.editing },
     }))
     if (!keepEdit) set((st) => ({ scrolls: { ...st.scrolls, [path]: 0 } }))
   }
@@ -363,25 +378,20 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
 
     setScrollTop: (path, top) => set((st) => ({ scrolls: { ...st.scrolls, [path]: top } })),
 
-    setEditing: (path, on) =>
-      patch(path, (live) => ({
-        ...live,
-        edit: on
-          ? {
-              ...EMPTY_EDIT,
-              editing: true,
-              draft: isEditableFile(live.file) ? live.file.content : null,
-            }
-          : { ...EMPTY_EDIT },
-      })),
+    startEditing: (path) =>
+      set((st) => {
+        const live = st.instances[path] ?? freshInstance(st.prefs)
+        const next = { ...live, view: { ...live.view, showSource: true }, edit: { ...live.edit, editing: true } }
+        return { instances: { ...st.instances, [path]: next } }
+      }),
 
     setDraft: (path, text) =>
-      patch(path, (live) => ({ ...live, edit: { ...live.edit, draft: text } })),
+      patch(path, (live) => ({ ...live, edit: { ...live.edit, editing: true, draft: text, savedAt: undefined } })),
 
     save: async (path) => {
       const live = get().instances[path]
       const file = live?.file ?? null
-      if (!live || !isEditableFile(file) || live.edit.draft === null) {
+      if (!live || !acceptsTyping(file) || live.edit.draft === null) {
         return { ok: false, reason: 'not-editable' }
       }
       patch(path, (now) => ({ ...now, edit: { ...now.edit, error: undefined, conflict: false } }))

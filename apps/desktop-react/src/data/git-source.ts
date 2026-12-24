@@ -4,6 +4,8 @@ import type { GitBackend, GitNewBranch, GitPatchRequest } from './git-backend'
 import { createMutation, createQueryFamily } from './kernel'
 import type { Query, QueryFamily } from './kernel'
 import { NextGitBackend } from './next/git-next'
+import type { GitFileText } from './changes-source'
+import { filesBackend } from './files-source'
 import type { GitChanges, GitCommit, GitLog, GitPatch, GitRefs } from './next/git-next'
 
 export type { GitChangedFile, GitChanges, GitCommit, GitCommitRow, GitLog, GitPatch, GitRef, GitRefs } from './next/git-next'
@@ -122,6 +124,24 @@ const patchFamily = createQueryFamily<GitPatch>(
   { equals: sameJson },
 )
 
+const fileFamily = createQueryFamily<GitFileText | null>(
+  'git.file',
+  (ctx) => {
+    const [workdir, version, path] = partsOf<[string, string]>(ctx.key)
+    return gitBackend().fileAt(workdir, version, path)
+  },
+  { equals: sameJson },
+)
+
+const pictureFamily = createQueryFamily<string | null>('git.picture', (ctx) => {
+  const [workdir, version, path] = partsOf<[string, string]>(ctx.key)
+  if (version !== GIT_WORKTREE) return gitBackend().pictureAt(workdir, version, path)
+  const backend = filesBackend()
+  return backend.pictureSource?.call(backend, path) ?? Promise.resolve(null)
+})
+
+export const gitFileQuery = (workdir: string, version: string, path: string): Query<GitFileText | null> => fileFamily.get(keyOf(workdir, version, path))
+export const gitPictureQuery = (workdir: string, version: string, path: string): Query<string | null> => pictureFamily.get(keyOf(workdir, version, path))
 export const gitRefsQuery = (workdir: string): Query<GitRefs | null> => refsFamily.get(keyOf(workdir))
 export const gitLogQuery = (workdir: string, filter: GitLogFilter): Query<GitLog> => logFamily.get(keyOf(workdir, filter))
 export const gitAuthorsQuery = (workdir: string): Query<readonly string[]> => authorsFamily.get(keyOf(workdir))
@@ -178,12 +198,15 @@ const movesWithBranches = (key: string): boolean => {
   return target === GIT_WORKTREE || target.startsWith('refs/') || from !== null
 }
 
+const PASSING_VERSIONS: ReadonlySet<string> = new Set([GIT_WORKTREE, 'head'])
+
 export function refreshGit(repoRoot: string | null = null): void {
   invalidateIn(refsFamily, repoRoot)
   invalidateIn(logFamily, repoRoot)
   invalidateIn(authorsFamily, repoRoot)
   invalidateIn(commitFamily, repoRoot)
   invalidateIn(changesFamily, repoRoot, movesWithBranches)
+  invalidateIn(pictureFamily, repoRoot, (key) => PASSING_VERSIONS.has(partsOf<[string]>(key)[1]))
   invalidateIn(patchFamily, repoRoot, (key) => partsOf<[string | null, string]>(key)[2] === GIT_WORKTREE)
 }
 
@@ -215,7 +238,7 @@ export function useGitLive(workdir: string | null): void {
 }
 
 export function resetGitSource(): void {
-  for (const family of [refsFamily, logFamily, authorsFamily, commitFamily, changesFamily, patchFamily]) family.reset()
+  for (const family of [refsFamily, logFamily, authorsFamily, commitFamily, changesFamily, patchFamily, fileFamily, pictureFamily]) family.reset()
   moreCommitsMutation.reset()
   switchBranchMutation.reset()
   createBranchMutation.reset()

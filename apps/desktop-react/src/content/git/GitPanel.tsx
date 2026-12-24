@@ -168,6 +168,7 @@ function GitColumns({ workdir, refs }: { workdir: string; refs: GitRefs }) {
           file={menu.file}
           onClose={closeMenu}
           onOpen={() => openGitChanges({ workdir, target: selected, from: null, name: commit?.subject ?? '' }, menu.file.path)}
+          onOpenInNewTab={() => openGitChanges({ workdir, target: selected, from: null, name: commit?.subject ?? '', pin: menu.file.path }, menu.file.path)}
           onHistory={() => setFilter({ path: menu.file.path })}
         />
       )}

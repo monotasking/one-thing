@@ -47,11 +47,10 @@ function installPort(overrides: Partial<FilesPort> = {}): FilesPort {
   return port
 }
 
-async function toggleEditViaMenu(): Promise<void> {
+async function editViaMenu(): Promise<void> {
   fireEvent.contextMenu(screen.getByTestId('viewer-body'))
   await waitFor(() => expect(screen.getByRole('menu')).toBeTruthy())
-  const item = screen.queryByText('完成编辑') ?? screen.getByText('编辑')
-  fireEvent.click(item)
+  fireEvent.click(screen.getByText('编辑'))
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
 }
 
@@ -138,12 +137,6 @@ describe('注册表:查看器是壳,型从表里来', () => {
       expect(resolveViewer(file(kind)).id).toBe('unsupported')
     }
   })
-
-  it('只有文本那两型可编辑(铅笔的判据在表上,不在界面里)', () => {
-    expect(resolveViewer(file('code')).editable).toBe(true)
-    expect(resolveViewer(file('markdown')).editable).toBe(true)
-    expect(resolveViewer(file('image')).editable).toBeUndefined()
-  })
 })
 
 describe('注册表:跳转提供者(⌘L 唯一入口)', () => {
@@ -202,6 +195,9 @@ describe('注册表:键位档', () => {
       'view.save',
       'viewer.gotoLine',
       'view.find',
+      'change.previous',
+      'change.next',
+      'change.swap',
     ])
   })
 })
@@ -306,7 +302,7 @@ describe('一格一檐:查看器自己不画檐(W1)', () => {
     await open('/repo/a.ts')
     renderViewer()
     const box = screen.getByTestId('file-viewer')
-    expect(box.firstElementChild).toBe(screen.getByTestId('viewer-body'))
+    expect(box.firstElementChild?.firstElementChild).toBe(screen.getByTestId('viewer-body'))
   })
 
   it('滚动的前提写在样式里:.viewer 有确定高度,.body 自己 overflow:auto', () => {
@@ -322,16 +318,13 @@ describe('一格一檐:查看器自己不画檐(W1)', () => {
 })
 
 describe('体:code 型', () => {
-  it('行由我们自己切(不等高亮器),每一行一个块级盒 —— 行号是生成内容,不进选区', async () => {
+  it('行由我们自己切(不等高亮器),每一行一个块级盒 —— 行号是生成内容,不进选区;文末换行后面那一行也在,光标停得过去', async () => {
     installPort()
     await open('/repo/a.ts')
     renderViewer(<Viewer />)
     const pre = screen.getByTestId('viewer-code')
-    expect(pre.getAttribute('data-viewer-lines')).toBe('3')
-    expect(pre.querySelectorAll('[data-line]')).toHaveLength(3)
-    expect(Array.from(pre.querySelectorAll('[data-line]')).map((el) => el.textContent)).toEqual(
-      CODE.trimEnd().split('\n'),
-    )
+    expect(pre.getAttribute('data-viewer-lines')).toBe('4')
+    expect(Array.from(pre.querySelectorAll('[data-line]')).map((el) => el.textContent)).toEqual(CODE.split('\n'))
   })
 
   it('当前行由 ⌘L 落点(**行本身不挂交互** —— 一行代码不是控件)', async () => {
@@ -509,7 +502,7 @@ describe('四律:切文件不闪 / 骨架只首载 / 异步钮有 pending', () =
     })
     await open('/repo/a.ts')
     renderViewer(<Viewer />)
-    await toggleEditViaMenu()
+    await editViaMenu()
     fireEvent.change(screen.getByTestId('viewer-editor'), { target: { value: 'changed' } })
     fireEvent.click(screen.getByTestId('viewer-save'))
     await waitFor(() => expect(screen.getByTestId('viewer-save').textContent).toBe('正在保存…'))
@@ -531,7 +524,7 @@ describe('四律:切文件不闪 / 骨架只首载 / 异步钮有 pending', () =
     })
     await open('/repo/a.ts')
     renderViewer(<Viewer />)
-    await toggleEditViaMenu()
+    await editViaMenu()
     fireEvent.change(screen.getByTestId('viewer-editor'), { target: { value: 'changed' } })
     fireEvent.click(screen.getByTestId('viewer-save'))
 
@@ -550,14 +543,14 @@ describe('四律:切文件不闪 / 骨架只首载 / 异步钮有 pending', () =
 
 
 describe('轻编辑:右键「编辑」→ 等宽文本 → ⌘S', () => {
-  it('进编辑:一块等宽可写文本(无高亮),改了就挂「未保存」丸', async () => {
+  it('改了就挂「未保存」,没改不挂', async () => {
     installPort()
     await open('/repo/a.ts')
     renderViewer(<Viewer />)
     const dirty = () => useLiveTitleStore.getState().titles['file:/repo/a.ts']?.dirty
     expect(dirty()).toBe(false)
 
-    await toggleEditViaMenu()
+    await editViaMenu()
     const editor = screen.getByTestId('viewer-editor')
     expect((editor as HTMLTextAreaElement).value).toBe(CODE)
     expect(dirty()).toBe(false)
@@ -570,7 +563,7 @@ describe('轻编辑:右键「编辑」→ 等宽文本 → ⌘S', () => {
     const port = installPort()
     await open('/repo/a.ts')
     renderViewer(<Viewer />)
-    await toggleEditViaMenu()
+    await editViaMenu()
     fireEvent.change(screen.getByTestId('viewer-editor'), { target: { value: 'next' } })
     fireEvent.keyDown(screen.getByTestId('file-viewer'), { key: 's', metaKey: true })
 
@@ -589,7 +582,7 @@ describe('轻编辑:右键「编辑」→ 等宽文本 → ⌘S', () => {
     })
     await open('/repo/a.ts')
     renderViewer(<Viewer />)
-    await toggleEditViaMenu()
+    await editViaMenu()
     fireEvent.change(screen.getByTestId('viewer-editor'), { target: { value: 'mine' } })
     fireEvent.click(screen.getByTestId('viewer-save'))
     await waitFor(() =>
@@ -607,7 +600,7 @@ describe('轻编辑:右键「编辑」→ 等宽文本 → ⌘S', () => {
         <ViewerCloseHost />
       </>,
     )
-    await toggleEditViaMenu()
+    await editViaMenu()
     fireEvent.change(screen.getByTestId('viewer-editor'), { target: { value: 'dirty' } })
 
     let answer: Promise<'close' | 'cancel'> | undefined
@@ -633,7 +626,7 @@ describe('轻编辑:右键「编辑」→ 等宽文本 → ⌘S', () => {
         <ViewerCloseHost />
       </>,
     )
-    await toggleEditViaMenu()
+    await editViaMenu()
     fireEvent.change(screen.getByTestId('viewer-editor'), { target: { value: 'dirty' } })
     let answer: Promise<'close' | 'cancel'> | undefined
     await act(async () => {
@@ -658,23 +651,45 @@ describe('轻编辑:右键「编辑」→ 等宽文本 → ⌘S', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
-  it('进编辑走右键菜单,出编辑走状态栏那颗「完成编辑」', async () => {
+  it('不用进编辑:点进代码就能打字,打的字立刻带着行号出现,没改过时没有「保存」', async () => {
     installPort()
     await open('/repo/a.ts')
     renderViewer(<Viewer />)
-    await toggleEditViaMenu()
-    expect(screen.getByTestId('viewer-editor')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('viewer-edit-done'))
-    expect(screen.queryByTestId('viewer-editor')).toBeNull()
+    expect(screen.queryByTestId('viewer-save')).toBeNull()
+    fireEvent.change(screen.getByTestId('viewer-editor'), { target: { value: `// 新的第一行\n${CODE}` } })
+    expect(document.querySelector('[data-line="1"]')?.textContent).toBe('// 新的第一行')
+    expect(screen.getByTestId('viewer-code').getAttribute('data-viewer-lines')).toBe('5')
+    expect(screen.getByTestId('viewer-save')).toBeTruthy()
+    fireEvent.change(screen.getByTestId('viewer-editor'), { target: { value: CODE } })
+    expect(screen.queryByTestId('viewer-save')).toBeNull()
   })
 
-  it('编辑框里的右键让给文本域,不弹我们这张菜单', async () => {
+  it('没读全的大文件只能看:存下去会把后半截丢掉', async () => {
+    installPort({ readContent: vi.fn(async () => ({ success: true as const, content: CODE, size: 6_000_000 })) })
+    await open('/repo/a.ts')
+    renderViewer(<Viewer />)
+    expect(screen.getByTestId('viewer-editor')).toHaveProperty('readOnly', true)
+    act(() => useViewerSource.getState().setDraft('/repo/a.ts', 'x'))
+    expect(await useViewerSource.getState().save('/repo/a.ts')).toMatchObject({ ok: false, reason: 'not-editable' })
+  })
+
+  it('markdown 的「编辑」换到源码,换回渲染看到的是改过的字', async () => {
+    installPort({ readContent: vi.fn(async () => ({ success: true as const, content: '# 旧标题\n', size: 12 })) })
+    await open('/repo/readme.md')
+    renderViewer(<Viewer />)
+    expect(screen.queryByTestId('viewer-editor')).toBeNull()
+    await editViaMenu()
+    fireEvent.change(screen.getByTestId('viewer-editor'), { target: { value: '# 新标题\n' } })
+    act(() => useViewerSource.getState().setView('/repo/readme.md', { showSource: false }))
+    expect(screen.getByTestId('viewer-markdown').textContent).toContain('新标题')
+  })
+
+  it('代码上点右键出来的是文件菜单', async () => {
     installPort()
     await open('/repo/a.ts')
     renderViewer(<Viewer />)
-    await toggleEditViaMenu()
     fireEvent.contextMenu(screen.getByTestId('viewer-editor'))
-    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getByRole('menu')).toBeTruthy()
   })
 })
 

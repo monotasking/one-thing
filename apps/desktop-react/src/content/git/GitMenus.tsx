@@ -1,10 +1,11 @@
 import { GIT_WORKTREE } from '../../data/git-source'
 import type { GitChangedFile, GitCommitRow, GitRef, GitRefs } from '../../data/git-source'
+import { revealMutation } from '../../data/files-source'
 import { useT } from '../../i18n'
 import { Menu, MenuItem, MenuSeparator } from '../../ui/Menu'
 import { openFileInCurrentTarget } from '../viewer/open-target'
 import { checkedOutElsewhere } from './git-branch-tree'
-import { compareWithMain, copyWithNotice, openGitChanges, quoteInChat } from './git-open'
+import { compareWithMain, copyWithNotice, openGitChanges, quoteFileInChat, quoteInChat } from './git-open'
 import { switchTo } from './git-switch'
 import type { BranchStart } from './NewBranchDialog'
 
@@ -66,17 +67,24 @@ export function BranchMenu({ workdir, at, refs, branch, onClose, onNewBranch }: 
   )
 }
 
-export function FileMenu({ at, root, file, onClose, onOpen, onHistory }: Omit<MenuProps, 'workdir'> & { root: string; file: GitChangedFile; onOpen: () => void; onHistory: () => void }) {
+export function FileMenu({ at, root, file, onClose, onOpen, onOpenInNewTab, onHistory }: Omit<MenuProps, 'workdir'> & { root: string; file: GitChangedFile; onOpen: () => void; onOpenInNewTab: () => void; onHistory: () => void }) {
   const t = useT()
   return (
     <Menu x={at.x} y={at.y} onClose={onClose} label={t('diff.rowMenu')} minWidth="var(--files-menu-w)">
       <MenuItem onClick={closing(onClose, onOpen)}>{t('diff.menuOpenChange')}</MenuItem>
+      <MenuItem onClick={closing(onClose, onOpenInNewTab)}>{t('compare.openInNewTab')}</MenuItem>
       <MenuItem disabled={file.change === 'deleted'} onClick={closing(onClose, () => openFileInCurrentTarget(`${root}/${file.path}`))}>
         {t('diff.menuOpenFile')}
       </MenuItem>
       <MenuItem onClick={closing(onClose, onHistory)}>{t('git.fileHistory')}</MenuItem>
       <MenuSeparator />
+      <MenuItem disabled={file.change === 'deleted'} onClick={closing(onClose, () => quoteFileInChat(`${root}/${file.path}`))}>
+        {t('git.quote')}
+      </MenuItem>
       <MenuItem onClick={closing(onClose, () => copyWithNotice(file.path))}>{t('git.copyPath')}</MenuItem>
+      <MenuItem disabled={file.change === 'deleted'} onClick={closing(onClose, () => revealMutation.run(`${root}/${file.path}`))}>
+        {t('files.reveal')}
+      </MenuItem>
     </Menu>
   )
 }

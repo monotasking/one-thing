@@ -14,7 +14,9 @@ import {
 import { t } from '../../i18n'
 import type { MessageKey } from '../../i18n'
 import type { GitBackend, GitLogRequest, GitNewBranch, GitPatchRequest } from '../git-backend'
-import { sessionForWorkdir } from './changes-next'
+import type { GitFileText } from '../changes-source'
+import { extensionOf } from '../file-icons'
+import { headTextOf, sessionForWorkdir } from './changes-next'
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
 
@@ -66,6 +68,13 @@ function plainError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
+const PICTURE_SUBTYPES: Partial<Record<string, string>> = { jpg: 'jpeg', ico: 'x-icon', tif: 'tiff' }
+
+function pictureMimeOf(path: string): string {
+  const extension = extensionOf(path.slice(path.lastIndexOf('/') + 1))
+  return `image/${PICTURE_SUBTYPES[extension] ?? extension}`
+}
+
 export class NextGitBackend implements GitBackend {
   readonly #deps: NextGitDeps
 
@@ -101,6 +110,19 @@ export class NextGitBackend implements GitBackend {
   patch(workdir: string, request: GitPatchRequest): Promise<GitPatch> {
     const { from, ...rest } = request
     return this.#ask(workdir, (git, sessionId) => git.queries.patch({ sessionId, ...rest, ...(from ? { from } : {}) }))
+  }
+
+  fileAt(workdir: string, version: string, path: string): Promise<GitFileText | null> {
+    return this.#ask(workdir, async (git, sessionId) => headTextOf(await git.queries.original({ sessionId, path, version })))
+  }
+
+  pictureAt(workdir: string, version: string, path: string): Promise<string | null> {
+    return this.#ask(workdir, async (git, sessionId) => {
+      const { exists, data } = await git.queries.originalBytes({ sessionId, path, version })
+      if (!exists) return null
+      if (data === null) throw new Error(t('compare.pictureTooBig'))
+      return `data:${pictureMimeOf(path)};base64,${data}`
+    })
   }
 
   switchBranch(workdir: string, ref: string): Promise<GitRefs> {

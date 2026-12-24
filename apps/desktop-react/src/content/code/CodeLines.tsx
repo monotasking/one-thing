@@ -1,4 +1,6 @@
 import type { ThemedToken } from 'shiki/types'
+import { CodeText } from './CodeText'
+import type { TextRange } from './CodeText'
 import type { HighlightedLines } from './highlight'
 import s from './CodeLines.module.css'
 
@@ -9,13 +11,13 @@ export interface CodeLine {
   readonly oldNo?: number
   readonly newNo?: number
   readonly mark?: 'add' | 'del'
+  readonly words?: readonly TextRange[]
 }
 
 export interface CodeLinesProps {
   readonly lines: readonly CodeLine[]
   readonly numbers: 'none' | 'single' | 'both'
   readonly wrap?: boolean
-  readonly currentLine?: number
   readonly signs?: boolean
   readonly skip?: boolean
   readonly testId?: string
@@ -29,7 +31,6 @@ export function CodeLines({
   lines,
   numbers,
   wrap,
-  currentLine,
   signs,
   skip,
   testId,
@@ -40,14 +41,12 @@ export function CodeLines({
     s.root,
     NUMBER_CLASS[numbers],
     wrap ? s.rootWrap : undefined,
-    currentLine === undefined ? undefined : s.marksCurrent,
   ]
     .filter(Boolean)
     .join(' ')
 
   return (
     <pre className={rootClass} data-testid={testId} {...rootAttrs}>
-      
       <code className={s.code}>
         {lines.map((line, index) => (
           <span
@@ -55,13 +54,12 @@ export function CodeLines({
             className={lineClass(line, skip)}
             data-old-no={line.oldNo}
             data-new-no={line.newNo}
-            data-current={
-              currentLine !== undefined && line.newNo === currentLine ? 'true' : undefined
-            }
             {...rowAttrs?.(line, index)}
           >
             {signs && <span className={s.sign}>{SIGN[line.mark ?? 'ctx']}</span>}
-            <span className={s.text}>{line.tokens ? renderTokens(line.tokens) : line.text}</span>
+            <span className={s.text}>
+              <CodeText text={line.text} tokens={line.tokens} ranges={line.words} />
+            </span>
           </span>
         ))}
       </code>
@@ -74,14 +72,6 @@ const SIGN = { add: '+', del: '\u2212', ctx: ' ' } as const
 function lineClass(line: CodeLine, skip: boolean | undefined): string {
   const mark = line.mark === 'add' ? s.lineAdd : line.mark === 'del' ? s.lineDel : undefined
   return [s.line, mark, skip ? s.lineSkip : undefined].filter(Boolean).join(' ')
-}
-
-function renderTokens(tokens: readonly ThemedToken[]) {
-  return tokens.map((token, index) => (
-    <span key={index} style={{ color: token.color }}>
-      {token.content}
-    </span>
-  ))
 }
 
 export function splitLines(source: string): string[] {

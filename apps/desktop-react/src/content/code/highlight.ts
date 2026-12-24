@@ -1,7 +1,6 @@
 import type { HighlighterCore, ThemedToken } from 'shiki/types'
-
-
 import { LANGUAGES } from '../../data/languages'
+import { CODE_THEMES } from './code-theme'
 
 type Highlighter = HighlighterCore
 
@@ -27,14 +26,14 @@ async function createHighlighter(): Promise<Highlighter> {
   ])
   return createHighlighterCore({
     engine: createJavaScriptRegexEngine(),
-    themes: [import('shiki/themes/vitesse-light.mjs'), import('shiki/themes/vitesse-dark.mjs')],
+    themes: [CODE_THEMES.light, CODE_THEMES.dark],
     langs: LANGUAGES.map((lang) => lang.grammar()),
   })
 }
 
 export const HIGHLIGHT_THEMES = {
-  light: 'vitesse-light',
-  dark: 'vitesse-dark',
+  light: 'onething-light',
+  dark: 'onething-dark',
 } as const
 
 export type HighlightMode = keyof typeof HIGHLIGHT_THEMES

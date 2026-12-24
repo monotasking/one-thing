@@ -75,7 +75,6 @@ export function FileActionsMenu({
   const detailKeys = comboText({ meta: true, key: 'i' }, platform)
 
   const file = target.type === 'file'
-  const editingThis = useViewerSource((st) => st.instances[target.path]?.edit.editing === true)
   const regions = useWorkbenchStore((st) => st.regions)
   const hiddenTabs = useWorkbenchStore((st) => st.hidden)
   const panelPath = useWorkbenchStore((st) => st.panelPath)
@@ -123,16 +122,12 @@ export function FileActionsMenu({
       {file && looksEditable(target.path) && canSaveFiles() && (
         <MenuItem
           onClick={() => {
-            if (editingThis) {
-              useViewerSource.getState().setEditing(target.path, false)
-            } else {
-              openFileInCurrentTarget(target.path)
-              useViewerSource.getState().setEditing(target.path, true)
-            }
+            openFileInCurrentTarget(target.path)
+            useViewerSource.getState().startEditing(target.path)
             onClose()
           }}
         >
-          {t(editingThis ? 'viewer.editDone' : 'viewer.edit')}
+          {t('viewer.edit')}
         </MenuItem>
       )}
 

@@ -88,8 +88,8 @@ describe('数字轴落到变量', () => {
       '--pr-col: var(--pr-measure);',
       '--pr-h2-btm: var(--pr-heading-gap);',
       '--pr-h3-btm: var(--pr-heading-gap);',
-      '--code-fs: calc(var(--pr-fs) - 1px);',
-      '--code-line-h: round(calc(var(--code-fs) * 1.6), 1px);',
+      '--code-fs: calc(var(--pr-fs) - 2px);',
+      '--code-line-h: round(calc(var(--code-fs) * 1.7), 1px);',
     ]) {
       expect(derived).toContain(line)
     }

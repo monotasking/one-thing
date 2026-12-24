@@ -1,5 +1,5 @@
 import { registerContentKind, refId } from '../../workbench/kinds'
-import { GitChangesView } from '../git/GitChangesView'
+import { CompareView } from '../compare/CompareView'
 import { changesTitleOf } from '../git/git-open'
 import { GIT_CHANGES_KIND, gitChangesPlaceOf } from './git-changes-ref'
 
@@ -15,9 +15,9 @@ registerContentKind(
     icon: () => 'GitCompare',
     render: (ref) => {
       const place = gitChangesPlaceOf(ref)
-      return place ? <GitChangesView key={ref.key} place={place} owner={refId(ref)} /> : null
+      return place ? <CompareView key={ref.key} place={place} owner={refId(ref)} titled /> : null
     },
-    focusInto: 'git',
+    focusInto: 'compare',
     exists: (ref) => gitChangesPlaceOf(ref) !== null,
   },
   import.meta.hot,

@@ -1,0 +1,35 @@
+.map {
+  position: relative;
+  flex: none;
+  width: var(--change-map-w);
+  border-left: var(--bw-1) solid var(--line-1);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.map i {
+  position: absolute;
+  left: var(--change-map-inset);
+  right: var(--change-map-inset);
+  min-height: var(--change-map-min);
+}
+
+.map i[data-tone='add'] {
+  background: var(--change-add-edge);
+}
+
+.map i[data-tone='mod'] {
+  background: var(--change-mod-edge);
+}
+
+.map i[data-tone='del'] {
+  background: var(--change-del-edge);
+}
+
+.map b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  min-height: var(--change-thumb-min);
+  background: var(--st-active);
+}

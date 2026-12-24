@@ -177,6 +177,14 @@ function gate() {
 }
 
 describe('多实例:一个路径一份,两份互不串(W1)', () => {
+  it('文件还没读完就说要改:读完之后仍然是在改', async () => {
+    useViewerSource.getState().startEditing('/repo/a.ts')
+    await useViewerSource.getState().openFile('/repo/a.ts')
+    const opened = useViewerSource.getState().instances['/repo/a.ts']
+    expect(opened.file).not.toBeNull()
+    expect(opened.edit.editing).toBe(true)
+  })
+
   it('两份同时开着,各自的内容 / 草稿 / 滚动位分家', async () => {
     fakePort({
       readContent: vi.fn(async (path: string) => ({
@@ -190,7 +198,7 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
     expect(inst('/repo/a.ts').file).toMatchObject({ content: 'AAA' })
     expect(inst('/repo/b.ts').file).toMatchObject({ content: 'BBB' })
 
-    useViewerSource.getState().setEditing('/repo/a.ts', true)
+    useViewerSource.getState().startEditing('/repo/a.ts')
     useViewerSource.getState().setDraft('/repo/a.ts', 'A-changed')
     expect(inst('/repo/a.ts').edit.draft).toBe('A-changed')
     expect(inst('/repo/b.ts').edit.draft).toBeNull()
@@ -299,7 +307,7 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
   it('刷新不吃掉草稿、也不把屏幕弹回顶上', async () => {
     const port = fakePort()
     await useViewerSource.getState().openFile('/repo/a.ts')
-    useViewerSource.getState().setEditing('/repo/a.ts', true)
+    useViewerSource.getState().startEditing('/repo/a.ts')
     useViewerSource.getState().setDraft('/repo/a.ts', 'my draft')
     useViewerSource.getState().setScrollTop('/repo/a.ts', 420)
     ;(port.readContent as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -332,7 +340,7 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
   it('**隐藏不丢实例,关闭才丢**(设计 §2.3 那张表的数据侧)', async () => {
     fakePort()
     await useViewerSource.getState().openFile('/repo/a.ts')
-    useViewerSource.getState().setEditing('/repo/a.ts', true)
+    useViewerSource.getState().startEditing('/repo/a.ts')
     useViewerSource.getState().setDraft('/repo/a.ts', 'draft')
     expect(inst('/repo/a.ts').edit.draft).toBe('draft')
     useViewerSource.getState().dispose('/repo/a.ts')

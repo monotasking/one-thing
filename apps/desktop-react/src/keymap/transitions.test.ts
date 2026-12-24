@@ -103,6 +103,11 @@ describe('命令表', () => {
       'view.zoomIn',
       'view.zoomOut',
       'view.zoomReset',
+      'change.previous',
+      'change.next',
+      'change.previousFile',
+      'change.nextFile',
+      'change.swap',
     ])
     // ⌘⇧↩(W2)。全表零冲突由下面那条「两两不同」的断言钉着。
     expect(findCommand('workbench.toggleFull')?.defaultCombos).toEqual([

@@ -26,6 +26,7 @@ const ALL_IDS: readonly FocusScopeId[] = [
   // 「改动」面(正本 `apps/desktop-react/docs/changes-panel-2026-09.md` §3.4)。
   'diff',
   'git',
+  'compare',
   'composer',
   'search',
   'expose',
@@ -64,7 +65,7 @@ const ALL_IDS: readonly FocusScopeId[] = [
 ]
 
 describe('FOCUS_SCOPES 封闭表', () => {
-  it('32 格,一格不多一格不少', () => {
+  it('33 格,一格不多一格不少', () => {
     expect(FOCUS_SCOPE_LIST.map((s) => s.id).sort()).toEqual([...ALL_IDS].sort())
   })
 
@@ -109,6 +110,9 @@ describe('答哪些命令:查看器 / 文件树 / 检索面 / 会话总览 / 终
       'view.save',
       'viewer.gotoLine',
       'view.find',
+      'change.previous',
+      'change.next',
+      'change.swap',
     ])
     /*
      * **一条 answer,不是两条**(K0)。⌘I 与 ⌘↵ 是同一件事的两个键面,而
@@ -185,6 +189,7 @@ describe('答哪些命令:查看器 / 文件树 / 检索面 / 会话总览 / 终
     expect(withAnswers).toEqual([
       'viewer',
       'files',
+      'compare',
       'composer',
       'search',
       'expose',

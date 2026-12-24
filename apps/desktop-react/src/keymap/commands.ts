@@ -276,6 +276,11 @@ const DEFAULT_COMBOS: Partial<Record<CommandId, readonly Combo[]>> = {
   'view.find': [{ meta: true, key: 'f' }],
   'view.save': [{ meta: true, key: 's' }],
   'viewer.gotoLine': [{ meta: true, key: 'l' }],
+  'change.previous': [{ shift: true, key: 'f7' }],
+  'change.next': [{ key: 'f7' }],
+  'change.previousFile': [{ alt: true, key: 'arrowleft' }],
+  'change.nextFile': [{ alt: true, key: 'arrowright' }],
+  'change.swap': [{ key: 'f4' }],
   'browser.address': [{ meta: true, key: 'l' }],
   /*
    * **一条命令两个出厂键**(⌘I 与 ⌘↵)。旧表把它写成**两行**,理由是「表要能
@@ -435,6 +440,11 @@ const SCOPED_COMMANDS: KeymapCommand[] = [
   scopedCommand('view.zoomIn', 'keymap.zoomIn'),
   scopedCommand('view.zoomOut', 'keymap.zoomOut'),
   scopedCommand('view.zoomReset', 'keymap.zoomReset'),
+  scopedCommand('change.previous', 'compare.previousChange'),
+  scopedCommand('change.next', 'compare.nextChange'),
+  scopedCommand('change.previousFile', 'compare.previousFile'),
+  scopedCommand('change.nextFile', 'compare.nextFile'),
+  scopedCommand('change.swap', 'compare.swap'),
 ]
 
 /**

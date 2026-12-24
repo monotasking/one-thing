@@ -51,6 +51,17 @@ const VIEWER_ANSWERS: readonly ScopeAnswer[] = [
   answer('view.save'),
   answer('viewer.gotoLine'),
   answer('view.find', 'viewer.findLabel'),
+  answer('change.previous'),
+  answer('change.next'),
+  answer('change.swap'),
+]
+
+const COMPARE_ANSWERS: readonly ScopeAnswer[] = [
+  answer('change.previous'),
+  answer('change.next'),
+  answer('change.previousFile'),
+  answer('change.nextFile'),
+  answer('change.swap'),
 ]
 
 /**
@@ -254,6 +265,7 @@ export const FOCUS_SCOPES: Readonly<Record<FocusScopeId, FocusScopeSpec>> = {
    */
   diff: { id: 'diff', kind: 'region', labelKey: 'item.diff' },
   git: { id: 'git', kind: 'region', labelKey: 'item.git' },
+  compare: { id: 'compare', kind: 'region', labelKey: 'compare.label', answers: COMPARE_ANSWERS },
   composer: {
     id: 'composer',
     kind: 'region',

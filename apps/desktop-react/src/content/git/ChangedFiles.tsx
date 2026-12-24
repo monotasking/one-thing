@@ -1,31 +1,33 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Folder } from '../../components/icons'
-import type { GitChangedFile } from '../../data/git-source'
 import { useT } from '../../i18n'
 import { VirtualList } from '../../ui/VirtualList'
 import type { VirtualRow } from '../../ui/VirtualList'
-import { ChangeLetter, LineCounts } from './ChangedFileRow'
+import type { ListedFile } from '../compare/compare-source'
+import { ChangedName } from './ChangedName'
 import { GIT_ROW_H } from './CommitGraph'
 import { flatFileRows, treeFileRows } from './git-file-rows'
 import s from './GitPanel.module.css'
 
-export function ChangedFiles({
+export function ChangedFiles<F extends ListedFile>({
   files,
   flat,
+  chosen = null,
   closed,
   onToggle,
   onOpen,
   onMenu,
 }: {
-  files: readonly GitChangedFile[]
+  files: readonly F[]
   flat: boolean
+  chosen?: string | null
   closed: ReadonlySet<string>
   onToggle: (dir: string) => void
-  onOpen: (file: GitChangedFile) => void
-  onMenu: (file: GitChangedFile, at: { clientX: number; clientY: number }) => void
+  onOpen: (file: F) => void
+  onMenu?: (file: F, at: { clientX: number; clientY: number }) => void
 }) {
   const t = useT()
-  const [active, setActive] = useState<string | null>(null)
+  const [active, setActive] = useState<string | null>(chosen)
   const rows = useMemo(() => (flat ? flatFileRows(files) : treeFileRows(files, closed)), [files, flat, closed])
 
   const rowAt = (index: number): VirtualRow => {
@@ -52,12 +54,7 @@ export function ChangedFiles({
       content: (
         <>
           {!flat && <span className={s.caret} />}
-          <ChangeLetter change={row.file.change} />
-          <span className={s.name}>
-            {row.name}
-            {row.dir && <span className={s.dir}>{row.dir}</span>}
-          </span>
-          <LineCounts lines={row.file.lines} />
+          <ChangedName name={row.name} dir={row.dir} change={row.file.change} from={row.file.from} />
         </>
       ),
     }
@@ -82,7 +79,7 @@ export function ChangedFiles({
         const row = rows[index]
         if (row?.kind !== 'file') return
         setActive(row.id)
-        onMenu(row.file, at)
+        onMenu?.(row.file, at)
       }}
       testId="git-files"
     />

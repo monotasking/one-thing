@@ -1,13 +1,12 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { configureGitBackendForTest, gitRefsQuery, resetGitSource } from '../../../data/git-source'
 import { t } from '../../../i18n'
 import { FocusDispatchHarness } from '../../../test/focus-harness'
 import { leavesOf } from '../../../workbench/tree'
 import { useWorkbenchStore } from '../../../workbench/store'
-import { gitChangesPlaceOf, gitChangesRef } from '../../kinds/git-changes-ref'
+import { gitChangesPlaceOf } from '../../kinds/git-changes-ref'
 import { switchableBranches } from '../BranchSwitcher'
-import { GitChangesView } from '../GitChangesView'
 import { GitPanel } from '../GitPanel'
 import { useGitViews } from '../git-view-store'
 import { fakeGit, oidOf, refsOf, REPO } from './git-fixture'
@@ -132,19 +131,6 @@ describe('GitPanel', () => {
 function rowAt(n: number) {
   return { oid: oidOf(n), parents: n > 1 ? [oidOf(n - 1)] : [], subject: `${n}`, author: '林一', authoredAt: n, committedAt: n }
 }
-
-describe('GitChangesView', () => {
-  it('整个提交的改动连着列出来', async () => {
-    const git = fakeGit()
-    configureGitBackendForTest(git.backend)
-    const place = { workdir: REPO, target: oidOf(3), from: null, name: '第 3 笔' }
-    await act(async () => void render(<GitChangesView place={place} owner="tab" />))
-    await waitFor(() => expect(screen.getAllByText('new line')).toHaveLength(2))
-    expect(document.querySelectorAll('[data-git-section]')).toHaveLength(2)
-    expect(gitChangesPlaceOf(gitChangesRef(place))).toEqual(place)
-    expect(gitChangesPlaceOf({ kind: 'git-changes', key: 'broken' })).toBeNull()
-  })
-})
 
 describe('switchableBranches', () => {
   it('当前分支在最前,远端只列本地没有的', () => {

@@ -111,7 +111,7 @@
   --code-fs: var(--fs-meta);
   --code-line-h: 18px;
   /* 行号轨道右缘的位置,与 `CodeLines` 自己那条 `--code-gutter-w` 同一个算式。 */
-  --rail-x: calc(var(--code-mark-w) + var(--code-num-w) * 2 + var(--sp-1) + var(--code-num-gap));
+  --rail-x: calc(var(--code-num-w) * 2 + var(--sp-1) + var(--code-num-gap));
   /* 一条固定的竖线:横滚时它不动、行号列钉在它左边、代码在它下面滑过去。 */
   background-image: linear-gradient(
     to right,

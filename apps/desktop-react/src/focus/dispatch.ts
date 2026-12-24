@@ -154,6 +154,8 @@ export function dispatchHostCommand(id: CommandId): boolean {
 }
 
 /** 焦点在输入面里:无修饰的单键属于输入框,不属于快捷键。(与旧派发器逐字相同) */
+const FUNCTION_KEY = /^F\d+$/
+
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
@@ -245,7 +247,7 @@ export function useFocusDispatch(opts: FocusDispatchOptions): void {
       }
 
       // ⑦ 输入框里的无修饰单键让给输入。
-      if (isTypingTarget(e.target) && !hasModifier(e)) return
+      if (isTypingTarget(e.target) && !hasModifier(e) && !FUNCTION_KEY.test(e.key)) return
 
       /*
        * ⑧⑨ 局部先接,没接住放行应用层。

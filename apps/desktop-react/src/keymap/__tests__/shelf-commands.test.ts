@@ -112,7 +112,7 @@ describe('全表冲突检查(加键之前那一步的机器化)', () => {
    * 这个东西一起走」(判词写在 `DEFAULT_COMBOS` 上)。上面那条「全表两两不同」
    * 已经钉住它们没挤掉谁。
    */
-  it('带 ⌥ 的只有这一族与标签换序那两条(第三伙人挤进来就红)', () => {
+  it('带 ⌥ 的只有这一族、标签换序、换改动文件这几条(再挤进来就红)', () => {
     const withAlt = KEYMAP_COMMANDS.filter((c) =>
       effectiveCombos(EMPTY, c.id).some((combo) => combo.alt === true),
     ).map((c) => c.id)
@@ -120,6 +120,8 @@ describe('全表冲突检查(加键之前那一步的机器化)', () => {
       ...SIDES.map(shelfToggleCommandId),
       'workbench.moveTabLeft',
       'workbench.moveTabRight',
+      'change.previousFile',
+      'change.nextFile',
     ])
   })
 })

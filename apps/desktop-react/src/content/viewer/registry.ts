@@ -4,9 +4,18 @@ import type { ViewerFile, ViewerView } from '../../data/viewer-source'
 
 
 
+export interface ViewerTyping {
+  readonly text: string | null
+  readonly base: string | null
+  readonly takeFocus: boolean
+  readonly onText: (text: string) => void
+  readonly onShowChange?: (line: number) => void
+}
+
 export interface ViewerBodyProps {
   file: ViewerFile
   view: ViewerView
+  typing?: ViewerTyping
   onView(patch: Partial<ViewerView>): void
   onReveal?: () => void
 }
@@ -34,7 +43,6 @@ export interface ViewerHandler {
   status?(props: ViewerBodyProps): string | undefined
   statusItems?(props: ViewerBodyProps): ViewerStatusItem[]
   lineCount?(props: ViewerBodyProps): number | undefined
-  editable?: boolean
 }
 
 class ViewerHandlerRegistry {

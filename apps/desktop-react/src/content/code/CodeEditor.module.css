@@ -1,0 +1,100 @@
+.editor {
+  --code-num-w: max(var(--code-num-min-w), calc(var(--code-digits) * var(--code-digit-em) * var(--code-fs)));
+  --code-num-gap: var(--sp-4);
+  --code-gutter-w: calc(var(--code-num-w) + var(--code-num-gap));
+  --code-num-layer: 1;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  padding-bottom: var(--sp-6);
+  overflow-anchor: none;
+  font-family: var(--pr-font-mono);
+  font-size: var(--code-fs);
+  line-height: var(--code-line-h);
+}
+
+.rows {
+  box-sizing: border-box;
+  min-width: calc(var(--code-gutter-w) + (var(--code-columns) + 2) * 1ch);
+  height: calc(var(--code-count) * var(--code-line-h));
+  padding-top: calc(var(--code-before) * var(--code-line-h));
+}
+
+.typing {
+  position: absolute;
+  inset: 0;
+  left: var(--code-gutter-w);
+  box-sizing: border-box;
+  width: calc(100% - var(--code-gutter-w));
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  resize: none;
+  overflow: hidden;
+  background: none;
+  color: transparent;
+  caret-color: var(--text-1);
+  font: inherit;
+  font-variant-ligatures: none;
+  letter-spacing: inherit;
+  tab-size: 2;
+  white-space: pre;
+}
+
+.typing::selection {
+  background: var(--code-select);
+  color: transparent;
+}
+
+.wrap {
+  width: auto;
+}
+
+.wrap .rows {
+  min-width: 0;
+  height: auto;
+  padding-top: 0;
+}
+
+.wrap .typing {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rows [data-current='true'] {
+  --code-row-tint: var(--code-line-now);
+}
+
+.rows [data-current='true']::before {
+  color: var(--code-ink);
+}
+
+.rows [data-change]::before {
+  background-image: linear-gradient(var(--change-mark), var(--change-mark)), linear-gradient(var(--code-row-tint, transparent), var(--code-row-tint, transparent));
+  background-repeat: no-repeat;
+  background-position: right var(--sp-1) top, 0 0;
+  background-size: var(--change-mark-w) 100%, auto;
+}
+
+.rows [data-change='add']::before {
+  --change-mark: var(--change-add-edge);
+}
+
+.rows [data-change='mod']::before {
+  --change-mark: var(--change-mod-edge);
+}
+
+.rows [data-change='del']::before {
+  --change-mark: var(--change-del-edge);
+  background-size: var(--sp-2) var(--change-mark-w), auto;
+}
+
+.editor[data-shows-change] [data-change] {
+  cursor: pointer;
+}

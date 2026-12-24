@@ -1,3 +1,4 @@
+import type { GitFileText } from './changes-source'
 import type { GitChanges, GitCommit, GitLog, GitPatch, GitRefs } from './next/git-next'
 
 export interface GitLogRequest {
@@ -29,6 +30,8 @@ export interface GitBackend {
   commit(workdir: string, oid: string): Promise<GitCommit>
   changes(workdir: string, target: string, from?: string): Promise<GitChanges>
   patch(workdir: string, request: GitPatchRequest): Promise<GitPatch>
+  fileAt(workdir: string, version: string, path: string): Promise<GitFileText | null>
+  pictureAt(workdir: string, version: string, path: string): Promise<string | null>
   switchBranch(workdir: string, ref: string): Promise<GitRefs>
   createBranch(workdir: string, branch: GitNewBranch): Promise<GitRefs>
   watch(onStale: (repoRoot: string | null) => void): () => void

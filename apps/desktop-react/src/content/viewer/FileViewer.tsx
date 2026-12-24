@@ -5,7 +5,7 @@ import { baseNameOf, useFileDetail, useFilesSource } from '../../data/files-sour
 import { useLiveTitleStore } from '../../stage/live-title'
 import { refId } from '../../workbench/kinds'
 import { announce } from '../../ui/a11y/live-region'
-import { isDirty, isEditableFile, useViewerInstance, useViewerSource, viewerSaveKey, viewerSaveMutation } from '../../data/viewer-source'
+import { acceptsTyping, isDirty, textOnScreen, isEditableFile, useViewerInstance, useViewerSource, viewerSaveKey, viewerSaveMutation } from '../../data/viewer-source'
 import { useAsyncPending } from '../../data/kernel/react'
 import { FileActionsMenu } from '../FileActionsMenu'
 import { FileDetailPopover } from '../FileDetailPopover'
@@ -14,9 +14,14 @@ import { resolveViewer } from './registry'
 import type { ViewerBodyProps } from './registry'
 import { FocusScope } from '../../focus/FocusScope'
 import { JumpBar } from './JumpBar'
-import { ViewerEditArea } from './ViewerEditArea'
 import { ViewerStatusBar } from './ViewerStatusBar'
 import { useViewerScroll } from './useViewerScroll'
+import { useFileInRepo } from './useFileInRepo'
+import { changeBeside, useViewerChanges } from './useViewerChanges'
+import { ViewerChangeMap } from './ViewerChangeMap'
+import { openWorktreeChange } from '../git/git-open'
+import { gitChangesRef, worktreePlace } from '../kinds/git-changes-ref'
+import { focusIntoRefAfterCommit } from '../../workbench/focus-into'
 import './kinds'
 import { SEARCH_SIGIL } from './navigators'
 import './keymaps'
@@ -37,7 +42,6 @@ export function FileViewer({
   const reload = useViewerSource((st) => st.reload)
   const loadMore = useViewerSource((st) => st.loadMore)
   const setView = useViewerSource((st) => st.setView)
-  const setEditing = useViewerSource((st) => st.setEditing)
   const setDraft = useViewerSource((st) => st.setDraft)
   const save = useViewerSource((st) => st.save)
   const saveKey = viewerSaveKey(path)
@@ -64,18 +68,35 @@ export function FileViewer({
   const openDetail = useFilesSource((st) => st.openDetail)
   const closeDetail = useFilesSource((st) => st.closeDetail)
 
+  const inRepo = useFileInRepo(path)
   const handler = file ? resolveViewer(file) : undefined
+  const changes = useViewerChanges(file && acceptsTyping(file) && isEditableFile(file) ? textOnScreen(file, edit) : null, inRepo?.base ?? null)
+  const changed = changes !== null && changes.edits.length > 0 ? changes : null
+  const lineNow = view.caretLine || view.currentLine || 1
+  const showChange = inRepo && changed ? (line: number) => openWorktreeChange(inRepo.workdir, inRepo.path, { line }) : undefined
+  const toChange = (step: 1 | -1) => () => {
+    const line = changeBeside(changed?.edits ?? [], lineNow, step)
+    announce(line === null ? t(step > 0 ? 'compare.noneAfter' : 'compare.noneBefore') : t('viewer.lineReadout', { line: `${line}` }))
+    if (line !== null) setView(path, { currentLine: line })
+  }
   const bodyProps: ViewerBodyProps | undefined = file
     ? {
         file,
         view,
         onView: (patch) => setView(path, patch),
         onReveal: onReveal ? () => onReveal(file.path) : undefined,
+        typing: {
+          text: edit.draft,
+          base: inRepo?.base ?? null,
+          takeFocus: edit.editing && edit.draft === null,
+          onText: (text) => setDraft(path, text),
+          onShowChange: showChange,
+        },
       }
     : undefined
   const lineCount =
     handler?.lineCount && bodyProps ? handler.lineCount(bodyProps) : undefined
-  const { onScroll } = useViewerScroll(bodyRef, { currentLine: view.currentLine, path })
+  const { onScroll } = useViewerScroll(bodyRef, path)
 
   const runReload = useCallback(() => {
     void reload(path)
@@ -88,13 +109,25 @@ export function FileViewer({
   }, [save, path, t])
 
   const viewerKeys = {
-    'view.save': edit.editing ? () => void runSave() : undefined,
+    'view.save': acceptsTyping(file) ? () => void (liveDirty && runSave()) : undefined,
     'viewer.gotoLine': lineCount === undefined ? undefined : () => setJumpQuery(''),
     'view.find': lineCount === undefined ? undefined : () => setJumpQuery(SEARCH_SIGIL),
+    'change.previous': changed ? toChange(-1) : undefined,
+    'change.next': changed ? toChange(1) : undefined,
+    'change.swap': showChange && (() => {
+      showChange(lineNow)
+      if (inRepo) focusIntoRefAfterCommit(refId(gitChangesRef(worktreePlace(inRepo.workdir))), 'open')
+    }),
   }
 
   return (
-    <FocusScope scope="viewer" rootRef={rootRef} commands={viewerKeys}>
+    <FocusScope
+      scope="viewer"
+      owner={refId({ kind: 'file', key: path })}
+      rootRef={rootRef}
+      restingTarget={() => bodyRef.current?.querySelector('textarea') ?? null}
+      commands={viewerKeys}
+    >
       {({ scopeProps }) => (
         <section
           {...scopeProps}
@@ -107,48 +140,41 @@ export function FileViewer({
           
           {strip}
 
-          <div
-            className={s.body}
-            ref={bodyRef}
-            data-testid="viewer-body"
-            onScroll={onScroll}
-            onContextMenu={(e) => {
-              if (!file) return
-              if ((e.target as HTMLElement).closest('textarea')) return
-              e.preventDefault()
-              floats.openMenuAt(e)
-            }}
-          >
-            {jumpQuery !== null && lineCount !== undefined && file && (
-              <JumpBar
-                file={file}
-                lineCount={lineCount}
-                initialQuery={jumpQuery}
-                onClose={() => setJumpQuery(null)}
-                onJump={(line) => setView(path, { currentLine: line })}
-              />
-            )}
-            {file && bodyProps && handler ? (
-              edit.editing ? (
-                <ViewerEditArea
-                  key={file.path}
+          <div className={s.stage}>
+            <div
+              className={s.body}
+              ref={bodyRef}
+              data-code-scroller=""
+              data-testid="viewer-body"
+              onScroll={onScroll}
+              onContextMenu={(e) => {
+                if (!file) return
+                e.preventDefault()
+                floats.openMenuAt(e)
+              }}
+            >
+              {jumpQuery !== null && lineCount !== undefined && file && (
+                <JumpBar
                   file={file}
-                  draft={edit.draft ?? ''}
-                  onDraft={(text) => setDraft(path, text)}
-                  t={t}
+                  lineCount={lineCount}
+                  initialQuery={jumpQuery}
+                  onClose={() => setJumpQuery(null)}
+                  onJump={(line) => setView(path, { currentLine: line })}
                 />
-              ) : (
+              )}
+              {file && bodyProps && handler ? (
                 <handler.Body key={file.path} {...bodyProps} />
-              )
-            ) : pending ? (
-              <p className={s.note} data-testid="viewer-first-load">
-                <span className={s.noteDetail}>{t('viewer.reading')}</span>
-              </p>
-            ) : (
-              <p className={s.note} data-testid="viewer-empty">
-                <span className={s.noteDetail}>{t('viewer.noFile')}</span>
-              </p>
-            )}
+              ) : pending ? (
+                <p className={s.note} data-testid="viewer-first-load">
+                  <span className={s.noteDetail}>{t('viewer.reading')}</span>
+                </p>
+              ) : (
+                <p className={s.note} data-testid="viewer-empty">
+                  <span className={s.noteDetail}>{t('viewer.noFile')}</span>
+                </p>
+              )}
+            </div>
+            {changed && !view.wrap && handler?.lineCount && lineCount !== undefined && <ViewerChangeMap changes={changed} scrollerRef={bodyRef} />}
           </div>
 
           <ViewerStatusBar
@@ -163,10 +189,10 @@ export function FileViewer({
             savedAt={edit.savedAt}
             saveError={edit.error}
             conflict={edit.conflict}
-            editing={edit.editing}
+            dirty={liveDirty}
             reading={pending !== null}
             onSave={() => void runSave()}
-            onEditDone={() => setEditing(path, false)}
+            onShowChange={showChange && (() => showChange(lineNow))}
             onJump={() => setJumpQuery('')}
             onFind={() => setJumpQuery(SEARCH_SIGIL)}
             onKeymap={(id) => setView(path, { keymap: id })}

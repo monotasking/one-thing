@@ -57,7 +57,7 @@ describe('活标题:内容告诉檐它在显示什么', () => {
     })
     render(<FileViewer path={PATH} />)
     await act(async () => {
-      useViewerSource.getState().setEditing(PATH, true)
+      useViewerSource.getState().startEditing(PATH)
       useViewerSource.getState().setDraft(PATH, 'changed')
     })
     expect(useLiveTitleStore.getState().titles[REF]?.dirty).toBe(true)

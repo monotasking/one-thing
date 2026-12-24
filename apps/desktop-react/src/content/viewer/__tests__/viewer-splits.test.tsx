@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,23 +16,15 @@ import { useViewerSource } from '../../../data/viewer-source'
 const scrollTops = new WeakMap<Element, number>()
 let originalScrollTop: PropertyDescriptor | undefined
 
-function ScrollHarness({
-  currentLine,
-  path,
-}: {
-  currentLine: number | undefined
-  path: string
-}) {
+function ScrollHarness({ path }: { path: string }) {
   const ref = useRef<HTMLDivElement>(null)
-  const { onScroll } = useViewerScroll(ref, { currentLine, path })
+  const { onScroll } = useViewerScroll(ref, path)
   return (
-    <div data-testid="body" ref={ref} onScroll={onScroll}>
-      <span data-line="3">third</span>
-    </div>
+    <div data-testid="body" ref={ref} onScroll={onScroll} />
   )
 }
 
-describe('useViewerScroll —— 抄进去 / 贴回来 / 跳过去', () => {
+describe('useViewerScroll —— 抄进去 / 贴回来', () => {
   beforeEach(() => {
     originalScrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
     Object.defineProperty(Element.prototype, 'scrollTop', {
@@ -51,7 +43,7 @@ describe('useViewerScroll —— 抄进去 / 贴回来 / 跳过去', () => {
   })
 
   it('③ 每一帧滚动抄进 store —— 没有它,②就没有数可贴', () => {
-    render(<ScrollHarness currentLine={0} path="/repo/a.ts" />)
+    render(<ScrollHarness path="/repo/a.ts" />)
     const body = screen.getByTestId('body')
     body.scrollTop = 260
     fireEvent.scroll(body)
@@ -60,38 +52,26 @@ describe('useViewerScroll —— 抄进去 / 贴回来 / 跳过去', () => {
 
   it('② 换宿主(这棵树真重挂)挂上来第一帧就把滚动位贴回去,不弹回顶上', () => {
     useViewerSource.setState({ scrolls: { '/repo/a.ts': 120 } })
-    const { unmount } = render(<ScrollHarness currentLine={0} path="/repo/a.ts" />)
+    const { unmount } = render(<ScrollHarness path="/repo/a.ts" />)
     expect(screen.getByTestId('body').scrollTop).toBe(120)
     unmount()
     useViewerSource.setState({ scrolls: { '/repo/a.ts': 340 } })
-    render(<ScrollHarness currentLine={0} path="/repo/a.ts" />)
+    render(<ScrollHarness path="/repo/a.ts" />)
     expect(screen.getByTestId('body').scrollTop).toBe(340)
   })
 
   it('②b 两份实例各贴各的数(多实例不串)', () => {
     useViewerSource.setState({ scrolls: { '/repo/a.ts': 120, '/repo/b.ts': 340 } })
-    render(<ScrollHarness currentLine={0} path="/repo/a.ts" />)
+    render(<ScrollHarness path="/repo/a.ts" />)
     expect(screen.getByTestId('body').scrollTop).toBe(120)
 
   })
 
   it('② 换文件也重贴一次:同一个宿主里 .body 不重挂,内容却全换了', () => {
     useViewerSource.setState({ scrolls: { '/repo/a.ts': 12, '/repo/b.ts': 88 } })
-    const { rerender } = render(<ScrollHarness currentLine={0} path="/repo/a.ts" />)
-    rerender(<ScrollHarness currentLine={0} path="/repo/b.ts" />)
+    const { rerender } = render(<ScrollHarness path="/repo/a.ts" />)
+    rerender(<ScrollHarness path="/repo/b.ts" />)
     expect(screen.getByTestId('body').scrollTop).toBe(88)
-  })
-
-  it('① 律④ 跳行:落点之后把那一行滚到视野中间,不重挂 body', () => {
-    const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
-    const { rerender } = render(<ScrollHarness currentLine={0} path="/repo/a.ts" />)
-    const before = screen.getByTestId('body')
-    expect(spy).not.toHaveBeenCalled()
-
-    rerender(<ScrollHarness currentLine={3} path="/repo/a.ts" />)
-    expect(spy).toHaveBeenCalledWith({ block: 'center' })
-    expect(screen.getByTestId('body')).toBe(before)
-    spy.mockRestore()
   })
 })
 

@@ -64,6 +64,11 @@ export function fakeGit(over: Partial<GitBackend> = {}): { backend: MockedGit; s
         { kind: 'add' as const, text: 'new line', oldLine: null, newLine: 1, noNewlineAtEnd: false },
       ] }],
     })),
+    fileAt: vi.fn(async (_workdir: string, version: string, path: string) => {
+      const text = version === oidOf(1) ? `// ${path}\nold line\n` : `// ${path}\nnew line\nsecond line\n`
+      return { text, binary: false, truncated: false, bytes: text.length }
+    }),
+    pictureAt: vi.fn(async () => 'data:image/png;base64,'),
     switchBranch: vi.fn(async (_workdir: string, ref: string) => refsOf({ head: { branch: ref, oid: oidOf(2) } })),
     createBranch: vi.fn(async (_workdir: string, made: { name: string }) =>
       refsOf({ head: { branch: `refs/heads/${made.name}`, oid: oidOf(3) }, refs: [...refsOf().refs, branch(made.name, 3)] })),

@@ -201,10 +201,34 @@
   --full-strip-h: 28px;
   --block-clamp-h: 320px;
   --code-num-w: 30px;
+  --code-num-min-w: 30px;
+  --code-digit-em: 0.62;
   --code-num-gap: var(--sp-3);
+  --code-ink: light-dark(#1a1a18, #bcbec4);
+  --code-num-ink: light-dark(#8a8a83, #7b786f);
+  --code-line-now: light-dark(#f1f1ee, #232220);
+  --code-select: light-dark(rgba(27, 98, 201, 0.2), rgba(127, 176, 245, 0.28));
+  --change-add: light-dark(#e6f4e9, #1c2e23);
+  --change-add-word: light-dark(#c2e6cb, #274b36);
+  --change-add-edge: light-dark(#8fcaa3, #3f7a58);
+  --change-mod: light-dark(#e8effb, #1f2a3d);
+  --change-mod-word: light-dark(#cadbf8, #2c426a);
+  --change-mod-edge: light-dark(#9dbdec, #46689e);
+  --change-del: light-dark(#ededea, #2e2d2a);
+  --change-del-word: light-dark(#d9d9d5, #434139);
+  --change-del-edge: light-dark(#b9b9b3, #66635c);
+  --change-mark-w: 4px;
+  --change-join-w: 36px;
+  --change-map-w: 12px;
+  --change-map-min: 3px;
+  --change-thumb-min: 18px;
+  --change-bar-h: 40px;
+  --change-head-h: 30px;
+  --change-picture-w: 420px;
+  --change-files-h: 360px;
+  --change-map-inset: 3px;
   --code-gutter-bleed: 0px;
   --code-sign-w: 1ch;
-  --code-mark-w: 0px;
   --code-gutter-w: 0px;
   --quote-pad: 26px;
   --quote-mark: 26px;
@@ -696,10 +720,8 @@
   --git-path-w: 260px;
   --git-words-max: 45%;
   --git-facts-w: 64px;
-  --changes-letter-w: 12px;
   --changes-map-w: 10px;
   --changes-map-tick-h: 3px;
-  --changes-stat-w: 52px;
   --changes-skel-w3: 33%;
   --splitter-hit: 6px;
   --slider-hit: 16px;
@@ -1146,8 +1168,9 @@
   --pr-h3-btm: var(--pr-heading-gap);
   --pr-obj: var(--pr-flow);
   --pr-think: calc(var(--pr-flow) * 0.4);
-  --code-fs: calc(var(--pr-fs) - 1px);
-  --code-line-h: round(calc(var(--code-fs) * 1.6), 1px);
+  --code-fs: calc(var(--pr-fs) - 2px);
+  --code-line-h: round(calc(var(--code-fs) * 1.7), 1px);
+  --code-num-fs: calc(var(--code-fs) - 1px);
 }
 
 :root[data-reading-body-font='geist'] {

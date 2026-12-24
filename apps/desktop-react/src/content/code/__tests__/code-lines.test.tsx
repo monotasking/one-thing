@@ -41,7 +41,7 @@ describe('三档行号', () => {
   })
 })
 
-describe('加删 / 当前行', () => {
+describe('加删与改动的词', () => {
   it('mark 落在行的类上,未改的行一个状态类都不带', () => {
     const { rows } = draw(<CodeLines lines={LINES} numbers="both" />)
     expect(rows[0].className).not.toContain('lineAdd')
@@ -50,20 +50,14 @@ describe('加删 / 当前行', () => {
     expect(rows[2].className).toContain('lineDel')
   })
 
-  it('当前行按 newNo 认,而且全列只有一行带 data-current', () => {
-    const { pre, rows } = draw(<CodeLines lines={LINES} numbers="single" currentLine={11} />)
-    expect(rows[1].getAttribute('data-current')).toBe('true')
-    expect(pre.querySelectorAll('[data-current="true"]')).toHaveLength(1)
-  })
-
-  it('当前行那一格标记位只在宿主认当前行时留 —— 没有它的宿主不许被挪两像素', () => {
-    expect(draw(<CodeLines lines={LINES} numbers="single" currentLine={0} />).pre.className).toContain('marksCurrent')
-    expect(draw(<CodeLines lines={LINES} numbers="none" />).pre.className).not.toContain('marksCurrent')
-  })
-
-  it('没落过点(0 / 缺席)时没有当前行 —— 0 不是任何一行的号', () => {
-    const { pre } = draw(<CodeLines lines={LINES} numbers="single" currentLine={0} />)
-    expect(pre.querySelectorAll('[data-current="true"]')).toHaveLength(0)
+  it('改动的词包一层 mark,跨上色片段时各包各的,文字一个不少', () => {
+    const tokens = [
+      { content: 'const', color: '#111', offset: 0 },
+      { content: ' abc', color: '#222', offset: 5 },
+    ]
+    const { rows } = draw(<CodeLines lines={[{ text: 'const abc', tokens, mark: 'add', words: [[3, 7]] }]} numbers="none" />)
+    expect([...rows[0].querySelectorAll('mark')].map((one) => one.textContent)).toEqual(['st', ' a'])
+    expect(rows[0].textContent).toBe('const abc')
   })
 })
 
@@ -189,18 +183,6 @@ describe('三条硬规矩(样式源文本)', () => {
     expect(block('.numSingle .line::before {')).toContain('left: 0;')
   })
 
-  it('那一格标记位跟着行号列走,而且行本身不带边', () => {
-    expect(block('.line {')).not.toContain('border-left')
-    const gutterMark = block('.marksCurrent.numSingle .line::before,')
-    expect(gutterMark).toContain('border-left: var(--bw-3) solid transparent;')
-    expect(ownBlock('.marksCurrent.numSingle .line::before {')).toContain(
-      'width: calc(var(--code-num-w) + var(--bw-3) + var(--code-num-gap));',
-    )
-    expect(ownBlock('.marksCurrent.numBoth .line::before {')).toContain(
-      'width: calc(var(--code-num-w) + var(--bw-3) + var(--sp-1));',
-    )
-  })
-
   it('列与列之间的空隙是内边距不是外边距(09-14 横滚露正文的缝)', () => {
     for (const sel of [
       '.numSingle .line::before {',
@@ -213,9 +195,6 @@ describe('三条硬规矩(样式源文本)', () => {
       expect(rule, sel).toContain('padding-right')
       expect(rule, sel).toMatch(/width: calc\(/)
     }
-    expect(block(".marksCurrent .line[data-current='true']::before {")).toContain(
-      'border-left-color: var(--accent);',
-    )
   })
 
   it('往左多铺的那一段是**投影**,不进布局,而且只给最左边那一列', () => {
@@ -247,9 +226,8 @@ describe('三条硬规矩(样式源文本)', () => {
 
   it('两列档下第二列粘住的位子跟着第一列的宽走(不然一贴边两列就叠上)', () => {
     expect(css).toMatch(
-      /\.numBoth \.line::after \{[^}]*left: calc\(var\(--code-mark-w\) \+ var\(--code-num-w\) \+ var\(--sp-1\)\);/,
+      /\.numBoth \.line::after \{[^}]*left: calc\(var\(--code-num-w\) \+ var\(--sp-1\)\);/,
     )
-    expect(block('.marksCurrent {')).toContain('--code-mark-w: var(--bw-3);')
   })
 
   it('符号列也粘在左缘,落点是它左边那些列的总宽(一处产地)', () => {

@@ -1299,7 +1299,7 @@ describe('面板内分栏:单击文件 = 在此打开', () => {
       await openReadme()
 
       act(() => {
-        useViewerSource.getState().setEditing(`${ROOT}/README.md`, true)
+        useViewerSource.getState().startEditing(`${ROOT}/README.md`)
         useViewerSource.getState().setDraft(`${ROOT}/README.md`, 'changed')
       })
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { TriangleAlert } from '../../components/icons'
 import { Button } from '../../ui/Button'
@@ -25,10 +25,12 @@ import { focusIntoRefAfterCommit } from '../../workbench/focus-into'
 import { anchorAtPointer } from '../file-floats'
 import type { Anchor } from '../file-floats'
 import { diffRef } from '../kinds/diff-ref'
-import { changeRef } from '../kinds/change-ref'
+import { gitChangesRef, worktreePlace } from '../kinds/git-changes-ref'
 import { openRefByFileMode } from '../viewer/open-target'
 import { ChangeActionsMenu } from './ChangeActionsMenu'
-import { ChangeFileView } from './ChangeFileView'
+import { showInTab, useCompareTab } from '../compare/compare-tabs'
+import { CompareView } from '../compare/CompareView'
+import { openWorktreeChange } from '../git/git-open'
 import { ChangeList } from './ChangeList'
 import { ChangesHeader } from './ChangesHeader'
 import s from './ChangesPanel.module.css'
@@ -49,6 +51,9 @@ export function ChangesPanel({ root }: { root: string }) {
 
   const [inlinePath, setInlinePath] = useState<string | null>(null)
   const openMode = useFileOpenMode((st) => st.mode)
+  const changesRef = useMemo(() => gitChangesRef(worktreePlace(root)), [root])
+  const tabPath = useCompareTab(refId(changesRef)).path
+  const inlineOwner = `diff-inline:${root}`
   const splitOpen = inlinePath !== null && openMode === 'panel'
 
   const regions = useWorkbenchStore((st) => st.regions)
@@ -57,12 +62,9 @@ export function ChangesPanel({ root }: { root: string }) {
   const openStateOfFile = useCallback(
     (file: GitChangedFile): 'shown' | 'hidden' | null => {
       if (splitOpen && inlinePath === file.path) return 'shown'
-      return openStateOf(
-        { regions, hidden: hiddenTabs, panelPath: null },
-        changeRef(root, file.path),
-      )
+      return tabPath === file.path ? openStateOf({ regions, hidden: hiddenTabs, panelPath: null }, changesRef) : null
     },
-    [regions, hiddenTabs, splitOpen, inlinePath, root],
+    [regions, hiddenTabs, splitOpen, inlinePath, tabPath, changesRef],
   )
 
   const picked = useRef(false)
@@ -89,15 +91,16 @@ export function ChangesPanel({ root }: { root: string }) {
 
   const openChange = useCallback(
     (file: GitChangedFile, viaKeyboard: boolean) => {
-      const ref = changeRef(root, file.path)
-      if (openRefByFileMode(ref) === 'panel') {
+      if (openRefByFileMode(changesRef) === 'panel') {
+        showInTab(inlineOwner, file.path)
         setInlinePath(file.path)
         return
       }
+      showInTab(refId(changesRef), file.path)
       setInlinePath(null)
-      if (viaKeyboard) focusIntoRefAfterCommit(refId(ref), 'open')
+      if (viaKeyboard) focusIntoRefAfterCommit(refId(changesRef), 'open')
     },
-    [root],
+    [changesRef, inlineOwner],
   )
 
   const onRefresh = useCallback(() => {
@@ -189,7 +192,7 @@ export function ChangesPanel({ root }: { root: string }) {
                 onSelect={selection.select}
                 onOpen={openChange}
                 openStateOf={openStateOfFile}
-                onRestore={(file) => restoreHidden(refId(changeRef(root, file.path)))}
+                onRestore={() => restoreHidden(refId(changesRef))}
                 onMenu={(file, origin) => setMenu({ file, at: anchorAtPointer(origin) })}
                 rowRef={selection.rowRef}
                 t={t}
@@ -212,7 +215,11 @@ export function ChangesPanel({ root }: { root: string }) {
                 />
               )}
               
-              {splitOpen && inlinePath && <ChangeFileView root={root} path={inlinePath} />}
+              {splitOpen && inlinePath && (
+                <div className={s.inline} data-testid="changes-inline">
+                  <CompareView place={worktreePlace(root)} owner={inlineOwner} />
+                </div>
+              )}
             </div>
           )}
 
@@ -224,6 +231,7 @@ export function ChangesPanel({ root }: { root: string }) {
               y={menu.at.y}
               onClose={() => setMenu(null)}
               onOpenChange={() => openChange(menu.file, false)}
+              onOpenChangeInNewTab={() => openWorktreeChange(root, menu.file.path, 'first', true)}
             />
           )}
         </div>

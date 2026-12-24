@@ -136,8 +136,9 @@ export class NextChangesBackend implements ChangesBackend {
     try {
       const git = await this.#deps.git()
       const status = this.#lastStatus.get(root) ?? (await git.queries.status({ sessionId }))
+      const from = status.entries.find((entry) => entry.path === path)?.from ?? path
       const [head, work] = await Promise.all([
-        git.queries.original({ sessionId, path, version: 'head' }).then(headTextOf),
+        git.queries.original({ sessionId, path: from, version: 'head' }).then(headTextOf),
         this.#workText(sessionId, workdirPathOf(status, path)),
       ])
       return { path, head, work }

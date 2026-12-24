@@ -1,25 +1,22 @@
 .root {
   margin: 0;
   min-width: max-content;
-  font-family: var(--font-mono);
+  font-family: var(--pr-font-mono);
   font-size: var(--code-fs);
   line-height: var(--code-line-h);
-  color: var(--text-1);
+  color: var(--code-ink);
+  font-variant-ligatures: none;
   white-space: pre;
   tab-size: 2;
 }
 
-.marksCurrent {
-  --code-mark-w: var(--bw-3);
-}
-
 .numSingle {
-  --code-gutter-w: calc(var(--code-mark-w) + var(--code-num-w) + var(--code-num-gap));
+  --code-gutter-w: calc(var(--code-num-w) + var(--code-num-gap));
 }
 
 .numBoth {
   --code-gutter-w: calc(
-    var(--code-mark-w) + var(--code-num-w) * 2 + var(--sp-1) + var(--code-num-gap)
+    var(--code-num-w) * 2 + var(--sp-1) + var(--code-num-gap)
   );
 }
 .rootWrap {
@@ -42,9 +39,12 @@
 .numBoth .line::after {
   flex: none;
   position: sticky;
+  z-index: var(--code-num-layer, auto);
   width: var(--code-num-w);
   text-align: right;
-  color: var(--text-3);
+  color: var(--code-num-ink);
+  font-size: var(--code-num-fs);
+  font-variant-numeric: tabular-nums;
   user-select: none;
   -webkit-user-select: none;
   background-color: var(--code-face, var(--pane-face));
@@ -78,31 +78,16 @@
 .numBoth .line::after {
   content: attr(data-new-no);
   order: 2;
-  left: calc(var(--code-mark-w) + var(--code-num-w) + var(--sp-1));
+  left: calc(var(--code-num-w) + var(--sp-1));
   width: calc(var(--code-num-w) + var(--code-num-gap));
   padding-right: var(--code-num-gap);
 }
-.marksCurrent.numSingle .line::before,
-.marksCurrent.numBoth .line::before {
-  border-left: var(--bw-3) solid transparent;
-}
-.marksCurrent.numSingle .line::before {
-  width: calc(var(--code-num-w) + var(--bw-3) + var(--code-num-gap));
-}
-.marksCurrent.numBoth .line::before {
-  width: calc(var(--code-num-w) + var(--bw-3) + var(--sp-1));
+.text mark {
+  color: inherit;
+  background: var(--code-word-tint);
+  border-radius: var(--r-1);
 }
 
-.marksCurrent .line[data-current='true']::before {
-  border-left-color: var(--accent);
-}
-.marksCurrent:not(.numSingle):not(.numBoth) .line {
-  border-left: var(--bw-3) solid transparent;
-}
-
-.marksCurrent:not(.numSingle):not(.numBoth) .line[data-current='true'] {
-  border-left-color: var(--accent);
-}
 .text {
   flex: none;
   order: 4;
@@ -137,19 +122,14 @@
   color: var(--danger);
 }
 
-:where(.numSingle, .numBoth) .line:hover {
-  --code-row-tint: var(--st-hover);
-}
-
 .line.lineAdd {
-  --code-row-tint: var(--tint-ok);
+  --code-row-tint: var(--change-add);
+  --code-word-tint: var(--change-add-word);
 }
 
 .line.lineDel {
-  --code-row-tint: var(--tint-danger);
-}
-.line[data-current='true'] {
-  --code-row-tint: color-mix(in srgb, var(--accent) 13%, transparent);
+  --code-row-tint: var(--change-del);
+  --code-word-tint: var(--change-del-word);
 }
 .lineSkip {
   content-visibility: auto;
