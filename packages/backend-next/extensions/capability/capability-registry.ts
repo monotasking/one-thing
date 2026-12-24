@@ -61,32 +61,41 @@ export class CapabilityRegistry {
   }
 
   async resolve<TImpl = unknown>(input: ResolveCapabilityInput): Promise<ResolvedCapability<TImpl>> {
+    const [first] = await this.resolveAll<TImpl>(input)
+    return first
+  }
+
+  async resolveAll<TImpl = unknown>(input: ResolveCapabilityInput): Promise<readonly [ResolvedCapability<TImpl>, ...ResolvedCapability<TImpl>[]]> {
     const { capabilityId, spaceId, ports, selection } = input
     const capability = this.manifests.get(capabilityId)
     if (!capability) {
       throw new CapabilityUnavailableError('unknown-capability', `unknown capability: ${capabilityId}`, { capabilityId, spaceId })
     }
+    const resolved = (provider: CapabilityProvider<unknown>): ResolvedCapability<TImpl> => ({
+      capability, provider: provider as CapabilityProvider<TImpl>, impl: provider.create(spaceId, ports) as TImpl,
+    })
 
     const wanted = selection?.provider ?? 'auto'
-    const candidates = this.providers.get(capabilityId) ?? []
-
     if (wanted !== 'auto') {
-      const pinned = candidates.find(candidate => candidate.providerId === wanted)
+      const pinned = this.providers.get(capabilityId)?.find(candidate => candidate.providerId === wanted)
       if (!pinned) {
         throw new CapabilityUnavailableError('unknown-provider', `capability ${capabilityId} has no provider ${wanted}`, { capabilityId, spaceId, providerId: wanted })
       }
       if (!await isAvailable(pinned, spaceId, ports)) {
         throw new CapabilityUnavailableError('credential-missing', `capability ${capabilityId} provider ${wanted} is not available in space ${spaceId}`, { capabilityId, spaceId, providerId: wanted })
       }
-      return { capability, provider: pinned as unknown as CapabilityProvider<TImpl>, impl: pinned.create(spaceId, ports) as TImpl }
+      return [resolved(pinned)]
     }
 
-    for (const candidate of [...candidates].sort(byPriority)) {
-      if (!await isAvailable(candidate, spaceId, ports)) continue
-      return { capability, provider: candidate as unknown as CapabilityProvider<TImpl>, impl: candidate.create(spaceId, ports) as TImpl }
+    const available: ResolvedCapability<TImpl>[] = []
+    for (const candidate of this.listProviders(capabilityId)) {
+      if (await isAvailable(candidate, spaceId, ports)) available.push(resolved(candidate))
     }
-
-    throw new CapabilityUnavailableError('no-provider', `capability ${capabilityId} has no available provider in space ${spaceId}`, { capabilityId, spaceId })
+    const [first, ...rest] = available
+    if (first === undefined) {
+      throw new CapabilityUnavailableError('no-provider', `capability ${capabilityId} has no available provider in space ${spaceId}`, { capabilityId, spaceId })
+    }
+    return [first, ...rest]
   }
 }
 

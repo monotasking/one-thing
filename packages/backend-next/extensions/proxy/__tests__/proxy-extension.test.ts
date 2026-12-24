@@ -5,6 +5,8 @@ import { ContractError } from '@onething/contract/contract-define'
 import { proxyContract, type ConnectivityCheck } from '@onething/contract/proxy'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
+import { capabilityExtension, type CapabilityExports } from '../../capability/capability-extension.js'
+import type { WebFetchProvider } from '../../capability/capability-web-fetch.js'
 import { openaiCompatibleExtension } from '../../openai-compatible/openai-compatible-extension.js'
 import { CONNECTIVITY_URL_ENV } from '../proxy-check.js'
 import { createProxyExtension } from '../proxy-extension.js'
@@ -28,7 +30,7 @@ interface Opened {
 }
 
 async function open(env: Record<string, string> = {}): Promise<Opened> {
-  const w = await buildWorld({ extensions: [createProxyExtension({ [CONNECTIVITY_URL_ENV]: CHECK_URL, ...env }), openaiCompatibleExtension], http: true })
+  const w = await buildWorld({ extensions: [createProxyExtension({ [CONNECTIVITY_URL_ENV]: CHECK_URL, ...env }), openaiCompatibleExtension, capabilityExtension], http: true })
   worlds.push(w)
   const proxy = new ContractHttpClient(new ContractHttpTransport({ baseUrl: w.address!.baseUrl, token: w.address!.token })).of(proxyContract)
   return { w, proxy }
@@ -97,6 +99,18 @@ describe('proxy 扩展:设置、热生效、契约', () => {
     ])
     await w.settings.patch('proxy', { source: 'environment' })
     expect(await proxy.queries.state({})).toEqual({ source: 'environment', enabled: true, url: 'http://env-proxy.test:8080', bypass: 'intranet' })
+  })
+
+  it('本机抓网页也走设置里的代理;内网地址在交给代理之前就拦下', async () => {
+    const forwarder = await fakeProxy()
+    const { w, proxy } = await open()
+    await proxy.commands.set({ enabled: true, url: forwarder.url })
+    const { impl } = await (w.host.exportsOf('capability') as CapabilityExports).resolve<WebFetchProvider>({ capabilityId: 'web_fetch', spaceId: 'default' })
+    const { signal } = new AbortController()
+    await impl.fetchPage({ url: 'http://page.proxy.test/doc', signal }).catch(() => undefined)
+    expect(forwarder.forwarded).toEqual(['GET http://page.proxy.test/doc'])
+    await expect(impl.fetchPage({ url: 'http://127.0.0.1:9/', signal })).rejects.toMatchObject({ problem: 'internal-address' })
+    expect(forwarder.forwarded).toHaveLength(1)
   })
 
   it('一次模型请求(经服务商扩展、官方 SDK)走设置里的代理;改设置不重启:加进「不走代理的地址」直连、关掉直连、再开又走代理', async () => {

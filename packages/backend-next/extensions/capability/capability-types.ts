@@ -25,6 +25,8 @@ export type CapabilityCredential =
 export interface CapabilityPorts {
   credential(spaceId: string, credential: CapabilityCredential): Promise<string | undefined>
   fetch(policy: string): typeof fetch
+  readonly publicFetch: typeof fetch
+  requirePublic(url: string): Promise<void>
 }
 
 export interface CapabilityProvider<TImpl = unknown> {

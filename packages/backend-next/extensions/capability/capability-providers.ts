@@ -6,6 +6,7 @@ import { WEB_SEARCH_CAPABILITY } from './capability-web-search.js'
 import { createBraveWebSearchProvider } from './providers/brave/capability-brave-web-search.js'
 import { createDeepSeekWebFetchProvider } from './providers/deepseek/capability-deepseek-web-fetch.js'
 import { createDeepSeekWebSearchProvider } from './providers/deepseek/capability-deepseek-web-search.js'
+import { createLocalWebFetchProvider } from './providers/local/capability-local-web-fetch.js'
 
 export const CAPABILITY_MANIFESTS: readonly CapabilityManifest[] = [
   WEB_SEARCH_CAPABILITY,
@@ -15,6 +16,7 @@ export const CAPABILITY_MANIFESTS: readonly CapabilityManifest[] = [
 export const CAPABILITY_PROVIDERS: readonly CapabilityProvider<unknown>[] = [
   createDeepSeekWebSearchProvider(),
   createBraveWebSearchProvider(),
+  createLocalWebFetchProvider(),
   createDeepSeekWebFetchProvider(),
 ]
 

@@ -8,6 +8,8 @@ function ports(fetchImpl: typeof fetch, key = 'KEY'): CapabilityPorts {
       return credential.kind === 'provider' && credential.providerId === 'deepseek' ? key : undefined
     },
     fetch: () => fetchImpl,
+    publicFetch: (() => Promise.reject(new Error('unused'))) as typeof fetch,
+    async requirePublic() {},
   }
 }
 

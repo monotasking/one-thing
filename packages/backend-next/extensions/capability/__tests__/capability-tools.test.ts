@@ -13,6 +13,8 @@ function textOf(result: { readonly text?: unknown; readonly ref?: unknown }): st
 const ports: CapabilityPorts = {
   async credential() { return undefined },
   fetch: () => (() => Promise.reject(new Error('unused'))) as unknown as typeof fetch,
+  publicFetch: (() => Promise.reject(new Error('unused'))) as typeof fetch,
+  async requirePublic() {},
 }
 
 function ctx(spaceId = 's1'): ToolContext {
@@ -27,6 +29,7 @@ describe('capability tools', () => {
       registry: { resolve } as unknown as CapabilityToolDeps['registry'],
       ports,
       settings: () => ({ webSearch: 'deepseek', webFetch: 'auto', braveApiKey: '' }),
+      now: () => 0,
     }
     const tool = new CapabilityWebSearchTool(deps)
     const result = await tool.run(tool.parse({ query: 'q', count: 3 }), ctx())
@@ -36,19 +39,6 @@ describe('capability tools', () => {
       capabilityId: 'web_search', spaceId: 's1', selection: { provider: 'deepseek' },
     }))
     expect(search).toHaveBeenCalledWith({ query: 'q', count: 3, signal: expect.any(AbortSignal) })
-  })
-
-  it('web_fetch 把标题与正文交给模型', async () => {
-    const fetchPage = vi.fn(async () => ({ url: 'https://a.example', title: 'A', markdown: 'body' }))
-    const deps: CapabilityToolDeps = {
-      registry: { resolve: vi.fn(async () => ({ impl: { fetchPage } })) } as unknown as CapabilityToolDeps['registry'],
-      ports,
-      settings: () => ({ webSearch: 'auto', webFetch: 'auto', braveApiKey: '' }),
-    }
-    const tool = new CapabilityWebFetchTool(deps)
-    const result = await tool.run(tool.parse({ url: 'https://a.example' }), ctx())
-    expect(textOf(result)).toContain('# A')
-    expect(textOf(result)).toContain('body')
   })
 
   it.each([
@@ -65,8 +55,9 @@ describe('capability tools', () => {
     }) as unknown as typeof fetch
     const deps: CapabilityToolDeps = {
       registry: createBuiltinCapabilityRegistry(),
-      ports: { async credential() { return 'KEY' }, fetch: () => neverAnswers },
-      settings: () => ({ webSearch: provider, webFetch: 'auto', braveApiKey: 'KEY' }),
+      ports: { ...ports, async credential() { return 'KEY' }, fetch: () => neverAnswers },
+      settings: () => ({ webSearch: provider, webFetch: provider, braveApiKey: 'KEY' }),
+      now: () => 0,
     }
     const stop = new AbortController()
     const context = { spaceId: 's1', signal: stop.signal, sys: { fetch: (send: typeof fetch, ...request: Parameters<typeof fetch>) => send(...request) } } as unknown as ToolContext

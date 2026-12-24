@@ -54,7 +54,7 @@ You're 'onething', created by songyitian.
 
 ── web_fetch ──
 
-Fetch one web page and return its readable content as Markdown.
+Fetch one web page or PDF and return its readable content as Markdown. Long pages come in parts: the last line says how many there are and how to read the next one.
 
 {
   "type": "object",
@@ -62,6 +62,10 @@ Fetch one web page and return its readable content as Markdown.
     "url": {
       "type": "string",
       "description": "HTTP or HTTPS URL"
+    },
+    "part": {
+      "type": "number",
+      "description": "Which part of a long page to return, counting from 1 (default 1)"
     }
   },
   "required": [

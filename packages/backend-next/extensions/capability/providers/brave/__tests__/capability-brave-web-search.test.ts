@@ -8,6 +8,8 @@ function ports(fetchImpl: typeof fetch, key = 'BRAVE'): CapabilityPorts {
       return credential.kind === 'setting' && credential.key === 'braveApiKey' ? key : undefined
     },
     fetch: () => fetchImpl,
+    publicFetch: (() => Promise.reject(new Error('unused'))) as typeof fetch,
+    async requirePublic() {},
   }
 }
 

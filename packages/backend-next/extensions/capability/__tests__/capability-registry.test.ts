@@ -11,6 +11,8 @@ function ports(keys: Record<string, string> = {}): CapabilityPorts {
       return keys[`s:${spaceId}:${credential.name}`]
     },
     fetch: () => (() => Promise.reject(new Error('fetch is not used'))) as unknown as typeof fetch,
+    publicFetch: (() => Promise.reject(new Error('unused'))) as typeof fetch,
+    async requirePublic() {},
   }
 }
 
@@ -78,6 +80,19 @@ describe('capability registry', () => {
     for (const item of cases) {
       await expect(registry.resolve(item.input)).rejects.toMatchObject({ code: item.code })
     }
+  })
+
+  it('resolveAll:auto 按优先级给出全部可用的,指定时只给那一家', async () => {
+    const registry = createCapabilityRegistry()
+    registry.registerManifest(WEB_SEARCH_CAPABILITY)
+    registry.registerProvider(provider('low', 1))
+    registry.registerProvider(provider('locked', 50, { available: () => false }))
+    registry.registerProvider(provider('high', 100))
+    const input = { capabilityId: 'web_search', spaceId: 's1', ports: ports() }
+    const ids = async (selection?: { provider: string }): Promise<string[]> => (await registry.resolveAll({ ...input, ...(selection ? { selection } : {}) })).map(({ provider: { providerId } }) => providerId)
+    expect(await ids()).toEqual(['high', 'low'])
+    expect(await ids({ provider: 'low' })).toEqual(['low'])
+    await expect(ids({ provider: 'locked' })).rejects.toMatchObject({ code: 'credential-missing' })
   })
 
   it('重复登记能力 / provider 直接报错', () => {

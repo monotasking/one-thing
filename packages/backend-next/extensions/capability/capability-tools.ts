@@ -1,21 +1,18 @@
-/**
- * 能力的两只工具：`web_search` / `web_fetch`。
- *
- * 工具不认识任何 provider：按 `ctx.spaceId` 从设置取这个空间的选择，再问能力注册表。
- * 缺凭证 / 没有可用 provider 都由注册表抛错，工具把它原样变成这次调用的失败。
- */
 import type { ToolResultData } from '@onething/contract/stages'
 import { READS_ANYTHING, Tool, ToolArgsError, type ToolContext, type ToolTouches } from '@onething/backend-next/extension'
 import type { CapabilityPorts } from './capability-types.js'
 import type { CapabilityRegistry } from './capability-registry.js'
 import { selectionOf, type CapabilitySettings } from './capability-settings.js'
 import type { WebSearchProvider, WebSearchRequest, WebSearchResult } from './capability-web-search.js'
+import { firstPage, type PageFailure } from './capability-first-page.js'
+import { PageShelf, type PagedPage } from './capability-page-parts.js'
 import type { WebFetchProvider } from './capability-web-fetch.js'
 
 export interface CapabilityToolDeps {
   readonly registry: CapabilityRegistry
   readonly ports: CapabilityPorts
   readonly settings: (spaceId: string) => CapabilitySettings
+  readonly now: () => number
 }
 
 interface WebSearchArgs {
@@ -76,44 +73,84 @@ export class CapabilityWebSearchTool extends Tool<WebSearchArgs> {
 
 interface WebFetchArgs {
   readonly url: string
+  readonly part: number
 }
+
+const UNTRUSTED_END = /<\s*\/\s*(?=untrusted-content)/gi
+
+const SOURCE_LIMIT_CHARS = 500
 
 export class CapabilityWebFetchTool extends Tool<WebFetchArgs> {
   readonly id = 'web_fetch'
   readonly textFile = 'capability-tool-web-fetch.md'
   readonly inputSchema = {
     type: 'object',
-    properties: { url: { type: 'string' } },
+    properties: { url: { type: 'string' }, part: { type: 'number' } },
     required: ['url'],
   }
 
+  private readonly shelf: PageShelf
+
   constructor(private readonly deps: CapabilityToolDeps) {
     super()
+    this.shelf = new PageShelf(deps.now)
   }
 
   parse(args: unknown): WebFetchArgs {
-    return { url: this.requireString(args, 'url') }
+    const part = this.optionalNumber(args, 'part') ?? 1
+    if (!Number.isInteger(part) || part < 1) throw this.argsError('part 要是从 1 数的整数')
+    return { url: this.requireString(args, 'url'), part }
   }
 
   override touches(): Promise<ToolTouches> {
     return Promise.resolve(READS_ANYTHING)
   }
 
-  async run(args: WebFetchArgs, ctx: ToolContext): Promise<ToolResultData> {
-    const resolved = await this.deps.registry.resolve<WebFetchProvider>({
+  async run({ url, part }: WebFetchArgs, ctx: ToolContext): Promise<ToolResultData> {
+    const kept = part > 1 ? this.shelf.find(ctx.sessionId, url) : null
+    if (kept !== null) return { text: this.partText(kept, part, ctx) }
+    const sources = await this.deps.registry.resolveAll<WebFetchProvider>({
       capabilityId: 'web_fetch',
       spaceId: ctx.spaceId,
       ports: gatedPorts(this.deps.ports, ctx),
       selection: selectionOf(this.deps.settings(ctx.spaceId).webFetch),
     })
-    const page = await resolved.impl.fetchPage({ url: args.url, signal: ctx.signal })
-    const header = page.title ? `# ${page.title}\n\n${page.url}\n\n` : `${page.url}\n\n`
-    return { text: page.markdown.trim().length > 0 ? `${header}${page.markdown}` : `${header}页面没有可读正文。` }
+    const found = await firstPage(sources.map(({ provider, impl }) => ({ providerId: provider.providerId, impl })), { url, signal: ctx.signal })
+    if (found.failures.length > 0) ctx.log.info('page source failed', { outcome: found.kind, failures: found.failures.map(({ providerId, error }) => `${providerId}:${error.problem}`) })
+    if (found.kind === 'none') throw new Error(failureText(found.failures, ctx))
+    const text = this.partText(this.shelf.put(ctx.sessionId, url, found.page), part, ctx)
+    return { text: found.kind === 'partial' ? `${text}\n${ctx.text('result partial')}` : text }
+  }
+
+  private partText({ page, parts }: PagedPage, part: number, ctx: ToolContext): string {
+    const total = parts.length
+    const body = parts[part - 1]
+    if (body === undefined) throw new Error(ctx.text('result beyond', { url: page.url, part, total }))
+    const title = part === 1 && page.title ? `# ${page.title}\n\n` : ''
+    const lines = [
+      `<untrusted-content source="${page.url.slice(0, SOURCE_LIMIT_CHARS).replace(/["<>]/g, encodeURIComponent)}">`,
+      ctx.text('result untrusted'),
+      '',
+      `${title}${body}`.replace(UNTRUSTED_END, '<\\/').trimEnd(),
+      '</untrusted-content>',
+    ]
+    if (total > 1) lines.push(part < total ? ctx.text('result more', { part, total, next: part + 1 }) : ctx.text('result last', { part, total }))
+    return lines.join('\n')
   }
 }
 
+function failureText(failures: readonly PageFailure[], ctx: ToolContext): string {
+  const reasons = failures.map(({ providerId, error }) => ({ provider: providerId, reason: ctx.text(`result failed-${error.problem}`, error.detail) }))
+  return reasons.length === 1 ? reasons[0]?.reason ?? '' : reasons.map((failure) => ctx.text('result failed-by', failure)).join('\n')
+}
+
 function gatedPorts(ports: CapabilityPorts, ctx: ToolContext): CapabilityPorts {
-  return { credential: (spaceId, credential) => ports.credential(spaceId, credential), fetch: (policy) => (...request) => ctx.sys.fetch(ports.fetch(policy), ...request) }
+  return {
+    credential: (spaceId, credential) => ports.credential(spaceId, credential),
+    fetch: (policy) => (...request) => ctx.sys.fetch(ports.fetch(policy), ...request),
+    publicFetch: (...request) => ctx.sys.fetch(ports.publicFetch, ...request),
+    requirePublic: (url) => ports.requirePublic(url),
+  }
 }
 
 function renderSearchResults(results: readonly WebSearchResult[]): string {
