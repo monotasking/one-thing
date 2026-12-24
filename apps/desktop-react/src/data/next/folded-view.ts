@@ -699,6 +699,7 @@ function asksOf(permissions: readonly FoldedPermission[]): Asks {
 }
 
 const SESSION_SOURCE = 'session:'
+const AUTOMATION_SOURCE = 'ext:timer'
 
 function projectUser(message: FoldedUserMessage, extras: ViewExtras): ProjectedMessage {
   return {
@@ -708,6 +709,7 @@ function projectUser(message: FoldedUserMessage, extras: ViewExtras): ProjectedM
     timestamp: message.time,
     eventSeq: message.seq,
     ...(message.source.startsWith(SESSION_SOURCE) ? { sentBy: message.source.slice(SESSION_SOURCE.length) } : {}),
+    ...(message.source === AUTOMATION_SOURCE ? { automated: true } : {}),
     ...(message.attachments.length > 0 ? { attachments: message.attachments.map((attachment, index) => attachmentOf(message.id, attachment, index)) } : {}),
   }
 }

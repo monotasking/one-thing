@@ -1,0 +1,54 @@
+.page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+}
+
+.column {
+  inline-size: 100%;
+  max-inline-size: var(--pr-col);
+  margin-inline: auto;
+  padding: var(--automation-page-top) var(--sp-4) var(--sp-7);
+}
+
+.box {
+  padding: var(--sp-4);
+  border: var(--bw-1) solid var(--line-2);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  box-shadow: var(--elev-ctl);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-block-start: var(--sp-4);
+}
+
+.create {
+  margin-inline-start: auto;
+}
+
+.session {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-block-start: var(--sp-2);
+  padding-inline: var(--sp-2);
+}
+
+.examples {
+  margin-block-start: var(--sp-6);
+}
+
+.example {
+  font-weight: 400;
+}
+
+.exampleWhen {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}

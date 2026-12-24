@@ -102,14 +102,24 @@ export class TimerJobs {
       this.api.log.warn('timer fired payload unreadable', { seq: record.seq })
       return
     }
-    const { timerId, scheduledAt, spaceId } = payload.data
+    const { timerId, scheduledAt, spaceId, manual } = payload.data
     const plan = this.planOf(timerId)
-    if (plan === null || plan.workflow === null) return
+    if (plan === null || (plan.paused && manual !== true)) return
+    if (plan.message !== null) await this.sendMessage(plan.message, { timerId, scheduledAt, seq: record.seq })
+    if (plan.workflow === null) return
     try {
       const job = await this.api.jobs.start(plan.workflow, { ...plan.input, timerId, scheduledAt }, { spaceId, title: timerJobTitle(timerId, scheduledAt), dedupeKey: timerSlot(spaceId, timerId, scheduledAt) })
       this.lastJobs.set(timerId, job.id)
     } catch (err) {
       this.api.log.warn('timer job not started', { spaceId, timerId, scheduledAt, seq: record.seq, err })
+    }
+  }
+
+  private async sendMessage(message: NonNullable<TimerPlan['message']>, fired: { readonly timerId: string; readonly scheduledAt: number; readonly seq: number }): Promise<void> {
+    try {
+      await this.api.sessions.send(message.sessionId, message.text)
+    } catch (err) {
+      this.api.log.warn('timer message not sent', { spaceId: this.space.spaceId, sessionId: message.sessionId, ...fired, err })
     }
   }
 

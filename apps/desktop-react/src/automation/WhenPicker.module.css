@@ -1,0 +1,26 @@
+.picker {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-3);
+}
+
+.day {
+  inline-size: var(--automation-day-w);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.time {
+  inline-size: var(--automation-time-w);
+}
+
+.upcoming {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-ui);
+}

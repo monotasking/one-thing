@@ -12,6 +12,7 @@ import { sessionHomeOf } from './session-home'
 import { parkSessionSwap } from './session-park'
 import { sessionSplitGroupOf } from './session-pairs'
 import {
+  NEW_AUTOMATION_REF,
   leafSessionOf,
   leafSessionTabOf,
   regionReadOrder,
@@ -219,4 +220,23 @@ function wholeTabSeatOf(
 ): { leafId: string; index: number } | null {
   const seat = seatOfRefIn(regions, refId(ref))
   return seat && seat.partIndex === null ? { leafId: seat.leafId, index: seat.index } : null
+}
+
+export function openNewAutomation(): void {
+  const store = useWorkbenchStore.getState()
+  const open = wholeTabSeatOf(store.regions, NEW_AUTOMATION_REF)
+  if (open) {
+    store.activateTab(open.leafId, open.index)
+    return
+  }
+  const host = focusSessionLeafOf(store.regions, store.focusLeafId, takesOrdinarySession)
+  const current = host ? leafSessionTabOf(host) : null
+  if (!host || !current) {
+    store.openRef(NEW_AUTOMATION_REF, { region: CENTER_REGION })
+    return
+  }
+  parkSessionSwap(host.id, current, NEW_AUTOMATION_REF)
+  const at = host.tabs.indexOf(current)
+  store.replaceRef(host.id, current, NEW_AUTOMATION_REF)
+  if (at >= 0) store.activateTab(host.id, at)
 }

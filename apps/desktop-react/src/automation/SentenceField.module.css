@@ -1,0 +1,44 @@
+.sentence {
+  position: relative;
+}
+
+.shade,
+.input {
+  inline-size: 100%;
+  min-block-size: var(--automation-text-min-h);
+  max-block-size: var(--automation-text-max-h);
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-size: var(--fs-chat);
+  line-height: var(--pr-lh);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+}
+
+.when {
+  border-radius: var(--r-1);
+  background: var(--accent-soft);
+  color: transparent;
+}
+
+.input {
+  position: relative;
+  display: block;
+  field-sizing: content;
+  resize: none;
+  background: none;
+  color: var(--text-1);
+}
+
+.input::placeholder {
+  color: var(--text-4);
+}

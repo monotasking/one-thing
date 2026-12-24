@@ -1,4 +1,5 @@
 import type { AgentKind } from '@onething/contract/agent'
+import { TIMER_PROPOSE_TOOL } from '@onething/contract/timer'
 import { LOAD_TOOL_ID, type ExtensionTexts } from '@onething/backend-next/extension'
 import type { AgentDefinition } from './agent-definition.js'
 
@@ -16,9 +17,9 @@ export const BUILTIN_AGENT_TEXTS: Readonly<Record<AgentKind, string>> = {
 }
 
 const BUILTIN_AGENT_TOOLS: Readonly<Record<AgentKind, readonly string[]>> = {
-  chat: ['web_search', 'web_fetch', 'deep_search'],
-  coding: ['local', 'project', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],
-  project: ['project', 'read', 'write', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],
+  chat: ['web_search', 'web_fetch', 'deep_search', TIMER_PROPOSE_TOOL],
+  coding: ['local', 'project', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search', TIMER_PROPOSE_TOOL],
+  project: ['project', 'read', 'write', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search', TIMER_PROPOSE_TOOL],
   thread: ['local', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],
   channel: ['project', 'read', 'write', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],
 }

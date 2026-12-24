@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { workflowSchema } from '@onething/contract/job'
 import type { Workflow } from '@onething/contract/job-records'
+import { timerMessageSchema, timerProposalRefSchema, type TimerCard } from '@onething/contract/timer'
 import { CronParseError, isValidTimezone, parseCron, type CronSchedule } from './timer-cron.js'
 
 export const TIMER_SETTINGS_VERSION = 1
@@ -12,6 +13,10 @@ export const timerSettingsSchema = z.object({
     timezone: z.string().min(1).optional(),
     workflow: workflowSchema.optional(),
     input: z.record(z.string(), z.unknown()).optional(),
+    message: timerMessageSchema.optional(),
+    proposal: timerProposalRefSchema.optional(),
+    paused: z.boolean().optional(),
+    activeFrom: z.number().optional(),
   })).default([]),
 })
 
@@ -29,6 +34,10 @@ export interface TimerPlan {
   readonly problems: readonly string[]
   readonly workflow: Workflow | null
   readonly input: Readonly<Record<string, unknown>>
+  readonly message: TimerCard['message']
+  readonly proposal: TimerCard['proposal']
+  readonly paused: boolean
+  readonly activeFrom: number | null
 }
 
 function parseOrProblem(cron: string): { readonly schedule: CronSchedule } | { readonly problem: string } {
@@ -58,6 +67,10 @@ export function planTimers(entries: readonly TimerEntry[]): TimerPlan[] {
       problems,
       workflow: entry.workflow ?? null,
       input: entry.input ?? {},
+      message: entry.message ?? null,
+      proposal: entry.proposal ?? null,
+      paused: entry.paused === true,
+      activeFrom: entry.activeFrom ?? null,
     }
   })
 }

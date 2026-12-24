@@ -359,6 +359,15 @@
   --squeeze-stagger-3: 80ms;
   --edit-box-max-h: 40vh;
   --compare-pick-w: 260px;
+  --automation-when-w: 360px;
+  --automation-form-w: 400px;
+  --automation-menu-w: 240px;
+  --automation-text-min-h: 56px;
+  --automation-text-max-h: 40vh;
+  --automation-page-top: 18vh;
+  --automation-day-w: 36px;
+  --automation-time-w: 104px;
+  --automation-chip-max-w: 220px;
   --compare-pick-max-h: min(48vh, 320px);
   --menu-w: 128px;
   --menu-shortcut-ls: 0.1em;

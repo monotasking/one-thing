@@ -14,7 +14,6 @@ import { Menu, MenuItem } from '../ui/Menu'
 import { StatusDot } from '../ui/StatusDot'
 import { useCurrentSpaceId } from '../workspace/current'
 import { TaskDetailView } from './TaskDetailView'
-import { TimersSection } from './TimersSection'
 import { TASK_KINDS, type TaskKindSpec } from './task-kinds'
 import { statusKey, statusTone, titleOf } from './task-words'
 import { showTasksScreen, useTasksView } from './tasks-view'
@@ -161,7 +160,6 @@ function ListScreen({ backend }: { backend: TasksBackend }) {
         <TaskGroup titleKey="tasks.sectionWaiting" cards={groups.waiting} backend={backend} rowRef={rowRef} t={t} emphasis />
         <TaskGroup titleKey="tasks.sectionActive" cards={groups.active} backend={backend} rowRef={rowRef} t={t} />
         <TaskGroup titleKey="tasks.sectionEnded" cards={groups.ended} backend={backend} rowRef={rowRef} t={t} />
-        <TimersSection spaceId={spaceId} />
       </div>
     </>
   )

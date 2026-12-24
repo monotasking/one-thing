@@ -1,0 +1,34 @@
+.form {
+  display: grid;
+  gap: var(--sp-4);
+  inline-size: var(--automation-form-w);
+  max-inline-size: 100%;
+  padding: var(--sp-4);
+}
+
+.part {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.label {
+  font-size: var(--ctl-fs);
+  font-weight: var(--ctl-fw);
+}
+
+.cron {
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.submit {
+  margin-inline-start: auto;
+}

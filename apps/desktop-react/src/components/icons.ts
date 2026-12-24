@@ -374,6 +374,7 @@ export {
   Import,
   Terminal,
   Folder,
+  FolderOpen,
   FolderTree,
   FolderPlus,
   SquarePen,

@@ -19,7 +19,9 @@ import { sidebarErrorText } from '../../expose/sidebar-errors'
 import { sessionSidebar } from '../../data/sessions-sidebar'
 import { notify } from '../../services/notify'
 import { sessionHomeOf } from '../session-home'
-import { NEW_SESSION_KEY, SESSION_KIND, sessionIdOfRef } from '../session-ref'
+import { NEW_SESSION_KEY, SESSION_KIND, isNewAutomationRef, sessionIdOfRef } from '../session-ref'
+import { NewAutomation } from '../../automation/NewAutomation'
+import { useAutomationOf } from '../../data/automations-source'
 import { dropComposerDraft } from '../../composer/drafts'
 import { disposeComposerStore } from '../../composer/store'
 import { Composer } from '../../composer/components/Composer'
@@ -38,7 +40,8 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
   const summaryCount = useSessionsSource((st) => findSession(st.sessions, sessionId)?.messageCount ?? null)
   const justCreated = useSessionsSource((st) => st.justCreatedIds.has(sessionId))
   const status = useChatSourceOf(sessionId, (state) => state.status)
-  const composerStage = useChatSourceOf(sessionId, (state) =>
+  const automated = useAutomationOf(sessionId) !== undefined
+  const blank = useChatSourceOf(sessionId, (state) =>
     composerStageOf({
       sessionId,
       status: state.status,
@@ -47,6 +50,7 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
       justCreated,
     }),
   )
+  const composerStage = blank && !automated
   const stageKnown = sessionId === '' || justCreated || status === 'ready' || status === 'error' || summaryCount === 0
   useLayoutEffect(() => {
     dockRef.current?.removeAttribute('data-composer-animate')
@@ -178,6 +182,7 @@ registerContentKind(
     singleton: false,
     resident: { region: CENTER_REGION, seed: seedSessionKey },
     title: (ref) => {
+      if (isNewAutomationRef(ref)) return { text: t('automation.new') }
       const id = sessionIdOfRef(ref) ?? ''
       const named = id ? findSession(currentSessions(), id)?.title : undefined
       return { text: named ?? t('topbar.newSession') }
@@ -188,8 +193,8 @@ registerContentKind(
       const projectDir = id ? findSession(currentSessions(), id)?.projectId : null
       return projectDir ? projectNameOf(projectDir) : undefined
     },
-    icon: () => 'MessagesSquare',
-    render: (ref) => <SessionLeaf contentRef={ref} />,
+    icon: (ref) => (isNewAutomationRef(ref) ? 'Clock' : 'MessagesSquare'),
+    render: (ref) => (isNewAutomationRef(ref) ? <NewAutomation owner={refId(ref)} /> : <SessionLeaf contentRef={ref} />),
     focusInto: 'composer',
     rename: {
       can: (ref) => Boolean(sessionIdOfRef(ref)),

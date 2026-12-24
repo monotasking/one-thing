@@ -113,7 +113,7 @@ describe('定时器扩展', () => {
   it('显式时区:0 9 * * * 带 Asia/Shanghai 的下一次到点是上海早上 9 点', async () => {
     const w = await open()
     await setTimers(w, [{ id: 'morning', cron: '0 9 * * *', timezone: 'Asia/Shanghai' }])
-    expect((await timerClient(w).queries.list({})).timers).toEqual([{ id: 'morning', cron: '0 9 * * *', timezone: 'Asia/Shanghai', nextAt: at('2026-10-19T01:00:00Z'), problems: [], workflow: false, lastJobId: null }])
+    expect((await timerClient(w).queries.list({})).timers).toEqual([{ id: 'morning', cron: '0 9 * * *', timezone: 'Asia/Shanghai', nextAt: at('2026-10-19T01:00:00Z'), problems: [], workflow: false, lastJobId: null, message: null, proposal: null, paused: false, missedAt: null }])
   })
 
   it('设置改了当场重排:*/5 换成 */15,旧的到点取消、照新 cron 收', async () => {

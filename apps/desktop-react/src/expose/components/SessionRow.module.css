@@ -389,6 +389,10 @@
   transition: opacity var(--dur) var(--ease);
 }
 
+.time[data-shown] {
+  display: block;
+}
+
 .row[data-actions]:hover .time,
 .row[data-actions][data-active='true'] .time,
 .row[data-actions][data-menu-open='true'] .time {

@@ -1,4 +1,5 @@
 import type { SidebarCard, SidebarDir, SidebarThreadRow, SidebarThreadStatus } from '../data/sessions-sidebar'
+import type { AutomationView } from '../data/automations-backend'
 import { dayDistance } from './sections'
 import { relativeTime, type RelativeTimeLabel } from './transitions'
 
@@ -401,6 +402,37 @@ export function codingGroups(
   return groups
 }
 
+export type AutomationSection =
+  | { readonly kind: 'hidden' }
+  | { readonly kind: 'empty' }
+  | { readonly kind: 'rows'; readonly rows: readonly SidebarRow[] }
+
+export const NO_AUTOMATION_SECTION: AutomationSection = { kind: 'hidden' }
+
+export function automationSection(
+  cards: ReadonlyMap<string, SidebarCard>,
+  automations: readonly Pick<AutomationView, 'sessionId' | 'nextAt'>[],
+  options: { readonly spaceId: string; readonly query: string },
+): AutomationSection {
+  const rows = automations.flatMap((automation): SidebarRow[] => {
+    const card = cards.get(automation.sessionId)
+    if (!card || !visibleIn(card, options.spaceId)) return []
+    return [{ id: card.id, card, at: automation.nextAt ?? Number.POSITIVE_INFINITY, light: null }]
+  })
+  const searching = options.query.trim() !== ''
+  if (rows.length === 0) return searching ? NO_AUTOMATION_SECTION : { kind: 'empty' }
+  const shown = rows.filter((row) => matchesQuery(row.card.title, options.query))
+  if (shown.length === 0) return NO_AUTOMATION_SECTION
+  return { kind: 'rows', rows: shown.sort((a, b) => (a.at === b.at ? (a.id < b.id ? -1 : 1) : a.at < b.at ? -1 : 1)) }
+}
+
+export function withoutAutomations(cards: ReadonlyMap<string, SidebarCard>, automations: readonly Pick<AutomationView, 'sessionId'>[]): ReadonlyMap<string, SidebarCard> {
+  if (!automations.some((one) => cards.has(one.sessionId))) return cards
+  const rest = new Map(cards)
+  for (const one of automations) rest.delete(one.sessionId)
+  return rest
+}
+
 export function latestRowOf(rows: readonly SidebarRow[]): SidebarRow | null {
   let latest: SidebarRow | null = null
   for (const row of rows) if (latest === null || row.at > latest.at) latest = row
@@ -490,6 +522,7 @@ export type SidebarNode =
   | { readonly kind: 'head'; readonly id: string }
   | { readonly kind: 'row'; readonly id: string; readonly head: string }
   | { readonly kind: 'more'; readonly id: string; readonly head: string }
+  | { readonly kind: 'new-automation'; readonly id: string; readonly head: string }
 
 /**
  * 节头的身份:聊天节是 `chat:<节>`,编程模式的项目那一节是 `coding:projects`,目录组是 `dir:<路径>`(也是收起记忆的键)。
@@ -498,7 +531,9 @@ export const chatHeadId = (id: ChatSectionId) => `chat:${id}`
 export const PROJECTS_HEAD_ID = 'coding:projects'
 export const dirHeadId = (dir: string) => `dir:${dir}`
 /** 一个节点身份是不是节头(会话 id 不带这三种前缀,「显示更多」行是 `more:` 开头)。 */
-export const isHeadId = (id: string) => id.startsWith('chat:') || id.startsWith('dir:') || id === PROJECTS_HEAD_ID
+export const AUTOMATIONS_HEAD_ID = 'automations'
+export const NEW_AUTOMATION_NODE_ID = 'new:automation'
+export const isHeadId = (id: string) => id.startsWith('chat:') || id.startsWith('dir:') || id === PROJECTS_HEAD_ID || id === AUTOMATIONS_HEAD_ID
 
 /**
  * **一节展开时先摊几行**(2026-11-14 用户:「展开就是展示一个固定的条数,不是要展示所有」)。
@@ -558,6 +593,7 @@ export function visibleNodes(
   chat: readonly ChatSection[],
   projects: readonly SidebarRow[],
   coding: readonly DirGroup[],
+  automations: AutomationSection,
   collapsed: Readonly<Record<string, true>>,
   windowOf: (head: string) => SectionWindow = () => DEFAULT_WINDOW,
 ): SidebarNode[] {
@@ -569,6 +605,11 @@ export function visibleNodes(
     const shown = shownRows(rows, closed, window)
     for (const row of shown) out.push({ kind: 'row', id: row.id, head })
     if (!closed && shown.length < rows.length) out.push({ kind: 'more', id: moreId(head), head })
+  }
+  if (automations.kind === 'rows') section(AUTOMATIONS_HEAD_ID, automations.rows)
+  else if (automations.kind === 'empty') {
+    out.push({ kind: 'head', id: AUTOMATIONS_HEAD_ID })
+    if (!collapsed[AUTOMATIONS_HEAD_ID]) out.push({ kind: 'new-automation', id: NEW_AUTOMATION_NODE_ID, head: AUTOMATIONS_HEAD_ID })
   }
   if (mode === 'chat') {
     for (const one of chat) section(chatHeadId(one.id), one.rows)

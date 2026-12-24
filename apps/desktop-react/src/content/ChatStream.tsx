@@ -23,7 +23,9 @@ import {
   projectedBranchesOf,
   projectedCompareOf,
   projectedTranslationOf,
+  projectedDeclinedProposalsOf,
   projectedSenderOf,
+  isAutomatedMessage,
   projectedTurnStartOf,
   type LedgerNotice,
   type ProjectedBranches,
@@ -55,6 +57,11 @@ import { SentMessage } from './message/SentMessage'
 import { StopNotice } from './message/StopNotice'
 import { TranslationNote } from './message/TranslationNote'
 import { TurnEditor, UserTurnActions } from './message/UserTurn'
+import { AutomationNote } from '../automation/AutomationNote'
+import { ProposalCard } from '../automation/ProposalCard'
+import { RunSeam } from '../automation/RunSeam'
+import { canRepeatTurnIn } from '../automation/RepeatTurnButton'
+import { proposalsOf } from '../automation/automation-proposal'
 import { CompareCard } from './message/CompareCard'
 import turn from './message/UserTurn.module.css'
 import { AgentNoticeLine, LedgerNoticeLine } from './message/AgentNoticeRow'
@@ -231,6 +238,8 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
       ledgerIndex += 1
     }
   }
+  const today = new Date().toDateString()
+  let lastRunText: string | undefined
   rowBooks.ledger.begin()
   for (const message of visible) {
     flushNotices(message.timestamp)
@@ -239,9 +248,12 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
     if (message.role === 'user') {
       const rowRef = rowHeights?.refFor(message.id)
       const intrinsic = rowHeights?.heightAtMount(message.id)
+      const automated = isAutomatedMessage(message)
+      const repeated = automated && message.content === lastRunText
+      if (automated) lastRunText = message.content
       const rows = rowBooks.ledger.take(
         message.id,
-        [message, flash, t, sessionId, rowRef, intrinsic],
+        [message, flash, t, sessionId, rowRef, intrinsic, repeated, automated ? today : undefined],
         () => {
         const sender = messageSender() === undefined ? undefined : projectedSenderOf(message)
         const row = sender !== undefined ? (
@@ -262,6 +274,8 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
             branches={projectedBranchesOf(message)}
             turnStart={projectedTurnStartOf(message)}
             compare={projectedCompareOf(message)}
+            runAt={automated ? message.timestamp : undefined}
+            repeated={repeated}
           />
         )
         return [row]
@@ -399,6 +413,7 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
                     </article>,
                   ]
                 : []),
+              ...(sessionId && status === 'ready' ? [<AutomationNote key="automation" sessionId={sessionId} lastMessageAt={overlay.length > 0 ? Number.POSITIVE_INFINITY : (messages.at(-1)?.timestamp ?? null)} />] : []),
               ...(sessionId ? [<OrphanPermissions key="orphan-permissions" sessionId={sessionId} messages={messages} />] : []),
               <div key="seat" ref={seatRef} className={s.seat} data-seat="" aria-hidden="true" />,
             ]}
@@ -571,6 +586,8 @@ const MessageRow = memo(function MessageRow({
   const segments = prose ? assembleMessage(message) : EMPTY_SEGMENTS
   const translation = projectedTranslationOf(message)
   const ownRefs = ownRefsOf(message)
+  const proposals = proposalsOf(message)
+  const declinedProposals = projectedDeclinedProposalsOf(message)
   const ctx = useMemo(
     () => ({ messageId: message.id, streaming, sessionId, ...(baseDir ? { baseDir } : {}) }),
     [message.id, streaming, sessionId, baseDir],
@@ -606,6 +623,9 @@ const MessageRow = memo(function MessageRow({
             arriving={arriving}
             awaitingReply={streaming && endsOnSettledRef(message, ownRefs)}
           />
+          {!streaming && proposals.map((proposal) => (
+            <ProposalCard key={proposal.callId} sessionId={sessionId} baseDir={baseDir ?? null} proposal={proposal} declined={declinedProposals.includes(proposal.callId)} />
+          ))}
           {ownRefs.length > 0 && <MessageRefs sessionId={sessionId} own={ownRefs} refs={refs} streaming={streaming} />}
           
           <MessageSourceFoot segments={segments} messageId={message.id} ctx={ctx} />
@@ -669,6 +689,8 @@ const UserBubble = memo(function UserBubble({
   branches,
   turnStart,
   compare,
+  runAt,
+  repeated = false,
 }: {
   t: TFn
   sessionId: string
@@ -687,6 +709,8 @@ const UserBubble = memo(function UserBubble({
   branches?: ProjectedBranches
   turnStart?: boolean
   compare?: ProjectedCompare
+  runAt?: number
+  repeated?: boolean
 }) {
   const intrinsicStyle = useIntrinsicStyle(intrinsicHeight)
   const [editing, setEditing] = useState(false)
@@ -694,13 +718,14 @@ const UserBubble = memo(function UserBubble({
   const canCompare = useChatSourceOf(sessionId, (st) => st.compareModels !== undefined && st.retryHidden !== true)
   const retry = useChatSourceOf(sessionId, (st) => st.retry)
   const dismiss = useChatSourceOf(sessionId, (st) => st.dismiss)
+  const canRepeat = runAt === undefined && Boolean(text?.trim()) && canRepeatTurnIn(sessionId)
   const landed = status === 'landed'
   const failed = status === 'failed'
-  const actionable = landed && turnStart === true && messageId !== undefined && (canEdit || canCompare)
+  const actionable = landed && turnStart === true && messageId !== undefined && !repeated && (canEdit || canCompare || canRepeat)
   const images = attachments?.filter(isImageAttachment) ?? []
   const files = attachments?.filter((a) => !isImageAttachment(a)) ?? []
   const hasBody = Boolean(segments?.length || parts?.length || text?.trim())
-  const showBubble = hasBody || files.length > 0 || failed
+  const showBubble = !repeated && (hasBody || files.length > 0 || failed)
   const bubble = (
     <div
       className={[s.user, !landed && s.pending, failed && s.pendingFailed]
@@ -743,6 +768,7 @@ const UserBubble = memo(function UserBubble({
       data-role="user"
       data-pending={landed ? undefined : status}
     >
+      {runAt !== undefined && <RunSeam at={runAt} />}
       
       {images.length > 0 ? (
         <div className={u.withImages}>
@@ -752,13 +778,13 @@ const UserBubble = memo(function UserBubble({
       ) : editing && messageId !== undefined ? (
         <TurnEditor sessionId={sessionId} messageId={messageId} initial={text ?? ''} onClose={() => setEditing(false)} />
       ) : (
-        bubble
+        !repeated && bubble
       )}
       
       {landed && !editing && (actionable || branches) ? (
         <div className={turn.foot} data-slot="chrome">
           {actionable && messageId !== undefined ? (
-            <UserTurnActions sessionId={sessionId} messageId={messageId} canEdit={canEdit} canCompare={canCompare} onEdit={() => setEditing(true)} />
+            <UserTurnActions sessionId={sessionId} messageId={messageId} text={text ?? ''} canEdit={canEdit} canCompare={canCompare} canRepeat={canRepeat} onEdit={() => setEditing(true)} />
           ) : null}
           {branches ? <BranchSwitch sessionId={sessionId} branches={branches} /> : null}
         </div>

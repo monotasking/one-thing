@@ -19,6 +19,11 @@ import {
   sidebarModeOf,
   shownRows,
   visibleNodes,
+  automationSection,
+  withoutAutomations,
+  NO_AUTOMATION_SECTION,
+  AUTOMATIONS_HEAD_ID,
+  NEW_AUTOMATION_NODE_ID,
   type SidebarRow,
 } from './sidebar-model'
 
@@ -338,12 +343,12 @@ describe('其余几只小函数', () => {
 
   it('visibleNodes:收起的节只剩节头(默认一条都不摊);编程模式项目那一节在最上,空目录组只有组头', () => {
     const chat = chatSections([card('a', { updatedAt: at(24) }), card('b', { updatedAt: at(10) })], { spaceId: 'default', now: NOW, query: '' })
-    expect(visibleNodes('chat', chat, [], [], { 'chat:earlier': true }).map((n) => n.id)).toEqual(['chat:today', 'a', 'chat:earlier'])
+    expect(visibleNodes('chat', chat, [], [], NO_AUTOMATION_SECTION, { 'chat:earlier': true }).map((n) => n.id)).toEqual(['chat:today', 'a', 'chat:earlier'])
     const projects = projectRows([card('p', { kind: 'project', workdir: '/w' })], { spaceId: 'default', query: '', threads: NO_THREADS })
     const groups = codingGroups([coding('s', '/w')], ['/w', '/empty'], { spaceId: 'default', query: '' })
-    expect(visibleNodes('coding', [], projects, groups, {}).map((n) => n.id)).toEqual([PROJECTS_HEAD_ID, 'p', 'dir:/w', 's', 'dir:/empty'])
-    expect(visibleNodes('coding', [], projects, groups, { [PROJECTS_HEAD_ID]: true }).map((n) => n.id)).toEqual([PROJECTS_HEAD_ID, 'dir:/w', 's', 'dir:/empty'])
-    expect(visibleNodes('coding', [], [], groups, {}).map((n) => n.id)[0]).toBe('dir:/w')
+    expect(visibleNodes('coding', [], projects, groups, NO_AUTOMATION_SECTION, {}).map((n) => n.id)).toEqual([PROJECTS_HEAD_ID, 'p', 'dir:/w', 's', 'dir:/empty'])
+    expect(visibleNodes('coding', [], projects, groups, NO_AUTOMATION_SECTION, { [PROJECTS_HEAD_ID]: true }).map((n) => n.id)).toEqual([PROJECTS_HEAD_ID, 'dir:/w', 's', 'dir:/empty'])
+    expect(visibleNodes('coding', [], [], groups, NO_AUTOMATION_SECTION, {}).map((n) => n.id)[0]).toBe('dir:/w')
   })
 
   it('visibleNodes:收起的节摊粘住的那几条;展开被截断时多一行「显示更多」(2026-11-14)', () => {
@@ -351,19 +356,19 @@ describe('其余几只小函数', () => {
     const chat = chatSections(cards, { spaceId: 'default', now: NOW, query: '' })
     expect(chat[0]?.rows.length).toBe(10)
     // 展开:先摊 8 行 + 一行「显示更多」。
-    expect(visibleNodes('chat', chat, [], [], {}).map((n) => n.id)).toEqual([
+    expect(visibleNodes('chat', chat, [], [], NO_AUTOMATION_SECTION, {}).map((n) => n.id)).toEqual([
       'chat:today',
       's0', 's1', 's2', 's3', 's4', 's5', 's6', 's7',
       moreId('chat:today'),
     ])
     // 收起:只摊 store 粘住的那几条(默认一条不摊)。
     const kept = new Set(['s9'])
-    expect(visibleNodes('chat', chat, [], [], { 'chat:today': true }, (head) => ({ cap: SECTION_ROWS, kept: head === 'chat:today' ? kept : new Set() })).map((n) => n.id)).toEqual([
+    expect(visibleNodes('chat', chat, [], [], NO_AUTOMATION_SECTION, { 'chat:today': true }, (head) => ({ cap: SECTION_ROWS, kept: head === 'chat:today' ? kept : new Set() })).map((n) => n.id)).toEqual([
       'chat:today',
       's9',
     ])
     // 「显示更多」点过一次:摊 16 行 → 10 行全摊出来,不再有那一行。
-    expect(visibleNodes('chat', chat, [], [], {}, (head) => ({ cap: SECTION_ROWS * 2, kept: head === 'chat:today' ? kept : new Set() })).map((n) => n.id)).not.toContain(moreId('chat:today'))
+    expect(visibleNodes('chat', chat, [], [], NO_AUTOMATION_SECTION, {}, (head) => ({ cap: SECTION_ROWS * 2, kept: head === 'chat:today' ? kept : new Set() })).map((n) => n.id)).not.toContain(moreId('chat:today'))
   })
 
   it('shownRows:展开摊前 cap 行;收起只摊 kept,别的都收着', () => {
@@ -388,5 +393,39 @@ describe('其余几只小函数', () => {
     expect(isHeadId('dir:/w')).toBe(true)
     expect(isHeadId(PROJECTS_HEAD_ID)).toBe(true)
     expect(isHeadId('6f2c-session')).toBe(false)
+  })
+})
+
+describe('自动化一节', () => {
+  const cards = new Map([card('a'), card('b', { title: '周报' }), coding('c', '/w'), card('other', { spaceId: 'x' })].map((one) => [one.id, one]))
+  const due = (sessionId: string, nextAt: number | null) => ({ sessionId, nextAt })
+  const here = { spaceId: 'default', query: '' }
+
+  it('按下次时间排,不会再到点的排最后;别的工作区、已经没了的会话不出', () => {
+    const section = automationSection(cards, [due('a', null), due('b', 20), due('c', 10), due('other', 1), due('gone', 1)], here)
+    expect(section.kind === 'rows' && ids(section.rows)).toEqual(['c', 'b', 'a'])
+  })
+
+  it('一条都没有时给「新建自动化」;在搜就不出这一节', () => {
+    expect(automationSection(cards, [], here)).toEqual({ kind: 'empty' })
+    expect(automationSection(cards, [], { ...here, query: '报' })).toEqual(NO_AUTOMATION_SECTION)
+    const hit = automationSection(cards, [due('a', 1), due('b', 2)], { ...here, query: '报' })
+    expect(hit.kind === 'rows' && ids(hit.rows)).toEqual(['b'])
+    expect(automationSection(cards, [due('a', 1)], { ...here, query: '报' })).toEqual(NO_AUTOMATION_SECTION)
+  })
+
+  it('进了这一节的会话不在别的节里再出现一次;没有自动化时原样还回去', () => {
+    expect([...withoutAutomations(cards, [due('a', 1)]).keys()]).toEqual(['b', 'c', 'other'])
+    expect(withoutAutomations(cards, [])).toBe(cards)
+  })
+
+  it('两种模式都在最上面;空的时候那一行键盘走得到,收起就没有', () => {
+    const rows = automationSection(cards, [due('a', 1)], here)
+    for (const mode of ['chat', 'coding'] as const) {
+      expect(visibleNodes(mode, [], [], [], rows, {}).map((n) => n.id)).toEqual([AUTOMATIONS_HEAD_ID, 'a'])
+      expect(visibleNodes(mode, [], [], [], { kind: 'empty' }, {}).map((n) => n.id)).toEqual([AUTOMATIONS_HEAD_ID, NEW_AUTOMATION_NODE_ID])
+      expect(visibleNodes(mode, [], [], [], { kind: 'empty' }, { [AUTOMATIONS_HEAD_ID]: true }).map((n) => n.id)).toEqual([AUTOMATIONS_HEAD_ID])
+    }
+    expect(isHeadId(AUTOMATIONS_HEAD_ID)).toBe(true)
   })
 })

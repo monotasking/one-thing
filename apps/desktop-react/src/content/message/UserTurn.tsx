@@ -10,6 +10,7 @@ import {
   useProviderOptions,
   useProviderPrefs,
 } from '../../data/models-source'
+import { RepeatTurnButton } from '../../automation/RepeatTurnButton'
 import { compareTurn, editTurn, turnActionKey } from '../../data/turn-actions'
 import { useT } from '../../i18n'
 import { AsyncButton } from '../../ui/AsyncButton'
@@ -28,22 +29,27 @@ export function UserTurnActions({
   messageId,
   canEdit,
   canCompare,
+  canRepeat,
+  text,
   onEdit,
 }: {
   sessionId: string
   messageId: string
   canEdit: boolean
   canCompare: boolean
+  canRepeat: boolean
+  text: string
   onEdit: () => void
 }) {
   const t = useT()
   const busy = useChatSourceOf(sessionId, selectEngineBusy)
   const [picking, setPicking] = useState(false)
+  const [repeating, setRepeating] = useState(false)
   const compareRef = useRef<HTMLButtonElement>(null)
   return (
     <div
       className={`${chrome.actions} ${u.actions}`}
-      data-open={picking || undefined}
+      data-open={picking || repeating || undefined}
       role="group"
       aria-label={t('chat.userActions')}
       data-testid="chat-user-actions"
@@ -66,6 +72,7 @@ export function UserTurnActions({
           onClick={() => setPicking((open) => !open)}
         />
       )}
+      {canRepeat && <RepeatTurnButton sessionId={sessionId} text={text} open={repeating} onOpenChange={setRepeating} />}
       {picking && (
         <Popover
           x={0}

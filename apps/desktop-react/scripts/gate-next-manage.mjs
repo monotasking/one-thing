@@ -2,7 +2,7 @@
 /**
  * `gate:next-manage` —— 「设置与管理」六件接新后端(10-26)的离屏真机门。开关 `ONETHING_BACKEND_NEXT=1` 开着,桌面自己拉起新后端
  * (假服务商,门的测试扩展装着)。数据层接缝:`src/data/agent-rules-backend.ts`、`src/data/spaces-port.ts`、`src/data/usage-backend.ts`、
- * `src/data/wechat-backend.ts`、`src/data/tasks-backend.ts`、`src/data/timers-backend.ts`、`src/data/translate-review-backend.ts`。
+ * `src/data/wechat-backend.ts`、`src/data/tasks-backend.ts`、`src/data/translate-review-backend.ts`。
  *
  * 预建:门自己在 127.0.0.1 上起一台假 iLink(微信渠道的 HTTP 协议,只答扫码、等扫码、收消息、发消息四口 —— 绝不连真渠道);往临时
  * store 的规则文件夹里放一份规则 `gate-rule.md`(用于聊天,正文带一枚记号 GATE-RULE-42);独立起一台新后端建一条聊天会话。然后:
@@ -16,8 +16,7 @@
  *  ④ **微信**:扩展页「微信」详情 → 「扫码登录」→ 一张码上屏、带倒数 → 假 iLink 答「确认了」→ 屏上「已登录 · owner-1」、白名单里有
  *    owner-1、后端 `wechat.status.loggedIn`;打开「接收微信消息」→ 屏上「正在收消息」;退出登录(先问)→ 屏上未登录、后端 loggedIn
  *    false;axe 扫一遍(扫码那一屏与登录后那一屏各一遍);
- *  ⑤ **定时器与流程**:扩展页「定时器」详情加一条(名字、时间)→ 后端 `timer.list` 有它、下次到点有数;任务面「定时」一节列着它;
- *    「管理定时」深链回设置里那只扩展的详情;任务面「新建 → 翻译审校」起一个 → 走到「等你确认」:详情里那一块在、译文出来了、Dock 上「任务」瓦亮点、弹了一条「在等你确认」;
+ *  ⑤ **流程**:任务面「新建 → 翻译审校」起一个 → 走到「等你确认」:详情里那一块在、译文出来了、Dock 上「任务」瓦亮点、弹了一条「在等你确认」;
  *    填备注、点「确认」→ 接着走到完成,终稿里带着备注;再起一个 → 暂停(后端 paused)→ 继续(回到等你确认)→ 取消(先问;后端
  *    cancelled),之后瓦上的点灭了;axe 扫三屏(列表、等你确认的详情、新建表);
  *  ⑥ **翻译审校**:就是 ⑤ 里那一个 —— 原文、译文、终稿三块都画出来,终稿与后端 `translateReview.get` 逐字相等;
@@ -57,7 +56,6 @@ const shotsDir = args.get('shots') ? path.resolve(args.get('shots')) : null
 
 const MARKER = 'GATE-RULE-42'
 const RULE_NAME = 'gate-rule'
-const TIMER_NAME = 'gate-morning'
 const SOURCE_TEXT = '门里的一句原文'
 const NOTE = '口语一点'
 
@@ -266,7 +264,7 @@ async function main() {
   const run = createGateRun()
   const ilink = await startFakeIlink()
   try {
-    process.stdout.write('\n[1/9] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
+    process.stdout.write('\n[1/8] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
     const artifacts = prepareArtifacts({ buildDir, build: !args.has('no-build') })
     process.stdout.write(`  构建目录:${buildDir}\n  假 iLink:${ilink.base}\n`)
 
@@ -276,7 +274,7 @@ async function main() {
     const fakeHome = realpathSync(await run.tempDir('next-manage-gate-home-'))
     const env = { ...nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir }), HOME: fakeHome, ONETHING_NEXT_WECHAT_ILINK_BASE: ilink.base }
 
-    process.stdout.write('\n[2/9] 预建:一份规则文件、一条聊天会话(独立起一台新后端)\n')
+    process.stdout.write('\n[2/8] 预建:一份规则文件、一条聊天会话(独立起一台新后端)\n')
     const rulesDir = path.join(nextStore, 'ext', 'agent', 'truth')
     mkdirSync(rulesDir, { recursive: true })
     writeFileSync(path.join(rulesDir, `${RULE_NAME}.md`), `---\nname: ${RULE_NAME}\nkind: chat\n---\n门规:回答前先说 ${MARKER}。\n`)
@@ -285,7 +283,7 @@ async function main() {
     check(Boolean(chatId), `建了一条聊天会话 ${chatId}`)
     await seeder.stop()
 
-    process.stdout.write('\n[3/9] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)\n')
+    process.stdout.write('\n[3/8] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)\n')
     const { app, page } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir })
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error?.stack ?? error)))
@@ -303,7 +301,7 @@ async function main() {
     check(await hasTestId(page, 'entry-workspace'), 'Dock 上「工作区」瓦在(新后端下不再藏)')
     check(await hasTestId(page, 'entry-tasks'), 'Dock 上「任务」瓦在')
 
-    process.stdout.write('\n[4/9] ① 对话规则:换一条启用后,下一轮用它的话\n')
+    process.stdout.write('\n[4/8] ① 对话规则:换一条启用后,下一轮用它的话\n')
     const beforeReply = await sendInSession(page, chatId, '!system')
     check(!beforeReply.includes(MARKER), '换之前:「!system」答回来的 system 里没有记号', beforeReply.slice(0, 80))
     await openExtension(page, 'agent')
@@ -329,7 +327,7 @@ async function main() {
     await clickTestId(page, 'expose-new-session')
     await waitFor('聊天区换成空会话', async () => (await readPaneMessages(page)).length === 0, 10_000, 20)
 
-    process.stdout.write('\n[5/9] ② 工作区:建(照搬设置)、改名、删(连会话)\n')
+    process.stdout.write('\n[5/8] ② 工作区:建(照搬设置)、改名、删(连会话)\n')
     await clickTestId(page, 'entry-workspace')
     await waitFor('工作区总览开出来', () => exists(page, '[data-testid="workspace-overview"]'), 10_000, 20)
     check(!(await exists(page, '[data-testid="workspace-recolor-default"]')), '新后端没有颜色这一格:不画「换色」')
@@ -363,7 +361,7 @@ async function main() {
     check(true, '两段确认后删掉 → 后端清单里没了、卡也没了')
     await closePanel(page, '[data-testid="workspace-overview"]')
 
-    process.stdout.write('\n[6/9] ③ 用量:合计与后端逐字一致、分项按服务商 / 模型\n')
+    process.stdout.write('\n[6/8] ③ 用量:合计与后端逐字一致、分项按服务商 / 模型\n')
     await openSettingsPage(page, 'usage')
     const usage = await call('cost', 'usage', { by: 'day' })
     await waitFor('合计画出来', () => exists(page, '[data-testid="usage-totals"]'), 10_000, 20)
@@ -379,7 +377,7 @@ async function main() {
     await waitFor('切到按模型', () => page.evaluate(() => [...document.querySelectorAll('[data-testid="usage-row"]')].some((el) => el.getAttribute('data-usage-key') === 'fake/fake-1')), 5_000, 20)
     check(true, '按模型:有 fake/fake-1 那一行')
 
-    process.stdout.write('\n[7/9] ④ 微信:扫码登录(假 iLink)、在线、白名单、退出\n')
+    process.stdout.write('\n[7/8] ④ 微信:扫码登录(假 iLink)、在线、白名单、退出\n')
     await openExtension(page, 'wechat')
     await waitFor('微信详情画出来、未登录', () => page.evaluate(() => document.querySelector('[data-testid="wechat-panel"]')?.getAttribute('data-logged-in') === 'false'), 10_000, 20)
     await clickTestId(page, 'wechat-login')
@@ -411,29 +409,10 @@ async function main() {
     await waitFor('屏上未登录', () => page.evaluate(() => document.querySelector('[data-testid="wechat-panel"]')?.getAttribute('data-logged-in') === 'false'), 15_000, 50)
     check((await call('wechat', 'status', {})).loggedIn === false, '退出登录 → 后端 loggedIn false、屏上未登录')
 
-    process.stdout.write('\n[8/9] ⑤ 定时器:设置里加一条,任务面看得到下次几点\n')
-    await openExtension(page, 'timer')
-    await waitFor('定时器详情画出来', () => exists(page, '[data-testid="timer-panel"]'), 10_000, 20)
-    await clickTestId(page, 'timer-add')
-    await fill(page, '[data-testid="timer-form-name"]', TIMER_NAME)
-    await fill(page, '[data-testid="timer-form-when"]', '0 9 * * *')
-    await clickTestId(page, 'timer-save')
-    const timer = await waitFor('后端 timer.list 有它、下次到点有数', async () => (await call('timer', 'list', {})).timers.find((one) => one.id === TIMER_NAME && one.nextAt !== null), 10_000)
-    await waitFor('那一行上屏', () => exists(page, `[data-testid="timer-entry"][data-timer-id="${TIMER_NAME}"]`), 10_000, 20)
-    check(true, `加了一条「${TIMER_NAME}」:下次 ${new Date(timer.nextAt).toLocaleString('zh-CN')}`)
-    await shot(page, '07-timer')
-    await axeOn(page, '[data-testid="settings-panel"]', '定时器')
-    await closePanel(page, '[data-testid="settings-panel"]')
-    await openTasksPanel(page)
-    await waitFor('任务面「定时」一节列着它', () => page.evaluate((id) => document.querySelector(`[data-testid="timer-row"][data-timer-id="${id}"]`)?.getAttribute('data-next-at') ?? null, TIMER_NAME), 10_000, 20)
-    check(true, '任务面「定时」一节列着它,带下次到点')
-    await clickTestId(page, 'tasks-manage-timers')
-    await waitFor('「管理定时」深链到设置里定时器的详情', () => page.evaluate(() => document.querySelector('[data-testid="extension-detail"]')?.getAttribute('data-extension-id') === 'timer'), 10_000, 20)
-    check(true, '「管理定时」→ 设置里「定时器」那只扩展的详情')
     await closePanel(page, '[data-testid="settings-panel"]')
     await openTasksPanel(page)
 
-    process.stdout.write('\n[9/9] ⑤⑥ 流程:翻译审校起一个 → 等你确认 → 确认 → 完成;再起一个 → 暂停 / 继续 / 取消\n')
+    process.stdout.write('\n[8/8] ⑤⑥ 流程:翻译审校起一个 → 等你确认 → 确认 → 完成;再起一个 → 暂停 / 继续 / 取消\n')
     check(!(await tileDot(page)), '起之前「任务」瓦上没有点')
     await shot(page, '08-tasks-list-empty')
     await clickTestId(page, 'tasks-new')

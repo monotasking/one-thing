@@ -1,0 +1,39 @@
+.proposal {
+  gap: var(--sp-3);
+  margin-block-start: var(--sp-3);
+}
+
+.what {
+  margin: 0;
+  font-size: var(--fs-label);
+  line-height: var(--lh-ui);
+  overflow-wrap: anywhere;
+}
+
+.settings,
+.actions,
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.settled {
+  color: var(--text-2);
+}
+
+.done,
+.off {
+  flex: none;
+  inline-size: var(--icon-sm);
+  block-size: var(--icon-sm);
+}
+
+.done {
+  color: var(--ok);
+}
+
+.off {
+  color: var(--text-3);
+}

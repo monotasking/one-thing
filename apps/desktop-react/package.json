@@ -40,6 +40,7 @@
     "gate:next-settings": "node scripts/gate-next-settings.mjs",
     "gate:next-reading": "node scripts/gate-next-reading.mjs",
     "gate:next-manage": "node scripts/gate-next-manage.mjs",
+    "gate:next-automation": "node scripts/gate-next-automation.mjs",
     "gate:next-backend-version": "node scripts/gate-next-backend-version.mjs",
     "gate:next-permission-switch": "node scripts/gate-next-permission-switch.mjs",
     "gate:next-session-extras": "node scripts/gate-next-session-extras.mjs",

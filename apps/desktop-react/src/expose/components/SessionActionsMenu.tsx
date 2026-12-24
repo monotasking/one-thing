@@ -102,6 +102,12 @@ export interface SessionMenuActions {
   readonly remove: () => void | Promise<void>
   /** 合并项才有:取消这一组,两条 session 回到各自独立。 */
   readonly unmerge?: () => void
+  readonly automation?: {
+    readonly paused: boolean
+    readonly runNow: () => void
+    readonly togglePause: () => void
+    readonly remove: () => void
+  }
 }
 
 export function SessionActionsMenu({
@@ -144,6 +150,7 @@ export function SessionActionsMenu({
   if (actions) {
     return (
       <Menu x={x} y={y} onClose={onClose} label={t('expose.rowMenu')}>
+        {actions.automation && <AutomationItems automation={actions.automation} onClose={onClose} />}
         <MenuItem
           onClick={() => {
             onClose()
@@ -382,6 +389,32 @@ export function SessionActionsMenu({
  * 参数名从前说的是「往哪个方向」,现在说的是「开成什么」—— 竖着并排这件事
  * 不存在(§12「三格及以上并排不做」),所以方向这个维度在会话这边压根没有对象。
  */
+function AutomationItems({ automation, onClose }: { automation: NonNullable<SessionMenuActions['automation']>; onClose: () => void }) {
+  const t = useT()
+  const items = [
+    { id: 'run-now', label: t('automation.runNow'), act: automation.runNow },
+    { id: 'pause', label: t(automation.paused ? 'automation.resume' : 'automation.pause'), act: automation.togglePause },
+    { id: 'remove', label: t('automation.remove'), act: automation.remove },
+  ]
+  return (
+    <>
+      {items.map((item) => (
+        <MenuItem
+          key={item.id}
+          testId={`automation-menu-${item.id}`}
+          onClick={() => {
+            onClose()
+            item.act()
+          }}
+        >
+          {item.label}
+        </MenuItem>
+      ))}
+      <MenuSeparator />
+    </>
+  )
+}
+
 function openBesideFocusLeaf(sessionId: string, side: 'right' | 'newTab'): void {
   /*
    * 落点是**焦点会话叶**,不是「此刻的焦点叶」——「开在右边」的意思是开在

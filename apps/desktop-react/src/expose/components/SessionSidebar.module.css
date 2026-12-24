@@ -286,6 +286,31 @@
   cursor: default;
 }
 
+.newAutomation {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--expose-row-h);
+  padding-inline: var(--sp-2);
+  border-radius: var(--r-hover);
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+  cursor: default;
+}
+
+.newAutomationGlyph {
+  flex: none;
+  inline-size: var(--expose-glyph-w);
+  block-size: var(--expose-glyph-w);
+}
+
+.newAutomationLabel {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .moreLabel {
   flex: none;
 }

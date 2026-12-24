@@ -1,0 +1,33 @@
+.setting {
+  max-inline-size: var(--automation-chip-max-w);
+  font-weight: 400;
+}
+
+.setting[data-unset] {
+  color: var(--accent);
+}
+
+.quiet {
+  max-inline-size: var(--automation-chip-max-w);
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.glyph {
+  flex: none;
+  inline-size: var(--icon-xs);
+  block-size: var(--icon-xs);
+}
+
+.text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.when {
+  inline-size: max-content;
+  max-inline-size: var(--automation-when-w);
+  padding: var(--sp-4);
+}

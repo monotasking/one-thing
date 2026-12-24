@@ -8,6 +8,12 @@ import type { PaneLeafNode, PaneNode } from '../workbench/tree'
 export const SESSION_KIND = 'session'
 
 export const NEW_SESSION_KEY = 'new'
+export const NEW_AUTOMATION_SESSION_KEY = 'new-automation'
+export const NEW_AUTOMATION_REF: ContentRef = { kind: SESSION_KIND, key: NEW_AUTOMATION_SESSION_KEY }
+
+export function isNewAutomationRef(ref: ContentRef): boolean {
+  return ref.kind === SESSION_KIND && ref.key === NEW_AUTOMATION_SESSION_KEY
+}
 
 export function sessionRefOf(sessionId: string): ContentRef {
   return { kind: SESSION_KIND, key: sessionId || NEW_SESSION_KEY }
@@ -19,7 +25,7 @@ export function sessionRefIdOf(sessionId: string): string {
 
 export function sessionIdOfRef(ref: ContentRef): string | null {
   if (ref.kind !== SESSION_KIND) return null
-  return ref.key === NEW_SESSION_KEY ? '' : ref.key
+  return ref.key === NEW_SESSION_KEY || isNewAutomationRef(ref) ? '' : ref.key
 }
 
 export function leafSessionTabOf(leaf: PaneLeafNode): ContentRef | null {

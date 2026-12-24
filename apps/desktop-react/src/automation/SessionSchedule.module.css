@@ -1,0 +1,30 @@
+.button {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-inline-size: var(--automation-chip-max-w);
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.button[data-paused] {
+  color: var(--text-3);
+}
+
+.glyph {
+  flex: none;
+  inline-size: var(--icon-sm);
+  block-size: var(--icon-sm);
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container topbar (max-width: 720px) {
+  .text {
+    display: none;
+  }
+}

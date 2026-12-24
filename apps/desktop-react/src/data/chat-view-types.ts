@@ -188,3 +188,18 @@ export interface LedgerNotice {
   message: string
   openSessionId?: string
 }
+
+export function isAutomatedMessage(message: ProjectedMessage): boolean {
+  return message.automated === true
+}
+
+export interface ProjectedDeclinedProposals {
+  readonly callIds: readonly string[]
+}
+
+const NONE_DECLINED: readonly string[] = []
+
+export function projectedDeclinedProposalsOf(message: ProjectedMessage): readonly string[] {
+  const raw = message.declinedProposals as Partial<ProjectedDeclinedProposals> | undefined
+  return Array.isArray(raw?.callIds) ? raw.callIds : NONE_DECLINED
+}

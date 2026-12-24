@@ -452,8 +452,8 @@ async function main() {
     const chat = await readList(page)
     check(chat.mode === 'chat', `缺省是聊天模式(${chat.mode})`)
     check(
-      JSON.stringify(chat.sections.map((s) => s.id)) === JSON.stringify(['chat:pinned', 'chat:today', 'chat:yesterday', 'chat:earlier']),
-      '四节依次是 置顶 / 今天 / 昨天 / 更早',
+      JSON.stringify(chat.sections.map((s) => s.id)) === JSON.stringify(['automations', 'chat:pinned', 'chat:today', 'chat:yesterday', 'chat:earlier']),
+      '五节依次是 自动化 / 置顶 / 今天 / 昨天 / 更早',
       chat.sections.map((s) => `${s.id}「${s.label}」`).join(' '),
     )
     const sectionRows = Object.fromEntries(chat.sections.map((s) => [s.id, s.rows.map((r) => r.id)]))
@@ -518,12 +518,13 @@ async function main() {
       return read?.radios[1].checked && Math.abs(read.thumbX - SEG_W) <= 0.5 ? read : undefined
     }, 5000, 20)
     check(swCoding.thumbMs === SETTLE_MS, `切到编程:滑块平移一整段宽 ${SEG_W},过渡 ${swCoding.thumbMs}ms(= --dur-settle ${SETTLE_MS}ms)`)
-    await waitFor('项目一节与三组都在', async () => (await readList(page)).sections.length >= 4, 10_000)
+    await waitFor('项目一节与三组都在', async () => (await readList(page)).sections.length >= 5, 10_000)
     await shot(page, '02-coding')
     const codingList = await readList(page)
     const dirOf = (id) => id.slice('dir:'.length)
-    check(codingList.sections[0].id === 'coding:projects' && isMsg(codingList.sections[0].label, 'sessionSidebar.sectionProjects'), `最上面一节是「${codingList.sections[0].label}」`)
-    const projectSection = codingList.sections[0].rows
+    check(codingList.sections[0].id === 'automations' && isMsg(codingList.sections[0].label, 'automation.section'), `最上面一节是「${codingList.sections[0].label}」`)
+    check(codingList.sections[1].id === 'coding:projects' && isMsg(codingList.sections[1].label, 'sessionSidebar.sectionProjects'), `它下面一节是「${codingList.sections[1].label}」`)
+    const projectSection = codingList.sections[1].rows
     check(
       projectSection.length === 1 && projectSection[0].id === project && isMsg(projectSection[0].mark, 'sessionSidebar.projectMark'),
       '项目在「项目」那一节里(项目字形,念「项目」)',
@@ -711,10 +712,12 @@ async function main() {
       }, key)
     await page.evaluate(() => document.querySelector('[data-testid="session-sidebar-list-chat"] [role="tree"]')?.focus())
     await pressInTree('Home')
-    await delay(50)
-    await pressInTree('ArrowDown')
+    for (let step = 0; step < 3; step += 1) {
+      await delay(50)
+      await pressInTree('ArrowDown')
+    }
     const activeRow = await waitFor('键盘位落在第一行', () => page.evaluate(() => document.querySelector('[data-testid="session-sidebar-list-chat"] [role="treeitem"][data-active="true"]')?.getAttribute('data-session-id')), 5000, 20)
-    check(activeRow === chatPinned, `Home、↓:节头之后第一行(${activeRow})`)
+    check(activeRow === chatPinned, `Home、↓ 三下:走过「新建自动化」与置顶的节头,落在第一条会话(${activeRow})`)
     await pressInTree('Enter')
     await waitFor('↵ 打开它', async () => (await readList(page)).sections.some((s) => s.rows.some((r) => r.id === chatPinned && r.selected)), 5000, 20)
     check(true, '↵ 打开键盘位那一行')

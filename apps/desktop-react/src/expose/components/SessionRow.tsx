@@ -255,6 +255,7 @@ interface Props {
   light?: { readonly tone: 'warn' | 'bad'; readonly label: string } | null
   /** 时间在窄的侧栏形里也画(2026-12-06:编码模式按项目分组,节头不说时间,行上要给扫视一格)。 */
   time?: string
+  timeShown?: boolean
   /** 项目那一行:标题多半档,和目录组里的普通会话分开。 */
   project?: boolean
   /**
@@ -301,6 +302,7 @@ function SessionRowView({
   renaming,
   showProject,
   time,
+  timeShown = false,
   project,
   t,
   onEnter,
@@ -520,7 +522,7 @@ function SessionRowView({
       {/* 项目那一行的亮点(新列表):状态色只上点,不换底(验收第 1 轴)。坐在标题之后、时间之前(样例页)。 */}
       {light && <StatusDot tone={light.tone} size="sm" label={light.label} className={s.light} />}
 
-      {time && <span className={s.time}>{time}</span>}
+      {time && <span className={s.time} data-shown={timeShown || undefined}>{time}</span>}
 
       {/*
         **这一条此刻在干什么**(2026-10-26):一格**常驻的** 16px。

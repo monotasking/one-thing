@@ -2,16 +2,21 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
-import { FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
+import { Clock, FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
 import { sessionRefOf } from '../../content/session-ref'
 import { sessionGroupIdsOfRowId, sessionPairRefOfRowId, sessionSplitIdsOfRowId } from '../../content/session-pairs'
-import { openSessionGroup } from '../../content/session-open'
+import { openNewAutomation, openSessionGroup } from '../../content/session-open'
 import { unmergeSessionGroup, useSessionGroups } from '../../content/session-groups'
 import { PAIR_JOIN } from '../../content/kinds/pair-ref'
 import { hoverSessionRow, leaveSessionRow } from '../../data/chat-prefetch'
 import { refreshSessionStatuses, usePresenceOf, useSessionStatus } from '../../data/session-status'
 import { SessionPreview } from './SessionPreview'
 import type { SessionSidebarBackend, SidebarCard } from '../../data/sessions-sidebar'
+import type { AutomationView } from '../../data/automations-backend'
+import { automationsBackend, useAutomations } from '../../data/automations-source'
+import { useRemoveAutomation } from '../../automation/automation-actions'
+import { nextShort } from '../../automation/automation-words'
+import { useConfirm } from '../../ui/Dialog'
 import { FocusScope } from '../../focus/FocusScope'
 import { useFocusScopeActive } from '../../focus/useFocusScope'
 import { useT, type MessageKey, type TFn } from '../../i18n'
@@ -29,6 +34,13 @@ import type { ContentRef } from '../../workbench/kinds'
 import { useCurrentSpaceId } from '../../workspace/current'
 import { exposeIntentOf, stepRowIndex } from '../keys'
 import {
+  automationSection,
+  AUTOMATIONS_HEAD_ID,
+  NEW_AUTOMATION_NODE_ID,
+  NO_AUTOMATION_SECTION,
+  withoutAutomations,
+  type AutomationSection,
+  activityOf,
   chatHeadId,
   chatSections,
   codingGroups,
@@ -85,6 +97,7 @@ const CHAT_SECTION_LABEL: Readonly<Record<ChatSectionId, MessageKey>> = {
 
 const CHAT_MARK = { icon: MessageSquare, tone: 'faint' } as const
 const CODING_MARK = { icon: Terminal, tone: 'faint' } as const
+const AUTOMATION_MARK = { icon: Clock, tone: 'faint' } as const
 const PINNED_MARK = { icon: Pin, tone: 'strong' } as const
 
 const LIGHT_TONE: Readonly<Record<ProjectLight, 'warn' | 'bad'>> = { attention: 'warn', failed: 'warn' }
@@ -94,6 +107,8 @@ const LIGHT_LABEL: Readonly<Record<ProjectLight, MessageKey>> = {
 }
 
 const noop = () => undefined
+
+const NO_ROWS: readonly SidebarRow[] = []
 
 const NO_ROWS_KEPT: ReadonlySet<string> = new Set()
 
@@ -182,19 +197,27 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const newRowRef = useRef<HTMLButtonElement>(null)
   const newRowAnchor = useCallback(() => newRowRef.current?.getBoundingClientRect() ?? null, [])
 
+  const { automations } = useAutomations()
+  const listedCards = useMemo(() => withoutAutomations(cards, automations), [cards, automations])
   const { now, chat } = useMemo(() => {
     const at = Date.now()
-    return { now: at, chat: chatSections(cards.values(), { spaceId, now: at, query, pairs: pairsByMember }) }
-  }, [cards, spaceId, query, pairsByMember])
+    return { now: at, chat: chatSections(listedCards.values(), { spaceId, now: at, query, pairs: pairsByMember }) }
+  }, [listedCards, spaceId, query, pairsByMember])
+  const canAutomate = automationsBackend() !== undefined
+  const automated = useMemo(
+    () => (canAutomate ? automationSection(cards, automations, { spaceId, query }) : NO_AUTOMATION_SECTION),
+    [canAutomate, cards, automations, spaceId, query],
+  )
+  const automationById = useMemo(() => new Map(automations.map((one) => [one.sessionId, one])), [automations])
   const listedDirs = dirs !== null && dirs.spaceId === spaceId ? dirs.items : null
   const dirOrder = useMemo(
     () => (listedDirs ? orderDirs(listedDirs, remembered, cards.values()) : []),
     [listedDirs, remembered, cards],
   )
-  const projects = useMemo(() => projectRows(cards.values(), { spaceId, query, threads }), [cards, spaceId, query, threads])
+  const projects = useMemo(() => projectRows(listedCards.values(), { spaceId, query, threads }), [listedCards, spaceId, query, threads])
   const coding = useMemo(
-    () => codingGroups(cards.values(), dirOrder, { spaceId, query, lights, pairs: pairsByMember }),
-    [cards, dirOrder, spaceId, query, lights, pairsByMember],
+    () => codingGroups(listedCards.values(), dirOrder, { spaceId, query, lights, pairs: pairsByMember }),
+    [listedCards, dirOrder, spaceId, query, lights, pairsByMember],
   )
 
   useEffect(() => {
@@ -241,8 +264,9 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     for (const section of chat) map.set(chatHeadId(section.id), section.rows)
     map.set(PROJECTS_HEAD_ID, projects)
     for (const group of coding) map.set(dirHeadId(group.dir), group.rows)
+    if (automated.kind === 'rows') map.set(AUTOMATIONS_HEAD_ID, automated.rows)
     return map
-  }, [chat, projects, coding])
+  }, [chat, projects, coding, automated])
 
   const keptStore = useSessionSidebarUi((st) => st.kept)
   const collapsedAt = useSessionSidebarUi((st) => st.collapsedAt)
@@ -299,14 +323,14 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   }, [rowsByHead, live, collapsed, keptStore, collapsedAt])
 
   const chatNodes = useMemo(
-    () => visibleNodes('chat', chat, projects, coding, collapsed, windowOf),
+    () => visibleNodes('chat', chat, projects, coding, automated, collapsed, windowOf),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chat, projects, coding, collapsed, keptSets, more],
+    [chat, projects, coding, automated, collapsed, keptSets, more],
   )
   const codingNodes = useMemo(
-    () => visibleNodes('coding', chat, projects, coding, collapsed, windowOf),
+    () => visibleNodes('coding', chat, projects, coding, automated, collapsed, windowOf),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chat, projects, coding, collapsed, keptSets, more],
+    [chat, projects, coding, automated, collapsed, keptSets, more],
   )
   const nodes = mode === 'chat' ? chatNodes : codingNodes
   const chatOrderKey = useMemo(() => nodeOrderKey(chatNodes), [chatNodes])
@@ -453,6 +477,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
       e.preventDefault()
       if (activeNode.kind === 'head') toggleHead(activeNode.id)
       else if (activeNode.kind === 'more') ui.loadMore(activeNode.head)
+      else if (activeNode.kind === 'new-automation') openNewAutomation()
       else enterRow(activeNode.id)
     }
   }
@@ -518,8 +543,9 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
       const head = dirHeadId(group.dir)
       for (const row of group.rows) put(row, head)
     }
+    if (automated.kind === 'rows') for (const row of automated.rows) put(row, AUTOMATIONS_HEAD_ID)
     return map
-  }, [chat, projects, coding])
+  }, [chat, projects, coding, automated])
   const flagsCache = useRef(new Map<string, RowFlags>())
   const flagsFor = (head: string): RowFlags => {
     const scoped = (id: string | null) => (id !== null && sectionOfRow.get(id) === head ? id : null)
@@ -548,6 +574,35 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const recentDirs = useMemo(
     () => (newMenuOpen && listedDirs ? dirsByRecentUse(listedDirs, cards.values()) : []),
     [newMenuOpen, listedDirs, cards],
+  )
+
+  const confirm = useConfirm()
+  const removeAutomation = useRemoveAutomation(confirm)
+  const menuAutomation = menuCard ? automationById.get(menuCard.id) : undefined
+  const automationMenu = (automation: AutomationView) => ({
+    paused: automation.paused,
+    runNow: () => {
+      void automationsBackend()?.runNow.run({ sessionId: automation.sessionId })
+      enterRow(automation.sessionId)
+    },
+    togglePause: () => void automationsBackend()?.update.run({ sessionId: automation.sessionId, paused: !automation.paused }),
+    remove: () => void removeAutomation(automation.sessionId),
+  })
+  const automationList = automated.kind === 'hidden' ? null : (
+    <AutomationSectionView
+      section={automated}
+      byId={automationById}
+      collapsed={Boolean(collapsed[AUTOMATIONS_HEAD_ID])}
+      cap={capOf(AUTOMATIONS_HEAD_ID)}
+      kept={keptOf(AUTOMATIONS_HEAD_ID)}
+      selected={selectedId}
+      onLoadMore={loadMore}
+      headActive={keyboardActive === AUTOMATIONS_HEAD_ID}
+      newActive={keyboardActive === NEW_AUTOMATION_NODE_ID}
+      onToggle={onToggleHead}
+      hands={rowHands}
+      flags={flagsFor(AUTOMATIONS_HEAD_ID)}
+    />
   )
 
   const showAddDir = canRunClientActions()
@@ -626,6 +681,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
               onBlur={onTreeBlur}
               label={t('sessionSidebar.modeChat')}
             >
+              {automationList}
               {chat.length > 0 ? (
                 chat.map((section) => (
                   <ChatSectionView
@@ -657,6 +713,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
               onBlur={onTreeBlur}
               label={t('sessionSidebar.modeCoding')}
             >
+              {automationList}
               {projects.length > 0 || coding.length > 0 ? (
                 <>
                   {projects.length > 0 && (
@@ -719,6 +776,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                 archive: () => void actions.archive(menuCard),
                 threadCount: threads.get(menuCard.id)?.size,
                 remove: () => actions.remove(menuCard),
+                automation: menuAutomation ? automationMenu(menuAutomation) : undefined,
                 unmerge: menuPair ? () => unmergeSessionGroup(menuPair.ids) : undefined,
               }}
             />
@@ -802,6 +860,7 @@ function SidebarRetract() {
 }
 
 function domIdOfNodeId(id: string): string {
+  if (id.startsWith('more:')) return `expose-more-${id.slice('more:'.length)}`
   if (isHeadId(id)) return `expose-section-${id}`
   return `expose-row-${id}`
 }
@@ -1175,6 +1234,94 @@ const DirGroupView = memo(function DirGroupView({
   )
 })
 
+const AutomationSectionView = memo(function AutomationSectionView({
+  section,
+  byId,
+  collapsed,
+  cap,
+  kept,
+  selected,
+  onLoadMore,
+  headActive,
+  newActive,
+  onToggle,
+  hands,
+  flags,
+}: {
+  section: Exclude<AutomationSection, { readonly kind: 'hidden' }>
+  byId: ReadonlyMap<string, AutomationView>
+  collapsed: boolean
+  cap: number
+  kept: ReadonlySet<string>
+  selected: string | null
+  onLoadMore: (head: string) => void
+  headActive: boolean
+  newActive: boolean
+  onToggle: (headId: string) => void
+  hands: RowHands
+  flags: RowFlags
+}) {
+  const { t } = hands
+  const all = section.kind === 'rows' ? section.rows : NO_ROWS
+  const rows = shownRows(all, collapsed, { cap, kept, selected })
+  return (
+    <div className={tree.section} data-testid="session-sidebar-automations">
+      <SectionHead
+        id={AUTOMATIONS_HEAD_ID}
+        label={{ kind: 'key', key: 'automation.section' }}
+        expanded={!collapsed}
+        active={headActive}
+        onToggle={onToggle}
+        caret="after-label"
+        actions={section.kind === 'rows' ? <IconButton icon={Plus} size="xs" tabIndex={-1} label={t('automation.new')} testId="automation-new" onClick={openNewAutomation} /> : undefined}
+      />
+      {section.kind === 'empty' && !collapsed && (
+        <div className={tree.group} role="group" aria-labelledby={`expose-section-${AUTOMATIONS_HEAD_ID}`}>
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus */}
+          <div
+            role="treeitem"
+            id={domIdOfNodeId(NEW_AUTOMATION_NODE_ID)}
+            className={s.newAutomation}
+            data-active={newActive ? 'true' : undefined}
+            data-focus-ring="active"
+            data-testid="automation-new"
+            aria-level={2}
+            aria-selected={false}
+            onClick={openNewAutomation}
+          >
+            <Plus className={s.newAutomationGlyph} strokeWidth={1.75} aria-hidden="true" />
+            <span className={s.newAutomationLabel}>{t('automation.new')}</span>
+          </div>
+        </div>
+      )}
+      {rows.length > 0 && (
+        <div className={tree.group} role="group" aria-labelledby={`expose-section-${AUTOMATIONS_HEAD_ID}`}>
+          {rows.map((row) => {
+            const automation = byId.get(row.id)
+            return (
+              <SidebarRowView
+                key={row.id}
+                rowId={row.id}
+                card={row.card}
+                mark={AUTOMATION_MARK}
+                time={automation ? nextShort(automation, flags.now, t) : ''}
+                activeTime={formatRelativeTime(rowTimeLabel(activityOf(row.card), flags.now, false), t)}
+                light={null}
+                current={rowContainsSession(row, flags.selectedId)}
+                active={flags.activeId === row.id}
+                menuOpen={rowContainsSession(row, flags.menuRowId)}
+                renaming={rowContainsSession(row, flags.renamingId)}
+                hands={hands}
+              />
+            )
+          })}
+          {!collapsed && rows.length < all.length && <MoreRow head={AUTOMATIONS_HEAD_ID} rest={all.length - rows.length} onLoadMore={onLoadMore} />}
+        </div>
+      )}
+    </div>
+  )
+})
+
 const ProjectSectionView = memo(function ProjectSectionView({
   rows,
   collapsed,
@@ -1281,7 +1428,9 @@ const SidebarRowView = memo(function SidebarRowView({
   rowId,
   card,
   pair,
+  mark: ownMark,
   time,
+  activeTime = time,
   light,
   current,
   active,
@@ -1292,7 +1441,9 @@ const SidebarRowView = memo(function SidebarRowView({
   rowId: string
   card: SidebarCard
   pair?: { readonly refId: string; readonly other: SidebarCard }
+  mark?: RowMark
   time: string
+  activeTime?: string
   light: ProjectLight | null
   current: boolean
   active: boolean
@@ -1303,13 +1454,13 @@ const SidebarRowView = memo(function SidebarRowView({
   const { t } = hands
   const project = card.kind === 'project'
   const title = pair ? `${titleOf(card, t)}${PAIR_JOIN}${titleOf(pair.other, t)}` : titleOf(card, t)
-  const mark = project
+  const mark = ownMark ?? (project
     ? hands.projectMark
     : card.kind === 'chat'
       ? CHAT_MARK
       : card.pinned
         ? PINNED_MARK
-        : CODING_MARK
+        : CODING_MARK)
   const tip = undefined
   const presence = usePresenceOf(card.id)
   const { anchor, onHoverStart, onHoverEnd, onPreviewEnter } = usePreviewHover(active)
@@ -1320,7 +1471,7 @@ const SidebarRowView = memo(function SidebarRowView({
       sessionId={card.id}
       title={title}
       splitTitle={pair ? { left: titleOf(card, t), right: titleOf(pair.other, t) } : undefined}
-      providerId={project ? null : (card.providerId ?? null)}
+      providerId={project || ownMark ? null : (card.providerId ?? null)}
       splitRightProvider={pair ? (pair.other.providerId ?? null) : null}
       presence={project ? null : presence}
       kind="chat"
@@ -1338,6 +1489,7 @@ const SidebarRowView = memo(function SidebarRowView({
       showProject={false}
       project={project}
       time={time}
+      timeShown={ownMark !== undefined}
       t={t}
       onEnter={hands.onEnter}
       onToggleRoom={noop}
@@ -1358,7 +1510,7 @@ const SidebarRowView = memo(function SidebarRowView({
       card={card}
       presence={presence}
       anchor={anchor}
-      time={time}
+      time={activeTime}
       onEnter={onPreviewEnter}
       onLeave={onHoverEnd}
     />

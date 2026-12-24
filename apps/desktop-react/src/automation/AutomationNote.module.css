@@ -1,0 +1,11 @@
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.text {
+  color: var(--text-3);
+  font-size: var(--fs-label);
+}
