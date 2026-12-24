@@ -84,7 +84,7 @@ describe('架子的标签条', () => {
     expect(within(chromeOf(side)).getByTestId('panel-hide')).toBeTruthy()
   })
 
-  it('左架子:会话列表与后开的并排,点标签切换;收起钮在上面那一行,条上没有第二颗', () => {
+  it('左架子:会话列表与后开的并排,点标签切换;收起钮就在条的右端', () => {
     setViewport(1600, 1100)
     render(<AppShell />)
     openOnEdge('files', 'left')
@@ -94,8 +94,38 @@ describe('架子的标签条', () => {
     fireEvent.click(tabs[0])
     expect(useStageStore.getState().shelves.left.activeId).toBe('sessions')
     expect(within(shelfOf('left')).queryByTestId('panel-hide')).toBeNull()
-    fireEvent.click(within(screen.getByTestId('left-shelf-head')).getByRole('button', { name: '收起左架子' }))
+    fireEvent.click(within(chromeOf('left')).getByRole('button', { name: '收起左架子' }))
     expect(useStageStore.getState().shelves.left.collapsed).toBe(true)
+  })
+
+  it('左架子的标签坐在红绿灯那一行:只画图标、名字念得出来;分到下面的那一条回到矮条带字', () => {
+    setViewport(1600, 1100)
+    render(<AppShell />)
+    openOnEdge('files', 'left')
+    const strip = chromeOf('left')
+    expect(strip.getAttribute('data-title-row')).toBe('lead')
+    expect(within(strip).getByTestId('nav-arrows')).toBeTruthy()
+    expect(within(strip).getByRole('tablist').getAttribute('data-face')).toBe('icon')
+    expect(within(strip).getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual(['会话', '目录'])
+    const tree = useWorkbenchStore.getState().regions['edge:left']
+    if (tree?.kind !== 'leaf') throw new Error('左架子应当只有一片叶')
+    act(() => useWorkbenchStore.getState().splitLeaf(tree.id, 'col'))
+    const strips = [...shelfOf('left').querySelectorAll('[data-pane-chrome]')]
+    expect(strips.map((el) => el.getAttribute('data-title-row'))).toEqual(['lead', null])
+    expect(strips[1].querySelector('[role="tablist"]')?.hasAttribute('data-face')).toBe(false)
+  })
+
+  it('左架子左右分屏:左上那条给红绿灯让位,前进后退与收起钮归右上那条', () => {
+    setViewport(1600, 1100)
+    render(<AppShell />)
+    openOnEdge('files', 'left')
+    const tree = useWorkbenchStore.getState().regions['edge:left']
+    if (tree?.kind !== 'leaf') throw new Error('左架子应当只有一片叶')
+    act(() => useWorkbenchStore.getState().splitLeaf(tree.id, 'row'))
+    const strips = [...shelfOf('left').querySelectorAll<HTMLElement>('[data-pane-chrome]')]
+    expect(strips.map((el) => el.getAttribute('data-title-row'))).toEqual(['lead', 'beside'])
+    expect(strips.map((el) => within(el).queryAllByTestId('nav-arrows').length)).toEqual([0, 1])
+    expect(strips.map((el) => el.querySelectorAll('[data-shelf-toggle="left"]').length)).toEqual([0, 1])
   })
 
   it('收起:整条让出来不占宽,内容还挂着但 inert;再展开是同一个节点', () => {

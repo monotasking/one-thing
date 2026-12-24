@@ -55,7 +55,25 @@ export const PaneTree = memo(function PaneTree({
   const layout = useMemo(() => layoutTree(node), [node])
   const vars = useMemo(() => ratioVars(node), [node])
   const rootLeafId = layout.leaves[0]?.leaf.id ?? null
-  const splitHost = useMemo(() => (host?.shelf ? { ...host, hide: undefined } : undefined), [host])
+  const topLeafIds = useMemo(
+    () => layout.leaves.filter(({ touchesTop }) => touchesTop).map(({ leaf }) => leaf.id),
+    [layout],
+  )
+  const splitHost = useMemo(() => (host?.shelf ? { ...host, hide: undefined, titleRow: undefined } : undefined), [host])
+  const topHosts = useMemo(() => {
+    const row = host?.titleRow
+    if (!row || topLeafIds.length < 2) return null
+    const last = topLeafIds.length - 1
+    return new Map(
+      topLeafIds.map((id, index) => [
+        id,
+        {
+          ...(index === 0 ? host : splitHost),
+          titleRow: { lead: index === 0, trailing: index === last ? row.trailing : undefined },
+        },
+      ]),
+    )
+  }, [host, splitHost, topLeafIds])
 
   return (
     <div ref={rootRef} className={s.panes} style={vars as CSSProperties} data-pane-tree="">
@@ -69,7 +87,7 @@ export const PaneTree = memo(function PaneTree({
           /* W7-c:`data-pane-span` 那一格删了 —— 它是「顶栏标签组坐在叶的正上方」
            * 那条规则(W1-b)的取件口,而 v3 单叶之后标签改从顶栏自己的开头排。 */
         >
-          <PaneLeaf leaf={leaf} host={leaf.id === rootLeafId ? host : splitHost} />
+          <PaneLeaf leaf={leaf} host={topHosts?.get(leaf.id) ?? (leaf.id === rootLeafId ? host : splitHost)} />
         </div>
       ))}
       {layout.seams.map((seam) => (

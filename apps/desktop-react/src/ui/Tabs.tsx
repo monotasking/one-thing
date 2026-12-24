@@ -491,6 +491,7 @@ export function Tabs({
               .join(' ')}
             role="tab"
             aria-selected={on}
+            aria-label={face === 'icon' ? tab.label : undefined}
             /*
              * **取件口**(W3-b):条内换序那一件(`ui/tab-reorder.ts`)要按 id 认得出
              * 每一格,而 `role="tab"` 只说得出「第几个」。门与用例也读它。

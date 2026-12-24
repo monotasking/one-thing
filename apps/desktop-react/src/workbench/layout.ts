@@ -37,6 +37,7 @@ export interface PaneBox {
 export interface LeafSlot {
   leaf: PaneLeafNode
   box: PaneBox
+  touchesTop: boolean
 }
 
 export interface SeamSlot {
@@ -98,7 +99,11 @@ export function layoutTree(node: PaneNode): PaneLayout {
 
 function walk(node: PaneNode, rect: RawBox, out: PaneLayout): void {
   if (node.kind === 'leaf') {
-    out.leaves.push({ leaf: node, box: box(rect.left, rect.top, rect.width, rect.height) })
+    out.leaves.push({
+      leaf: node,
+      box: box(rect.left, rect.top, rect.width, rect.height),
+      touchesTop: rect.top === ROOT.top,
+    })
     return
   }
   const f = frac(node.id)

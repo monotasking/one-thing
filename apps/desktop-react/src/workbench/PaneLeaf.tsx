@@ -37,6 +37,7 @@ import { findItem } from '../stage/items'
 
 export interface PaneHostChrome {
   shelf?: boolean
+  titleRow?: { lead: boolean; trailing?: ReactNode }
   hide?: () => void
   menuRows?: (done: () => void) => ReactNode
   onChromePointerDown?: (e: ReactPointerEvent<HTMLElement>) => void
@@ -233,6 +234,8 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
       chromeId={leaf.id}
       headerTabId={headerRef ? refId(headerRef) : undefined}
       shelf={host?.shelf === true}
+      titleRow={host?.titleRow ? (host.titleRow.lead ? 'lead' : 'beside') : undefined}
+      face={host?.titleRow ? 'icon' : 'text'}
       panel={floating}
       grab={floating && !Header && host.onChromePointerDown === undefined}
       onSelect={onSelect}
@@ -244,7 +247,8 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
       actions={
         <>
           <LeafActions leaf={leaf} reach={!floating} hostRows={host?.menuRows} />
-          {host && active && (
+          {host?.titleRow?.trailing}
+          {host && !host.titleRow && active && (
             <PanelActions contentRef={active} hide={host.hide} hideLook={host.shelf ? 'collapse' : 'close'} rows={host.menuRows} />
           )}
         </>

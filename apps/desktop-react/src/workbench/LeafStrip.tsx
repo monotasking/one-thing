@@ -22,6 +22,7 @@ interface LeafStripProps {
   header?: ReactNode
   lead?: ReactNode
   shelf?: boolean
+  titleRow?: 'lead' | 'beside'
   panel?: boolean
   grab?: boolean
   tabs: readonly TabSpec[]
@@ -44,6 +45,7 @@ export function LeafStrip({
   header,
   lead,
   shelf = false,
+  titleRow,
   panel = false,
   grab = false,
   tabs,
@@ -91,6 +93,7 @@ export function LeafStrip({
       data-single={tabs.length <= 1 || undefined}
       data-panel={panel || undefined}
       data-shelf-strip={shelf || undefined}
+      data-title-row={titleRow}
       onPointerDown={onChromePointerDown}
       onContextMenu={onChromeContextMenu}
     >

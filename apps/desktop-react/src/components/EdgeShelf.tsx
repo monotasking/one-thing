@@ -133,6 +133,18 @@ export function EdgeShelf({ side }: Props) {
     () => ({
       shelf: true,
       hide: side === 'left' ? undefined : toggleCollapsed,
+      titleRow:
+        side === 'left'
+          ? {
+              lead: true,
+              trailing: (
+                <>
+                  <NavigateArrows />
+                  <LeftShelfToggle place="shelf" />
+                </>
+              ),
+            }
+          : undefined,
       menuRows: (done) => (
         <>
           <MenuSeparator />
@@ -192,12 +204,6 @@ export function EdgeShelf({ side }: Props) {
             <PanelVisibilityContext.Provider
               value={shelf.collapsed ? COLLAPSED_PANEL_VISIBILITY : DEFAULT_PANEL_VISIBILITY}
             >
-              {side === 'left' && (
-                <div className={s.head} data-testid="left-shelf-head" data-nodrop="">
-                  <NavigateArrows />
-                  <LeftShelfToggle place="shelf" />
-                </div>
-              )}
               <PaneTree node={tree} host={host} />
               {side === 'left' && <SidebarFoot />}
             </PanelVisibilityContext.Provider>

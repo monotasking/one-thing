@@ -28,10 +28,12 @@
   border-left-width: 1px;
 }
 
+.sideLeft [data-title-row],
 .sideRight [data-shelf-strip] {
   -webkit-app-region: drag;
 }
 
+.sideLeft [data-title-row] button,
 .sideRight [data-shelf-strip] button {
   -webkit-app-region: no-drag;
 }
@@ -93,24 +95,6 @@
 .sideRight .handle { left: 0; }
 .sideLeft .handle { right: 0; }
 .sideBottom .handle { top: 0; }
-
-.head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--sp-1);
-  height: var(--topbar-h);
-  padding-inline: var(--topbar-lead) var(--sp-3);
-  -webkit-app-region: drag;
-  --icon-btn-xs: var(--chrome-icon-btn);
-  --icon-btn-glyph-xs: var(--chrome-icon-glyph);
-  --icon-btn-ink: var(--chrome-icon-ink);
-}
-
-.head button {
-  -webkit-app-region: no-drag;
-}
 
 .sideBottom .body {
   flex: none;

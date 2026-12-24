@@ -242,3 +242,22 @@
 .chrome[data-shelf-strip] [data-lift] [data-tab-close] {
   display: none;
 }
+
+.chrome[data-title-row] {
+  --tab-soft-bar-h: var(--topbar-h);
+  --tab-icon-w: var(--tab-soft-h);
+  box-shadow: none;
+}
+
+.chrome[data-title-row='lead'] {
+  padding-inline-start: var(--topbar-lead);
+}
+
+.chrome[data-title-row] .tabs {
+  padding-inline: var(--bw-3) 0;
+}
+
+.chrome[data-title-row] .actions {
+  gap: var(--sp-1);
+  padding-inline: 0 var(--tab-soft-inset);
+}

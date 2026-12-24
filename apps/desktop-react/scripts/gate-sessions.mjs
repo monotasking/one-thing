@@ -474,7 +474,7 @@ const minInkLeft = (page) =>
       const r = el.getBoundingClientRect()
       return r.height > 0 && r.top >= clip.top && r.bottom <= clip.bottom
     }).length
-    const stripSvg = shelf.querySelector('[data-testid="left-shelf-head"] button svg')
+    const stripSvg = shelf.querySelector('[data-title-row] [role="tab"] svg')
     const stripRect = stripSvg?.getBoundingClientRect() ?? null
     const scroll = shelf.querySelector('[data-testid="expose-overview-scroll"]')
     const scrollSt = scroll ? getComputedStyle(scroll) : null

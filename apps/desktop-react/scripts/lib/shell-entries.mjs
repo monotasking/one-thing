@@ -15,17 +15,17 @@ const sidebarShown = () => {
   return Boolean(el && !el.hasAttribute('data-shelf-collapsed') && el.getBoundingClientRect().width > 100)
 }
 
-const pressToggle = (host) => document.querySelector(`[data-testid="${host}"] [data-shelf-toggle="left"]`)?.click()
+const pressToggle = (host) => document.querySelector(`${host} [data-shelf-toggle="left"]`)?.click()
 
 export async function openSidebar(page) {
-  if (!(await page.evaluate(sidebarShown))) await page.evaluate(pressToggle, 'topbar')
+  if (!(await page.evaluate(sidebarShown))) await page.evaluate(pressToggle, '[data-testid="topbar"]')
   if (!(await until(page, sidebarShown))) throw new Error('左架子没有摊开')
   await page.evaluate(() => document.querySelector('[data-shelf="left"] [data-tab-id="panel:sessions"][aria-selected="false"]')?.click())
 }
 
 export async function closeSidebar(page) {
   if (!(await page.evaluate(sidebarShown))) return
-  await page.evaluate(pressToggle, 'left-shelf-head')
+  await page.evaluate(pressToggle, '[data-shelf="left"]')
   const gone = () => (document.querySelector('[data-shelf="left"]')?.getBoundingClientRect().width ?? 0) < 1
   if (!(await until(page, gone))) throw new Error('左架子没有收起')
 }
