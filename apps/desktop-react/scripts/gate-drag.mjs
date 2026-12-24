@@ -1879,7 +1879,7 @@ async function main() {
     /* ══ 场景 ⑦:拒绝态 —— 光标、理由、弹回 ═══════════════════════════ */
     scenario('拒绝区:not-allowed 光标 + 一句理由;松手弹回,树一个字不变')
     {
-      const dock = await centerOf(page, '[data-testid="app-sidebar"]')
+      const dock = await centerOf(page, '[data-shelf="left"]')
       const row = await centerOf(page, `[data-file-path="${path.join(cwd, 'beta.ts')}"]`)
       assert(Boolean(dock && row), '左侧栏与文件行都量得到', JSON.stringify(dock?.rect))
       if (dock && row) {

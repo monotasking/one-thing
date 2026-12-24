@@ -1,4 +1,5 @@
 import './panel'
+import './shelf-picker'
 import './file'
 import './session'
 import './dir'

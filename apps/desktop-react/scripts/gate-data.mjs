@@ -221,7 +221,7 @@ async function main() {
      */
     // 按 data-testid 点,不按 aria-label —— 后者是翻译过的文案,会跟着系统语言变。
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-shelf="left"]'))),
     )
     await openSidebar(page)
     const rendered = await waitFor('总览画出会话行', async () => {

@@ -30,7 +30,13 @@
   border: var(--bw-3) solid var(--drop-band-line);
   border-radius: var(--drop-band-r);
   background: var(--drop-band-face);
-  transition: opacity var(--dur) var(--ease);
+  animation: var(--kf-film-in) var(--dur) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .band {
+    animation: none;
+  }
 }
 
 /* ── slab:落下后它会占的那块地方(U1;从前叫 half)──────────────────────

@@ -29,10 +29,10 @@ describe('进会话', () => {
     seedSessionsSource()
   })
 
-  it('会话落进中央区,左栏不动', () => {
-    const sidebar = useStageStore.getState().sidebar
+  it('会话落进中央区,左架子不动', () => {
+    const left = useStageStore.getState().shelves.left
     useExposeStore.getState().enterSession('os-expose')
-    expect(useStageStore.getState().sidebar).toEqual(sidebar)
+    expect(useStageStore.getState().shelves.left).toEqual(left)
     /*
      * **W5-b:「进了哪条会话」看的是树,不是那一格字段**(裁定 3)。
      * `currentSessionId` 成了投影,它的写者是 `content/session-projection.ts`

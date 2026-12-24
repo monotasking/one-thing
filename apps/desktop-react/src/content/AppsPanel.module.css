@@ -6,14 +6,25 @@
   padding: var(--sp-5);
 }
 
+.content {
+  width: 100%;
+  max-width: calc(5 * var(--app-tile-w) + 4 * var(--sp-5));
+  margin: auto;
+}
+
+.hint {
+  margin-block-end: var(--sp-5);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  text-align: center;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, var(--app-tile-w));
   gap: var(--sp-5);
   justify-content: center;
   width: 100%;
-  max-width: calc(5 * var(--app-tile-w) + 4 * var(--sp-5));
-  margin: auto;
 }
 
 .app {

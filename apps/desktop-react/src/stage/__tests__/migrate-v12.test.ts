@@ -30,7 +30,7 @@ const migrate = (archive: unknown) => migrateStagePersisted(archive, 11) as Reco
 const furnitureOf = (out: Record<string, unknown>) =>
   (out.byWorkspace as Record<string, Record<string, unknown>>).default
 
-describe('v11 → v12:Dock 退役,会话列表独立成左栏', () => {
+describe('v11 → v12:Dock 退役,旧的打开位置清掉', () => {
   it('Dock 时代的偏好一格不留,语言留着', () => {
     const out = migrate(oldArchive())
     for (const key of ['dockEdge', 'dockSize', 'dockMagnify', 'hiddenItems', 'shelfRail', 'defaultOpen']) {
@@ -39,11 +39,11 @@ describe('v11 → v12:Dock 退役,会话列表独立成左栏', () => {
     expect(out.locale).toBe('zh')
   })
 
-  it('左架子原来装着会话列表:它的宽度与收起态搬给左栏,左架子回到出厂', () => {
+  it('左架子原来装着会话列表:它的宽度与收起态一路留到今天', () => {
     const out = migrate(oldArchive())
-    expect(out.sidebar).toEqual({ width: 300, collapsed: true })
     const shelves = furnitureOf(out).shelves as Record<string, { thickness: number; collapsed: boolean }>
-    expect(shelves.left).toEqual(emptyShelves().left)
+    expect(shelves.left).toMatchObject({ thickness: 300, collapsed: true })
+    expect('sidebar' in out).toBe(false)
     expect(shelves.right.thickness).toBe(420)
   })
 
@@ -57,12 +57,8 @@ describe('v11 → v12:Dock 退役,会话列表独立成左栏', () => {
     expect(furnitureOf(migrate(oldArchive())).floatOrder).toEqual(['files'])
   })
 
-  it('没有左架子记录的档案给出厂左栏', () => {
-    expect(migrate({ locale: 'en' }).sidebar).toEqual({ width: 256, collapsed: false })
-  })
-
   it('已经是新版本的原样放行', () => {
-    const current = { sidebar: { width: 256, collapsed: false } }
+    const current = { locale: 'zh' }
     expect(migrateStagePersisted(current, STAGE_PERSIST_VERSION)).toBe(current)
   })
 })

@@ -115,7 +115,7 @@ const readProject = (page) =>
       }),
       thread: side && {
         shelf: side.closest('[data-shelf]').getAttribute('data-shelf'),
-        title: side.closest('[data-shelf]').querySelector('[data-testid="panel-title"]')?.textContent ?? '',
+        title: side.closest('[data-shelf]').querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? '',
         frame: rect(side),
         main: rect([...side.querySelectorAll('[data-testid="chat-stream"]')].find(shown) ?? null),
         messages: [...side.querySelectorAll('[data-message-id]')].map((el) => ({ role: el.getAttribute('data-role'), text: el.textContent ?? '' })),

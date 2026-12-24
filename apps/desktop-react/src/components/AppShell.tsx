@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect } from 'react'
+import { useShelfOpen } from '../stage/shelf-toggle'
 import { startStage, useStageStore } from '../stage/store'
 import { startSessionProjection } from '../content/session-projection'
 import { currentSessionOf, sessionRefIdOf } from '../content/session-ref'
@@ -12,7 +13,6 @@ import { startWindowFocusDownlink } from '../content/native-view/window-focus-do
 import { focusTree } from '../focus/registry'
 import { runAfterCommit } from '../focus/after-commit'
 import { TopBar } from './TopBar'
-import { AppSidebar } from './AppSidebar'
 import { EntryMenuHost } from './entries/EntryMenu'
 import { StageOverlay } from './StageOverlay'
 import { FullLayer } from './FullLayer'
@@ -41,7 +41,7 @@ export function AppShell() {
   useLayoutEffect(() => startStage(), [])
 
   useLayoutEffect(() => startSessionProjection(), [])
-  const sidebarCollapsed = useStageStore((st) => st.sidebar.collapsed)
+  const leftShelfOpen = useShelfOpen('left')
   const hostFullScreen = useHostFullScreen()
   const trafficLights = useHostTrafficLights()
   useFocusDispatch({ runCommand: useKeymapCommandRunner() })
@@ -75,23 +75,20 @@ export function AppShell() {
           className={s.shell}
           data-host-fullscreen={hostFullScreen ? 'true' : undefined}
           data-host-traffic={trafficLights ? undefined : 'none'}
-          data-sidebar={sidebarCollapsed ? 'collapsed' : 'open'}
+          data-left-shelf={leftShelfOpen ? 'open' : 'closed'}
         >
           <StageFocusFollow />
           <div className={s.frame}>
-            <AppSidebar />
+            <EdgeShelf side="left" />
             <div className={s.column}>
               <TopBar />
-              <div className={s.stack} data-drop-area="">
-                <EdgeShelf side="left" />
-                <main className={s.center}>
-                  <h1 className="visually-hidden">{t('a11y.appTitle')}</h1>
-                  <CenterRegion />
-                </main>
-                <EdgeShelf side="right" />
-                <EdgeShelf side="bottom" />
-              </div>
+              <main className={s.center}>
+                <h1 className="visually-hidden">{t('a11y.appTitle')}</h1>
+                <CenterRegion />
+              </main>
             </div>
+            <EdgeShelf side="right" />
+            <EdgeShelf side="bottom" />
           </div>
 
           <FullLayer />

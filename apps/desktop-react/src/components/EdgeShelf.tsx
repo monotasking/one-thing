@@ -18,12 +18,16 @@ import { perfMark } from '../services/perf'
 import { useT } from '../i18n'
 import type { MessageKey } from '../i18n'
 import type { PaneHostChrome } from '../workbench/PaneLeaf'
+import { NavigateArrows } from '../workbench/NavigateArrows'
+import { MenuItem, MenuSection, MenuSeparator } from '../ui/Menu'
 import { PointerTrack } from '../ui/drag'
 import { FLASH_MS } from './motion'
+import { LeftShelfToggle } from './ShelfToggle'
+import { SidebarFoot } from './SidebarFoot'
 import type { ShelfSide, Viewport } from '../stage/types'
 import s from './EdgeShelf.module.css'
 
-const LABEL_KEY: Record<ShelfSide, MessageKey> = {
+export const SHELF_LABEL_KEY: Record<ShelfSide, MessageKey> = {
   left: 'shelf.labelLeft',
   right: 'shelf.labelRight',
   bottom: 'shelf.labelBottom',
@@ -36,7 +40,7 @@ const SIDE_CLASS: Record<ShelfSide, string> = {
 }
 
 function thicknessStyle(side: ShelfSide, px: string): { width?: string; height?: string } {
-  return side === 'left' || side === 'right' ? { width: px } : { height: px }
+  return side === 'bottom' ? { height: px } : { width: px }
 }
 
 function outerEdgeOf(side: ShelfSide, rect: DOMRect): number {
@@ -63,6 +67,8 @@ export function EdgeShelf({ side }: Props) {
   const flashSide = useStageStore((st) => st.flashSide)
   const setShelfThickness = useStageStore((st) => st.setShelfThickness)
   const toggleShelfCollapsed = useStageStore((st) => st.toggleShelfCollapsed)
+  const shelfToFloat = useStageStore((st) => st.shelfToFloat)
+  const closeShelf = useStageStore((st) => st.closeShelf)
   const asideRef = useRef<HTMLElement>(null)
 
   const [flashing, setFlashing] = useState(false)
@@ -115,7 +121,7 @@ export function EdgeShelf({ side }: Props) {
     [side, shelf.thickness, setShelfThickness],
   )
 
-  const name = t(LABEL_KEY[side])
+  const name = t(SHELF_LABEL_KEY[side])
   const activeItemId = useMemo(() => {
     const leaf = tree ? firstLeafOf(tree) : null
     const ref = leaf?.tabs[leaf.active]
@@ -124,8 +130,19 @@ export function EdgeShelf({ side }: Props) {
   const ownerId = activeItemId ?? side
 
   const host = useMemo<PaneHostChrome>(
-    () => ({ panel: { hide: toggleCollapsed, hideLook: 'collapse' } }),
-    [toggleCollapsed],
+    () => ({
+      shelf: true,
+      hide: side === 'left' ? undefined : toggleCollapsed,
+      menuRows: (done) => (
+        <>
+          <MenuSeparator />
+          <MenuSection>{name}</MenuSection>
+          <MenuItem testId="shelf-pop-out" onClick={() => { done(); shelfToFloat(side) }}>{t('shelf.popOut')}</MenuItem>
+          <MenuItem testId="shelf-close-all" onClick={() => { done(); closeShelf(side) }}>{t('shelf.closeAll')}</MenuItem>
+        </>
+      ),
+    }),
+    [closeShelf, name, shelfToFloat, side, t, toggleCollapsed],
   )
 
   if (!tree) return null
@@ -145,6 +162,7 @@ export function EdgeShelf({ side }: Props) {
         .join(' ')}
       style={thicknessStyle(side, shelf.collapsed ? '0px' : `${thickness}px`)}
       aria-label={name}
+      data-tip-land={side === 'left' ? 'right' : undefined}
       data-shelf={side}
       data-shelf-collapsed={shelf.collapsed || undefined}
       data-shelf-thickness={shelf.collapsed ? Math.round(shelf.thickness) : undefined}
@@ -163,6 +181,7 @@ export function EdgeShelf({ side }: Props) {
           <div
             {...scopeProps}
             className={shelf.collapsed ? `${s.body} ${s.bodyHidden}` : s.body}
+            style={thicknessStyle(side, `calc(${thickness}px - var(--bw-1))`)}
             data-shelf-body={side}
             inert={occluded || shelf.collapsed || undefined}
             data-panel={activeItemId ?? ''}
@@ -173,7 +192,14 @@ export function EdgeShelf({ side }: Props) {
             <PanelVisibilityContext.Provider
               value={shelf.collapsed ? COLLAPSED_PANEL_VISIBILITY : DEFAULT_PANEL_VISIBILITY}
             >
+              {side === 'left' && (
+                <div className={s.head} data-testid="left-shelf-head" data-nodrop="">
+                  <NavigateArrows />
+                  <LeftShelfToggle place="shelf" />
+                </div>
+              )}
               <PaneTree node={tree} host={host} />
+              {side === 'left' && <SidebarFoot />}
             </PanelVisibilityContext.Provider>
           </div>
         )}

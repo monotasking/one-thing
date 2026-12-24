@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useT } from '../i18n'
 import { itemIdOfRef } from '../stage/entries'
 import { IconButton } from '../ui/IconButton'
@@ -12,14 +13,14 @@ export const entryTargetOf = (ref: ContentRef): EntryMenuTarget => {
 
 export function PanelActions({
   contentRef,
-  leafId,
   hide,
   hideLook,
+  rows,
 }: {
   contentRef: ContentRef
-  leafId?: string
-  hide: () => void
+  hide?: () => void
   hideLook: 'collapse' | 'close'
+  rows?: (done: () => void) => ReactNode
 }) {
   const t = useT()
   return (
@@ -33,17 +34,19 @@ export function PanelActions({
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect()
-          openEntryMenu({ target: entryTargetOf(contentRef), leafId, x: box.left, y: box.bottom })
+          openEntryMenu({ target: entryTargetOf(contentRef), x: box.left, y: box.bottom, rows })
         }}
       />
-      <IconButton
-        icon={hideLook === 'collapse' ? Minus : X}
-        size="xs"
-        label={t(hideLook === 'collapse' ? 'place.hide' : 'common.close')}
-        testId="panel-hide"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={hide}
-      />
+      {hide && (
+        <IconButton
+          icon={hideLook === 'collapse' ? Minus : X}
+          size="xs"
+          label={t(hideLook === 'collapse' ? 'place.hide' : 'common.close')}
+          testId="panel-hide"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={hide}
+        />
+      )}
     </>
   )
 }

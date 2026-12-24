@@ -53,8 +53,6 @@ interface StageStore extends StageState, StageSettings, PerSpaceState<T.StageFur
   showRefOnStage: (ref: ContentRef) => void
   rememberPlacement: (id: string, placement: OpenPlacement) => void
   shelfHasRoom: (side: ShelfSide) => boolean
-  setSidebarCollapsed: (collapsed: boolean) => void
-  setSidebarWidth: (width: number) => void
   summonRef: (ref: ContentRef, intent?: SummonIntent) => SummonWhere['kind'] | null
   closeItem: (id: string) => void
   closeStage: () => void
@@ -68,6 +66,8 @@ interface StageStore extends StageState, StageSettings, PerSpaceState<T.StageFur
   activateShelfTab: (side: ShelfSide, id: string) => void
   toggleShelfCollapsed: (side: ShelfSide) => void
   revealRegion: (region: RegionId) => void
+  closeShelf: (side: ShelfSide) => void
+  shelfToFloat: (side: ShelfSide) => void
   closeFloat: (id: string) => void
   setShelfThickness: (side: ShelfSide, thickness: number) => void
   setLocale: (l: Locale) => void
@@ -275,12 +275,6 @@ export const useStageStore = create<StageStore>()(
         announceRefusal({ reason: 'shelf-budget', side })
         return false
       },
-      setSidebarCollapsed: (collapsed) =>
-        set((s) => T.reclampShelves({ ...s, sidebar: { ...s.sidebar, collapsed, collapsedBy: undefined } }, viewport())),
-      setSidebarWidth: (width) =>
-        set((s) => ({
-          sidebar: { width: T.clampSidebarWidth(width, viewport(), s.shelves), collapsed: false },
-        })),
       summonItem: (id, intent = 'toggle') => {
         if (isItemFull(id)) {
           if (intent !== 'reveal') useWorkbenchStore.getState().exitFullIfOpen()
@@ -344,6 +338,8 @@ export const useStageStore = create<StageStore>()(
       toggleShelfCollapsed: (side) =>
         orchestrate(() => P.setShelfCollapsed(stagePlacementDeps, side, !get().shelves[side].collapsed)),
       revealRegion: (region) => orchestrate(() => P.revealRegionIn(stagePlacementDeps, region)),
+      closeShelf: (side) => orchestrate(() => P.closeShelf(stagePlacementDeps, side)),
+      shelfToFloat: (side) => orchestrate(() => P.placeShelfInFloat(stagePlacementDeps, side)),
       closeFloat: (id) => orchestrate(() => P.closeFloat(stagePlacementDeps, id)),
       setShelfThickness: (side, thickness) =>
         set((s) => T.setShelfThickness(s, side, thickness, viewport())),
@@ -358,7 +354,6 @@ export const useStageStore = create<StageStore>()(
         T.migrateStagePersisted(persisted, version, stashLegacyStageResidency),
       merge: (persisted, current) => {
         const merged = { ...current, ...(persisted as Partial<StageStore>) }
-        merged.sidebar = T.sidebarFrom(merged.sidebar)
         merged.byWorkspace = (merged.byWorkspace ?? {}) as StageStore['byWorkspace']
         Object.assign(merged, spreadSpace(merged.byWorkspace, STAGE_PER_SPACE))
         const vp = typeof window === 'undefined' ? null : viewport()
@@ -366,10 +361,6 @@ export const useStageStore = create<StageStore>()(
         return merged
       },
       partialize: (s) => ({
-        sidebar: {
-          width: s.sidebar.wantedWidth ?? s.sidebar.width,
-          collapsed: s.sidebar.collapsed && s.sidebar.collapsedBy === undefined,
-        },
         locale: s.locale,
         byWorkspace: stashSpace(s, s.byWorkspace, STAGE_PER_SPACE),
       }),

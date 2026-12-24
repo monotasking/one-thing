@@ -62,14 +62,14 @@ describe('有自己缺省住处的会话', () => {
   it('已经开着就切过去,不搬家', () => {
     useStageStore.getState().placeRef({ kind: 'session', key: THREAD }, LEFT)
     enter(THREAD)
-    expect(shown(LEFT)).toEqual([`session:${THREAD}`])
+    expect(shown(LEFT)).toEqual(['panel:sessions', `session:${THREAD}`])
     expect(shown(RIGHT)).toEqual([])
   })
 
   it('人把它搬去左架子之后,下一条也开在那里', () => {
     useStageStore.getState().placeRef({ kind: 'session', key: THREAD }, LEFT)
     enter(THREAD_2)
-    expect(shown(LEFT)).toEqual([`session:${THREAD_2}`])
+    expect(shown(LEFT)).toEqual(['panel:sessions', `session:${THREAD_2}`])
     expect(shown(RIGHT)).toEqual([])
   })
 

@@ -206,7 +206,7 @@ async function menuItem(page, key) {
 /** 那条竖线(`gate:sessions` ① 的量法,只量可见那张列表 + 导航行 + 檐上两格)。 */
 const measureLead = (page) =>
   page.evaluate(() => {
-    const shelf = document.querySelector('[data-testid="app-sidebar"]')
+    const shelf = document.querySelector('[data-shelf="left"]')
     if (!shelf) return { error: '左栏不在 DOM 里' }
     const clip = shelf.getBoundingClientRect()
     const round = (n) => Math.round(n * 10) / 10

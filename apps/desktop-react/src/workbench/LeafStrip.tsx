@@ -21,6 +21,7 @@ import s from './LeafStrip.module.css'
 interface LeafStripProps {
   header?: ReactNode
   lead?: ReactNode
+  shelf?: boolean
   panel?: boolean
   grab?: boolean
   tabs: readonly TabSpec[]
@@ -42,6 +43,7 @@ interface LeafStripProps {
 export function LeafStrip({
   header,
   lead,
+  shelf = false,
   panel = false,
   grab = false,
   tabs,
@@ -88,6 +90,7 @@ export function LeafStrip({
       data-testid={testId}
       data-single={tabs.length <= 1 || undefined}
       data-panel={panel || undefined}
+      data-shelf-strip={shelf || undefined}
       onPointerDown={onChromePointerDown}
       onContextMenu={onChromeContextMenu}
     >

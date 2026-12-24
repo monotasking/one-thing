@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import {
   Columns2,
   Ellipsis,
@@ -38,7 +39,7 @@ import type { ShelfSide } from '../stage/types'
 import type { PaneLeafNode } from './tree'
 import s from './LeafActions.module.css'
 
-export function LeafActions({ leaf, reach = true }: { leaf: PaneLeafNode; reach?: boolean }) {
+export function LeafActions({ leaf, reach = true, hostRows }: { leaf: PaneLeafNode; reach?: boolean; hostRows?: (done: () => void) => ReactNode }) {
   const t = useT()
   const allHidden = useWorkbenchStore((st) => st.hidden)
   const region = useWorkbenchStore((st) => regionOfLeafIn(st.regions, leaf.id))
@@ -312,6 +313,7 @@ export function LeafActions({ leaf, reach = true }: { leaf: PaneLeafNode; reach?
               </MenuItem>
             ))}
           </Submenu>
+          {hostRows?.(closeMenu)}
 
         </Menu>
       )}

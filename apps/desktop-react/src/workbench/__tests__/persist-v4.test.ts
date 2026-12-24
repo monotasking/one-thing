@@ -51,8 +51,8 @@ describe('v4:`files-root` → `dir`', () => {
    * 对应的那一句。今天是 6(「改动」面:`panel:diff` 从档案里丢掉,用例在
    * `persist-v6.test.ts`)。
    */
-  it('版本号与 migrate 里的级数同生共死(今天是 7)', () => {
-    expect(WORKBENCH_PERSIST_VERSION).toBe(7)
+  it('版本号与 migrate 里的级数同生共死(今天是 8)', () => {
+    expect(WORKBENCH_PERSIST_VERSION).toBe(8)
   })
 
   it('tab 与 hidden 两处都翻,**key 一个字不动**', () => {
@@ -64,13 +64,14 @@ describe('v4:`files-root` → `dir`', () => {
     expect(hiddenOf(next)[0]).toEqual({ ref: { kind: 'dir', key: '/y' }, at: 'edge:left' })
   })
 
-  it('**幂等**:翻过一遍的档案再翻一遍,交回的是**同一个对象**', () => {
+  it('**幂等**:翻过一遍的档案再翻一遍,摆的还是同样那几格', () => {
     const once = migrateWorkbenchPersisted(v3(), V3)
     const twice = migrateWorkbenchPersisted(once, V3)
-    expect(twice).toBe(once)
+    expect(centerTabs(twice)).toEqual(centerTabs(once))
+    expect(hiddenOf(twice)).toEqual(hiddenOf(once))
   })
 
-  it('已经是 v4 形的档案 → **引用恒等**(一格都不重建)', () => {
+  it('已经是 v4 形的档案,中央区一格不动', () => {
     const clean = {
       byWorkspace: {
         default: {
@@ -83,7 +84,7 @@ describe('v4:`files-root` → `dir`', () => {
         },
       },
     }
-    expect(migrateWorkbenchPersisted(clean, V3)).toBe(clean)
+    expect(centerTabs(migrateWorkbenchPersisted(clean, V3))).toBe(clean.byWorkspace.default.regions[CENTER_REGION].tabs)
   })
 
   it('已经是今天版本的档案根本不过这一遍(版本闸)', () => {

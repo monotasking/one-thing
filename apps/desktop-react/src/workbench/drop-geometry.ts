@@ -125,7 +125,7 @@ export function measureDropGeometry(): DropGeometry {
       }
     }
   }
-  return { window: dropAreaRect(), leaves, strips, nodrop, shelves, collapsed }
+  return { window: windowRect(), bottomInset: bottomShelfInset(), leaves, strips, nodrop, shelves, collapsed }
 }
 
 /**
@@ -164,7 +164,7 @@ export function stripBandOf(list: Element): Rect {
 }
 
 function stripRectOf(chrome: Element, list: Element): Rect {
-  const rect = rectOf(list)
+  const rect = rectOf(chrome.hasAttribute('data-shelf-strip') ? (list.parentElement ?? list) : list)
   const band = chrome.closest('[data-testid="topbar-tabs"]')
   if (!band) return rect
   const right = band.getBoundingClientRect().right
@@ -190,9 +190,13 @@ function rectOf(el: Element): Rect {
   return { left: box.left, top: box.top, width: box.width, height: box.height }
 }
 
-export function dropAreaRect(): Rect {
+export function bottomShelfInset(): number {
+  if (typeof document === 'undefined') return 0
+  const shelf = document.querySelector('[data-shelf="bottom"]:not([data-shelf-collapsed])')
+  return shelf ? rectOf(shelf).height : 0
+}
+
+export function windowRect(): Rect {
   if (typeof window === 'undefined') return { left: 0, top: 0, width: 0, height: 0 }
-  const area = document.querySelector('[data-drop-area]')
-  const rect = area ? rectOf(area) : null
-  return rect && rect.width > 0 ? rect : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+  return { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
 }

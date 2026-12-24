@@ -595,7 +595,9 @@
   flex: none;
   height: var(--tab-soft-h);
   border-radius: var(--tab-soft-r);
-  background: var(--st-hover);
+  box-sizing: border-box;
+  border: var(--bw-1) solid var(--accent-ring);
+  background: var(--accent-soft);
   transition: width var(--dur-neighbor) var(--ease);
   pointer-events: none;
 }

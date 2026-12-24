@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampFlightX } from '../SidebarToggle'
+import { clampFlightX } from '../shelf-toggle-flight'
 
 describe('鬼影的 x:只朝目标那一侧走', () => {
   it('收起(只许向左):目标先向右跳的那一帧原地不动', () => {

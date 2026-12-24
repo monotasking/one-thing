@@ -192,7 +192,7 @@ describe('树的角色与结构', () => {
   it('容器是 tree、有名字、是**唯一**那个 Tab 位;行谁都不可聚焦', () => {
     render(<ExposeView />)
     expect(tree().getAttribute('role')).toBe('tree')
-    expect(tree().getAttribute('aria-label')).toBe('左侧栏')
+    expect(tree().getAttribute('aria-label')).toBe('会话')
     expect(tree().tabIndex).toBe(0)
     const focusable = [...tree().querySelectorAll<HTMLElement>('[role="treeitem"]')].filter(
       (el) => el.tabIndex >= 0,

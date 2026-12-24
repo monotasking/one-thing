@@ -19,7 +19,9 @@ import {
   defaultFurnitureFieldInPersisted,
   foldRegionsInPersisted,
   rewriteRefsInPersisted,
+  seatRefInPersisted,
 } from './persist-migrate'
+import { SESSION_LIST_SEAT } from '../stage/panel-ref'
 import { CENTER_REGION } from './regions'
 import { popClosedTab, pushClosedTab } from './closed-tabs'
 import {
@@ -546,7 +548,10 @@ export interface WorkbenchState extends PerSpaceState<WorkbenchFurniture> {
 /** 出厂:一棵空的中央树。播种(`seed`)会把常驻那些摆进去。 */
 function factoryFurniture(): WorkbenchFurniture {
   return {
-    regions: { [CENTER_REGION]: T.makeLeaf(nextLeafId()) },
+    regions: {
+      [CENTER_REGION]: T.makeLeaf(nextLeafId()),
+      [SESSION_LIST_SEAT.region]: T.makeLeaf(nextLeafId(), [SESSION_LIST_SEAT.ref]),
+    },
     hidden: [],
     pairRatios: {},
     recentRoots: [],
@@ -1089,7 +1094,7 @@ export function fullStillStands(
   return regionOfRefIn(regions, refId(full.ref)) !== null
 }
 
-export const WORKBENCH_PERSIST_VERSION = 7
+export const WORKBENCH_PERSIST_VERSION = 8
 
 /**
  * **每一级串着跑**(v1 的档案要先翻名字、再折叶、再翻一次名字):按版本从低到高
@@ -1125,6 +1130,7 @@ export function migrateWorkbenchPersisted(persisted: unknown, version: number): 
   if (version < 5) out = defaultFurnitureFieldInPersisted(out, 'sessionCompanions', () => ({}))
   if (version < 6) out = rewriteRefsInPersisted(out, rewriteLegacyContentRef)
   if (version < 7) out = rewriteRefsInPersisted(out, rewriteLegacyContentRef)
+  if (version < 8) out = seatRefInPersisted(out, SESSION_LIST_SEAT.region, SESSION_LIST_SEAT.ref, nextLeafId)
   return out
 }
 

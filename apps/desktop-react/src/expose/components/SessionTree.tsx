@@ -413,7 +413,7 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
         tabIndex={0}
         onFocus={showRowOnKeyboardFocus}
         onBlur={hideRowOnBlur}
-        aria-label={t('sidebar.label')}
+        aria-label={t('item.sessions')}
         aria-activedescendant={activeId ? treeNodeDomId(activeId) : undefined}
         data-testid="expose-tree"
         onPointerOver={onTreePointerOver}

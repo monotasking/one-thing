@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { useSnapSide } from './snap-hint'
 import { useStageStore } from '../stage/store'
 import { edgeExtentAfterDrop } from '../workbench/drop-commit'
+import { bottomShelfInset } from '../workbench/drop-geometry'
 import type { ShelfSide } from '../stage/types'
 import s from './SnapHint.module.css'
 
@@ -19,7 +20,7 @@ export function SnapHint() {
   return (
     <div
       className={`${s.film} ${SIDE_CLASS[side]}`}
-      style={{ '--snap-film': `${extent}px` } as CSSProperties}
+      style={{ '--snap-film': `${extent}px`, '--snap-inset': `${bottomShelfInset()}px` } as CSSProperties}
       data-snap-hint={side}
       aria-hidden="true"
     />

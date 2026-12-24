@@ -54,7 +54,7 @@ import s from './DropOverlay.module.css'
 export function DropOverlay() {
   const drag = useDragState()
   if (!drag?.drop?.rect) return null
-  return <DropBand feedback={drag.drop} />
+  return <DropBand key={`${drag.drop.shape ?? 'film'}:${drag.drop.zone ?? ''}`} feedback={drag.drop} />
 }
 
 /**

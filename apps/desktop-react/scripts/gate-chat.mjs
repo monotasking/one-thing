@@ -273,7 +273,7 @@ async function main() {
     assert(probe.rpcOk === true, `连上了同一台 core(baseUrl=${probe.baseUrl})`)
 
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-shelf="left"]'))),
     )
     await openSidebar(page)
     await waitFor('总览画出那一行', () =>

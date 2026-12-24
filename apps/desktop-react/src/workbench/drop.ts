@@ -133,6 +133,7 @@ export interface StripBox {
 }
 
 export interface DropGeometry {
+  bottomInset?: number
   /** 窗口(视口)矩形。边带贴着它的四条边算。 */
   window: Rect
   /** 每一片叶,**按 DOM 序**(靠后 = 盖在上面)。 */
@@ -175,7 +176,7 @@ export type DropTarget =
   | { kind: 'split'; region: RegionId; leafId: string; side: SplitSide }
   /** 与这片叶的活动标签并排,放在这一侧。**拖拽不再产生**,只给菜单直接点名。 */
   | { kind: 'pair'; region: RegionId; leafId: string; side: 'left' | 'right' }
-  /** 在这片叶的标签条**末尾**开成一格新标签。**拖拽不再产生**,只给菜单直接点名。 */
+  /** 在这片叶的标签条**末尾**开成一格新标签。拖拽只在架子的正文里产生它。 */
   | { kind: 'open'; region: RegionId; leafId: string }
   /** 拖的就是这片叶的活动标签,松手 = 放回,空动作。 */
   | { kind: 'back' }
@@ -336,10 +337,29 @@ function leafTargetAt(
   // ⑥ 拖的是这片叶唯一那一格:整片叶都是放回。
   if (own && (strip?.tabs.length ?? 0) <= 1) return { kind: 'back' }
   // ⑤ 四边分屏带。
+  if (isShelfRegion(box.region)) return shelfTargetAt(pointer, box, strip, rules)
   const side = splitSideAt(pointer, box.rect)
   if (side) return { kind: 'split', region: box.region, leafId: box.leafId, side }
   // ⑥ 自己那片叶的中间 = 放回;别人那片叶的中间 = 浮窗区。
   return own ? { kind: 'back' } : { kind: 'float' }
+}
+
+function isShelfRegion(region: RegionId): boolean {
+  return region.startsWith('edge:')
+}
+
+export const SHELF_SPLIT_BAND = 0.2
+
+function shelfTargetAt(
+  pointer: { x: number; y: number },
+  box: LeafBox,
+  strip: StripBox | null,
+  rules: DropRules,
+): DropTarget {
+  const side = splitSideAt(pointer, box.rect, SHELF_SPLIT_BAND)
+  if (side) return { kind: 'split', region: box.region, leafId: box.leafId, side }
+  const already = strip?.tabs.some((tab) => tab.id === rules.dragged?.id) ?? false
+  return already ? { kind: 'back' } : { kind: 'open', region: box.region, leafId: box.leafId }
 }
 
 /**
@@ -347,7 +367,11 @@ function leafTargetAt(
  * 的那一侧 —— 距离按那一侧自己那条轴归一(宽的叶上 30% 是一大段,扁的叶上是一小段,
  * 按像素比会让扁叶永远只剩上下两条)。平手优先左右(竖切是主力形态,与架子那条同)。
  */
-export function splitSideAt(pointer: { x: number; y: number }, rect: Rect): SplitSide | null {
+export function splitSideAt(
+  pointer: { x: number; y: number },
+  rect: Rect,
+  depth: number = SPLIT_BAND,
+): SplitSide | null {
   if (rect.width <= 0 || rect.height <= 0) return null
   const fx = (pointer.x - rect.left) / rect.width
   const fy = (pointer.y - rect.top) / rect.height
@@ -360,7 +384,7 @@ export function splitSideAt(pointer: { x: number; y: number }, rect: Rect): Spli
   let best: SplitSide | null = null
   let bestDistance = Number.POSITIVE_INFINITY
   for (const [side, d] of candidates) {
-    if (d > SPLIT_BAND) continue
+    if (d > depth) continue
     if (d < bestDistance) {
       best = side
       bestDistance = d
@@ -488,6 +512,7 @@ function edgeSideIn(pointer: { x: number; y: number }, geometry: DropGeometry): 
     if (geometry.shelves.includes(side) && !folded) continue
     const band = edgeBandOf(side, win)
     if (band <= 0) continue
+    if (side !== 'bottom' && local.y > win.height - (geometry.bottomInset ?? 0)) continue
     const d = edgeDistance(side, local, win) / band
     if (d > 1) continue
     if (d < bestDistance) {
@@ -607,9 +632,10 @@ export function splitRectOf(rect: Rect, side: SplitSide): Rect {
  * 就与真正收东西的那条带不一样宽,而那种错只在真机上看得见。今天它由
  * `newShelfZoneOf` 给(判据与预示同一个数)。
  */
-export function edgeRectOf(win: Rect, side: ShelfSide, band: number): Rect {
-  if (side === 'left') return { ...win, width: band }
-  if (side === 'right') return { left: win.left + win.width - band, top: win.top, width: band, height: win.height }
+export function edgeRectOf(win: Rect, side: ShelfSide, band: number, bottomInset = 0): Rect {
+  const height = win.height - bottomInset
+  if (side === 'left') return { ...win, width: band, height }
+  if (side === 'right') return { left: win.left + win.width - band, top: win.top, width: band, height }
   return { left: win.left, top: win.top + win.height - band, width: win.width, height: band }
 }
 
@@ -625,7 +651,7 @@ export function targetRectOf(target: DropTarget, geometry: DropGeometry): Rect |
   if (target.kind === 'edge') {
     const folded = geometry.collapsed?.find((c) => c.side === target.side)
     const band = folded ? folded.thickness : newShelfZoneOf(target.side, geometry.window)
-    return edgeRectOf(geometry.window, target.side, band)
+    return edgeRectOf(geometry.window, target.side, band, geometry.bottomInset)
   }
   if (target.kind === 'split') {
     const rect = leafRectOf(target.leafId, target.region, geometry)

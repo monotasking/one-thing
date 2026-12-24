@@ -12,7 +12,6 @@ import type { MessageKey } from '../i18n'
 import type { TabStripChoreo } from '../ui/tab-reorder'
 import type { DropTarget } from './drop'
 import type { PaneLeafNode } from './tree'
-import { leafIndexOfDrop } from '../stage/entries'
 
 /**
  * **一格 tab 就是一个拖拽来源**(W3 裁定 6;W3-b 改甲「浏览器式」;W6-b 按设计
@@ -237,7 +236,7 @@ export function useTabDrag(leaf: PaneLeafNode): (id: string, e: ReactPointerEven
          * 编舞去 FLIP(它自己等一帧,判词在 `tabStripChoreo.settle` 上)。
          */
         const liveLeft = liveLeftOf(held.id)
-        reorderTab(leafRef.current.id, from, leafIndexOfDrop(leafRef.current, regionOfLeafIn(useWorkbenchStore.getState().regions, leafRef.current.id), next))
+        reorderTab(leafRef.current.id, from, next)
         if (liveLeft !== null) own.current?.settle(held.id, liveLeft)
         return true
       },

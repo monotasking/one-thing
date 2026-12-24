@@ -4,13 +4,16 @@ import { setDragPresentation, setDropFeedback, useDragSource } from '../ui/drag'
 import { useT } from '../i18n'
 import { announce } from '../ui/a11y/live-region'
 import { useLiveTitleStore } from '../stage/live-title'
-import { defaultFloatRect, floatRectForGrab, FALLBACK_VIEWPORT } from '../stage/transitions'
+import { canNailShelf, defaultFloatRect, floatRectForGrab, FALLBACK_VIEWPORT } from '../stage/transitions'
+import { useStageStore } from '../stage/store'
 import { dropRef } from './drop-commit'
 import { stickyDropTargetAt, targetRectOf } from './drop'
 import { measureDropGeometry } from './drop-geometry'
 import { tabStripChoreo } from '../ui/tab-reorder'
 import { contentKindOf, parseRefId, partsOfContent, refId } from './kinds'
 import { edgeRegion, floatRegion } from './regions'
+import { itemNameKeyOf } from '../stage/entries'
+import { sideOfRegion } from '../stage/placement'
 import { useWorkbenchStore } from './store'
 import type { DragBandState, DragGhostSpec, DragRect } from '../ui/drag'
 import type { TabStripChoreo } from '../ui/tab-reorder'
@@ -141,6 +144,7 @@ export interface ContentDragSpec {
 }
 
 interface DragHeld {
+  tabWidth: number | null
   ref: ContentRef
   geometry: DropGeometry
   /**
@@ -215,6 +219,7 @@ export function useContentDrag(spec: ContentDragSpec): (e: ReactPointerEvent<Ele
       if (!ref) return null
       const geometry = measureDropGeometry()
       const held: DragHeld = {
+        tabWidth: source.matches('[role="tab"]') ? source.getBoundingClientRect().width : null,
         ref,
         geometry,
         rules: rulesFor(ref, specRef.current.rules, geometry, source),
@@ -232,7 +237,7 @@ export function useContentDrag(spec: ContentDragSpec): (e: ReactPointerEvent<Ele
       }
       window.addEventListener('resize', onResize)
       held.cleanup = () => window.removeEventListener('resize', onResize)
-      return { payload: held, ghost: specRef.current.ghost?.(ref) ?? ghostOf(ref) }
+      return { payload: held, ghost: specRef.current.ghost?.(ref) ?? ghostOf(ref, t) }
     },
     [t],
   )
@@ -476,7 +481,7 @@ function paintStrip(held: DragHeld, target: DropTarget): void {
     held.strip = { leafId: target.leafId, list, choreo: tabStripChoreo(list), gap: null }
   }
   const sample = list.querySelector<HTMLElement>('[data-tab-id]')
-  const width = sample?.getBoundingClientRect().width ?? 0
+  const width = held.tabWidth ?? sample?.getBoundingClientRect().width ?? 0
   held.strip.choreo.gapAt(target.at, width)
   held.strip.gap = { at: target.at, width }
 }
@@ -536,10 +541,12 @@ function rulesFor(
      */
     excludeLeaves: leavesOfSourceFloat(source, geometry),
   }
-  if (!allowed) return base
   return {
     ...base,
-    accepts: (target) => rules?.accepts?.(target) ?? regionRefusal(target, allowed, geometry),
+    accepts: (target) =>
+      rules?.accepts?.(target)
+      ?? (allowed ? regionRefusal(target, allowed, geometry) : null)
+      ?? narrowRefusal(target),
   }
 }
 
@@ -596,6 +603,12 @@ const leafRegionIn = (geometry: DropGeometry) => (leafId: string): RegionId | nu
  * 「松手了,没反应,也没人说为什么」—— 裁定 8 要杀的就是这个。
  * 叶的区域从起拖时量好的那份几何里查(`leaves` 每一格都自带 `region`)。
  */
+function narrowRefusal(target: DropTarget): MessageKey | null {
+  if (target.kind !== 'edge') return null
+  const viewport = { w: window.innerWidth, h: window.innerHeight }
+  return canNailShelf(useStageStore.getState(), target.side, viewport) ? null : 'drag.refuseNarrow'
+}
+
 export function regionOfTarget(
   target: DropTarget,
   leafRegion: (leafId: string) => RegionId | null,
@@ -613,9 +626,10 @@ export function regionOfTarget(
 }
 
 /** 浮影的缺省:名字与图标都问种类表(拖拽因此不认识任何一种内容)。 */
-function ghostOf(ref: ContentRef): DragGhostSpec {
+function ghostOf(ref: ContentRef, t: (key: MessageKey) => string): DragGhostSpec {
   const kind = contentKindOf(ref.kind)
-  return { label: kind?.title(ref).text ?? ref.key, icon: kind?.icon(ref) }
+  const itemName = itemNameKeyOf(ref)
+  return { label: itemName ? t(itemName) : (kind?.title(ref).text ?? ref.key), icon: kind?.icon(ref) }
 }
 
 /**
@@ -661,7 +675,7 @@ function feedbackOf(
     if (strip?.header) {
       return { rect: strip.rect, tone: 'accept' as const, shape: 'film' as const, hint: t('drag.hint.strip', { at: target.at + 1 }) }
     }
-    return { rect: null, tone: 'accept' as const, hint: t('drag.hint.strip', { at: target.at + 1 }) }
+    return { rect: null, tone: 'accept' as const, hint: stripHint(strip?.region ?? null, target.at + 1, t) }
   }
   if (target.kind === 'float') {
     const viewport =
@@ -685,17 +699,36 @@ function feedbackOf(
   }
   const rect = targetRectOf(target, geometry)
   if (target.kind === 'edge') {
-    return { rect, tone: 'accept' as const, hint: t(EDGE_HINT[target.side]), shape: 'film' as const }
+    const folded = geometry.collapsed?.some((shelf) => shelf.side === target.side) ?? false
+    const hint = folded ? t('drag.hint.into', { name: t(SHELF_NAME[target.side]) }) : t(EDGE_HINT[target.side])
+    return { rect, tone: 'accept' as const, hint, shape: 'film' as const, zone: `edge:${target.side}` }
   }
   if (target.kind === 'split') {
-    return { rect, tone: 'accept' as const, hint: t(SPLIT_HINT[target.side]), shape: 'slab' as const }
+    return { rect, tone: 'accept' as const, hint: t(SPLIT_HINT[target.side]), shape: 'slab' as const, zone: `split:${target.leafId}:${target.side}` }
   }
   if (target.kind === 'pair') {
     const strip = geometry.strips?.find((row) => row.leafId === target.leafId)
     const host = strip && strip.activeAt >= 0 ? (strip.tabs[strip.activeAt] ?? null) : null
     return { rect, tone: 'accept' as const, hint: pairHint(host, target.side, t), shape: 'slab' as const }
   }
-  return { rect, tone: 'accept' as const, hint: t('drag.hint.open'), shape: 'slab' as const }
+  const side = sideOfRegion(target.region)
+  const hint = side ? t('drag.hint.into', { name: t(SHELF_NAME[side]) }) : t('drag.hint.open')
+  return { rect, tone: 'accept' as const, hint, shape: 'slab' as const, zone: `open:${target.leafId}` }
+}
+
+function stripHint(
+  region: RegionId | null,
+  at: number,
+  t: (key: MessageKey, vars?: Record<string, string | number>) => string,
+): string {
+  const side = region ? sideOfRegion(region) : null
+  return side ? t('drag.hint.intoAt', { name: t(SHELF_NAME[side]), at }) : t('drag.hint.strip', { at })
+}
+
+const SHELF_NAME: Readonly<Record<ShelfSide, MessageKey>> = {
+  left: 'shelf.labelLeft',
+  right: 'shelf.labelRight',
+  bottom: 'shelf.labelBottom',
 }
 
 /** 一格标签的名字 —— 提示行要说「与**谁**二合一」,而名字只有活的那一份算数。 */

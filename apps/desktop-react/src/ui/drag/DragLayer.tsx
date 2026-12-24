@@ -51,6 +51,7 @@ export function DragLayer() {
    * 「视口有多宽」这件事的**结论**(容器查询问的是容器,而这一层是 fixed 的
    * 零身量点)。`GHOST_FLIP_PX` 与 `--drag-flip-edge` 由单测钉成相等。
    */
+  const lift = typeof window !== 'undefined' && drag.pointer.y > window.innerHeight - GHOST_LIFT_PX
   const flip = typeof window !== 'undefined' && drag.pointer.x > window.innerWidth - GHOST_FLIP_PX
   const x = landing ? landing.left + landing.width / 2 : drag.pointer.x
   const y = landing ? landing.top + landing.height / 2 : drag.pointer.y
@@ -66,6 +67,7 @@ export function DragLayer() {
         hint={landing ? undefined : drag.drop?.hint}
         refused={refused}
         flip={flip && !landing}
+        lift={lift && !landing}
         landing={Boolean(landing)}
       />
     </div>
@@ -76,4 +78,5 @@ export function DragLayer() {
  * 浮影靠视口右缘多近开始翻面(`--drag-flip-edge` 的判据镜像)。
  * 它必须在 JS 这一头有一份:翻面是一格**属性**,而属性只有 JS 写得动。
  */
-export const GHOST_FLIP_PX = 260
+export const GHOST_FLIP_PX = 300
+const GHOST_LIFT_PX = 64

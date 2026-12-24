@@ -180,7 +180,7 @@ async function main() {
     await press(page, 'automation-run-now')
     await settled(mine, 2)
     const runs = await until('两条运行时间线', () => page.evaluate((what) => {
-      const pane = document.querySelector('[data-pane-on]')
+      const pane = document.querySelector('[data-pane-on]:has([data-testid="composer-input"])')
       const seams = pane.querySelectorAll('[data-testid="automation-run"]').length
       const bubbles = [...pane.querySelectorAll('[data-role="user"]')].filter((el) => el.textContent.includes(what)).length
       return seams === 2 ? { seams, bubbles } : null

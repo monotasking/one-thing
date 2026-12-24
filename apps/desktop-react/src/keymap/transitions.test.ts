@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { STAGE_ITEMS } from '../stage/items'
-import { SIDEBAR_COMMAND_ID } from './sidebar-command'
 import {
   KEYMAP_COMMANDS,
   KEYMAP_PERSIST_VERSION,
@@ -42,9 +41,9 @@ const CMD_P: Combo = { meta: true, key: 'p' }
 const CMD_SHIFT_F: Combo = { meta: true, shift: true, key: 'f' }
 
 describe('命令表', () => {
-  it('左栏一条 toggle,其后每个入口恰有一条', () => {
+  it('每个入口恰有一条 toggle', () => {
     const toggles = KEYMAP_COMMANDS.filter((c) => c.id.startsWith('toggle:')).map((c) => c.id)
-    expect(toggles).toEqual([SIDEBAR_COMMAND_ID, ...STAGE_ITEMS.map((i) => toggleCommandId(i.id))])
+    expect(toggles).toEqual(STAGE_ITEMS.map((i) => toggleCommandId(i.id)))
   })
 
   it('出厂绑这四十条,别的一律未绑定;次序即注册表次序', () => {
@@ -63,7 +62,7 @@ describe('命令表', () => {
      */
     expect(bound).toEqual([
       // 瓦那一族按 `STAGE_ITEMS` 的声明序:终端(目录 / 改动之后)排在检索之前。
-      SIDEBAR_COMMAND_ID,
+      'toggle:sessions',
       'toggle:terminal',
       'toggle:settings',
       'toggle:search',
@@ -143,7 +142,7 @@ describe('命令表', () => {
       { meta: true, shift: true, key: '[' },
       { offHand: true, shift: true, key: 'tab' },
     ])
-    expect(findCommand(SIDEBAR_COMMAND_ID)?.defaultCombos).toEqual([
+    expect(findCommand('toggle:sessions')?.defaultCombos).toEqual([
       { meta: true, key: 'e' },
     ])
     // **一条命令两个出厂键**(K0):文件树的详情是 ⌘I 与 ⌘↵。
@@ -260,7 +259,7 @@ describe('注册表读写', () => {
       lookupCommands(initialKeymapState, press('f', { metaKey: true, shiftKey: true }), 'mac'),
     ).toEqual(['toggle:search'])
     expect(lookupCommands(initialKeymapState, press('e', { metaKey: true }), 'mac')).toEqual([
-      SIDEBAR_COMMAND_ID,
+      'toggle:sessions',
     ])
     expect(lookupCommands(initialKeymapState, press('p'), 'mac')).toEqual([])
     const rebound: KeymapState = { overrides: { 'toggle:search': [{ meta: true, key: 'k' }] } }
@@ -349,7 +348,7 @@ describe('persist', () => {
   it('v2:老档案里 expose.toggle 上的覆盖改挂到会话总览那条 toggle 上', () => {
     const archived = { overrides: { 'expose.toggle': { meta: true, key: 'j' } } }
     expect(migrateKeymapPersisted(archived, 1)).toEqual({
-      overrides: { [SIDEBAR_COMMAND_ID]: [{ meta: true, key: 'j' }] },
+      overrides: { 'toggle:sessions': [{ meta: true, key: 'j' }] },
       ...V5,
     })
   })
@@ -359,7 +358,7 @@ describe('persist', () => {
     expect(migrateKeymapPersisted(archived, 1)).toEqual({
       overrides: {
         'toggle:files': [{ meta: true, key: 'f' }],
-        [SIDEBAR_COMMAND_ID]: null,
+        'toggle:sessions': null,
       },
       ...V5,
     })

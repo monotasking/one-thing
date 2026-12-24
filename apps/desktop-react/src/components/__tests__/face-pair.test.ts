@@ -36,7 +36,7 @@ describe('脸与檐配对', () => {
       }
     }
     expect(offenders).toEqual([])
-    expect(pairs).toBe(6)
+    expect(pairs).toBe(5)
   })
 
   it('--code-face 不在根上声明:缺省落在读它的地方', () => {

@@ -16,16 +16,29 @@
 }
 
 .sideLeft {
+  --surface-shelf: var(--surface-sidebar);
   grid-area: shelfLeft;
+  align-items: flex-end;
   border-right-width: 1px;
 }
 
 .sideRight {
   grid-area: shelfRight;
+  align-items: flex-start;
   border-left-width: 1px;
 }
 
+.sideRight [data-shelf-strip] {
+  -webkit-app-region: drag;
+}
+
+.sideRight [data-shelf-strip] button {
+  -webkit-app-region: no-drag;
+}
+
 .sideBottom {
+  --shelf-strip-h: var(--shelf-strip-bottom-h);
+  --tab-soft-h: var(--shelf-tab-bottom-h);
   width: 100%;
   min-height: var(--shelf-min);
   transition:
@@ -80,6 +93,29 @@
 .sideRight .handle { left: 0; }
 .sideLeft .handle { right: 0; }
 .sideBottom .handle { top: 0; }
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+  height: var(--topbar-h);
+  padding-inline: var(--topbar-lead) var(--sp-3);
+  -webkit-app-region: drag;
+  --icon-btn-xs: var(--chrome-icon-btn);
+  --icon-btn-glyph-xs: var(--chrome-icon-glyph);
+  --icon-btn-ink: var(--chrome-icon-ink);
+}
+
+.head button {
+  -webkit-app-region: no-drag;
+}
+
+.sideBottom .body {
+  flex: none;
+  width: 100%;
+}
 
 .body {
   flex: 1;

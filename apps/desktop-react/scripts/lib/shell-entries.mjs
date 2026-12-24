@@ -11,23 +11,23 @@ async function until(page, read, arg, timeoutMs = 10_000) {
 }
 
 const sidebarShown = () => {
-  const el = document.querySelector('[data-testid="app-sidebar"]')
-  return Boolean(el && !el.hasAttribute('data-collapsed') && el.getBoundingClientRect().width > 100)
+  const el = document.querySelector('[data-shelf="left"]')
+  return Boolean(el && !el.hasAttribute('data-shelf-collapsed') && el.getBoundingClientRect().width > 100)
 }
 
-const pressToggle = (place) => document.querySelector(`[data-sidebar-toggle="${place}"]`)?.click()
+const pressToggle = (host) => document.querySelector(`[data-testid="${host}"] [data-shelf-toggle="left"]`)?.click()
 
 export async function openSidebar(page) {
-  if (await page.evaluate(sidebarShown)) return
-  await page.evaluate(pressToggle, 'topbar')
-  if (!(await until(page, sidebarShown))) throw new Error('左侧栏没有摊开')
+  if (!(await page.evaluate(sidebarShown))) await page.evaluate(pressToggle, 'topbar')
+  if (!(await until(page, sidebarShown))) throw new Error('左架子没有摊开')
+  await page.evaluate(() => document.querySelector('[data-shelf="left"] [data-tab-id="panel:sessions"][aria-selected="false"]')?.click())
 }
 
 export async function closeSidebar(page) {
   if (!(await page.evaluate(sidebarShown))) return
-  await page.evaluate(pressToggle, 'sidebar')
-  const gone = () => (document.querySelector('[data-testid="app-sidebar"]')?.getBoundingClientRect().width ?? 0) < 1
-  if (!(await until(page, gone))) throw new Error('左侧栏没有收起')
+  await page.evaluate(pressToggle, 'left-shelf-head')
+  const gone = () => (document.querySelector('[data-shelf="left"]')?.getBoundingClientRect().width ?? 0) < 1
+  if (!(await until(page, gone))) throw new Error('左架子没有收起')
 }
 
 const press = (testId) => {
@@ -41,7 +41,7 @@ const shown = (testId) => Boolean(document.querySelector(`[data-testid="${testId
 
 export async function openApps(page) {
   await openSidebar(page)
-  if (!(await page.evaluate(shown, 'entry-apps')) && !(await until(page, press, 'entry-workspace'))) throw new Error('左侧栏底部没有工作区那一行')
+  if (!(await page.evaluate(shown, 'entry-apps')) && !(await until(page, press, 'entry-workspace'))) throw new Error('左架子底部没有工作区那一行')
   if (!(await until(page, press, 'entry-apps'))) throw new Error('工作区菜单里没有「所有应用」')
 }
 
@@ -76,6 +76,11 @@ export async function placeEntry(page, id, key) {
 export async function hidePanel(page, testId) {
   const press = (id) => {
     let host = document.querySelector(`[data-testid="${id}"]`)?.parentElement ?? null
+    const leftToggle = host?.closest('[data-shelf="left"]')?.querySelector('[data-shelf-toggle="left"]')
+    if (leftToggle) {
+      leftToggle.click()
+      return true
+    }
     while (host && !host.querySelector('[data-testid="panel-hide"]')) host = host.parentElement
     const hide = host?.querySelector('[data-testid="panel-hide"]')
     if (!hide) return false

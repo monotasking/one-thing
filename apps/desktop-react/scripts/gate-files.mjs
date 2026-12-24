@@ -311,7 +311,7 @@ async function main() {
     // 「当前会话」是 expose store 的事实(根目录判据的第一半),所以这里**点进去**,
     // 不去改 store —— 门要走用户真正走的那条路。
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-shelf="left"]'))),
     )
     await openSidebar(page)
     await waitFor('总览画出那一行', () =>
@@ -950,7 +950,7 @@ async function main() {
     })
     await page.reload()
     await waitFor('重载之后壳回来了', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-shelf="left"]'))),
     )
     /*
      * 重载把「当前会话」清了(它不跨启动持久化 —— 判词在 expose 那一槽的

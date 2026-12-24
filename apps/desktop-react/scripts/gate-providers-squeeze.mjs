@@ -627,7 +627,7 @@ async function effectiveOverrideStep(page, record, failures) {
   if (!sessionId) throw new Error('[11] sessions.create 没给出会话 id')
   await rpc(record, 'sessions', 'updateModel', { sessionId, provider: PROVIDER, model: MANUAL })
   await waitFor('Dock 上的「会话总览」瓦就位', () =>
-    page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
+    page.evaluate(() => Boolean(document.querySelector('[data-shelf="left"]'))),
   )
   await openSidebar(page)
   await waitFor('总览画出这一条会话', () =>

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { create } from 'zustand'
 import type { ContentRef } from '../../workbench/kinds'
 
@@ -7,9 +8,9 @@ export type EntryMenuTarget =
 
 export interface EntryMenuState {
   readonly target: EntryMenuTarget
-  readonly leafId?: string
   readonly x: number
   readonly y: number
+  readonly rows?: (done: () => void) => ReactNode
 }
 
 export const useEntryMenu = create<{ open: EntryMenuState | null }>(() => ({ open: null }))

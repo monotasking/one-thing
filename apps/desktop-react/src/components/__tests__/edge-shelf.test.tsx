@@ -28,7 +28,7 @@ const pointerAt = (type: string, x = 0, y = 0) =>
 const NAME: Record<ShelfSide, string> = {
   left: '左架子',
   right: '右架子',
-  bottom: '底架',
+  bottom: '下架子',
 }
 
 function setViewport(w: number, h: number) {
@@ -54,6 +54,7 @@ describe('四边架子', () => {
     setViewport(1024, 768)
     render(<AppShell />)
     openOnEdge('files', 'left')
+    act(() => useStageStore.getState().setShelfThickness('left', 400))
     openOnEdge('diff', 'right')
     expect(screen.getByRole('complementary', { name: NAME.left })).toBeTruthy()
     expect(screen.queryByRole('complementary', { name: NAME.right })).toBeNull()
@@ -62,25 +63,39 @@ describe('四边架子', () => {
 
   it('空架子不渲染 —— 也就不占一丝布局', () => {
     render(<AppShell />)
-    expect(document.querySelector('[data-shelf]')).toBeNull()
-    openOnEdge('files', 'bottom')
     expect(document.querySelectorAll('[data-shelf]')).toHaveLength(1)
+    openOnEdge('files', 'bottom')
+    expect(document.querySelectorAll('[data-shelf]')).toHaveLength(2)
     expect(screen.getByRole('complementary', { name: NAME.bottom })).toBeTruthy()
   })
 })
 
-describe('面板檐', () => {
+describe('架子的标签条', () => {
   const shelfOf = (side: ShelfSide) => screen.getByRole('complementary', { name: NAME[side] })
+  const chromeOf = (side: ShelfSide) => shelfOf(side).querySelector('[data-shelf-strip]') as HTMLElement
   const hide = (side: ShelfSide) => fireEvent.click(within(shelfOf(side)).getByTestId('panel-hide'))
 
-  it.each(['left', 'right', 'bottom'] as const)('%s:檐上只有名字、更多、收起', (side) => {
+  it.each(['right', 'bottom'] as const)('%s:一格也是标签,右边是更多与收起', (side) => {
     setViewport(1600, 1100)
     render(<AppShell />)
     openOnEdge('files', side)
-    const chrome = shelfOf(side).querySelector('[data-pane-chrome]') as HTMLElement
-    expect(within(chrome).getByText('目录')).toBeTruthy()
-    expect(within(chrome).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['更多', '收起'])
-    expect(within(chrome).queryAllByRole('tab')).toHaveLength(0)
+    expect(within(chromeOf(side)).getAllByRole('tab').map((tab) => tab.getAttribute('aria-label') ?? tab.textContent)).toEqual(['目录'])
+    expect(within(chromeOf(side)).getByTestId('panel-more')).toBeTruthy()
+    expect(within(chromeOf(side)).getByTestId('panel-hide')).toBeTruthy()
+  })
+
+  it('左架子:会话列表与后开的并排,点标签切换;收起钮在上面那一行,条上没有第二颗', () => {
+    setViewport(1600, 1100)
+    render(<AppShell />)
+    openOnEdge('files', 'left')
+    const tabs = within(chromeOf('left')).getAllByRole('tab')
+    expect(tabs).toHaveLength(2)
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(tabs[0])
+    expect(useStageStore.getState().shelves.left.activeId).toBe('sessions')
+    expect(within(shelfOf('left')).queryByTestId('panel-hide')).toBeNull()
+    fireEvent.click(within(screen.getByTestId('left-shelf-head')).getByRole('button', { name: '收起左架子' }))
+    expect(useStageStore.getState().shelves.left.collapsed).toBe(true)
   })
 
   it('收起:整条让出来不占宽,内容还挂着但 inert;再展开是同一个节点', () => {
@@ -100,14 +115,38 @@ describe('面板檐', () => {
   it('「更多」里选一个打开位置,立刻搬过去', () => {
     setViewport(1600, 1100)
     render(<AppShell />)
-    openOnEdge('files', 'left')
-    fireEvent.click(within(shelfOf('left')).getByTestId('panel-more'))
+    openOnEdge('files', 'bottom')
+    fireEvent.click(within(shelfOf('bottom')).getByTestId('panel-more'))
     const menu = screen.getByRole('menu')
-    expect(within(menu).getAllByRole('menuitemradio').map((row) => row.textContent)).toEqual(['左架子', '右架子', '底架', '中间', '浮窗', '弹窗', '全屏'])
-    expect(within(menu).getByTestId('place-edge:left').getAttribute('aria-checked')).toBe('true')
+    expect(within(menu).getAllByRole('menuitemradio').map((row) => row.textContent)).toEqual(['左架子', '右架子', '下架子', '中间', '浮窗', '弹窗', '全屏'])
+    expect(within(menu).getByTestId('place-edge:bottom').getAttribute('aria-checked')).toBe('true')
     fireEvent.click(within(menu).getByTestId('place-edge:right'))
     expect(useStageStore.getState().placements.files).toEqual({ kind: 'edge', side: 'right' })
     expect(useStageStore.getState().memory.files).toMatchObject({ kind: 'edge', side: 'right' })
+  })
+
+  it('「更多」里关掉整栏', () => {
+    setViewport(1600, 1100)
+    render(<AppShell />)
+    openOnEdge('files', 'right')
+    openOnEdge('diff', 'right')
+    fireEvent.click(within(shelfOf('right')).getByTestId('panel-more'))
+    fireEvent.click(screen.getByTestId('shelf-close-all'))
+    expect(useWorkbenchStore.getState().regions['edge:right']).toBeUndefined()
+  })
+
+  it('「更多」里把整栏弹成浮窗:几格一起走,露脸的还是那一格', () => {
+    setViewport(1600, 1100)
+    render(<AppShell />)
+    openOnEdge('files', 'right')
+    openOnEdge('diff', 'right')
+    fireEvent.click(within(shelfOf('right')).getByTestId('panel-more'))
+    fireEvent.click(screen.getByTestId('shelf-pop-out'))
+    const { regions } = useWorkbenchStore.getState()
+    expect(regions['edge:right']).toBeUndefined()
+    const float = Object.entries(regions).find(([region]) => region.startsWith('float:'))?.[1]
+    expect(float?.kind === 'leaf' && float.tabs.map((tab) => tab.key)).toEqual(['files', 'diff'])
+    expect(float?.kind === 'leaf' && float.active).toBe(1)
   })
 
   it('「更多」里的关闭真的收掉这一项', async () => {
@@ -144,10 +183,10 @@ describe('同组 tab 是 keep-alive 的', () => {
     for (const id of ['files', 'terminal']) {
       expect(layer(id)!.getAttribute('data-focus-scope')).toBe('leaf')
     }
-    const shelves = focusTree.dump().nodes.filter((n) => n.scope === 'shelf-layer')
+    const shelves = focusTree.dump().nodes.filter((n) => n.scope === 'shelf-layer' && n.owner !== 'sessions')
     expect(shelves.length).toBe(1)
     expect(shelves[0].owner).toBe('terminal')
-    const tabs = focusTree.dump().nodes.filter((n) => n.scope === 'leaf' && n.owner?.startsWith('panel:'))
+    const tabs = focusTree.dump().nodes.filter((n) => n.scope === 'leaf' && n.owner?.startsWith('panel:') && n.owner !== 'panel:sessions')
     expect(tabs.length).toBe(2)
     expect(tabs.filter((n) => n.inert).length).toBe(1)
     expect(tabs.filter((n) => !n.inert).length).toBe(1)

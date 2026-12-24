@@ -92,7 +92,8 @@ describe('v8 → v9:摘那一头', () => {
     expect('placements' in space).toBe(false)
     const shelves = space.shelves as Record<ShelfSide, Record<string, unknown>>
     expect(shelves.right).toEqual({ thickness: 420, collapsed: false })
-    expect(out.sidebar).toEqual({ width: 360, collapsed: true })
+    expect(shelves.left).toEqual({ thickness: 360, collapsed: true })
+    expect('sidebar' in out).toBe(false)
     // 几何那一半一个字不动:浮窗矩形、置顶序、位置记忆都还在 stage 的档案里。
     expect(space.floats).toEqual({ notifications: { x: 40, y: 60, w: 880, h: 520 } })
     expect(space.floatOrder).toEqual(['notifications'])

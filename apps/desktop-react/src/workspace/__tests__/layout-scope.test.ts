@@ -106,7 +106,7 @@ describe('六个面一起换装', () => {
     useWorkspaceStore.getState().switchTo('ws-work')
     const inB = readFurniture()
     expect(inB.shelfTabs).toEqual([])
-    expect(inB.placements).toEqual({})
+    expect(inB.placements).toEqual({ sessions: { kind: 'edge', side: 'left' } })
     expect(inB.floatIds).toEqual([])
     expect(inB.floatOrder).toEqual([])
     expect(inB.memoryIds).toEqual([])

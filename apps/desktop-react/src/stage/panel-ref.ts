@@ -1,4 +1,5 @@
 import type { ContentRef } from '../workbench/kinds'
+import type { RegionId } from '../workbench/regions'
 
 /**
  * **Dock 上那些瓦在拼贴台里的名字**(W4,设计 `apps/desktop-react/docs/workbench-2026-09.md` §1.1)。
@@ -27,4 +28,9 @@ export const panelRef = (id: string): ContentRef => ({ kind: PANEL_KIND, key: id
 /** 反过来:这一格 tab 装的是不是一块瓦?是就给出瓦 id,不是就是 null。 */
 export function panelIdOf(ref: ContentRef): string | null {
   return ref.kind === PANEL_KIND ? ref.key : null
+}
+
+export const SESSION_LIST_SEAT: { region: RegionId; ref: ContentRef } = {
+  region: 'edge:left',
+  ref: panelRef('sessions'),
 }

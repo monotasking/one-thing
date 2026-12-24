@@ -1156,7 +1156,7 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
   it('拖杆落定走同一把尺:对边占着 400 时,右边拖到底也只到预算那一格', () => {
     const st: StageState = { ...initialStageState, shelves: shelvesOf({ left: { thickness: 400 }, right: { thickness: 300 } }) }
     const next = setShelfThickness(st, 'right', 5000, { w: 1600, h: 1000 })
-    expect(next.shelves.right.thickness).toBe(1600 - 256 - CENTER_MIN_W - 400)
+    expect(next.shelves.right.thickness).toBe(1600 - CENTER_MIN_W - 400)
     // 左边一个字没动。
     expect(next.shelves.left.thickness).toBe(400)
   })
@@ -1167,12 +1167,12 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
       shelves: shelvesOf({ left: { thickness: 400 }, right: { thickness: 400 } }),
       shelfNailOrder: ['left', 'right'],
     }
-    const next = reclampShelves(st, { w: 1376, h: 800 })
+    const next = reclampShelves(st, { w: 1120, h: 800 })
     // 后钉的那条先让:right 先被钳到 1200 − 480 − 400 = 320。
     expect(next.shelves.right.thickness).toBe(320)
     expect(next.shelves.left.thickness).toBe(400)
     // 中央区确实还站得住。
-    expect(1376 - 256 - next.shelves.left.thickness - next.shelves.right.thickness)
+    expect(1120 - next.shelves.left.thickness - next.shelves.right.thickness)
       .toBeGreaterThanOrEqual(CENTER_MIN_W)
   })
 
@@ -1182,7 +1182,7 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
       shelves: shelvesOf({ left: { thickness: 400 }, right: { thickness: 400 } }),
       shelfNailOrder: ['right', 'left'],
     }
-    const next = reclampShelves(base9, { w: 1376, h: 800 })
+    const next = reclampShelves(base9, { w: 1120, h: 800 })
     // 反证:把 `nailRank` 的排序方向翻过来 → 这两条读数对调,先摆好的那条被人挤。
     expect(next.shelves.left.thickness).toBe(320)
     expect(next.shelves.right.thickness).toBe(400)
@@ -1200,18 +1200,18 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
   it('空着的边不参与;收着的不占地,但它自己的厚度照样钳(展开即穿帮的唯一守处)', () => {
     const st: StageState = {
       ...initialStageState,
-      shelves: shelvesOf({ left: { collapsed: true, thickness: 400 }, right: { thickness: 900 }, bottom: { empty: true } }),
+      shelves: shelvesOf({ left: { collapsed: true, thickness: 400 }, right: { thickness: 700 }, bottom: { empty: true } }),
       shelfNailOrder: ['left', 'right'],
     }
-    const next = reclampShelves(st, { w: 1800, h: 900 })
+    const next = reclampShelves(st, { w: 1344, h: 900 })
     // 右边算预算时左边只占一条细梁:min(1600×0.55 = 880, 1600 − 480 − 12 = 1108) → 880。
-    expect(next.shelves.right.thickness).toBe(900)
+    expect(next.shelves.right.thickness).toBe(700)
     // 左边收着,可它的厚度按「展开之后还站得住」钳:1600 − 480 − 880 = 240。
     expect(next.shelves.left.thickness).toBe(244)
     // 空着那条一个字没动 —— 它不在场,谈不上钳。
     expect(next.shelves.bottom.thickness).toBe(SHELF_DEFAULT_THICKNESS.bottom)
     // 这一条才是上面那句话的意思:此刻把左边展开,中央区仍旧 ≥ 480。
-    expect(1800 - 256 - next.shelves.left.thickness - next.shelves.right.thickness).toBe(CENTER_MIN_W)
+    expect(1344 - next.shelves.left.thickness - next.shelves.right.thickness).toBe(CENTER_MIN_W)
   })
 
   it('一条都没动就交回同一个对象(与 reclampAll 逐字同一条纪律)', () => {
@@ -1229,8 +1229,8 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
       shelves: shelvesOf({ left: { thickness: 400 }, right: { thickness: 400 } }),
       shelfNailOrder: [],
     }
-    const a = reclampShelves(st, { w: 1376, h: 800 })
-    const b = reclampShelves(st, { w: 1376, h: 800 })
+    const a = reclampShelves(st, { w: 1120, h: 800 })
+    const b = reclampShelves(st, { w: 1120, h: 800 })
     expect(a.shelves.left.thickness).toBe(b.shelves.left.thickness)
     expect(a.shelves.right.thickness).toBe(b.shelves.right.thickness)
     expect(1200 - a.shelves.left.thickness - a.shelves.right.thickness)
@@ -1253,13 +1253,13 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
     expect(narrow.shelves.right.thickness).toBe(400)
   })
 
-  it('地回来了就还回去:700×500 → 1280×860,两条都回到原厚度(裁定 2)', () => {
+  it('地回来了就还回去:620×500 → 1280×860,两条都回到原厚度(裁定 2)', () => {
     const st: StageState = {
       ...initialStageState,
       shelves: shelvesOf({ left: { thickness: 300 }, right: { thickness: 300 } }),
       shelfNailOrder: ['left', 'right'],
     }
-    const narrow = reclampShelves(st, { w: 700, h: 500 })
+    const narrow = reclampShelves(st, { w: 620, h: 500 })
     expect(narrow.shelves.left.collapsed && narrow.shelves.right.collapsed).toBe(true)
     const back = reclampShelves(narrow, { w: 1280, h: 860 })
     // 反证:把第一趟(归还)整段拆掉 → 这四条全红,架子永远留在细梁上。
@@ -1335,7 +1335,7 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
       shelfNailOrder: ['left', 'right'],
     }
     // 反证:把 `reclampAll` 里那句 `reclampShelves(...)` 拆掉 → 这条读到 400。
-    expect(reclampAll(st, { w: 1376, h: 800 }).shelves.right.thickness).toBe(320)
+    expect(reclampAll(st, { w: 1120, h: 800 }).shelves.right.thickness).toBe(320)
   })
 })
 

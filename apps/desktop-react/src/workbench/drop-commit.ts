@@ -20,8 +20,8 @@ import type { DropTarget } from './drop'
 import type { ContentRef } from './kinds'
 import type { PaneNode } from './tree'
 import type { FloatRect, ShelfSide, Viewport } from '../stage/types'
-import { leafIndexOfDrop, noteLanding } from '../stage/entries'
-import { dropAreaRect } from './drop-geometry'
+import { noteLanding } from '../stage/entries'
+import { windowRect } from './drop-geometry'
 
 /**
  * **落定 —— 一个事务动作,菜单与拖拽共用**(W3 裁定 5 + W4 合入后的修正)。
@@ -166,7 +166,7 @@ export function placeOnEdge(side: ShelfSide, place: () => void): void {
   const fresh = tabsOnEdge(side) === 0
   const tabsOn = () => tabsOnEdge(side)
   place()
-  if (fresh && tabsOn() > 0) useStageStore.getState().setShelfThickness(side, newShelfZoneOf(side, dropAreaRect()))
+  if (fresh && tabsOn() > 0) useStageStore.getState().setShelfThickness(side, newShelfZoneOf(side, windowRect()))
 }
 
 /**
@@ -176,7 +176,7 @@ export function placeOnEdge(side: ShelfSide, place: () => void): void {
 export function edgeExtentAfterDrop(side: ShelfSide): number {
   const shelf = useStageStore.getState().shelves[side]
   if (shelf && tabsOnEdge(side) > 0) return shelf.thickness
-  return newShelfZoneOf(side, dropAreaRect())
+  return newShelfZoneOf(side, windowRect())
 }
 
 /**
@@ -229,7 +229,7 @@ function dropIntoStrip(ref: ContentRef, leafId: string, at: number): void {
   if (!region) return
   const leaf = findLeaf(store.regions[region], leafId)
   if (!leaf) return
-  const to = Number.isFinite(at) ? leafIndexOfDrop(leaf, region, at) : leaf.tabs.length
+  const to = Number.isFinite(at) ? at : leaf.tabs.length
   const id = refId(ref)
   const from = leaf.tabs.findIndex((tab) => refId(tab) === id)
   if (from >= 0) {

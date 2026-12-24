@@ -1234,7 +1234,7 @@ async function runTwoLeafCell({ record, page, kind }) {
   // ③ 刷新 → 树回到出厂一片叶 → 各自冷加载一遍。
   await page.reload()
   await waitFor('刷新后 Dock 就位', () =>
-    page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
+    page.evaluate(() => Boolean(document.querySelector('[data-shelf="left"]'))),
   )
   await enter(a)
   await waitFor('刷新后 A 的 assistant 消息回来', () =>
@@ -1453,7 +1453,7 @@ async function runCell({ record, page, kind, piece, index }) {
    */
   await page.reload()
   await waitFor('刷新后 Dock 就位', () =>
-    page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
+    page.evaluate(() => Boolean(document.querySelector('[data-shelf="left"]'))),
   )
   await openSidebar(page)
   await waitFor('刷新后总览画出那一行', () =>
@@ -2121,7 +2121,7 @@ async function runCase(kind, owner = 'server') {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-shelf="left"]'))),
     )
 
     // 同一台应用跑完这条素材的全部粒度 —— 每格一条新会话,省掉冷启的那几秒。

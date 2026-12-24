@@ -13,6 +13,7 @@ import { useExposeStore } from '../store'
 import { findSession } from '../projection'
 import { initialExposeState, sessionRowIdsOf } from '../transitions'
 import { pinMacUserAgent } from '../../test/mac-ua'
+import { useWorkbenchStore } from '../../workbench/store'
 
 /**
  * 会话总览去接管化(08-29 拍板)之后要钉住的四件事:
@@ -24,6 +25,7 @@ beforeEach(() => {
   /* T1-fix:这一组拿 mac 的词写(⌘…),而 jsdom 的 UA 不是 mac ——
    * 判词整段在 `src/test/mac-ua.ts` 上。 */
   pinMacUserAgent()
+  useWorkbenchStore.getState().reset()
   // 打开档默认即浮窗(08-30 拍板:点开统一浮窗;舞台=浮窗的放大目标)
   useStageStore.setState({ ...initialStageState, locale: 'zh' })
   // 数据先在场,再挂壳 —— 会话侧从此吃真数据源(D1),没有 mock 兜底。
@@ -32,7 +34,7 @@ beforeEach(() => {
   useKeymapStore.setState({ ...initialKeymapState })
 })
 
-const collapsed = () => useStageStore.getState().sidebar.collapsed
+const collapsed = () => useStageStore.getState().shelves.left.collapsed
 const esc = () => act(() => void fireEvent.keyDown(document.body, { key: 'Escape' }))
 const cmdE = () => act(async () => void fireEvent.keyDown(document.body, { key: 'e', metaKey: true }))
 
@@ -50,19 +52,19 @@ const other = SESSIONS.find(
   (s) => s.id === sessionRowIdsOf(initialExposeState, FACTS).find((id) => id !== CURRENT_ID),
 )!
 
-describe('会话列表住在左栏里', () => {
+describe('会话列表住在左架子里', () => {
   /*
    * **出厂摆法从浮窗改成左架子**(W6-a,设计 `workbench-tabs-2026-09.md` §8)。
    * 08-30 那条「打开统一浮窗」说的是**无记忆时的默认形**;W6-a 给这块瓦补了一格
    * `defaultPlacement`(解析序:记忆 > 天生 > 全局默认档),理由是真机上一扇出厂就
    * 停在聊天区正中的浮窗会把那块地整个接管掉。用户自己摆过的照旧压过它。
    */
-  it('出厂就摊开在左栏;⌘E 把键盘交给它,再按一次收起,第三次展开', async () => {
+  it('出厂就摊开在左架子;⌘E 把键盘交给它,再按一次收起,第三次展开', async () => {
     render(<AppShell />)
     expect(collapsed()).toBe(false)
     await cmdE()
     expect(collapsed()).toBe(false)
-    expect(screen.getByTestId('app-sidebar').contains(document.activeElement)).toBe(true)
+    expect(screen.getByRole('complementary', { name: '左架子' }).contains(document.activeElement)).toBe(true)
     await cmdE()
     expect(collapsed()).toBe(true)
     await cmdE()
@@ -142,7 +144,7 @@ describe('会话列表住在左栏里', () => {
    * 而「钉着的不收」是 `expose/store` 里早就有的判据(架子是常驻家具,进一条会话
    * 不该把用户钉好的东西拆掉)。这一条把那句话补成明文。
    */
-  it('进入会话:换当前会话,左栏留在原地', async () => {
+  it('进入会话:换当前会话,左架子留在原地', async () => {
     render(<AppShell />)
     await cmdE()
     expect(collapsed()).toBe(false)

@@ -16,7 +16,7 @@ import { useWorkbenchStore } from '../../workbench/store'
 const visibleItems = (group: Parameters<typeof itemsOfEntry>[0]) => itemsOfEntry(group).filter((item) => !item.nextOnly)
 const placements = () => useStageStore.getState().placements
 const click = (testId: string) => act(() => void fireEvent.click(screen.getByTestId(testId)))
-const collapse = () => act(() => useStageStore.getState().setSidebarCollapsed(true))
+const collapse = () => act(() => useStageStore.getState().toggleShelfCollapsed('left'))
 
 beforeEach(() => {
   pinMacUserAgent()
@@ -31,18 +31,18 @@ const within = (host: string, group: Parameters<typeof itemsOfEntry>[0]) => {
   return visibleItems(group).filter((item) => root.querySelector(`[data-testid="entry-${item.id}"]`)).map((item) => item.id)
 }
 const ids = (group: Parameters<typeof itemsOfEntry>[0]) => visibleItems(group).map((item) => item.id)
-const expandButton = () => document.querySelector<HTMLElement>('[data-sidebar-toggle="topbar"]')
+const expandButton = () => document.querySelector<HTMLElement>('[data-testid="topbar"] [data-shelf-toggle="left"]')
 const expandDot = () => expandButton()?.closest('[data-dot-slot]')?.querySelector('[data-entry-dot]') ?? null
 const settle = () => act(() => useNotifyStore.setState({ items: [] }))
 const alarm = () => act(() => void notify({ level: 'warn', title: '没连上', source: 'test' }))
 
 describe('入口按归属分开', () => {
-  it('会话的工具在标题栏右上角,全局的在左栏底部', () => {
+  it('会话的工具在标题栏右上角,全局的在左架子底部', () => {
     render(<AppShell />)
     expect(within('topbar-trailing', 'session')).toEqual(ids('session'))
     expect(within('sidebar-foot', 'global')).toEqual(ids('global'))
     expect(screen.getByTestId('expose-nav').querySelector('[data-testid^="entry-"]')).toBeNull()
-    expect(screen.getByTestId('app-sidebar').querySelector('[data-testid="entry-files"]')).toBeNull()
+    expect(screen.getByRole('complementary', { name: '左架子' }).querySelector('[data-testid="entry-files"]')).toBeNull()
   })
 
   it('点图标打开,按下态跟着亮;再点一次收起', () => {
@@ -56,18 +56,18 @@ describe('入口按归属分开', () => {
     expect(button().getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('左栏收起后会话工具原地不动,底部那几颗跟着收走', () => {
+  it('左架子收起后会话工具原地不动,底部那几颗跟着收走', () => {
     render(<AppShell />)
     collapse()
     expect(within('topbar-trailing', 'session')).toEqual(ids('session'))
-    expect(screen.getByTestId('app-sidebar').hasAttribute('inert')).toBe(true)
+    expect(document.querySelector('[data-shelf-body="left"]')?.hasAttribute('inert')).toBe(true)
   })
 })
 
-describe('展开左侧栏的钮替底部那几颗亮点', () => {
+describe('展开左架子的钮替底部那几颗亮点', () => {
   beforeEach(settle)
 
-  it('左栏收着时来了通知就亮,读过就灭', () => {
+  it('左架子收着时来了通知就亮,读过就灭', () => {
     render(<AppShell />)
     collapse()
     expect(expandDot()).toBeNull()

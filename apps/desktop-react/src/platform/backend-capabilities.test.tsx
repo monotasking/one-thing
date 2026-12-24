@@ -138,6 +138,7 @@ describe('新后端下 B 组不画、不响', () => {
   it('三张表上自述真契约的只有已接上新后端的那几行(终端 terminal、改动与提交历史 git、目录 workspace、后台命令 task),别的不是 LEGACY_RPC 就是什么都不要', () => {
     const real = (requires: string | undefined) => requires !== undefined && requires !== LEGACY_RPC
     expect(Object.fromEntries(STAGE_ITEMS.filter((item) => real(item.requires)).map((item) => [item.id, item.requires]))).toEqual({
+      sessions: 'session',
       files: 'workspace',
       board: 'session',
       tasks: 'job',

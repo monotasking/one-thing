@@ -103,7 +103,7 @@ describe('非瓦的窗(窗号是 win-…)钉到边', () => {
     for (const side of ['left', 'right', 'bottom'] as ShelfSide[]) {
       const win = openFloatWith([fileRef(`/${side}.md`)])
       useStageStore.getState().floatWindowToEdge(win, side)
-      expect(tabIdsOf(edgeRegion(side))).toEqual([`file:/${side}.md`])
+      expect(tabIdsOf(edgeRegion(side)).at(-1)).toBe(`file:/${side}.md`)
     }
   })
 
@@ -113,9 +113,9 @@ describe('非瓦的窗(窗号是 win-…)钉到边', () => {
     const tree = useWorkbenchStore.getState().regions[floatRegion(win)]!
     useWorkbenchStore.getState().activateTab(leavesOf(tree)[0].id, 1)
     expect(activeIdOf(floatRegion(win))).toBe('file:/b.md')
-    useStageStore.getState().floatWindowToEdge(win, 'left')
-    expect(tabIdsOf(edgeRegion('left'))).toEqual(['file:/a.md', 'file:/b.md', 'file:/c.md'])
-    expect(activeIdOf(edgeRegion('left'))).toBe('file:/b.md')
+    useStageStore.getState().floatWindowToEdge(win, 'right')
+    expect(tabIdsOf(edgeRegion('right'))).toEqual(['file:/a.md', 'file:/b.md', 'file:/c.md'])
+    expect(activeIdOf(edgeRegion('right'))).toBe('file:/b.md')
   })
 
   it('钉进一条已经有东西的架子:排在既有标签之后', () => {

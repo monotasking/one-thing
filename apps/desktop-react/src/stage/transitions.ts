@@ -6,24 +6,19 @@ import type {
   Point,
   ShelfSide,
   ShelfState,
-  SidebarState,
   StageForm,
   StageSettings,
   StageState,
   Viewport,
 } from './types'
-import { PROVIDERS_ITEM_ID, RETIRED_SESSIONS_ITEM_ID, VIEWER_ITEM_ID } from './items'
+import { PROVIDERS_ITEM_ID, SESSIONS_ITEM_ID, VIEWER_ITEM_ID } from './items'
 import { foldFlatIntoDefaultSpace } from '../workspace/per-space'
 import type { PerSpaceState, SpaceLedger } from '../workspace/per-space'
 import { DEFAULT_SPACE_ID } from '../workspace/types'
 
 export const SHELF_MIN_THICKNESS = 240
 export const SHELF_MAX_RATIO = 0.55
-export const SHELF_DEFAULT_THICKNESS: Record<ShelfSide, number> = { left: 264, right: 320, bottom: 320 }
-
-export const SIDEBAR_MIN_WIDTH = 220
-export const SIDEBAR_MAX_WIDTH = 420
-export const SIDEBAR_DEFAULT_WIDTH = 256
+export const SHELF_DEFAULT_THICKNESS: Record<ShelfSide, number> = { left: 256, right: 320, bottom: 320 }
 
 export const CENTER_MIN_W = 400
 export const CENTER_MIN_H = 320
@@ -46,7 +41,7 @@ export const TEAR_OFF_DISTANCE = 24
 
 export const FLOAT_HEADER_H = 40
 
-export const STAGE_PERSIST_VERSION = 12
+export const STAGE_PERSIST_VERSION = 13
 
 const CLOSED: Placement = { kind: 'closed' }
 
@@ -58,10 +53,6 @@ export function emptyShelves(): Record<ShelfSide, ShelfState> {
   return { left: emptyShelf('left'), right: emptyShelf('right'), bottom: emptyShelf('bottom') }
 }
 
-export function initialSidebar(): SidebarState {
-  return { width: SIDEBAR_DEFAULT_WIDTH, collapsed: false }
-}
-
 export const initialStageState: StageState = {
   placements: {},
   centerVisible: [],
@@ -70,7 +61,6 @@ export const initialStageState: StageState = {
   floatOrder: [],
   shelves: emptyShelves(),
   shelfNailOrder: [],
-  sidebar: initialSidebar(),
   memory: {},
   flashPinned: 0,
   flashSide: null,
@@ -293,10 +283,10 @@ function fitFloatAxis(
 }
 
 export function centerRectOf(
-  state: Pick<StageState, 'shelves'> & Partial<Pick<StageState, 'sidebar'>>,
+  state: Pick<StageState, 'shelves'>,
   viewport: Viewport,
 ): Rect {
-  const left = sidebarExtentOf(state.sidebar) + shelfExtentOf(state.shelves.left)
+  const left = shelfExtentOf(state.shelves.left)
   const right = shelfExtentOf(state.shelves.right)
   const bottom = shelfExtentOf(state.shelves.bottom)
   const topEdge = viewport.h - usableExtent('bottom', viewport)
@@ -489,39 +479,8 @@ export function centerMinOn(side: ShelfSide): number {
   return side === 'left' || side === 'right' ? CENTER_MIN_W : CENTER_MIN_H
 }
 
-export function usableExtent(
-  side: ShelfSide,
-  viewport: Viewport,
-  sidebar?: SidebarState,
-): number {
-  return side === 'bottom' ? viewport.h - TOP_CHROME : viewport.w - sidebarExtentOf(sidebar)
-}
-
-export function sidebarExtentOf(sidebar: SidebarState | undefined): number {
-  return !sidebar || sidebar.collapsed ? 0 : sidebar.width
-}
-
-export function clampSidebarWidth(
-  width: number,
-  viewport: Viewport,
-  shelves?: StageState['shelves'],
-): number {
-  const taken = shelves ? shelfExtentOf(shelves.left) + shelfExtentOf(shelves.right) : 0
-  const room = Math.min(SIDEBAR_MAX_WIDTH, viewport.w - CENTER_MIN_W - taken)
-  return clamp(Math.round(width), SIDEBAR_MIN_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, room))
-}
-
-export function reclampSidebar(sidebar: SidebarState, viewport: Viewport): SidebarState {
-  const fits = viewport.w - SIDEBAR_MIN_WIDTH >= CENTER_MIN_W
-  if (!fits) {
-    return sidebar.collapsed ? sidebar : { ...sidebar, collapsed: true, collapsedBy: 'budget' }
-  }
-  const collapsed = sidebar.collapsed && sidebar.collapsedBy !== 'budget'
-  const wanted = sidebar.wantedWidth ?? sidebar.width
-  const width = clampSidebarWidth(wanted, viewport)
-  const wantedWidth = width === wanted ? undefined : wanted
-  if (width === sidebar.width && collapsed === sidebar.collapsed && wantedWidth === sidebar.wantedWidth) return sidebar
-  return { width, collapsed, ...(wantedWidth === undefined ? {} : { wantedWidth }) }
+export function usableExtent(side: ShelfSide, viewport: Viewport): number {
+  return side === 'bottom' ? viewport.h - TOP_CHROME : viewport.w
 }
 
 export function shelfExtentOf(shelf: ShelfState): number {
@@ -534,14 +493,14 @@ function shelfOccupied(shelf: ShelfState): boolean {
 }
 
 export function shelfThicknessBudget(
-  state: Pick<StageState, 'shelves'> & Partial<Pick<StageState, 'sidebar'>>,
+  state: Pick<StageState, 'shelves'>,
   side: ShelfSide,
   viewport: Viewport,
 ): number {
   const oppositeSide = OPPOSITE_SHELF[side]
   const opposite = oppositeSide ? state.shelves[oppositeSide] : undefined
   return (
-    usableExtent(side, viewport, state.sidebar) -
+    usableExtent(side, viewport) -
     centerMinOn(side) -
     (opposite ? shelfExtentOf(opposite) : 0)
   )
@@ -552,7 +511,7 @@ export function shelfFitsBudget(budget: number): boolean {
 }
 
 export function canNailShelf(
-  state: Pick<StageState, 'shelves'> & Partial<Pick<StageState, 'sidebar'>>,
+  state: Pick<StageState, 'shelves'>,
   side: ShelfSide,
   viewport: Viewport,
 ): boolean {
@@ -602,9 +561,7 @@ function fitShelfThickness(shelf: ShelfState, side: ShelfSide, viewport: Viewpor
   return { ...shelf, thickness, wantedThickness }
 }
 
-export function reclampShelves<S extends StageState>(source: S, viewport: Viewport): S {
-  const sidebar = source.sidebar ? reclampSidebar(source.sidebar, viewport) : source.sidebar
-  const state = sidebar === source.sidebar ? source : { ...source, sidebar }
+export function reclampShelves<S extends StageState>(state: S, viewport: Viewport): S {
   const byNail = [...SHELF_SIDES].sort((a, b) => nailRank(state, a) - nailRank(state, b))
   let shelves: Record<ShelfSide, ShelfState> | null = null
   const read = (side: ShelfSide): ShelfState => (shelves ?? state.shelves)[side]
@@ -615,14 +572,14 @@ export function reclampShelves<S extends StageState>(source: S, viewport: Viewpo
   for (const side of byNail) {
     const shelf = read(side)
     if (!shelf.collapsed || shelf.collapsedBy !== 'budget' || !shelfOccupied(shelf)) continue
-    const budget = shelfThicknessBudget({ shelves: shelves ?? state.shelves, sidebar }, side, viewport)
+    const budget = shelfThicknessBudget({ shelves: shelves ?? state.shelves }, side, viewport)
     if (!shelfFitsBudget(budget)) continue
     write(side, { ...fitShelfThickness(shelf, side, viewport, budget), collapsed: false, collapsedBy: undefined })
   }
   for (const side of [...byNail].reverse()) {
     const shelf = read(side)
     if (!shelfOccupied(shelf)) continue
-    const budget = shelfThicknessBudget({ shelves: shelves ?? state.shelves, sidebar }, side, viewport)
+    const budget = shelfThicknessBudget({ shelves: shelves ?? state.shelves }, side, viewport)
     if (!shelfFitsBudget(budget)) {
       if (shelf.collapsed) continue
       write(side, { ...shelf, collapsed: true, collapsedBy: 'budget' })
@@ -638,8 +595,8 @@ function nailRank(state: StageState, side: ShelfSide): number {
   return state.shelfNailOrder?.indexOf(side) ?? -1
 }
 
-const EDGE_DISTANCE: Record<ShelfSide, (p: Point, v: Viewport, leftInset: number) => number> = {
-  left: (p, _v, leftInset) => p.x - leftInset,
+const EDGE_DISTANCE: Record<ShelfSide, (p: Point, v: Viewport) => number> = {
+  left: (p) => p.x,
   right: (p, v) => v.w - p.x,
   bottom: (p, v) => v.h - p.y,
 }
@@ -648,14 +605,13 @@ export function snapSideAt(
   pointer: Point,
   viewport: Viewport,
   band: number | ((side: ShelfSide) => number) = SNAP_BAND,
-  leftInset = 0,
 ): ShelfSide | null {
   let best: ShelfSide | null = null
   let bestDistance = Number.POSITIVE_INFINITY
   for (const side of SHELF_SIDES) {
     const width = typeof band === 'number' ? band : band(side)
     if (width <= 0) continue
-    const raw = EDGE_DISTANCE[side](pointer, viewport, leftInset)
+    const raw = EDGE_DISTANCE[side](pointer, viewport)
     if (raw > width) continue
     const d = raw / width
     if (d < bestDistance) {
@@ -759,6 +715,7 @@ export function migrateStagePersisted(
     out = stripRetiredItem(out, PROVIDERS_ITEM_ID)
   }
   if (version < 12) out = retireDock(out)
+  if (version < 13) out = foldSidebarIntoLeftShelf(out)
   return out
 }
 
@@ -799,13 +756,29 @@ const DOCK_ERA_KEYS = [
 
 function retireDock(archive: Record<string, unknown>): Record<string, unknown> {
   const sidebar = sidebarFromLeftShelf(archive)
-  const out = stripRetiredItem(mapFurniture(archive, withFreshPlaces), RETIRED_SESSIONS_ITEM_ID)
+  const out = stripRetiredItem(mapFurniture(archive, withFreshPlaces), SESSIONS_ITEM_ID)
   const next: Record<string, unknown> = { ...out, sidebar }
   for (const key of DOCK_ERA_KEYS) delete next[key]
   return next
 }
 
-function sidebarFromLeftShelf(archive: Record<string, unknown>): SidebarState {
+interface ArchivedSidebar {
+  width: number
+  collapsed: boolean
+}
+
+function foldSidebarIntoLeftShelf(archive: Record<string, unknown>): Record<string, unknown> {
+  const { sidebar, ...rest } = archive
+  const { width, collapsed } = sidebarFrom(sidebar)
+  const left: ShelfState = { thickness: Math.max(width, SHELF_MIN_THICKNESS), collapsed }
+  return mapFurniture(rest, (furniture) => {
+    const shelves = (furniture as { shelves?: unknown } | null)?.shelves
+    if (!shelves || typeof shelves !== 'object') return furniture
+    return { ...(furniture as object), shelves: { ...shelves, left } }
+  })
+}
+
+function sidebarFromLeftShelf(archive: Record<string, unknown>): ArchivedSidebar {
   const spaces = archive.byWorkspace
   const first = spaces && typeof spaces === 'object'
     ? ((spaces as Record<string, unknown>)[DEFAULT_SPACE_ID] ?? Object.values(spaces)[0])
@@ -814,11 +787,11 @@ function sidebarFromLeftShelf(archive: Record<string, unknown>): SidebarState {
   return sidebarFrom({ width: left?.thickness, collapsed: left?.collapsed })
 }
 
-export function sidebarFrom(value: unknown): SidebarState {
-  const raw = (value && typeof value === 'object' ? value : {}) as Partial<SidebarState>
-  const width = typeof raw.width === 'number' && Number.isFinite(raw.width) ? raw.width : SIDEBAR_DEFAULT_WIDTH
+function sidebarFrom(value: unknown): ArchivedSidebar {
+  const raw = (value && typeof value === 'object' ? value : {}) as Partial<ArchivedSidebar>
+  const width = typeof raw.width === 'number' && Number.isFinite(raw.width) ? raw.width : SHELF_DEFAULT_THICKNESS.left
   return {
-    width: clamp(Math.round(width), SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH),
+    width: Math.round(width),
     collapsed: raw.collapsed === true,
   }
 }

@@ -78,7 +78,7 @@ describe('顶栏兼顶带:拖拽区', () => {
       /width:\s*var\(--topbar-own-lead,\s*var\(--topbar-lead\)\)/,
     )
     expect(block(cssCode('AppShell.module.css'), '.shell')).toMatch(/--topbar-own-lead:\s*0px/)
-    expect(block(cssCode('AppShell.module.css'), ".shell[data-sidebar='collapsed']")).toMatch(
+    expect(block(cssCode('AppShell.module.css'), ".shell[data-left-shelf='closed']")).toMatch(
       /--topbar-own-lead:\s*var\(--topbar-lead\)/,
     )
     expect(block(cssCode('FullLayer.module.css'), '.lead')).toMatch(

@@ -151,6 +151,7 @@ export interface DropFeedback {
   hint: string
   /** 画法。缺席 = `film`(W3 的那一档,窗口边带还在用)。 */
   shape?: DropShape
+  zone?: string
 }
 
 /** 一块矩形(视口坐标)。落区与落定的落点用的是同一个形。 */
@@ -286,7 +287,7 @@ export function setDragPresentation(presentation: DragPresentation): void {
 function sameFeedback(a: DropFeedback | null, b: DropFeedback | null): boolean {
   if (a === b) return true
   if (!a || !b) return false
-  if (a.tone !== b.tone || a.hint !== b.hint || a.shape !== b.shape) return false
+  if (a.tone !== b.tone || a.hint !== b.hint || a.shape !== b.shape || a.zone !== b.zone) return false
   return sameRect(a.rect, b.rect)
 }
 

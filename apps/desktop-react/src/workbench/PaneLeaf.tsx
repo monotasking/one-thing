@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { FocusScope } from '../focus/FocusScope'
 import { useT } from '../i18n'
 import {
@@ -27,15 +27,18 @@ import { regionOfLeafIn, useWorkbenchStore } from './store'
 import { useTabDrag } from './useTabDrag'
 import type { ContentRef } from './kinds'
 import type { PaneLeafNode } from './tree'
+import type { TabSpec } from '../ui/Tabs'
 import s from './PaneLeaf.module.css'
 import { PanelTitle } from '../components/PanelTitle'
 import { entryTargetOf, PanelActions } from '../components/PanelActions'
 import { openEntryMenu } from '../components/entries/entry-menu'
-import { itemIdOfRef, panelTabsOf } from '../stage/entries'
+import { itemIdOfRef, itemNameKeyOf } from '../stage/entries'
 import { findItem } from '../stage/items'
 
 export interface PaneHostChrome {
-  panel: { hide: () => void; hideLook: 'collapse' | 'close' }
+  shelf?: boolean
+  hide?: () => void
+  menuRows?: (done: () => void) => ReactNode
   onChromePointerDown?: (e: ReactPointerEvent<HTMLElement>) => void
 }
 
@@ -154,6 +157,15 @@ export const PaneLeaf = memo(function PaneLeaf({
   )
 })
 
+function shelfTabSpecs(tabs: readonly ContentRef[], specs: TabSpec[], t: ReturnType<typeof useT>): TabSpec[] {
+  const keys = tabs.map(itemNameKeyOf)
+  return specs.map((spec, index) => {
+    const key = keys[index]
+    if (!key || keys.indexOf(key) !== keys.lastIndexOf(key)) return spec
+    return { ...spec, label: t(key), crumb: undefined, crumbAction: undefined, tip: spec.tip ?? (spec.label === t(key) ? undefined : spec.label) }
+  })
+}
+
 const PaneLeafStrip = memo(function PaneLeafStrip({
   leaf,
   host,
@@ -165,15 +177,12 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
 }) {
   const t = useT()
   const activateTab = useWorkbenchStore((st) => st.activateTab)
-  const region = useWorkbenchStore((st) => regionOfLeafIn(st.regions, leaf.id))
   const specs = useLeafTabSpecs(leaf)
   const closeAt = useCloseLeafTab(leaf)
   const active = leaf.tabs[leaf.active] ?? null
   const onTabPointerDown = useTabDrag(leaf)
-  const shown = useMemo(
-    () => (host ? panelTabsOf(leaf, region) : leaf.tabs.map((_, index) => index)).map((index) => specs[index]),
-    [host, leaf, region, specs],
-  )
+  const floating = host !== undefined && !host.shelf
+  const shown = useMemo(() => (host?.shelf ? shelfTabSpecs(leaf.tabs, specs, t) : specs), [host, leaf.tabs, specs, t])
 
   const onSelect = useCallback(
     (id: string) => {
@@ -197,7 +206,11 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
     (e: ReactMouseEvent<HTMLElement>) => {
       if (!host || !active || e.defaultPrevented) return
       e.preventDefault()
-      openEntryMenu({ target: entryTargetOf(active), leafId: leaf.id, x: e.clientX, y: e.clientY })
+      if (host.shelf) {
+        openLeafMenuAt(leaf.id, { x: e.clientX, y: e.clientY })
+        return
+      }
+      openEntryMenu({ target: entryTargetOf(active), x: e.clientX, y: e.clientY })
     },
     [active, host, leaf.id],
   )
@@ -206,21 +219,22 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
   const itemId = active ? itemIdOfRef(active) : null
   const item = findItem(itemId)
   const name = item ? t(item.titleKey) : null
-  const sole = shown.length <= 1
+  const sole = specs.length <= 1
   const label = specs[leaf.active]?.label ?? null
   const detail = sole && label !== name ? label : null
   const title = active && !Header ? <PanelTitle id={refId(active)} name={name} detail={detail} /> : undefined
   return (
     <LeafStrip
-      header={Header && headerRef ? <Header contentRef={headerRef} /> : host && sole ? title : undefined}
-      lead={host && !sole && name !== null ? title : undefined}
+      header={Header && headerRef ? <Header contentRef={headerRef} /> : floating && sole ? title : undefined}
+      lead={floating && !sole && name !== null ? title : undefined}
       tabs={shown}
       activeId={active ? refId(active) : null}
       label={t('workbench.leafTabs')}
       chromeId={leaf.id}
       headerTabId={headerRef ? refId(headerRef) : undefined}
-      panel={host !== undefined}
-      grab={host !== undefined && !Header && host.onChromePointerDown === undefined}
+      shelf={host?.shelf === true}
+      panel={floating}
+      grab={floating && !Header && host.onChromePointerDown === undefined}
       onSelect={onSelect}
       onClose={onClose}
       onTabPointerDown={onTabPointerDown}
@@ -229,8 +243,10 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
       onChromeContextMenu={onChromeContextMenu}
       actions={
         <>
-          <LeafActions leaf={leaf} reach={!host} />
-          {host && active && <PanelActions contentRef={active} leafId={leaf.id} {...host.panel} />}
+          <LeafActions leaf={leaf} reach={!floating} hostRows={host?.menuRows} />
+          {host && active && (
+            <PanelActions contentRef={active} hide={host.hide} hideLook={host.shelf ? 'collapse' : 'close'} rows={host.menuRows} />
+          )}
         </>
       }
     />

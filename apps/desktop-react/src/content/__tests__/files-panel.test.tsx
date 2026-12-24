@@ -103,8 +103,8 @@ afterEach(() => {
 function FilesHarness() {
   const regions = useWorkbenchStore((st) => st.regions)
   const root = useMemo(() => {
-    for (const tree of Object.values(regions)) {
-      for (const leaf of leavesOf(tree)) {
+    for (const tree of [regions.center, ...Object.values(regions)]) {
+      for (const leaf of tree ? leavesOf(tree) : []) {
         for (const tab of leaf.tabs) if (tab.kind === DIR_KIND) return tab.key
       }
     }

@@ -8,7 +8,7 @@
   --topbar-own-lead: 0px;
 }
 
-.shell[data-sidebar='collapsed'] {
+.shell[data-left-shelf='closed'] {
   --topbar-own-lead: var(--topbar-lead);
 }
 
@@ -24,20 +24,6 @@
 .frame {
   flex: 1;
   min-height: 0;
-  display: flex;
-}
-
-.column {
-  flex: 1;
-  min-width: 0;
-  overflow: clip;
-  display: flex;
-  flex-direction: column;
-}
-
-.stack {
-  flex: 1;
-  min-height: 0;
   display: grid;
   grid-template-columns: auto minmax(min(var(--center-min-w), 100%), 1fr) auto;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -46,9 +32,18 @@
     'shelfBottom shelfBottom shelfBottom';
 }
 
+.column {
+  grid-area: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  display: flex;
+  flex-direction: column;
+}
+
 .center {
   position: relative;
-  grid-area: center;
+  flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;

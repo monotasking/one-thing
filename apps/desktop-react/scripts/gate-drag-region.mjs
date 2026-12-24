@@ -213,7 +213,7 @@ const TOPBAR_SHOT = `() => {
    * 让位改由左架子那条檐的左内边距给(内边距不进拖拽区 = 灯底下不是拖窗把手)。
    * 两形各量各的,所以这里把左架子的檐一起读回来。
    */
-  const shelfChrome = document.querySelector('[data-testid="app-sidebar"]:not([data-collapsed]) [data-testid="sidebar-head"]')
+  const shelfChrome = document.querySelector('[data-shelf="left"]:not([data-shelf-collapsed]) [data-testid="left-shelf-head"]')
   if (!bar || !band) return { error: '顶栏或标签带不在场' }
   /* **从整份文档里找组,不是只在带子里找** —— portal 出去的那一形要报得出
      「它跑了」,而不是含糊的「0 组」(两种破法的读数必须分得开)。 */

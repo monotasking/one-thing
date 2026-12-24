@@ -253,6 +253,20 @@ export function revealRegionIn(deps: PlacementDeps, region: RegionId): void {
   if (floatId !== null) focusFloatIn(deps, floatId)
 }
 
+export function closeShelf(deps: PlacementDeps, side: ShelfSide): void {
+  const region = edgeRegion(side)
+  const tree = workbench().regions[region]
+  if (!tree) return
+  const before = deps.stage()
+  const memory = { ...before.memory }
+  for (const id of panelsOf(tree)) {
+    const at = memoryOf(before, id)
+    if (at) memory[id] = at
+  }
+  workbench().closeRegion(region)
+  deps.patchStage({ memory })
+}
+
 export function closeFloat(deps: PlacementDeps, floatId: string): void {
   const region = floatRegion(floatId)
   const tree = workbench().regions[region]
@@ -342,6 +356,22 @@ export function placeFloatIn(deps: PlacementDeps, winId: string, side: ShelfSide
 
 let floatSeq = 0
 const floatBoot = Date.now().toString(36).slice(-5)
+
+export function placeShelfInFloat(deps: PlacementDeps, side: ShelfSide): void {
+  const tree = workbench().regions[edgeRegion(side)]
+  if (!tree) return
+  const leaves = leavesOf(tree)
+  const refs = leaves.flatMap((leaf) => leaf.tabs)
+  const active = leaves[0]?.tabs[leaves[0].active]
+  if (!active) return
+  const anchor = refs.find((ref) => panelIdOf(ref) !== null)
+  const winId = anchor ? panelIdOf(anchor)! : nextFloatId()
+  const region = floatRegion(winId)
+  placeRefIn(deps, anchor ?? refs[0], region)
+  for (const ref of refs) if (ref !== (anchor ?? refs[0])) workbench().moveRef(ref, region)
+  activateRefIn(region, refId(active))
+  focusFloatIn(deps, winId)
+}
 
 export function nextFloatId(): string {
   floatSeq += 1

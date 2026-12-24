@@ -6,18 +6,14 @@ import {
   closeStageEntry,
   currentPlacementOf,
   isEntryOpen,
-  looseTabsBehind,
   moveEntryTo,
   moveLooseRefTo,
   placementOfRef,
-  showTabInLeaf,
 } from '../../stage/entries'
 import { findItem } from '../../stage/items'
 import { stageLauncherOf } from '../../stage/launchers'
 import { OPEN_PLACEMENT_CHOICES, placementKey } from '../../stage/types'
 import type { OpenPlacement } from '../../stage/types'
-import { contentKindOf, refId } from '../../workbench/kinds'
-import { useLiveTitleStore } from '../../stage/live-title'
 import { closeEntryMenu, useEntryMenu, type EntryMenuState } from './entry-menu'
 
 export function EntryMenuHost() {
@@ -27,12 +23,10 @@ export function EntryMenuHost() {
 
 function EntryMenu({ open }: { open: EntryMenuState }) {
   const t = useT()
-  const titles = useLiveTitleStore((st) => st.titles)
-  const { target, leafId } = open
+  const { target } = open
   const item = target.kind === 'item' ? findItem(target.itemId) : undefined
   const MenuRows = item ? stageLauncherOf(item.id)?.MenuRows : undefined
   const chosen = target.kind === 'item' ? currentPlacementOf(target.itemId) : placementOfRef(target.ref)
-  const behind = leafId ? looseTabsBehind(leafId) : []
   const closable = target.kind === 'ref' || isEntryOpen(target.itemId)
 
   const pick = (placement: OpenPlacement) => {
@@ -72,24 +66,6 @@ function EntryMenu({ open }: { open: EntryMenuState }) {
           <MenuRows onDone={closeEntryMenu} />
         </>
       )}
-      {behind.length > 0 && leafId && (
-        <>
-          <MenuSeparator />
-          <MenuSection>{t('place.behind')}</MenuSection>
-          {behind.map((ref) => (
-            <MenuItem
-              key={refId(ref)}
-              icon={resolveIcon(contentKindOf(ref.kind)?.icon(ref) ?? 'Square')}
-              onClick={() => {
-                closeEntryMenu()
-                showTabInLeaf(leafId, ref)
-              }}
-            >
-              {titles[refId(ref)]?.text ?? contentKindOf(ref.kind)?.title(ref).text ?? ref.key}
-            </MenuItem>
-          ))}
-        </>
-      )}
       {closable && (
         <>
           <MenuSeparator />
@@ -98,6 +74,7 @@ function EntryMenu({ open }: { open: EntryMenuState }) {
           </MenuItem>
         </>
       )}
+      {open.rows?.(closeEntryMenu)}
     </Menu>
   )
 }

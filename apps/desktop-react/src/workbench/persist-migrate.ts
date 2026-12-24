@@ -137,6 +137,44 @@ function isRef(value: unknown): value is ContentRef {
  * 与 v2 那只改写器同一个体例:**每一层都比对了才重建**,一格都没改到时原样
  * 交回同一个对象;跑过一遍的档案再跑一遍逐字相同(用例钉着两条)。
  */
+export function seatRefInPersisted(
+  persisted: Record<string, unknown>,
+  region: string,
+  ref: ContentRef,
+  newLeafId: () => string,
+): Record<string, unknown> {
+  const spaces = persisted.byWorkspace
+  if (!spaces || typeof spaces !== 'object') return persisted
+  const next = Object.entries(spaces as Record<string, unknown>).map(([spaceId, furniture]) => {
+    const { regions, hidden: tucked } = (furniture ?? {}) as { regions?: Record<string, unknown>; hidden?: unknown }
+    if (!regions || typeof regions !== 'object') return [spaceId, furniture] as const
+    const hidden = Array.isArray(tucked) ? tucked.filter((entry) => !sameRef(entry?.ref, ref)) : tucked
+    if (Object.values(regions).some((tree) => holdsRef(tree, ref))) return [spaceId, { ...(furniture as object), hidden }] as const
+    const seated = seatInFirstLeaf(regions[region], ref) ?? { kind: 'leaf', id: newLeafId(), tabs: [ref], active: 0 }
+    return [spaceId, { ...(furniture as object), hidden, regions: { ...regions, [region]: seated } }] as const
+  })
+  return { ...persisted, byWorkspace: Object.fromEntries(next) }
+}
+
+function sameRef(a: ContentRef | undefined, b: ContentRef): boolean {
+  return a?.kind === b.kind && a.key === b.key
+}
+
+function holdsRef(node: unknown, ref: ContentRef): boolean {
+  if (!isPersistedNode(node)) return false
+  if (node.kind === 'split') return holdsRef(node.a, ref) || holdsRef(node.b, ref)
+  return node.tabs.some((tab) => sameRef(tab, ref))
+}
+
+function seatInFirstLeaf(node: unknown, ref: ContentRef): PaneNode | null {
+  if (!isPersistedNode(node)) return null
+  if (node.kind === 'split') {
+    const a = seatInFirstLeaf(node.a, ref)
+    return a ? { ...node, a } : null
+  }
+  return { ...node, tabs: [ref, ...node.tabs], active: 0 }
+}
+
 export function foldRegionsInPersisted(
   persisted: Record<string, unknown>,
   foldRegions: readonly string[],

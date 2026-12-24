@@ -115,8 +115,8 @@
 --tab-soft-r
 --tab-w-min
 --tab-wide-max
---toast-w
 --tip-pad
+--toast-w
 --tooltip-w
 --topbar-h
 --unread-size
@@ -132,6 +132,5 @@ src/ui/PathText.module.css opacity 0.72
 src/ui/Rail.module.css font-weight 600
 src/ui/Rail.module.css line-height 1.5
 src/ui/Tabs.module.css font-weight 500
-src/ui/Tabs.module.css font-weight 600
 src/ui/TextArea.module.css line-height 1.5
 src/ui/Toast.module.css line-height 1.5

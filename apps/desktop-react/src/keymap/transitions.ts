@@ -1,5 +1,5 @@
 import { KEYMAP_COMMANDS, comboConflictBetween, findCommand, toggleCommandId } from './commands'
-import { RETIRED_SESSIONS_ITEM_ID } from '../stage/items'
+import { SESSIONS_ITEM_ID } from '../stage/items'
 import { BUILTIN_KEYMAP_PROFILES, DEFAULT_KEYMAP_PROFILE_ID, findBuiltinProfile } from './profiles'
 import type { ComboConflict } from './commands'
 import type { KeymapProfile } from './profiles'
@@ -509,7 +509,7 @@ export function migrateKeymapPersisted(persisted: unknown, version: number): unk
     const overrides = out.overrides
     if (overrides && typeof overrides === 'object' && RETIRED_EXPOSE_TOGGLE_ID in overrides) {
       const { [RETIRED_EXPOSE_TOGGLE_ID]: legacy, ...rest } = overrides as Record<string, unknown>
-      const id = toggleCommandId(RETIRED_SESSIONS_ITEM_ID)
+      const id = toggleCommandId(SESSIONS_ITEM_ID)
       out = { ...out, overrides: id in rest ? rest : { ...rest, [id]: legacy } }
     }
   }

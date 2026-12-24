@@ -64,7 +64,7 @@ describe('五档解灰:每一档都真的落到那儿', () => {
 
       const region = `edge:${sideOf(mode)}`
       expect(regionOfRefIn(wb().regions, REF_ID)).toBe(region)
-      expect(tabsOf(region)).toEqual([REF_ID])
+      expect(tabsOf(region).at(-1)).toBe(REF_ID)
       expect(useStageStore.getState().shelves[sideOf(mode)].collapsed).toBe(false)
     },
   )

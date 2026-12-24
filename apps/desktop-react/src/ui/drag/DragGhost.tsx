@@ -40,6 +40,7 @@ export function DragGhost({
   refused,
   card = true,
   flip,
+  lift,
   landing,
 }: {
   ghost: DragGhostSpec
@@ -51,6 +52,7 @@ export function DragGhost({
   card?: boolean
   /** 靠视口右缘:整枚右对齐,提示行挂到卡片左侧(§5)。判据在 `DragLayer`。 */
   flip?: boolean
+  lift?: boolean
   /** 正在飞完最后一程:去掉倾斜、淡出(§5「落定卡片飞入空位」)。 */
   landing?: boolean
 }) {
@@ -60,6 +62,7 @@ export function DragGhost({
       className={s.ghost}
       data-refuse={refused ? '' : undefined}
       data-flip={flip ? '' : undefined}
+      data-lift={lift ? '' : undefined}
       data-landing={landing ? '' : undefined}
       data-testid="drag-ghost"
     >

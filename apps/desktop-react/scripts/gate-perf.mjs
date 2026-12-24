@@ -1457,7 +1457,7 @@ async function main() {
     if (want('1')) {
     console.log(`\n[3/9] 场景① 冷开会话总览(${SEED_SESSIONS} 条会话)`)
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-shelf="left"]'))),
     )
     // 数据先到位再计时:这一格量的是**画**的开销,不是等网络的开销。
     await waitFor('会话数据到达渲染层', () =>
@@ -1469,7 +1469,7 @@ async function main() {
 
     await closeSidebar(page)
     const cold = await recordTrace(cdp, 'cold-sessions', async () => {
-      const measured = await measureClickToPaint(page, '[data-sidebar-toggle="topbar"]', '[data-testid="app-sidebar"]:not([data-collapsed]) [data-session-id]')
+      const measured = await measureClickToPaint(page, '[data-testid="topbar"] [data-shelf-toggle="left"]', '[data-shelf="left"]:not([data-shelf-collapsed]) [data-session-id]')
       // 让渲染跑完最后一拍再停录,免得把收尾那几帧切在录制窗口外面。
       await delay(400)
       return measured

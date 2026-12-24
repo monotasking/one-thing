@@ -153,12 +153,11 @@ describe('中央区最小身量优先:装不下就把架子收成细梁(修一�
 
 describe('窗口缩窄再拉宽:用户拖出来的宽度原样回来', () => {
   const WIDE = { w: 1600, h: 1000 }
-  const NARROW = { w: 1000, h: 1000 }
+  const NARROW = { w: 800, h: 1000 }
 
   it('架子缩窗时变窄,拉回去逐字回到原来的宽度', () => {
     const state = {
       ...initialStageState,
-      sidebar: { width: 256, collapsed: false },
       shelves: shelvesWith({ right: 480 }),
       shelfNailOrder: ['right'] as ShelfSide[],
     } as StageState
@@ -168,15 +167,5 @@ describe('窗口缩窄再拉宽:用户拖出来的宽度原样回来', () => {
     const back = reclampAll(squeezed, WIDE)
     expect(back.shelves.right.thickness).toBe(480)
     expect(back.shelves.right.wantedThickness).toBeUndefined()
-  })
-
-  it('左侧栏同样回到原来的宽度', () => {
-    const state = {
-      ...initialStageState,
-      sidebar: { width: 400, collapsed: false },
-    } as StageState
-    const squeezed = reclampAll(state, { w: 700, h: 1000 })
-    expect(squeezed.sidebar.width).toBeLessThan(400)
-    expect(reclampAll(squeezed, WIDE).sidebar.width).toBe(400)
   })
 })

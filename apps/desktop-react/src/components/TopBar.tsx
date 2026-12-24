@@ -1,21 +1,21 @@
-import { useStageStore } from '../stage/store'
+import { useShelfOpen } from '../stage/shelf-toggle'
 import { Separator } from '../ui/Separator'
 import { NavigateArrows } from '../workbench/NavigateArrows'
 import { TopBarLeafActions, TopBarLeafTabs } from '../workbench/TopBarTabs'
 import { BranchSwitcher } from '../content/git/BranchSwitcher'
 import { SessionSchedule } from '../automation/SessionSchedule'
 import { SessionEntries } from './SessionEntries'
-import { SidebarToggleButton } from './SidebarToggle'
+import { LeftShelfToggle, ShelfToggle } from './ShelfToggle'
 import s from './TopBar.module.css'
 
 export function TopBar() {
-  const sidebarCollapsed = useStageStore((st) => st.sidebar.collapsed)
+  const leftShelfOpen = useShelfOpen('left')
   return (
     <header className={s.bar} data-testid="topbar" data-tip-land="bottom">
       <div className={s.traffic} data-testid="topbar-traffic" data-nodrop="" aria-hidden="true" />
-      {sidebarCollapsed && (
+      {!leftShelfOpen && (
         <div className={s.lead} data-testid="topbar-lead" data-nodrop="">
-          <SidebarToggleButton place="topbar" />
+          <LeftShelfToggle place="topbar" />
           <NavigateArrows />
           <Separator orientation="vertical" className={s.sep} />
         </div>
@@ -26,6 +26,11 @@ export function TopBar() {
         <BranchSwitcher />
         <TopBarLeafActions />
         <SessionEntries />
+        <Separator orientation="vertical" className={s.sep} />
+        <div className={s.shelves} data-testid="topbar-shelves">
+          <ShelfToggle side="bottom" />
+          <ShelfToggle side="right" />
+        </div>
       </div>
     </header>
   )

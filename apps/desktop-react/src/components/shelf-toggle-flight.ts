@@ -1,28 +1,5 @@
-import { useCallback } from 'react'
-import type { MouseEvent as ReactMouseEvent } from 'react'
 import { handFocusTo, holdsFocus } from '../focus/hand-over'
-import { useT } from '../i18n'
-import { useStageStore } from '../stage/store'
-import { DotIconButton } from './entries/EntryButton'
-import { useEntriesDot } from './entries/use-entry'
-import { PanelLeft } from './icons'
 import { currentMotionTier, LAND_MS } from './motion'
-
-export function SidebarToggleButton({ place }: { place: 'sidebar' | 'topbar' }) {
-  const t = useT()
-  const news = useEntriesDot('global')
-  const onClick = useCallback((event: ReactMouseEvent<HTMLButtonElement>) => toggleSidebarWithFlight(event.currentTarget), [])
-  return (
-    <DotIconButton
-      dot={place === 'topbar' && news}
-      icon={PanelLeft}
-      size="xs"
-      label={t(place === 'sidebar' ? 'sidebar.collapse' : 'sidebar.expand')}
-      data-sidebar-toggle={place}
-      onClick={onClick}
-    />
-  )
-}
 
 interface Flight {
   ghost: HTMLElement
@@ -38,9 +15,7 @@ export function clampFlightX(axis: -1 | 0 | 1, rawX: number, lastX: number): num
   return axis < 0 ? Math.min(rawX, lastX) : Math.max(rawX, lastX)
 }
 
-export function toggleSidebarWithFlight(source: HTMLElement): void {
-  const { collapsed } = useStageStore.getState().sidebar
-  const toggle = () => useStageStore.getState().setSidebarCollapsed(!collapsed)
+export function toggleWithFlight(source: HTMLElement, axis: -1 | 1, toggle: () => void): void {
   const rect = source.getBoundingClientRect()
   const hadFocus = holdsFocus(source)
   for (const flying of [...flights]) finishFlight(flying, null, false)
@@ -56,7 +31,6 @@ export function toggleSidebarWithFlight(source: HTMLElement): void {
 
   const flight: Flight = { ghost, raf: 0, source, destination: null }
   flights.add(flight)
-  const axis = collapsed ? 1 : -1
   let waitStart = 0
   let startedAt = 0
   let lastX = 0
@@ -91,7 +65,7 @@ const seatOf = (button: HTMLElement): HTMLElement => button.closest<HTMLElement>
 
 function snapshotOf(source: HTMLElement, rect: DOMRect): HTMLElement {
   const ghost = source.cloneNode(true) as HTMLElement
-  ghost.removeAttribute('data-sidebar-toggle')
+  ghost.removeAttribute('data-shelf-toggle')
   ghost.removeAttribute('aria-describedby')
   ghost.setAttribute('aria-hidden', 'true')
   ghost.tabIndex = -1
@@ -114,7 +88,7 @@ function snapshotOf(source: HTMLElement, rect: DOMRect): HTMLElement {
 }
 
 function otherToggle(source: HTMLElement): HTMLElement | null {
-  const nodes = document.querySelectorAll<HTMLElement>('[data-sidebar-toggle]')
+  const nodes = document.querySelectorAll<HTMLElement>('[data-shelf-toggle="left"]')
   for (const node of nodes) if (node !== source && !node.closest('[inert]') && node.getClientRects().length > 0) return node
   return null
 }

@@ -297,7 +297,7 @@ const READ = () => {
     return r.width > 0 && r.height > 0
   }
   const root = document.querySelector('[data-focus-scope="expose"]')
-  const shelf = document.querySelector('[data-testid="app-sidebar"]')
+  const shelf = document.querySelector('[data-shelf="left"]')
   const rows = [...(root?.querySelectorAll('[data-session-id][data-depth="0"]') ?? [])]
   const firstTitle = rows[0]?.querySelector('span')
   return {
@@ -356,7 +356,7 @@ const read = (page) => page.evaluate(READ)
  */
 const minInkLeft = (page) =>
   page.evaluate(() => {
-    const shelf = document.querySelector('[data-testid="app-sidebar"]')
+    const shelf = document.querySelector('[data-shelf="left"]')
     if (!shelf) return { error: '左架子不在 DOM 里' }
     const clip = shelf.getBoundingClientRect()
     const PAINTS = new Set(['SVG', 'IMG', 'CANVAS', 'INPUT', 'TEXTAREA', 'MARK'])
@@ -474,7 +474,7 @@ const minInkLeft = (page) =>
       const r = el.getBoundingClientRect()
       return r.height > 0 && r.top >= clip.top && r.bottom <= clip.bottom
     }).length
-    const stripSvg = shelf.querySelector('[data-testid="sidebar-head"] button svg')
+    const stripSvg = shelf.querySelector('[data-testid="left-shelf-head"] button svg')
     const stripRect = stripSvg?.getBoundingClientRect() ?? null
     const scroll = shelf.querySelector('[data-testid="expose-overview-scroll"]')
     const scrollSt = scroll ? getComputedStyle(scroll) : null
@@ -534,8 +534,8 @@ async function clickAt(cdp, at) {
  */
 async function dragThicknessTo(page, want) {
   const got = await page.evaluate(async (target) => {
-    const bar = document.querySelector('[data-testid="app-sidebar"] [role="separator"]')
-    const aside = document.querySelector('[data-testid="app-sidebar"]')
+    const bar = document.querySelector('[data-shelf="left"] [role="separator"]')
+    const aside = document.querySelector('[data-shelf="left"]')
     if (!bar || !aside) return -1
     const r = bar.getBoundingClientRect()
     const y = r.top + r.height / 2
@@ -1385,7 +1385,7 @@ async function sceneActionsMenu(page, cdp, record) {
       const geo = await page.evaluate((id) => {
         const el = document.querySelector(`[data-testid="session-row-rename-${id}"]`)
         const row = el?.closest('[data-session-id]')
-        const shelf = document.querySelector('[data-testid="app-sidebar"]')
+        const shelf = document.querySelector('[data-shelf="left"]')
         if (!el || !row || !shelf) return null
         const b = el.getBoundingClientRect()
         const r = row.getBoundingClientRect()
@@ -1555,7 +1555,7 @@ async function sceneColdOpen(page) {
   await installFrameProbe(page)
   const mark = await frameMark(page)
   const measured = await page.evaluate(async () => {
-    const tile = document.querySelector('[data-sidebar-toggle="topbar"]')
+    const tile = document.querySelector('[data-testid="topbar"] [data-shelf-toggle="left"]')
     if (!(tile instanceof HTMLElement)) return { error: '顶栏上没有「展开左侧栏」' }
     const t0 = performance.now()
     tile.click()
@@ -1678,7 +1678,7 @@ async function main() {
 
     ctx = await launch(store, udd)
     await openSidebar(ctx.page)
-    await waitFor('左侧栏画出会话行', () => ctx.page.evaluate(() => document.querySelectorAll('[data-testid="app-sidebar"] [data-session-id]').length > 0))
+    await waitFor('左侧栏画出会话行', () => ctx.page.evaluate(() => document.querySelectorAll('[data-shelf="left"] [data-session-id]').length > 0))
     // 先把厚度摆到最窄那一档:①③④⑤ 量的都是侧栏形。
     await dragThicknessTo(ctx.page, THICKNESSES[0])
 

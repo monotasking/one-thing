@@ -219,3 +219,26 @@
   gap: var(--bw-3);
   padding-inline: var(--bw-3) var(--tab-soft-inset);
 }
+
+.chrome[data-shelf-strip] {
+  --tab-soft-bar-h: var(--shelf-strip-h);
+  --tab-w-min: 0px;
+  --tab-max-w: var(--shelf-tab-max-w);
+}
+
+.chrome[data-shelf-strip] .actions {
+  gap: var(--bw-3);
+  padding-inline: var(--bw-3) var(--tab-soft-inset);
+}
+
+.chrome[data-shelf-strip] [data-look='soft'] [role='tab'] > :first-child {
+  padding-inline-end: 0;
+}
+
+.chrome[data-shelf-strip] [data-tab-close] {
+  background: var(--strip-face);
+}
+
+.chrome[data-shelf-strip] [data-lift] [data-tab-close] {
+  display: none;
+}

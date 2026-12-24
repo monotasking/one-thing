@@ -130,7 +130,7 @@ describe('投影:树是事实,`currentSessionId` 是它的影子', () => {
     useWorkbenchStore.getState().setFocusLeaf(first)
 
     enterSessionInWorkbench(B)
-    expect(allRefIds().sort()).toEqual([`session:${A}`, `session:${B}`].sort())
+    expect(allRefIds().sort()).toEqual(['panel:sessions', `session:${A}`, `session:${B}`].sort())
     expect(useExposeStore.getState().currentSessionId).toBe(B)
   })
 })

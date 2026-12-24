@@ -1,7 +1,7 @@
 import { backendHas, LEGACY_RPC, type BackendHas } from '../platform/backend-capabilities'
 import type { OpenPlacement, StageEntryGroup, StageItemSpec } from './types'
 
-export const RETIRED_SESSIONS_ITEM_ID = 'sessions'
+export const SESSIONS_ITEM_ID = 'sessions'
 export const NOTIFICATIONS_ITEM_ID = 'notifications'
 export const PROVIDERS_ITEM_ID = 'providers'
 export const SETTINGS_ITEM_ID = 'settings'
@@ -19,10 +19,11 @@ const FLOAT: OpenPlacement = { kind: 'float' }
 const FULL: OpenPlacement = { kind: 'full' }
 
 export const STAGE_ITEMS: StageItemSpec[] = [
+  { id: SESSIONS_ITEM_ID, titleKey: 'item.sessions', level: 'space', entry: 'apps', icon: 'MessagesSquare', defaultPlacement: LEFT, fillsShelf: 'left', requires: 'session' },
   { id: 'files', titleKey: 'item.dirs', level: 'space', entry: 'session', icon: 'FolderTree', defaultPlacement: LEFT, requires: 'workspace' },
   { id: 'diff', titleKey: 'item.diff', level: 'space', entry: 'session', icon: 'GitCompare', defaultPlacement: LEFT, requires: 'git' },
   { id: 'git', titleKey: 'item.git', level: 'space', entry: 'session', icon: 'GitBranch', defaultPlacement: BOTTOM, requires: 'git', nextOnly: true },
-  { id: 'terminal', titleKey: 'item.terminal', level: 'space', entry: 'session', icon: 'Terminal', defaultPlacement: BOTTOM, requires: 'terminal' },
+  { id: 'terminal', titleKey: 'item.terminal', level: 'space', entry: 'session', icon: 'Terminal', defaultPlacement: BOTTOM, fillsShelf: 'bottom', requires: 'terminal' },
   { id: BOARD_ITEM_ID, titleKey: 'item.board', level: 'space', entry: 'session', icon: 'SquareKanban', defaultPlacement: RIGHT, requires: 'session', nextOnly: true },
   { id: 'browser', titleKey: 'item.browser', level: 'app', entry: 'session', icon: 'Globe', defaultPlacement: CENTER },
   { id: TASKS_ITEM_ID, titleKey: 'item.tasks', level: 'space', entry: 'global', icon: 'Workflow', defaultPlacement: FLOAT, requires: 'job', nextOnly: true },

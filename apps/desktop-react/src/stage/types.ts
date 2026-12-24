@@ -31,6 +31,7 @@ export interface StageItemSpec {
   entry: StageEntryGroup
   icon: string
   defaultPlacement: OpenPlacement
+  fillsShelf?: ShelfSide
   requires?: string
   nextOnly?: true
 }
@@ -63,13 +64,6 @@ export interface ShelfState {
   collapsedBy?: 'budget'
 }
 
-export interface SidebarState {
-  width: number
-  wantedWidth?: number
-  collapsed: boolean
-  collapsedBy?: 'budget'
-}
-
 export interface StageState {
   placements: Record<string, Placement>
   centerVisible: string[]
@@ -78,7 +72,6 @@ export interface StageState {
   floatOrder: string[]
   shelves: Record<ShelfSide, ShelfState>
   shelfNailOrder: ShelfSide[]
-  sidebar: SidebarState
   memory: Record<string, PlacementMemory>
   flashPinned: number
   flashSide: ShelfSide | null

@@ -74,8 +74,8 @@ describe('v6:`panel:diff` 从档案里丢掉', () => {
     expect(twice).toEqual(once)
   })
 
-  it('④ 已经是 v6 形的档案:**引用恒等**(一格都不重建)', () => {
+  it('④ 已经是 v6 形的档案,摆的还是同样那几格', () => {
     const clean = migrateWorkbenchPersisted(v5(), V5)
-    expect(migrateWorkbenchPersisted(clean, V6)).toBe(clean)
+    expect(hiddenOf(migrateWorkbenchPersisted(clean, V6))).toEqual(hiddenOf(clean))
   })
 })

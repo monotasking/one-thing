@@ -13,6 +13,7 @@ import { MemoryPanel } from './memory/MemoryPanel'
 import { TodoPanel } from './todo/TodoPanel'
 import { TodoStripHeader } from './todo/TodoHeader'
 import { TasksPanel } from '../tasks/TasksPanel'
+import { ExposeView } from '../expose/components/ExposeView'
 import { BoardPanel } from '../expose/components/BoardPanel'
 import type { ComponentType } from 'react'
 import type { StripHeaderProps } from '../workbench/kinds'
@@ -20,12 +21,14 @@ import {
   APPS_ITEM_ID,
   BOARD_ITEM_ID,
   NOTIFICATIONS_ITEM_ID,
+  SESSIONS_ITEM_ID,
   SETTINGS_ITEM_ID,
   TASKS_ITEM_ID,
   WORKSPACE_ITEM_ID,
 } from '../stage/items'
 
 const RENDERERS: Record<string, () => ReactNode> = {
+  [SESSIONS_ITEM_ID]: ExposeView,
   [SETTINGS_ITEM_ID]: SettingsMock,
   search: SearchPanel,
   music: MusicPanel,

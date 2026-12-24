@@ -272,7 +272,7 @@ async function setExposeContainerTo(page, want) {
   let container = await measureExposeContainer(page)
   if (container < 0) throw new Error('会话总览不在 DOM 里 —— 三档宽这一步没有被试')
   let thickness = await page.evaluate(
-    () => document.querySelector('[data-testid="app-sidebar"]')?.getBoundingClientRect().width ?? -1,
+    () => document.querySelector('[data-shelf="left"]')?.getBoundingClientRect().width ?? -1,
   )
   for (let round = 0; round < 3 && Math.abs(container - want) > 1; round += 1) {
     thickness = Math.round(thickness + (want - container))
@@ -632,8 +632,8 @@ async function checkFloatReclamp(app, page) {
  */
 async function dragThicknessTo(page, target) {
   const got = await page.evaluate(async (want) => {
-    const el = document.querySelector('[data-testid="app-sidebar"] [role="separator"]')
-    const aside = document.querySelector('[data-testid="app-sidebar"]')
+    const el = document.querySelector('[data-shelf="left"] [role="separator"]')
+    const aside = document.querySelector('[data-shelf="left"]')
     if (!el || !aside) return -1
     const r = el.getBoundingClientRect()
     const y = r.top + r.height / 2
@@ -680,7 +680,7 @@ async function dragThicknessTo(page, target) {
 function scanOverlaps(page, tolerance, allow) {
   return page.evaluate(
     ({ tol, allowList }) => {
-      const shelf = document.querySelector('[data-testid="app-sidebar"]')
+      const shelf = document.querySelector('[data-shelf="left"]')
       if (!shelf) return { error: '左侧栏不在 DOM 里' }
       const clip = shelf.getBoundingClientRect()
 
@@ -826,7 +826,7 @@ function scanOverlaps(page, tolerance, allow) {
  */
 async function checkStickyReservation(page) {
   return page.evaluate(() => {
-    const shelf = document.querySelector('[data-testid="app-sidebar"]')
+    const shelf = document.querySelector('[data-shelf="left"]')
     if (!shelf) return { error: '左侧栏不在 DOM 里' }
     const sticky = [...shelf.querySelectorAll('*')].filter(
       (el) => getComputedStyle(el).position === 'sticky' && el.getBoundingClientRect().height > 0,
@@ -2295,7 +2295,7 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
     await waitFor('Dock 上的「会话总览」瓦就位', () =>
-      page.evaluate(() => Boolean(document.querySelector('[data-testid="app-sidebar"]'))),
+      page.evaluate(() => Boolean(document.querySelector('[data-shelf="left"]'))),
     )
     await openSidebar(page)
     await waitFor('总览画出会话卡', () =>

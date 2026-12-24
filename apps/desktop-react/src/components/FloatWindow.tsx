@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useStageStore } from '../stage/store'
-import { clampFloatRect, resizeFrom, sidebarExtentOf, snapSideAt } from '../stage/transitions'
+import { clampFloatRect, resizeFrom, snapSideAt } from '../stage/transitions'
 import { setSnapSide } from './snap-hint'
 import { occludedByFull, useWorkbenchStore } from '../workbench/store'
 import { floatRegion } from '../workbench/regions'
 import { edgeBandOf } from '../workbench/drop'
-import { dropAreaRect } from '../workbench/drop-geometry'
+import { windowRect } from '../workbench/drop-geometry'
 import { placeOnEdge } from '../workbench/drop-commit'
 import { PaneTree } from '../workbench/PaneTree'
 import { contentKindOf, refId } from '../workbench/kinds'
@@ -71,8 +71,7 @@ function FloatWindow({ id, order, leaving }: WindowProps) {
       const startX = e.clientX
       const startY = e.clientY
       const vp = { w: window.innerWidth, h: window.innerHeight }
-      const win = dropAreaRect()
-      const inset = sidebarExtentOf(useStageStore.getState().sidebar)
+      const win = windowRect()
       let landing: ShelfSide | null = null
 
       const clearLive = () => {
@@ -92,7 +91,7 @@ function FloatWindow({ id, order, leaving }: WindowProps) {
           liveRef.current = next
           setLive(next)
           if (dir) return
-          landing = snapSideAt({ x: ev.clientX, y: ev.clientY }, vp, (side) => edgeBandOf(side, win), inset)
+          landing = snapSideAt({ x: ev.clientX, y: ev.clientY }, vp, (side) => edgeBandOf(side, win))
           setSnapSide(landing)
         },
         end: () => {
@@ -122,7 +121,7 @@ function FloatWindow({ id, order, leaving }: WindowProps) {
   )
 
   const host = useMemo<PaneHostChrome>(
-    () => ({ onChromePointerDown, panel: { hide: () => closeFloat(id), hideLook: 'close' } }),
+    () => ({ onChromePointerDown, hide: () => closeFloat(id) }),
     [onChromePointerDown, closeFloat, id],
   )
 

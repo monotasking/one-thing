@@ -67,7 +67,7 @@ describe('水合:种类表还空着的那一刻,只洗形状', () => {
      * 用户摆了半年的家具当场被这份塌过的覆盖)。
      */
     expect(regions['edge:right']).toEqual({ kind: 'leaf', id: 'L-right', tabs: [doc('r')], active: 0 })
-    expect(regions['edge:left']).toEqual({ kind: 'leaf', id: 'L-left', tabs: [doc('l')], active: 0 })
+    expect(regions['edge:left']).toEqual({ kind: 'leaf', id: 'L-left', tabs: [{ kind: 'panel', key: 'sessions' }, doc('l')], active: 0 })
     expect(regions['float:w1']).toEqual({ kind: 'leaf', id: 'L-float', tabs: [doc('f')], active: 0 })
     expect(regions[CENTER_REGION]).toEqual({ kind: 'leaf', id: 'L-center', tabs: [doc('a')], active: 0 })
   })

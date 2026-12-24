@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../content/kinds'
-import { findLeaf, makeLeaf } from '../../workbench/tree'
+import { findLeaf } from '../../workbench/tree'
 import { refId, registerContentKind, type ContentRef } from '../../workbench/kinds'
 import { edgeRegion } from '../../workbench/regions'
 import { useWorkbenchStore } from '../../workbench/store'
@@ -9,15 +9,12 @@ import {
   currentPlacementOf,
   isEntryOpen,
   isEntryVisible,
-  leafIndexOfDrop,
   openPlacementOf,
   openStageItemAt,
-  panelTabsOf,
   pressStageItem,
   setItemPlacement,
 } from '../entries'
 import { registerStageLauncher } from '../launchers'
-import { panelRef } from '../panel-ref'
 import { useStageStore } from '../store'
 import { initialStageState } from '../transitions'
 
@@ -153,25 +150,8 @@ describe('关闭', () => {
   })
 })
 
-describe('架子上一次只显示一项', () => {
-  const file: ContentRef = { kind: KIND, key: 'two' }
-  const leaf = makeLeaf('L', [DOC, panelRef('board'), file], 0)
-
-  it('只列出与当前那格同一项的标签', () => {
-    expect(panelTabsOf(leaf, edgeRegion('left'))).toEqual([0, 2])
-    expect(panelTabsOf({ ...leaf, active: 1 }, edgeRegion('left'))).toEqual([1])
-  })
-
-  it('中间照旧列出全部', () => {
-    expect(panelTabsOf(leaf, 'center')).toEqual([0, 1, 2])
-  })
-
-  it('落点按看得见的次序换算回真实次序', () => {
-    expect(leafIndexOfDrop(leaf, edgeRegion('left'), 1)).toBe(2)
-    expect(leafIndexOfDrop(leaf, edgeRegion('left'), 2)).toBe(3)
-  })
-
-  it('同一条架子上开第二项,第一项换下去但不丢', () => {
+describe('一条架子放好几项', () => {
+  it('同一条架子上开第二项,第一项退到后面的标签', () => {
     pressStageItem(LAUNCHER)
     openStageItemAt('notifications', { kind: 'edge', side: 'left' })
     expect(visible('notifications')).toBe(true)

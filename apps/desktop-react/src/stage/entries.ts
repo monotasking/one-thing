@@ -3,8 +3,8 @@ import { focusTree } from '../focus/registry'
 import { focusIntoRef } from '../workbench/focus-into'
 import { contentKindOf, isKnownContent, mayCloseContent, parseRefId, refId } from '../workbench/kinds'
 import { CENTER_REGION, edgeRegion, floatRegion, type RegionId } from '../workbench/regions'
-import { regionOfLeafIn, regionOfRefIn, useWorkbenchStore } from '../workbench/store'
-import { allTabsIn, findLeaf, type PaneLeafNode } from '../workbench/tree'
+import { regionOfRefIn, useWorkbenchStore } from '../workbench/store'
+import { allTabsIn } from '../workbench/tree'
 import { APPS_ITEM_ID, findItem, itemAvailable } from './items'
 import { focusMark } from '../focus/hand-over'
 import { itemIdOfResidentKind, stageLauncherOf } from './launchers'
@@ -14,6 +14,7 @@ import { nextFloatId, sideOfRegion } from './placement'
 import { useStageStore } from './store'
 import { LAYER_SCOPE_OF, showsOnScreen, summonSituationOfItem, summonSituationOfRef, type SummonIntent } from './summon'
 import type { ContentRef } from '../workbench/kinds'
+import type { MessageKey } from '../i18n'
 import type { OpenPlacement, StageState } from './types'
 
 type StageView = StageState
@@ -33,6 +34,10 @@ export function itemIdOfRef(ref: ContentRef): string | null {
   const panel = panelIdOf(ref)
   if (panel !== null) return findItem(panel) ? panel : null
   return itemIdOfResidentKind(ref.kind)
+}
+
+export function itemNameKeyOf(ref: ContentRef): MessageKey | null {
+  return findItem(itemIdOfRef(ref))?.titleKey ?? null
 }
 
 function seatedRefs(itemId: string, regions: WorkbenchView['regions']): ContentRef[] {
@@ -307,44 +312,6 @@ export async function closeLooseRef(ref: ContentRef): Promise<void> {
   const { full } = useWorkbenchStore.getState()
   if (full && refId(full.ref) === refId(ref)) useWorkbenchStore.getState().exitFullIfOpen()
   if (useWorkbenchStore.getState().closeRef(ref) === 'absent') contentKindOf(ref.kind)?.dispose?.(ref)
-}
-
-const panelKeyOf = (ref: ContentRef): string => itemIdOfRef(ref) ?? `kind:${ref.kind}`
-
-export function panelTabsOf(leaf: PaneLeafNode, region: string | null): number[] {
-  const active = leaf.tabs[leaf.active]
-  if (!active || !region?.startsWith('edge:')) return leaf.tabs.map((_, index) => index)
-  const key = panelKeyOf(active)
-  return leaf.tabs.flatMap((ref, index) => (panelKeyOf(ref) === key ? [index] : []))
-}
-
-export function leafIndexOfDrop(leaf: PaneLeafNode, region: string | null, at: number): number {
-  const shown = panelTabsOf(leaf, region)
-  if (shown.length === leaf.tabs.length) return at
-  if (at < shown.length) return shown[at]
-  return (shown[shown.length - 1] ?? leaf.tabs.length - 1) + 1
-}
-
-function leafById(leafId: string): PaneLeafNode | null {
-  for (const tree of Object.values(useWorkbenchStore.getState().regions)) {
-    const leaf = findLeaf(tree, leafId)
-    if (leaf) return leaf
-  }
-  return null
-}
-
-export function looseTabsBehind(leafId: string): ContentRef[] {
-  const leaf = leafById(leafId)
-  const active = leaf?.tabs[leaf.active]
-  if (!leaf || !active) return []
-  const region = regionOfLeafIn(useWorkbenchStore.getState().regions, leafId)
-  const shown = new Set(panelTabsOf(leaf, region))
-  return leaf.tabs.filter((ref, index) => !shown.has(index) && itemIdOfRef(ref) === null)
-}
-
-export function showTabInLeaf(leafId: string, ref: ContentRef): void {
-  const at = leafById(leafId)?.tabs.findIndex((tab) => refId(tab) === refId(ref)) ?? -1
-  if (at >= 0) useWorkbenchStore.getState().activateTab(leafId, at)
 }
 
 export function noteLanding(ref: ContentRef): void {

@@ -81,10 +81,10 @@ describe('区域没有树时,第一格插进来就把树建起来', () => {
 describe('moveRef:搬家不是关闭', () => {
   it('从这棵树摘掉、插进那棵树,一个 id 只在一处', () => {
     store().openRef(panel('files'), { region: 'edge:right' })
-    store().moveRef(panel('files'), 'edge:left')
+    store().moveRef(panel('files'), 'edge:bottom')
     expect(store().regions['edge:right']).toBeUndefined()
-    expect(tabsOf('edge:left')).toEqual(['panel:files'])
-    expect(regionOfRefIn(store().regions, 'panel:files')).toBe('edge:left')
+    expect(tabsOf('edge:bottom')).toEqual(['panel:files'])
+    expect(regionOfRefIn(store().regions, 'panel:files')).toBe('edge:bottom')
   })
 
   it('`at` 是**叶内下标**:按记忆插回原位,而不是永远排末尾', () => {
@@ -106,9 +106,9 @@ describe('moveRef:搬家不是关闭', () => {
 
   it('单例跨区域也只有一份:再 `openRef` 到别处会先把旧那份摘掉', () => {
     store().openRef(panel('files'), { region: 'edge:right' })
-    store().openRef(panel('files'), { region: 'edge:left' })
+    store().openRef(panel('files'), { region: 'edge:bottom' })
     expect(store().regions['edge:right']).toBeUndefined()
-    expect(tabsOf('edge:left')).toEqual(['panel:files'])
+    expect(tabsOf('edge:bottom')).toEqual(['panel:files'])
   })
 })
 

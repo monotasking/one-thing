@@ -26,7 +26,7 @@ beforeEach(() => {
 })
 
 describe('架子里装得下瓦以外的东西', () => {
-  it('一个文件与一块瓦坐在同一条架子里,一次只露一项、不排标签', () => {
+  it('一个文件与一块瓦坐在同一条架子里,两格标签并排', () => {
     render(<AppShell />)
     openOnEdge('files', 'right')
     act(() => useWorkbenchStore.getState().openRef(fileRef('/repo/a.ts'), { region: 'edge:right' }))
@@ -34,7 +34,7 @@ describe('架子里装得下瓦以外的东西', () => {
     const tabs = leavesOf(treeOf('edge:right')).flatMap((leaf) => leaf.tabs.map(refId))
     expect(tabs).toEqual(['panel:files', 'file:/repo/a.ts'])
     const shelf = shelfOf('right') as HTMLElement
-    expect(within(shelf).queryAllByRole('tab')).toHaveLength(0)
+    expect(within(shelf).getAllByRole('tab')).toHaveLength(2)
     expect(within(shelf).getByTestId('panel-more')).toBeTruthy()
   })
 
@@ -120,7 +120,7 @@ describe('响应链:整条架子一格 shelf-layer,住户是它露脸的那一�
     openOnEdge('files', 'right')
     openOnEdge('diff', 'right')
     const shelfNodes = () =>
-      focusTree.dump().nodes.filter((n) => n.scope === 'shelf-layer')
+      focusTree.dump().nodes.filter((n) => n.scope === 'shelf-layer' && n.owner !== 'sessions')
     expect(shelfNodes()).toHaveLength(1)
     expect(shelfNodes()[0].owner).toBe('diff')
 

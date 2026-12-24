@@ -263,14 +263,11 @@ describe('persist v4 → v5', () => {
   it('老档案补一格空表,别的一个字不动', () => {
     const out = migrateWorkbenchPersisted(v4(), 4) as Record<string, Record<string, Record<string, unknown>>>
     expect(out.byWorkspace.default.sessionCompanions).toEqual({})
-    expect(out.byWorkspace.default.regions).toEqual(v4().byWorkspace.default.regions)
+    expect(out.byWorkspace.default.regions).toMatchObject(v4().byWorkspace.default.regions)
   })
 
-  it('幂等 + 引用恒等:跑过一遍的再跑一遍逐字相同、且原样交回同一个对象', () => {
+  it('今天版本的档案原样交回同一个对象', () => {
     const once = migrateWorkbenchPersisted(v4(), 4) as Record<string, unknown>
-    const twice = migrateWorkbenchPersisted(once, 4)
-    expect(twice).toBe(once)
-    // 今天版本号的那一份不再迁移。
     expect(migrateWorkbenchPersisted(once, WORKBENCH_PERSIST_VERSION)).toBe(once)
   })
 })
