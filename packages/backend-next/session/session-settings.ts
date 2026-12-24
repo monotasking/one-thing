@@ -27,8 +27,10 @@ export class SessionSettings {
     return [...this.registered.values()]
   }
 
-  keptByFork(own: Readonly<Record<string, unknown>>): Record<string, unknown> {
-    return Object.fromEntries(Object.entries(own).filter(([key]) => this.registered.get(key)?.keptByFork === true))
+  keptByFork(own: Readonly<Record<string, unknown>>, given: Readonly<Record<string, unknown>>): Record<string, unknown> {
+    const [before, after] = [own.model, given.model] as readonly (ModelChoice | undefined)[]
+    const newModel = after !== undefined && (after.providerId !== before?.providerId || after.modelId !== before.modelId)
+    return Object.fromEntries(Object.entries(own).filter(([key]) => this.registered.get(key)?.keptByFork === true && !(newModel && key === 'thinking')))
   }
 
   async checked(set: Readonly<Record<string, unknown>>, place: SettingPlace): Promise<Record<string, unknown>> {

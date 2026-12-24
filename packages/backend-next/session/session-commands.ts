@@ -69,7 +69,7 @@ export interface SessionDeps {
   readonly log: Logger
   readonly clock: Clock
   readonly notices: NoticeBoard
-  readonly calls: { facts(sessionId: string): readonly CallFact[] }
+  readonly calls: { facts(sessionId: string): readonly CallFact[]; stopAll(sessionId: string): Promise<number> }
   readonly handleSources: HandleSources
 }
 
@@ -556,6 +556,12 @@ export class Session {
 
   abort(by: RunAbortedBy = 'user', branchId?: string): boolean {
     return this.delivery.abort(by, branchId)
+  }
+
+  async stopFor(sessionId: string): Promise<{ readonly running: boolean; readonly calls: number }> {
+    this.requireLive()
+    const running = await this.delivery.stop(`session:${sessionId}`)
+    return { running, calls: await this.deps.calls.stopAll(this.id) }
   }
 
   respondPermission(requestId: string, reply: PermissionReply, by: 'user' | `ext:${string}` = 'user'): boolean {

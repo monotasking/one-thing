@@ -116,6 +116,13 @@ export class DetachedCalls {
     return { stopped: true, call: entry.row }
   }
 
+  async stopAll(sessionId: string): Promise<number> {
+    const live = [...(this.bySession.get(sessionId)?.values() ?? [])].filter((entry) => entry.row.state !== 'ended')
+    for (const entry of live) this.kill(entry)
+    await Promise.all(live.map((entry) => entry.settled))
+    return live.length
+  }
+
   async clear(sessionId: string): Promise<number> {
     const entries = [...(this.bySession.get(sessionId)?.values() ?? [])].filter((entry) => entry.row.state === 'ended')
     await this.removeEntries(sessionId, entries)
@@ -124,9 +131,7 @@ export class DetachedCalls {
 
   async forgetSession(sessionId: string): Promise<void> {
     const entries = [...(this.bySession.get(sessionId)?.values() ?? [])]
-    const live = entries.filter((entry) => entry.row.state !== 'ended')
-    for (const entry of live) this.kill(entry)
-    await Promise.all(live.map((entry) => entry.settled))
+    await this.stopAll(sessionId)
     this.gathering.delete(sessionId)
     await this.removeEntries(sessionId, entries)
   }

@@ -31,6 +31,24 @@
 # session-started
 已写给 #{{name}},它开始新的一轮
 
+# not-stoppable
+#{{name}} 不能停:只能停自己开的线程和自己转到后台的调用
+
+# unknown-to-stop
+没有 #{{name}};能停的有:{{known}}
+
+# session-stopped
+#{{name}} 已停下。它的会话还在:要它接着做就 write #{{name}}
+
+# session-stopped-with-calls
+#{{name}} 已停下,它在后台跑的 {{calls}} 条命令也停了。它的会话还在:要它接着做就 write #{{name}}
+
+# session-idle
+#{{name}} 这会儿没有在跑,不用停
+
+# session-idle-with-calls
+#{{name}} 这会儿没有在跑的一轮;它在后台跑的 {{calls}} 条命令已停
+
 # own-label
 对话
 

@@ -38,6 +38,7 @@ export interface RelativesDeps {
   readonly identity: (sessionId: string) => Promise<TaskIdentity>
   readonly namesOf: (identity: TaskIdentity) => readonly NamedHandle[]
   readonly send: (from: string, sessionId: string, input: RelativeSend) => Promise<SendResult | HeldMessage>
+  readonly stop: (from: string, sessionId: string) => Promise<{ readonly running: boolean; readonly calls: number }>
   readonly receive: (sessionId: string, gift: HandleGift, arrival: GiftArrival) => Promise<ReceivedGift>
   readonly texts: ExtensionTexts
 }
@@ -73,7 +74,16 @@ export function relativeSource(deps: RelativesDeps): HandleSource {
     extent: async (row) => (await source(row.source.ref)).extent(row),
     read: async (row, from, count) => (await source(row.source.ref)).read(row, from, count),
     write: async (row, input) => written(deps, row.name, row.source.ref, input),
+    stop: async (row, { caller }) => stopped(deps, row.name, row.source.ref, caller.sessionId),
   }
+}
+
+async function stopped(deps: RelativesDeps, name: string, targetId: string, callerId: string): Promise<string> {
+  const say = (key: string, values: Readonly<Record<string, string | number>> = {}): string => deps.texts.section(SESSION_HANDLES_TEXT_FILE, key, { name, ...values })
+  if ((await deps.identity(targetId)).parentId !== callerId) throw new Error(say('not-stoppable'))
+  const { running, calls } = await deps.stop(callerId, targetId)
+  if (running) return say(calls === 0 ? 'session-stopped' : 'session-stopped-with-calls', { calls })
+  return say(calls === 0 ? 'session-idle' : 'session-idle-with-calls', { calls })
 }
 
 async function written(deps: RelativesDeps, name: string, targetId: string, input: HandleWrite): Promise<string> {

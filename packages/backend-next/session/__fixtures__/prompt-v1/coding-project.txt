@@ -104,7 +104,7 @@ path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝�
 线程缺省看不到你的对话:要做什么、做完的标准、要用到的上下文都写进 instructions。
 要用到的来龙去脉太多、写不清时才加 context: "fork":线程带着到此刻为止的整段对话开始,instructions 只写要做什么。它每次请求都带着那一段,更贵,所以能写清就不用。
 线程和你在同一个目录里干活:它在改的文件你别同时改。
-开完不要等它:它每一轮做完都会叫醒你。要补充或改方向用 write #T<n>,它会再跑一轮;要看它的原文用 read #T<n>。
+开完不要等它:它每一轮做完都会叫醒你。要补充或改方向用 write #T<n>,它会再跑一轮;要它马上放下手上的,先 stop #T<n> 再写。要看它的原文用 read #T<n>。
 
 [write]
 写文件:content 是文件的全部内容;path 相对工作目录或写绝对路径。整份重写已有文件先 read 读全,不抄行号。
@@ -257,7 +257,7 @@ Skills are written procedures for specific tasks. When a task matches a skill's 
 
 ── stop ──
 
-停掉一个转到后台的调用(连同它起的整组进程)。id 写它的号,比如 #3。停掉的调用结束时不会再告诉你。
+停掉你起的东西。id 写 #3 这样的号,停一个转到后台的调用(连同它起的整组进程);写 #T3 这样的线程名字,停掉那个线程正在跑的一轮和它在后台跑的命令,它的会话和已经做完的都留着。停掉的不会再来告诉你。
 
 {
   "type": "object",
@@ -292,6 +292,10 @@ Skills are written procedures for specific tasks. When a task matches a skill's 
         "fork"
       ],
       "description": "写 fork 就让线程带着到此刻为止的对话开始;不写就从空白开始"
+    },
+    "model": {
+      "type": "string",
+      "description": "这个线程用哪个模型;不写就用线程的缺省模型。用户点名了、或这件事明显该用便宜的或更强的才写。写名字的一部分就行,对不上或对得上好几个时不开线程,列出能用的和价格"
     }
   },
   "required": [

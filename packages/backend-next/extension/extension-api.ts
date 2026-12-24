@@ -276,6 +276,13 @@ export interface LedgerAccess {
 export interface ExtensionModelsApi {
   complete(input: { readonly sessionId?: string; readonly spaceId?: string; readonly providerId?: string; readonly modelId?: string; readonly system?: string; readonly messages: readonly ModelMessage[]; readonly purpose: string; readonly params?: RequestParams; readonly signal?: AbortSignal }): Promise<Completion>
   info(providerId: string, modelId: string, where: ModelWhere): ModelInfo | null
+  usable(where: ModelWhere): Promise<readonly UsableModel[]>
+}
+
+export interface UsableModel {
+  readonly providerId: string
+  readonly providerName: string
+  readonly info: ModelInfo
 }
 
 export type ModelWhere = { readonly sessionId: string } | { readonly spaceId: string }
@@ -691,7 +698,17 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       },
       info: (providerId, modelId, where) => {
         const collections = wiring.collections()
-        return collections.providers.info('spaceId' in where ? where.spaceId : collections.sessions.spaceOf(where.sessionId), providerId, modelId)
+        return collections.providers.info(spaceOfModels(collections, where), providerId, modelId)
+      },
+      usable: async (where) => {
+        const collections = wiring.collections()
+        const spaceId = spaceOfModels(collections, where)
+        const listed = await Promise.all(collections.providers.list(spaceId, { includeDisabled: true }).map(async (provider) => {
+          if (!collections.providers.enabled(spaceId, provider.id) || !(await hasKey(collections, spaceId, provider))) return []
+          const providerName = collections.providers.presentationOf(spaceId, provider.id)?.name ?? provider.id
+          return provider.models().map((info) => ({ providerId: provider.id, providerName, info }))
+        }))
+        return listed.flat()
       },
     },
     sessions: {
@@ -1128,4 +1145,13 @@ function reapOnDispose(wiring: ExtensionApiWiring, processes: ProcessSupervision
   if (reapers.has(wiring)) return
   reapers.add(wiring)
   wiring.onDispose(() => processes.disposeOwner(`ext:${wiring.id}`))
+}
+
+function spaceOfModels(collections: ExtensionCollections, where: ModelWhere): string {
+  return 'spaceId' in where ? where.spaceId : collections.sessions.spaceOf(where.sessionId)
+}
+
+async function hasKey(collections: ExtensionCollections, spaceId: string, provider: Provider): Promise<boolean> {
+  if (provider instanceof KeyFailoverProvider) return (await collections.credentials.ranked(spaceId, provider.id)).length > 0
+  return !provider.keyMissing()
 }

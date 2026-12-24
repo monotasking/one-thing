@@ -50,6 +50,10 @@ export interface HandleWrite {
   readonly caller: { readonly sessionId: string; readonly runId: string }
 }
 
+export interface HandleStop {
+  readonly caller: { readonly sessionId: string }
+}
+
 export interface HandleSource {
   readonly kind: string
   readonly unit: string
@@ -59,6 +63,7 @@ export interface HandleSource {
   read(row: HandleRow, from: number, count: number): Promise<readonly HandleItem[]>
   state?(row: HandleRow): HandleState | null
   write?(row: HandleRow, input: HandleWrite): Promise<string>
+  stop?(row: HandleRow, input: HandleStop): Promise<string>
 }
 
 export interface NamedHandle extends OpenName {
@@ -87,6 +92,7 @@ export interface HandleAccess {
   read(name: string, request: Omit<PageRequest, 'readThrough'>): Promise<HandleReading | null>
   take(name: string, range: HandleRange | null): Promise<HandleGift>
   write(name: string, input: Omit<HandleWrite, 'caller'>): Promise<string>
+  stop(name: string): Promise<string>
 }
 
 export interface HandleSources {

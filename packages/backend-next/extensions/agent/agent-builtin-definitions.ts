@@ -19,9 +19,9 @@ export const BUILTIN_AGENT_TEXTS: Readonly<Record<AgentKind, string>> = {
 const BUILTIN_AGENT_TOOLS: Readonly<Record<AgentKind, readonly string[]>> = {
   chat: ['web_search', 'web_fetch', 'deep_search', TIMER_PROPOSE_TOOL],
   coding: ['local', 'project', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search', TIMER_PROPOSE_TOOL],
-  project: ['project', 'read', 'write', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search', TIMER_PROPOSE_TOOL],
+  project: ['project', 'read', 'write', 'stop', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search', TIMER_PROPOSE_TOOL],
   thread: ['local', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],
-  channel: ['project', 'read', 'write', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],
+  channel: ['project', 'read', 'write', 'stop', LOAD_TOOL_ID, 'web_search', 'web_fetch', 'deep_search'],
 }
 
 export const BUILTIN_AGENT_NAMES: ReadonlySet<string> = new Set(Object.keys(BUILTIN_AGENT_TEXTS))

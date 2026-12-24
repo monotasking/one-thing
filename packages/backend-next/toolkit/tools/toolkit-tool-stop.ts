@@ -2,10 +2,11 @@ import type { ToolResultData } from '@onething/contract/stages'
 import { TOUCHES_NOTHING, type ToolTouches } from '../toolkit-touches.js'
 import { Tool, type ToolContext } from '../toolkit-tool.js'
 
-const CALL_NAME = /^#?(\d+)$/
+const STOP_NAME = /^#?([^\s#]+)$/
+const CALL_NUMBER = /^\d+$/
 
 interface StopArgs {
-  readonly number: number
+  readonly name: string
 }
 
 export class StopTool extends Tool<StopArgs> {
@@ -15,22 +16,23 @@ export class StopTool extends Tool<StopArgs> {
 
   parse(args: unknown): StopArgs {
     const id = this.requireString(args, 'id').trim()
-    const match = CALL_NAME.exec(id)
-    if (match === null) throw this.argsError(`id 要写成 #3 这样的号,收到 ${id}`)
-    return { number: Number(match[1]) }
+    const name = STOP_NAME.exec(id)?.[1]
+    if (name === undefined) throw this.argsError(`id 要写成 #3 这样的号或 #T3 这样的线程名字,收到 ${id}`)
+    return { name }
   }
 
-  override touches(): Promise<ToolTouches> {
-    return Promise.resolve(TOUCHES_NOTHING)
+  override touches(args: StopArgs): Promise<ToolTouches> {
+    return Promise.resolve(CALL_NUMBER.test(args.name) ? TOUCHES_NOTHING : { read: [], write: [`handle:${args.name}`] })
   }
 
   override callLabel(args: StopArgs): string {
-    return `stop #${args.number}`
+    return `stop #${args.name}`
   }
 
   async run(args: StopArgs, ctx: ToolContext): Promise<ToolResultData> {
-    const outcome = await ctx.stopCall(args.number)
-    return { text: ctx.text(`result ${outcome}`, { name: args.number }) }
+    if (!CALL_NUMBER.test(args.name)) return { text: await ctx.handles.stop(args.name) }
+    const outcome = await ctx.stopCall(Number(args.name))
+    return { text: ctx.text(`result ${outcome}`, { name: args.name }) }
   }
 }
 

@@ -40,6 +40,22 @@ interface QueuedTurn {
   readonly runId: string
   readonly origin: SessionOrigin
   readonly openerId: string
+  stoppedBy?: RunAbortedBy
+}
+
+type StopKind = 'none' | 'user' | 'session' | 'system'
+
+const RESTARTS: Readonly<Record<StopKind, (message: FoldedUserMessage) => boolean>> = {
+  none: () => true,
+  user: (message) => message.source !== 'task',
+  session: (message) => message.source === 'user',
+  system: () => false,
+}
+
+function stopKind(by: RunAbortedBy | null): StopKind {
+  if (by === null) return 'none'
+  if (by === 'user') return 'user'
+  return by.startsWith('session:') ? 'session' : 'system'
 }
 
 const UNREAD: RunRead = { readThrough: null, mayContinue: false }
@@ -152,7 +168,7 @@ export class SessionDelivery {
 
   finish(place: RunPlace, result: RunResult | null, end: (() => Promise<void>) | null = null, read: RunRead = UNREAD): Promise<boolean> {
     return this.exclusively(async () => {
-      const unanswered = read.mayContinue && place.abortedBy === null ? this.unansweredAfter(place, read.readThrough, true) : null
+      const unanswered = read.mayContinue && place.abortedBy === null ? this.unansweredAfter(place, read.readThrough, RESTARTS.none) : null
       if (unanswered !== null) {
         this.noteStanding(place.branchId, unanswered)
         return false
@@ -197,6 +213,18 @@ export class SessionDelivery {
     return places.length > 0
   }
 
+  async stop(by: RunAbortedBy): Promise<boolean> {
+    const { messages } = this.deps.state()
+    const askedByUser = new Set(messages.flatMap((message) => (message.role === 'user' && !message.deleted && message.source === 'user' && message.queuedFor !== undefined ? [message.queuedFor] : [])))
+    for (const turn of [...this.queues.values()].flat()) {
+      if (!askedByUser.has(turn.runId)) turn.stoppedBy = by
+    }
+    const running = this.abort(by)
+    const stopping = (): RunPlace[] => [...this.places.values()].filter((place) => place.abortedBy === by)
+    for (let places = stopping(); places.length > 0; places = stopping()) await Promise.all(places.map((place) => place.released))
+    return running
+  }
+
   async idle(branchId?: string): Promise<RunResult | null> {
     let result: RunResult | null = null
     for (let places = this.unreleased(branchId); places.length > 0; places = this.unreleased(branchId)) result = (await places[0].released) ?? result
@@ -235,7 +263,7 @@ export class SessionDelivery {
 
   private async queue(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[]): Promise<SendResult> {
     const queue = this.queueOf(branchId)
-    const waiting = queue.find((turn) => turn.origin.sessionId === message.origin.sessionId)
+    const waiting = queue.find((turn) => turn.origin.sessionId === message.origin.sessionId && turn.stoppedBy === undefined)
     const runId = waiting?.runId ?? randomUUID()
     await this.appendUserMessage(message, branchId, attachments, runId)
     if (waiting === undefined) queue.push({ runId, origin: message.origin, openerId: message.id })
@@ -261,19 +289,19 @@ export class SessionDelivery {
     } })
   }
 
-  private unansweredAfter(place: RunPlace, readThrough: number | null, wakes: boolean): FoldedUserMessage | null {
+  private unansweredAfter(place: RunPlace, readThrough: number | null, restarts: (message: FoldedUserMessage) => boolean): FoldedUserMessage | null {
     const { messages, lastSeq } = this.deps.state()
     const after = readThrough ?? this.userMessage(place.userMessageId)?.seq ?? lastSeq
     let latest: FoldedUserMessage | null = null
     for (const message of messages) {
       if (message.role !== 'user' || message.deleted || message.branchId !== place.branchId || message.seq <= after || message.held === true) continue
-      if (message.queuedFor === undefined && (wakes || message.source !== 'task')) latest = message
+      if (message.queuedFor === undefined && restarts(message)) latest = message
     }
     return latest
   }
 
   private startNext(ended: RunPlace, readThrough: number | null): void {
-    const followUp = ended.abortedBy === null ? this.unansweredAfter(ended, readThrough, true) : ended.abortedBy === 'user' ? this.unansweredAfter(ended, readThrough, false) : null
+    const followUp = this.unansweredAfter(ended, readThrough, RESTARTS[stopKind(ended.abortedBy)])
     if (followUp !== null) {
       this.begin(this.occupy(ended.branchId, followUp.id, followUp.origin), followUp)
       return
@@ -290,7 +318,9 @@ export class SessionDelivery {
       this.startQueued(branchId)
       return
     }
-    this.begin(this.occupy(branchId, opener.id, turn.origin, turn.runId), opener)
+    const place = this.occupy(branchId, opener.id, turn.origin, turn.runId)
+    place.abortedBy = turn.stoppedBy ?? null
+    this.begin(place, opener)
   }
 
   private noteStanding(branchId: string, message: FoldedUserMessage | null): void {

@@ -88,6 +88,15 @@ export function sessionHandles(deps: SessionHandleDeps): HandleAccess {
       const accepted = input.gift === null || source.takesGift === true ? input : { ...input, files: [...input.files, await giftFile(input.gift)], gift: null }
       return source.write({ name, source: named.source, label: named.label, file: null, from: null, note: null }, { ...accepted, caller: { sessionId: deps.identity().id, runId: deps.runId } })
     },
+    stop: async (name) => {
+      const say = (key: string, values: Readonly<Record<string, string | number>> = {}): string => deps.texts.section(SESSION_HANDLES_TEXT_FILE, key, { name, ...values })
+      const names = deps.sources.namesOf(deps.identity())
+      const named = names.find((entry) => entry.name === name)
+      if (named === undefined) throw new Error(say('unknown-to-stop', { known: names.filter((entry) => entry.read && deps.sources.get(entry.source.kind)?.stop !== undefined).map((entry) => `#${entry.name}`).join('、') || '(无)' }))
+      const source = deps.sources.get(named.source.kind)
+      if (source?.stop === undefined) throw new Error(say('not-stoppable'))
+      return source.stop({ name, source: named.source, label: named.label, file: null, from: null, note: null }, { caller: { sessionId: deps.identity().id } })
+    },
   }
 }
 

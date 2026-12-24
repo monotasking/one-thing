@@ -79,6 +79,7 @@ export class Sessions implements NoticeBoard {
       identity: async (id) => (await this.require(id)).task().identity,
       namesOf: (identity) => deps.handleSources.namesOf(identity),
       send: (from, id, input) => this.relay(from, id, input),
+      stop: async (from, id) => (await this.require(id)).stopFor(from),
       receive: async (id, gift, arrival) => (await this.require(id)).receive(gift, arrival),
       texts: deps.texts,
     }))
@@ -288,7 +289,7 @@ export class Sessions implements NoticeBoard {
     if (kind === 'chat' && workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
     if (workdir !== undefined) await requireWorkdir(workdir)
     if (input.channel !== undefined) requireChannel(input.channel)
-    const memory = input.fork === undefined ? null : await this.memoryOf(input.fork, id)
+    const memory = input.fork === undefined ? null : await this.memoryOf(input.fork, id, input.settings ?? {})
     const settings = await this.checkedAtCreation({ ...memory?.settings, ...input.settings }, { id, spaceId, kind, parentId: thread?.parentSessionId ?? null, ordinal: thread?.ordinal ?? null, channel: input.channel ?? null }, workdir ?? null)
     const session = await this.open(id)
     await session.appendMeta({ type: 'session/created', data: {
@@ -306,11 +307,11 @@ export class Sessions implements NoticeBoard {
     return session
   }
 
-  private async memoryOf(point: ForkPoint, newId: string): Promise<{ readonly settings: Record<string, unknown>; readonly records: readonly SealedSessionRecord[] }> {
+  private async memoryOf(point: ForkPoint, newId: string, given: Readonly<Record<string, unknown>>): Promise<{ readonly settings: Record<string, unknown>; readonly records: readonly SealedSessionRecord[] }> {
     const source = await this.require(point.sessionId)
     const destination = forkDestination({ storage: this.storage, outputs: this.deps.outputs }, point.sessionId, newId)
     return {
-      settings: this.settings.keptByFork(ownSettings(source.fold().meta)),
+      settings: this.settings.keptByFork(ownSettings(source.fold().meta), given),
       records: await movedTo(destination, recordsBeforeCall(await source.records(), point)),
     }
   }
