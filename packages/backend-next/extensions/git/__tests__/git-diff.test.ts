@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { GIT_TEXT_MAX_BYTES, type GitDiffLine } from '@onething/contract/git'
-import { parseUnifiedDiff, readDiff, readOriginal } from '../git-diff.js'
+import { parseUnifiedDiff, readDiff, readOriginal, readOriginalBytes } from '../git-diff.js'
 import { buildRig, type Rig } from './git-rig.js'
 
 let rig: Rig
@@ -118,5 +118,24 @@ describe('改动之前的全文', () => {
     expect(await readOriginal(rig.tool, root, 'bin.dat', 'head')).toEqual({ path: 'bin.dat', version: 'head', exists: true, bytes: 3, binary: true, text: null, truncated: false })
     const original = await readOriginal(rig.tool, root, 'big.txt', 'head')
     expect([original.truncated, original.bytes, original.text?.endsWith('中'), original.text?.includes('�')]).toEqual([true, Buffer.byteLength(big), true, false])
+  })
+
+  it('给一个提交的 oid 就答那个提交里的那一版;没有这个提交报 REVISION_NOT_FOUND', async () => {
+    const root = await rig.repo({ 'a.txt': 'first\n' })
+    const first = rig.git(root, 'rev-parse', 'HEAD').trim()
+    await rig.write(root, 'a.txt', 'second\n')
+    await rig.write(root, 'late.txt', 'late\n')
+    rig.git(root, 'add', '-A')
+    rig.git(root, 'commit', '-qm', 'second')
+    expect(await readOriginal(rig.tool, root, 'a.txt', first)).toMatchObject({ version: first, exists: true, text: 'first\n' })
+    expect(await readOriginal(rig.tool, root, 'late.txt', first)).toMatchObject({ exists: false, text: null })
+    await expect(readOriginal(rig.tool, root, 'a.txt', 'f'.repeat(40))).rejects.toMatchObject({ code: 'REVISION_NOT_FOUND' })
+  })
+
+  it('原样字节:哪一版都能取,没有的答 exists 假', async () => {
+    const root = await rig.repo({ 'dot.png': Buffer.from([0x89, 0x50, 0, 1]) })
+    const first = rig.git(root, 'rev-parse', 'HEAD').trim()
+    expect(await readOriginalBytes(rig.tool, root, 'dot.png', first)).toEqual({ path: 'dot.png', version: first, exists: true, bytes: 4, data: Buffer.from([0x89, 0x50, 0, 1]).toString('base64') })
+    expect(await readOriginalBytes(rig.tool, root, 'gone.png', 'head')).toEqual({ path: 'gone.png', version: 'head', exists: false, bytes: 0, data: null })
   })
 })

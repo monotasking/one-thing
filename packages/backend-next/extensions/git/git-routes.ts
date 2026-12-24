@@ -8,7 +8,7 @@ import { invalidInput, type ExtensionApi } from '@onething/backend-next/extensio
 import { createBranch, switchBranch } from './git-branch.js'
 import { readChanges, readPatch } from './git-changes.js'
 import { readCommit } from './git-commit.js'
-import { readDiff, readOriginal } from './git-diff.js'
+import { readDiff, readOriginal, readOriginalBytes } from './git-diff.js'
 import type { SensitiveCheck } from './git-lines.js'
 import { readAuthors, readLog } from './git-log.js'
 import { readRefs } from './git-refs.js'
@@ -85,6 +85,11 @@ export function gitRoutes(api: ExtensionApi, tool: GitTool, statuses: GitStatuse
     const file = repoRelative(input.path)
     const repo = await tool.repoOf(await workdirOf(input.sessionId))
     return c.json(await readOriginal(tool, repo.root, file, input.version ?? 'head'))
+  })
+  routes.post('/api/git/originalBytes', zValidator('json', queries.originalBytes.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    const file = repoRelative(input.path)
+    return c.json(await readOriginalBytes(tool, await rootOf(input.sessionId), file, input.version ?? 'head'))
   })
   return routes
 }

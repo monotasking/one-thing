@@ -5,6 +5,7 @@ export const GIT_STATUS_MAX_ENTRIES = 10_000
 export const GIT_STATUS_TIMEOUT_MS = 60_000
 export const GIT_DIFF_MAX_BYTES = 16 * 1024 * 1024
 export const GIT_TEXT_MAX_BYTES = 256 * 1024
+export const GIT_PICTURE_MAX_BYTES = 32 * 1024 * 1024
 export const GIT_BINARY_SNIFF_BYTES = 8192
 export const GIT_NUMSTAT_BINARY_SNIFF_BYTES = 8000
 export const GIT_UNTRACKED_COUNT_BUDGET_BYTES = 32 * 1024 * 1024
@@ -108,7 +109,7 @@ export type GitDiff = z.infer<typeof gitDiffSchema>
 
 export const gitOriginalSchema = z.object({
   path: z.string(),
-  version: z.enum(['head', 'index']),
+  version: z.string(),
   exists: z.boolean(),
   bytes: z.number(),
   binary: z.boolean(),
@@ -118,6 +119,16 @@ export const gitOriginalSchema = z.object({
 
 export type GitOriginal = z.infer<typeof gitOriginalSchema>
 
+export const gitOriginalBytesSchema = z.object({
+  path: z.string(),
+  version: z.string(),
+  exists: z.boolean(),
+  bytes: z.number(),
+  data: z.string().nullable(),
+})
+
+export type GitOriginalBytes = z.infer<typeof gitOriginalBytesSchema>
+
 const repoPath = z.string().min(1)
 
 const sessionId = z.string().min(1)
@@ -126,6 +137,8 @@ const OID = '[0-9a-f]{40}(?:[0-9a-f]{24})?'
 const REF = 'refs/(?:heads|remotes|tags)/.+'
 
 export const gitOidSchema = z.string().regex(new RegExp(`^${OID}$`))
+
+const gitVersion = z.union([z.enum(['head', 'index']), gitOidSchema])
 
 export const gitRevisionSchema = z.string().regex(new RegExp(`^(?:HEAD|${OID}|${REF})$`))
 
@@ -279,9 +292,14 @@ export const gitContract = defineContract('git', `git:会话工作目录所在�
       output: gitDiffSchema,
     },
     original: {
-      description: `一个文件改动之前的全文,给界面做整文件对照:version 缺省 head = HEAD 里那一版,index = 暂存区里那一版(冲突中的文件暂存区没有这一版)。path 是那一版里的路径(改名的给原来的名字)。那一版里没有这个文件 exists 为假;二进制(前 ${GIT_BINARY_SNIFF_BYTES} 字节里有 0 字节)只答字节数;文本最多给前 ${GIT_TEXT_MAX_BYTES / 1024}KB(truncated)。读的是仓库里存的原样内容,不过 git 的过滤器(换行转换、LFS 之类不跑)`,
-      input: z.object({ sessionId: z.string().min(1), path: repoPath, version: z.enum(['head', 'index']).optional() }),
+      description: `一个文件某一版的全文,给界面做整文件对照:version 缺省 head = HEAD 里那一版,index = 暂存区里那一版(冲突中的文件暂存区没有这一版),或者一个提交的完整 oid = 那个提交里的那一版(没有这个提交答 REVISION_NOT_FOUND)。path 是那一版里的路径(改名的给原来的名字)。那一版里没有这个文件 exists 为假;二进制(前 ${GIT_BINARY_SNIFF_BYTES} 字节里有 0 字节)只答字节数;文本最多给前 ${GIT_TEXT_MAX_BYTES / 1024}KB(truncated)。读的是仓库里存的原样内容,不过 git 的过滤器(换行转换、LFS 之类不跑)`,
+      input: z.object({ sessionId: z.string().min(1), path: repoPath, version: gitVersion.optional() }),
       output: gitOriginalSchema,
+    },
+    originalBytes: {
+      description: `和 original 同一版文件的原样字节(base64),给界面并排看图片的前后两版:version 与 path 的规矩同 original。那一版里没有这个文件 exists 为假、data 为 null;超过 ${GIT_PICTURE_MAX_BYTES / 1024 / 1024}MB 不给内容,exists 为真、data 为 null、bytes 是真实大小。不认格式,是不是图片由界面按文件名判`,
+      input: z.object({ sessionId: z.string().min(1), path: repoPath, version: gitVersion.optional() }),
+      output: gitOriginalBytesSchema,
     },
   },
   signals: {

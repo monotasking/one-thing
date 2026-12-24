@@ -1,5 +1,6 @@
 import { ContractError } from '@onething/contract/contract-define'
-import { GIT_BINARY_SNIFF_BYTES, GIT_DIFF_MAX_BYTES, GIT_TEXT_MAX_BYTES, type GitDiff, type GitDiffLine, type GitHunk, type GitOriginal } from '@onething/contract/git'
+import { GIT_BINARY_SNIFF_BYTES, GIT_DIFF_MAX_BYTES, GIT_PICTURE_MAX_BYTES, GIT_TEXT_MAX_BYTES, type GitDiff, type GitDiffLine, type GitHunk, type GitOriginal, type GitOriginalBytes } from '@onething/contract/git'
+import { commitOf } from './git-revision.js'
 import { firstLineOf, type GitTool } from './git-run.js'
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/
@@ -74,18 +75,37 @@ export async function readDiff(tool: GitTool, root: string, request: DiffRequest
   return { ...base, untracked: false, ...parseUnifiedDiff(outcome.stdout.toString('utf8')), truncated: outcome.overflowed }
 }
 
-export async function readOriginal(tool: GitTool, root: string, file: string, version: 'head' | 'index'): Promise<GitOriginal> {
-  const base = { path: file, version }
-  const missing = { ...base, exists: false, bytes: 0, binary: false, text: null, truncated: false }
-  const resolved = await tool.run(root, ['rev-parse', '--verify', '--quiet', `${version === 'head' ? 'HEAD' : ':0'}:${file}`])
-  if (resolved.exitCode !== 0) return missing
+interface StoredFile {
+  readonly oid: string
+  readonly bytes: number
+}
+
+async function storedFile(tool: GitTool, root: string, file: string, version: string): Promise<StoredFile | null> {
+  const tree = version === 'index' ? ':0' : version === 'head' ? 'HEAD' : await commitOf(tool, root, version)
+  const resolved = await tool.run(root, ['rev-parse', '--verify', '--quiet', `${tree}:${file}`])
+  if (resolved.exitCode !== 0) return null
   const oid = resolved.stdout.toString('utf8').trim()
-  if ((await tool.check(root, ['cat-file', '-t', oid])).stdout.toString('utf8').trim() !== 'blob') return missing
-  const bytes = Number((await tool.check(root, ['cat-file', '-s', oid])).stdout.toString('utf8').trim())
-  const content = await tool.check(root, ['cat-file', 'blob', oid], { maxOutputBytes: GIT_TEXT_MAX_BYTES })
-  const head = content.stdout
+  if ((await tool.check(root, ['cat-file', '-t', oid])).stdout.toString('utf8').trim() !== 'blob') return null
+  return { oid, bytes: Number((await tool.check(root, ['cat-file', '-s', oid])).stdout.toString('utf8').trim()) }
+}
+
+export async function readOriginal(tool: GitTool, root: string, file: string, version: string): Promise<GitOriginal> {
+  const base = { path: file, version }
+  const stored = await storedFile(tool, root, file, version)
+  if (stored === null) return { ...base, exists: false, bytes: 0, binary: false, text: null, truncated: false }
+  const { oid, bytes } = stored
+  const head = (await tool.check(root, ['cat-file', 'blob', oid], { maxOutputBytes: GIT_TEXT_MAX_BYTES })).stdout
   if (head.subarray(0, GIT_BINARY_SNIFF_BYTES).includes(0)) return { ...base, exists: true, bytes, binary: true, text: null, truncated: false }
   const truncated = bytes > head.length
   const text = head.toString('utf8')
   return { ...base, exists: true, bytes, binary: false, text: truncated ? text.replace(/�+$/, '') : text, truncated }
+}
+
+export async function readOriginalBytes(tool: GitTool, root: string, file: string, version: string): Promise<GitOriginalBytes> {
+  const base = { path: file, version }
+  const stored = await storedFile(tool, root, file, version)
+  if (stored === null) return { ...base, exists: false, bytes: 0, data: null }
+  if (stored.bytes > GIT_PICTURE_MAX_BYTES) return { ...base, exists: true, bytes: stored.bytes, data: null }
+  const content = await tool.check(root, ['cat-file', 'blob', stored.oid], { maxOutputBytes: GIT_PICTURE_MAX_BYTES })
+  return { ...base, exists: true, bytes: stored.bytes, data: content.stdout.toString('base64') }
 }

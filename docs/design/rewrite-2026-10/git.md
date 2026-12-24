@@ -10,13 +10,15 @@
 | --- | --- | --- |
 | `status` | `sessionId`、`refresh?` | `{ root, workdir, branch, entries, truncated, refreshedAt, lineTotals }`;每个文件一条 `{ path, from, staged, unstaged, conflict, untracked, submodule, stagedLines, unstagedLines }`;`branch { head, oid, upstream, ahead, behind }`;行数见 §8 |
 | `diff` | `sessionId`、`path`、`staged?`、`from?` | `{ path, from, staged, untracked, binary, hunks, truncated }`;hunk `{ oldStart, oldLines, newStart, newLines, section, lines }`,行 `{ kind, text, oldLine, newLine, noNewlineAtEnd }` |
-| `original` | `sessionId`、`path`、`version?`(`head` 缺省 / `index`) | `{ path, version, exists, bytes, binary, text, truncated }` |
+| `original` | `sessionId`、`path`、`version?`(`head` 缺省 / `index` / 提交的完整 oid) | `{ path, version, exists, bytes, binary, text, truncated }` |
+| `originalBytes` | 同 `original` | `{ path, version, exists, bytes, data }`,`data` 是 base64 |
 
 信号 `git.changed { sessionId, root }`(recover `status`)。错误码:`SESSION_NOT_FOUND`、`NO_WORKDIR`(chat 会话)、`WORKDIR_NOT_FOUND`、`NOT_A_REPO`、`GIT_UNAVAILABLE`、`GIT_FAILED`(git 自己报的第一行,比如仓库属主不对的 dubious ownership、超时)、`INVALID_PATH`(绝对路径、带 `..`)。
 
 - **status** 的 `staged` 是暂存区相对 HEAD 的改动,`unstaged` 是工作区相对暂存区的改动(`modified / added / deleted / renamed / copied / typechange`),冲突的文件只有 `conflict`(`both-modified / both-added / both-deleted / added-by-us / added-by-them / deleted-by-us / deleted-by-them`),没跟踪的 `untracked`;改名、复制带原路径 `from`。最多一万条(`truncated`)。
 - **diff**:`staged` 缺省假 = 工作区相对暂存区;没跟踪的文件当成整个新加(和 `git diff --no-index /dev/null 文件` 一样);真 = 暂存区相对 HEAD。改名要带上 status 里那一条的 `from` 才按改名比(git 只给一个路径时认不出改名)。二进制答 `binary`、没有 hunk;输出超过 16MB 只给前面读全了的 hunk(`truncated`)。按当时的文件现算,不缓存。
-- **original**:HEAD 或暂存区里那一版的原样内容(不过 git 的过滤器:换行转换、LFS 之类都不跑),给界面做整文件对照;那一版里没有(新文件、冲突中的暂存区)答 `exists` 假,目录、子模块不算文件;前 8KB 有 0 字节算二进制、只答字节数;文本最多前 256KB。
+- **original**:HEAD、暂存区或某个提交里那一版的原样内容(不过 git 的过滤器:换行转换、LFS 之类都不跑),给界面做整文件对照;那一版里没有(新文件、冲突中的暂存区)答 `exists` 假,目录、子模块不算文件;前 8KB 有 0 字节算二进制、只答字节数;文本最多前 256KB。
+- **originalBytes**:同一版文件的原样字节,给界面并排看图片的前后两版;超过 32MB 不给内容(`data` 为 null)。后端不认图片格式,界面按文件名判。
 
 ## 2. 为什么调系统的 git
 
