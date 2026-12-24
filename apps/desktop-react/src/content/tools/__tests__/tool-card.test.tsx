@@ -318,6 +318,30 @@ describe('头行换字是滚过去的,跑不满门槛的步不上头行', () => 
     expect(rollOf(view.container)).not.toBe(first)
   })
 
+  it('命令带 desc:头行从写参数到执行都念 desc,不念命令;行上仍是命令', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(T0 + 10_000)
+    const settle = () =>
+      act(() => {
+        vi.advanceTimersByTime(2_000)
+      })
+    const streaming = (args: string) =>
+      call('c1', 'bash', { status: 'input-streaming', timestamp: T0, arguments: {}, streamingArgs: args })
+    const view = render(runningCard([streaming('{"desc":"跑登录页的测试"')]))
+    settle()
+    expect(titleOf(view.container)).toBe('正在运行命令 · 跑登录页的测试')
+    const first = rollOf(view.container)
+    expect(presentToolCard([streaming('{"desc":"跑登录页的测试"')]).steps[0].row.summary).toBe('跑登录页的测试')
+    view.rerender(runningCard([streaming('{"desc":"跑登录页的测试","command":"npx vitest run src/pages')]))
+    settle()
+    expect(titleOf(view.container)).toBe('正在运行命令 · 跑登录页的测试')
+    const args = { desc: '跑登录页的测试', command: 'npx vitest run src/pages' }
+    view.rerender(runningCard([call('c1', 'bash', { status: 'executing', timestamp: T0, arguments: args })]))
+    expect(titleOf(view.container)).toBe('正在运行命令 · 跑登录页的测试')
+    expect(rollOf(view.container)).toBe(first)
+    expect(presentToolCard([call('c1', 'bash', { arguments: args })]).steps[0].row.command).toBe('npx vitest run src/pages')
+  })
+
   it('参数还没写出能念的内容时只说在做什么,不露工具名与半截 JSON', () => {
     vi.useFakeTimers()
     vi.setSystemTime(T0 + 10_000)

@@ -22,7 +22,7 @@ import { messageOf } from '../kernel'
 import { pageResultKey, type PageResultReference } from '../page-results'
 import { NO_PERMISSION_ASKS, type PermissionAsk } from '../permission-ask'
 import { readSessionBranch, saveSessionBranch } from '../session-view-state'
-import { foldedView, type BlobBody, type FullOutput, type LivePart } from './folded-view'
+import { foldedView, shownRefOf, type BlobBody, type FullOutput, type LivePart } from './folded-view'
 import { LiveParts } from './live-parts'
 import { cursorOf, derivedCursor, latestBranchAmong, mergeOlderPage, withOlder, type PageCursor } from './session-pages'
 import { nextDecisionOf, permissionLane, respondFailureText, waitingPermissions } from './permission-lane'
@@ -468,7 +468,7 @@ export function createNextChatMachine(
       }
       const result = part.status === 'done' ? part.result : undefined
       if (!result) return
-      const blobRef = 'ref' in result ? result.ref : typeof result.text === 'string' ? undefined : result.text.ref
+      const blobRef = shownRefOf(result)
       if (!blobRef && !('text' in result && result.fullBytes !== undefined)) return
       if (blobRef) {
         const held = blobBodies.get(blobRef.hash)

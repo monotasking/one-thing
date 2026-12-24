@@ -3,6 +3,7 @@ import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import { ContractError } from '@onething/contract/contract-define'
+import { thinkingLevelSchema } from '@onething/contract/models'
 import type { ModelMessage, RequestParams, ThinkingLevel } from '@onething/contract/stages'
 import { defineExtension, invalidInput, type Completion } from '@onething/backend-next/extension'
 import {
@@ -38,7 +39,7 @@ export const toolCallSettingsSchema = z.object({
   enabled: z.boolean().default(true),
   providerId: z.string().default(''),
   modelId: z.string().default(''),
-  thinking: z.enum(['off', 'low', 'medium', 'high']).default('off'),
+  thinking: thinkingLevelSchema.default('off'),
   /** 按消费者 id 的覆盖;面板按登记表逐个画,调用方也可以直接写这里。 */
   consumers: z.record(z.string(), consumerOverrideSchema).default({}),
 })
@@ -106,7 +107,7 @@ export const toolCallExtension = defineExtension({
     id: 'tool-call',
     name: '工具调用模型',
     version: '0.0.0',
-    description: '辅助模型调用的集中管理:任何走 api.models.complete 的消费者(标题、工具前审查……)必须在调用里报上自己的 id 与名字,由这里统一决定 provider / model / 思考档。总的配置是所有消费者的缺省;每个消费者可以在本扩展设置里单独覆盖(留空 / inherit = 跟总的),两个都留空 = 跟当前会话的模型。思考:off = 不思考,low / medium / high = 开思考并给强度;服务商与模型从当前空间真实登记着的那一份里选,思考档从模型自己声明的 levels 里选。配了但在这个空间找不到服务商或模型时退回会话模型(记一行 warn,不挡这次调用),思考档仍按这里那一个作用于会话模型。按空间各配一份。',
+    description: '辅助模型调用的集中管理:任何走 api.models.complete 的消费者(标题、工具前审查……)必须在调用里报上自己的 id 与名字,由这里统一决定 provider / model / 思考档。总的配置是所有消费者的缺省;每个消费者可以在本扩展设置里单独覆盖(留空 / inherit = 跟总的),两个都留空 = 跟当前会话的模型。思考:off = 不思考,on 与 minimal 到 max = 开思考(给不给强度看档名);服务商与模型从当前空间真实登记着的那一份里选,思考档从模型自己声明的 levels 里选。配了但在这个空间找不到服务商或模型时退回会话模型(记一行 warn,不挡这次调用),思考档仍按这里那一个作用于会话模型。按空间各配一份。',
     settings: { version: 1, scope: 'space', schema: toolCallSettingsSchema },
   },
   activate(api): ToolCallModelExports {

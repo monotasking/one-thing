@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ApiError, FinishReason, GoogleGenAI, ThinkingLevel as GeminiThinkingLevel, type Content, type FunctionCall, type GenerateContentConfig, type GenerateContentParameters, type GenerateContentResponse, type GenerateContentResponseUsageMetadata, type Part } from '@google/genai'
 import type { CredentialFault } from '@onething/contract/credentials'
 import type { Usage } from '@onething/contract/session-records'
-import type { ModelContentPart, ModelMessage, ThinkingLevel } from '@onething/contract/stages'
+import type { ModelContentPart, ModelMedia, ModelMessage, ThinkingEffort, ThinkingLevel } from '@onething/contract/stages'
 import { API_KEY_PLACEHOLDER, Provider, ProviderHttpError, abortError, endpointOf, listingFailure, listingKeyOf, requireApiKey, type ListedModel, type ProviderCapabilities, type ProviderEndpoint, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall } from './provider-base.js'
 
 export interface GeminiProviderOptions {
@@ -15,9 +15,12 @@ export interface GeminiProviderOptions {
 
 export const GEMINI_DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/'
 
+const NESTS_TOOL_MEDIA = /^gemini-([3-9]|\d{2})/
+const TOOL_MEDIA_MIMES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/webp', 'application/pdf'])
+
 export const GEMINI_DEFAULT_MAX_RETRIES = 2
 
-export const GEMINI_THINKING_LEVELS: Readonly<Record<Exclude<ThinkingLevel, 'off'>, GeminiThinkingLevel>> = { low: GeminiThinkingLevel.LOW, medium: GeminiThinkingLevel.MEDIUM, high: GeminiThinkingLevel.HIGH }
+export const GEMINI_THINKING_LEVELS: Readonly<Record<Exclude<ThinkingEffort, 'max'>, string>> = { minimal: GeminiThinkingLevel.MINIMAL, low: GeminiThinkingLevel.LOW, medium: GeminiThinkingLevel.MEDIUM, high: GeminiThinkingLevel.HIGH, xhigh: 'XHIGH' }
 
 export abstract class GeminiProvider extends Provider {
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
@@ -89,24 +92,26 @@ export abstract class GeminiProvider extends Provider {
     if (request.params.maxTokens !== undefined) config.maxOutputTokens = request.params.maxTokens
     Object.assign(config, this.thinkingFor(request))
     Object.assign(config, request.params.extra ?? {})
-    return { model: request.modelId, contents: this.encodeMessages(request.messages), config }
+    return { model: request.modelId, contents: this.encodeMessages(request.messages, NESTS_TOOL_MEDIA.test(request.modelId)), config }
   }
 
-  protected override thinkingBody(level: ThinkingLevel, _modelId: string): Record<string, unknown> {
-    return level === 'off' ? {} : { thinkingConfig: { includeThoughts: true, thinkingLevel: GEMINI_THINKING_LEVELS[level] } }
+  protected override thinkingBody(level: ThinkingLevel, modelId: string): Record<string, unknown> {
+    if (level === 'off') return {}
+    if (level === 'on') return this.thinkingShownBody(modelId)
+    return { thinkingConfig: { includeThoughts: true, thinkingLevel: GEMINI_THINKING_LEVELS[level === 'max' ? 'xhigh' : level] } }
   }
 
   protected override thinkingShownBody(_modelId: string): Record<string, unknown> {
     return { thinkingConfig: { includeThoughts: true } }
   }
 
-  protected encodeMessages(messages: readonly ModelMessage[]): Content[] {
+  protected encodeMessages(messages: readonly ModelMessage[], nestToolMedia: boolean): Content[] {
     const toolNames = new Map<string, string>()
-    return mergeAdjacent(messages.flatMap((message) => this.encodeMessage(message, toolNames)))
+    return mergeAdjacent(messages.flatMap((message) => this.encodeMessage(message, toolNames, nestToolMedia)))
   }
 
-  protected encodeMessage(message: ModelMessage, toolNames: Map<string, string>): Content[] {
-    if (message.role === 'assistant') return assistantContents(message.content, toolNames)
+  protected encodeMessage(message: ModelMessage, toolNames: Map<string, string>, nestToolMedia: boolean): Content[] {
+    if (message.role === 'assistant') return assistantContents(message.content, toolNames, nestToolMedia)
     const parts = message.role === 'user' ? message.content.flatMap(userPart) : message.content.flatMap(textPart)
     return parts.length === 0 ? [] : [{ role: 'user', parts }]
   }
@@ -230,10 +235,11 @@ class GeminiStreamParts {
   }
 }
 
-function assistantContents(content: readonly ModelContentPart[], toolNames: Map<string, string>): Content[] {
+function assistantContents(content: readonly ModelContentPart[], toolNames: Map<string, string>, nestToolMedia: boolean): Content[] {
   const out: Content[] = []
   let model: Part[] = []
   let results: Part[] = []
+  let besideResults: Part[] = []
   let signed: { readonly text: string; readonly signature: string } | null = null
   const releaseSigned = (): void => {
     if (signed === null) return
@@ -250,13 +256,18 @@ function assistantContents(content: readonly ModelContentPart[], toolNames: Map<
   const closeStep = (): void => {
     releaseSigned()
     if (model.length > 0) out.push({ role: 'model', parts: model })
-    if (results.length > 0) out.push({ role: 'user', parts: results })
+    if (results.length > 0) out.push({ role: 'user', parts: [...results, ...besideResults] })
     model = []
     results = []
+    besideResults = []
   }
   for (const part of content) {
     if (part.kind === 'tool_result') {
-      results.push({ functionResponse: { id: part.toolUseId, name: toolNames.get(part.toolUseId) ?? part.toolUseId, response: part.isError ? { error: part.content } : { output: part.content } } })
+      const { shown, note } = toolMediaOf(part.media ?? [])
+      const said = [part.content, ...note].join('\n')
+      const nested = nestToolMedia && shown.length > 0 ? { parts: shown } : {}
+      if (!nestToolMedia) besideResults.push(...shown)
+      results.push({ functionResponse: { id: part.toolUseId, name: toolNames.get(part.toolUseId) ?? part.toolUseId, response: part.isError ? { error: said } : { output: said }, ...nested } })
       continue
     }
     if (part.kind === 'tool_use') {
@@ -273,6 +284,15 @@ function assistantContents(content: readonly ModelContentPart[], toolNames: Map<
   }
   closeStep()
   return out
+}
+
+function toolMediaOf(media: readonly ModelMedia[]): { readonly shown: { readonly inlineData: { readonly mimeType: string; readonly data: string } }[]; readonly note: readonly string[] } {
+  const accepted = media.filter(({ mime }) => TOOL_MEDIA_MIMES.has(mime))
+  const refused = media.filter(({ mime }) => !TOOL_MEDIA_MIMES.has(mime))
+  return {
+    shown: accepted.map(({ mime, data }) => ({ inlineData: { mimeType: mime, data } })),
+    note: refused.map(({ name, mime }) => `[图片 ${name} 没有给你看:Gemini 不收 ${mime},转成 PNG 再读]`),
+  }
 }
 
 function textPart(part: ModelContentPart): Part[] {

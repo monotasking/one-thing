@@ -20,6 +20,10 @@ import { rollOut, rollableCount, splitTurns } from '../history-compact-turns.js'
 const SUMMARY_SYSTEM = readFileSync(new URL('../history-compact-summary-system.md', import.meta.url), 'utf8').trimEnd()
 
 const SCENARIO_TIMEOUT_MS = 20_000
+const WINDOW_TOKENS = 8_000
+const HIGH_LINE = 0.57
+const LOW_LINE = 0.47
+const HIGH_PERCENT = `${Math.round(HIGH_LINE * 100)}%`
 
 let purposes: string[]
 const purposeProbe = defineExtension({
@@ -43,7 +47,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
   beforeEach(async () => {
     purposes = []
     world = await buildWorld({ extensions: [historyCompactExtension, purposeProbe] })
-    await world.settings.patch('history-compact', { threshold: 0.52, target: 0.42 })
+    await world.settings.patch('history-compact', { threshold: HIGH_LINE, target: LOW_LINE })
     await fs.writeFile(path.join(world.workdir, 'a.txt'), 'A')
   })
   afterEach(async () => { await world.dispose() })
@@ -89,7 +93,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     expect(users[0]).toBe(summary)
     expect(users.slice(1).map((u) => u.split('\n')[0])).toEqual(['第5轮', '第6轮', '第7轮', '第8轮', '第9轮'])
     const usage = (await session.records()).filter((r) => r.type === 'request/response').at(-1)?.data as { usage: { inputTokens: number } }
-    expect(usage.usage.inputTokens).toBeLessThanOrEqual(8_000 * 0.4)
+    expect(usage.usage.inputTokens).toBeLessThanOrEqual(WINDOW_TOKENS * LOW_LINE)
     expect(auxPurposes()).toEqual([])
     expect(world.fake.requests.some((r) => r.system === SUMMARY_SYSTEM)).toBe(false)
 
@@ -178,7 +182,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     expect(await bigLastTurn(session, 3_000)).toEqual({ outcome: 'failed', sentForLast: 0 })
     expect((await session.records()).filter((r) => r.type === 'run/end').at(-1)?.data).toMatchObject({
       outcome: 'failed',
-      error: { name: 'StageTransformError', message: expect.stringMatching(/history-compact.*压缩失败:滚到只剩最近 4 轮,加上目录仍超出模型窗口的 52%,请新开会话$/) },
+      error: { name: 'StageTransformError', message: expect.stringMatching(new RegExp(`history-compact.*压缩失败:滚到只剩最近 4 轮,加上目录仍超出模型窗口的 ${HIGH_PERCENT},请新开会话$`)) },
     })
     expect(await summaries(session)).toEqual([])
     expect(await ownRecords(session)).toEqual([])
@@ -196,7 +200,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     const sent = world.fake.requests.at(-1)!
     expect(sent.messages.filter((m) => m.role === 'user').map((m) => text(m).split('\n')[0])).toEqual(['此前 2 轮已滚出上下文。', '第3轮', '第4轮', '第5轮', '第6轮'])
     const usage = (await session.records()).filter((r) => r.type === 'request/response').at(-1)?.data as { usage: { inputTokens: number } }
-    expect(usage.usage.inputTokens).toBeGreaterThan(8_000 * 0.4)
+    expect(usage.usage.inputTokens).toBeGreaterThan(WINDOW_TOKENS * LOW_LINE)
     expect(auxPurposes()).toEqual([])
   })
 
@@ -210,7 +214,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     }
     expect(failedAt).toBeGreaterThan(0)
     expect(failedAt).toBeLessThanOrEqual(4)
-    expect((await session.records()).filter((r) => r.type === 'run/end').at(-1)?.data).toMatchObject({ error: { message: expect.stringMatching(/压缩失败:最近 \d 轮本身就超出模型窗口的 52%/) } })
+    expect((await session.records()).filter((r) => r.type === 'run/end').at(-1)?.data).toMatchObject({ error: { message: expect.stringMatching(new RegExp(`压缩失败:最近 \\d 轮本身就超出模型窗口的 ${HIGH_PERCENT}`)) } })
     expect(auxPurposes()).toEqual([])
   })
 
@@ -285,7 +289,7 @@ describe('设置与日志', { timeout: SCENARIO_TIMEOUT_MS }, () => {
 
   it('策略随设置当场生效;上一次压缩是摘要(中途把 project 从摘要改成目录):摘要在目录里写成一行「此前 N 轮的摘要」、它摘掉的轮计进总数,之后的轮一轮一行;上一份摘要不再进请求;再压一次那一行原样留着', async () => {
     await assemble()
-    await backend.settings.patch('history-compact', { threshold: 0.5, target: 0.4, strategy: { ...DEFAULT_STRATEGY, project: 'summary' } })
+    await backend.settings.patch('history-compact', { threshold: HIGH_LINE, target: LOW_LINE, strategy: { ...DEFAULT_STRATEGY, project: 'summary' } })
     await fs.mkdir(path.join(root, 'workdir'), { recursive: true })
     const session = await backend.sessions.create({ kind: 'project', workdir: path.join(root, 'workdir') })
     fake.script([

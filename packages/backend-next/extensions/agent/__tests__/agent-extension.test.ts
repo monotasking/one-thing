@@ -31,7 +31,7 @@ let logLines: string[]
 const agentsDir = () => path.join(root, 'store', 'ext', 'agent', 'truth')
 const settingsFile = () => path.join(root, 'store', 'settings.json')
 const PROJECT_REQUEST_TOOLS = ['read', 'thread_open', 'write']
-const CODING_TOOLS = ['bash', 'read', 'stop', 'write']
+const CODING_TOOLS = ['bash', 'edit', 'read', 'stop', 'write']
 const ALL_KINDS = ['chat', 'coding', 'project', 'thread', 'channel']
 const warnings = (msg: string): Record<string, unknown>[] => logLines.map((line) => JSON.parse(line) as Record<string, unknown>).filter((row) => row.level === 'warn' && row.msg === msg)
 async function assemble(): Promise<void> {
@@ -60,7 +60,7 @@ describe('agent 定义扩展', () => {
     await fs.rm(root, { recursive: true, force: true })
   })
 
-  it('两只内置缺省:coding 会话 system 以编码规矩开头、请求的工具是 local 集合 bash / read / stop / write(登记表里没有按需工具,挑了的 tools_load 也不进面);chat 会话 system 就是聊天规矩、请求不带工具、没有 <tool-usage>', async () => {
+  it('两只内置缺省:coding 会话 system 以编码规矩开头、请求的工具是 local 集合 bash / edit / read / stop / write(登记表里没有按需工具,挑了的 tools_load 也不进面);chat 会话 system 就是聊天规矩、请求不带工具、没有 <tool-usage>', async () => {
     const coding = await backend.sessions.create({ workdir: root })
     expect(coding.task().settings.tools).toEqual(CODING_TOOLS)
     expect(coding.task().memory.system.map((s) => [s.id, s.text, s.order])).toEqual([['agent', CODING_INSTRUCTIONS, -100]])
@@ -193,11 +193,11 @@ describe('agent 定义扩展', () => {
     expect(await agent.commands.activate({ kind: 'chat', name: 'picker' })).toEqual({ active: { chat: 'picker', coding: 'picker', project: null, thread: null, channel: null } })
 
     const coding = await backend.sessions.create({ workdir: root })
-    expect(coding.task().settings.tools).toEqual(['bash', 'read', 'stop', 'write'])
+    expect(coding.task().settings.tools).toEqual(['bash', 'edit', 'read', 'stop', 'write'])
     await coding.send({ text: '你好' })
     await coding.idle()
-    expect(fake.requests[0].tools.map((t) => t.name)).toEqual(['bash', 'read', 'stop', 'write'])
-    expect((await backend.sessions.create({})).task().settings.tools).toEqual(['bash', 'read', 'stop', 'write'])
+    expect(fake.requests[0].tools.map((t) => t.name)).toEqual(['bash', 'edit', 'read', 'stop', 'write'])
+    expect((await backend.sessions.create({})).task().settings.tools).toEqual(['bash', 'edit', 'read', 'stop', 'write'])
     expect(warnings('picked tools are not registered').at(-1)).toMatchObject({ from: 'agent picker 带的', unknown: ['ghost'] })
   })
 
@@ -383,7 +383,7 @@ describe('agent 定义扩展', () => {
     expect(parseAgentFile('/x/e.md', '---\nkind: Thread, project\n---\n正文')).toMatchObject({ kinds: ['project', 'thread'], problems: [] })
     expect(parseAgentFile('/x/c.md', '---\nkind: codign\n---\n正文')).toMatchObject({ kinds: [], problems: ['kind 不认识:codign'] })
     expect(parseAgentFile('/x/t.md', '---\nthinking: HIGH\nskills: a, b\n---\n正文')).toMatchObject({ thinking: 'high', skills: ['a', 'b'], problems: [] })
-    expect(parseAgentFile('/x/u.md', '---\nthinking: huge\n---\n正文')).toMatchObject({ thinking: null, problems: ['thinking 不认识:huge(只有 off、low、medium、high)'] })
+    expect(parseAgentFile('/x/u.md', '---\nthinking: huge\n---\n正文')).toMatchObject({ thinking: null, problems: ['thinking 不认识:huge(只有 off、on、minimal、low、medium、high、xhigh、max)'] })
     expect(parseAgentFile('/x/d.md', '---\nkind: ,\n---\n正文')).toMatchObject({ kinds: ALL_KINDS, problems: [] })
     expect(parseAgentFile('/x/f.md', '---\nkind: Channel\ntools: projects\n---\n正文')).toMatchObject({ kinds: ['channel'], tools: ['projects'], problems: [] })
   })
@@ -459,24 +459,24 @@ describe('agent 扩展的项目两只内置:project 给主聊天、thread 给线
     expect(toolNames(0)).not.toContain('bash')
   })
 
-  it('线程(带父的 coding 会话):system 以线程规矩开头,工具是 local 四只加 exit;exit 调得到,账本里记下 session/exited', async () => {
+  it('线程(带父的 coding 会话):system 以线程规矩开头,工具是 local 五只加 exit;exit 调得到,账本里记下 session/exited', async () => {
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     const thread = await world.sessions.create({ parentSessionId: project.id, title: '修登录' })
     await thread.send({ text: '!tool exit {"ok":true,"summary":"改好了。测试都过。"}' })
     await thread.idle()
     expect(thread.task().memory.system.map((s) => [s.id, s.text])).toEqual([['agent', THREAD_INSTRUCTIONS]])
     expect(world.fake.requests[0].system.startsWith(`${THREAD_INSTRUCTIONS}\n\n<tool-usage>\n`)).toBe(true)
-    expect(toolNames(0)).toEqual(['bash', 'exit', 'read', 'stop', 'write'])
+    expect(toolNames(0)).toEqual(['bash', 'edit', 'exit', 'read', 'stop', 'write'])
     const records = await thread.records()
     expect(records.filter((r) => r.type === 'toolCall/result').map((r) => (r.data as { ok: boolean }).ok)).toEqual([true])
     expect(records.filter((r) => r.type === 'session/exited').map((r) => r.data)).toEqual([{ ok: true, summary: '改好了。测试都过。', by: 'agent' }])
   })
 
-  it('不带父的 coding 会话照旧是内置 coding:编码规矩、工具是 local 四只', async () => {
+  it('不带父的 coding 会话照旧是内置 coding:编码规矩、工具是 local 五只', async () => {
     const coding = await world.sessions.create({ workdir: world.workdir })
     await coding.send({ text: '看看仓库' })
     await coding.idle()
     expect(coding.task().memory.system.map((s) => s.text)).toEqual([CODING_INSTRUCTIONS])
-    expect(toolNames(0)).toEqual(['bash', 'read', 'stop', 'thread_open', 'write'])
+    expect(toolNames(0)).toEqual(['bash', 'edit', 'read', 'stop', 'thread_open', 'write'])
   })
 })

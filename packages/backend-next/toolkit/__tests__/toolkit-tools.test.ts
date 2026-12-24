@@ -18,7 +18,7 @@ beforeEach(async () => { workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'tool
 afterEach(async () => { await fs.rm(workdir, { recursive: true, force: true }) })
 const ctx = (tool: Tool = readTool) => ({
   sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(workdir, '.sessions'), clock: systemClock, log: noopLogger }).ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')) }, clip: (text: string) => Promise.resolve(text), signal: new AbortController().signal, log: noopLogger, clock: systemClock, sys: bareSystem(workdir),
-  output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: (key: string, values?: TextValues) => toolResultText(tool, texts, key, values), loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), fileOf: () => Promise.reject(new Error('核心三只工具不交文件')), exit: () => Promise.reject(new Error('不收场')),
+  output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: (key: string, values?: TextValues) => toolResultText(tool, texts, key, values), loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), fileOf: () => Promise.reject(new Error('核心三只工具不交文件')), keepMedia: (bytes: Uint8Array, mime: string) => Promise.resolve({ hash: 'kept', bytes: bytes.length, mime }), exit: () => Promise.reject(new Error('不收场')),
 })
 
 describe('三个核心工具', () => {
@@ -64,7 +64,7 @@ describe('三个核心工具', () => {
     expect(text(await readTool.run(readTool.parse({ path: 'empty.txt' }), ctx()))).toBe('empty.txt 是空文件')
     await fs.mkdir(path.join(workdir, 'dir'))
     expect(text(await readTool.run(readTool.parse({ path: 'dir' }), ctx()))).toContain('是目录')
-    await fs.writeFile(path.join(workdir, 'bin.dat'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]))
+    await fs.writeFile(path.join(workdir, 'bin.dat'), Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x00, 0x01]))
     expect(text(await readTool.run(readTool.parse({ path: 'bin.dat' }), ctx()))).toContain('是二进制文件(6 字节)')
     expect(readTool.parse({ path: 'x', offset: 0, limit: -3 })).toMatchObject({ path: 'x', handle: null, offset: 1, limit: 400 })
     expect(readTool.parse({ path: '#3', offset: -5, limit: 7 })).toMatchObject({ handle: '3', handleOffset: -5, handleLimit: 7 })

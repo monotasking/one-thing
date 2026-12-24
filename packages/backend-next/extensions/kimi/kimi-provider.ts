@@ -1,6 +1,6 @@
 import type { Usage } from '@onething/contract/session-records'
 import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
-import { OpenAIChatProvider, type ListedModel, type ModelInfo, type ProviderCapabilities, type ProviderStreamRequest, type ReasoningReplay, type ThinkingRule } from '@onething/backend-next/extension'
+import { OpenAIChatProvider, isThinkingEffort, type ListedModel, type ModelInfo, type ProviderCapabilities, type ProviderStreamRequest, type ReasoningReplay, type ThinkingRule } from '@onething/backend-next/extension'
 
 export type KimiEndpoint = 'cn' | 'global' | 'coding'
 
@@ -10,9 +10,9 @@ export const KIMI_BASE_URLS: Readonly<Record<KimiEndpoint, string>> = {
   coding: 'https://api.kimi.com/coding/v1',
 }
 
-const ALWAYS_THINKING: ModelThinking = { levels: ['high'], default: 'high' }
-const SWITCHABLE_THINKING: ModelThinking = { levels: ['off', 'high'], default: 'high' }
-const K3_THINKING: ModelThinking = { levels: ['low', 'medium', 'high'], default: 'high' }
+const ALWAYS_THINKING: ModelThinking = { levels: ['on'], default: 'on' }
+const SWITCHABLE_THINKING: ModelThinking = { levels: ['off', 'on'], default: 'on' }
+const K3_THINKING: ModelThinking = { levels: ['low', 'high', 'max'], default: 'max' }
 const IMAGE_INPUT = { image: true, document: false } as const
 
 const KIMI_PRESERVED_THINKING = /^(kimi-k3|kimi-k2\.\d+-code|k3)/
@@ -23,13 +23,12 @@ export const KIMI_THINKING_RULES: readonly ThinkingRule[] = [
   { id: /^kimi-k2\.([6-9]|\d{2,})/, thinking: SWITCHABLE_THINKING },
 ]
 
-const K3_EFFORT: Readonly<Record<Exclude<ThinkingLevel, 'off'>, string>> = { low: 'low', medium: 'high', high: 'max' }
 
 const KIMI_PLATFORM_MODELS: readonly ModelInfo[] = [
-  { id: 'kimi-k3', contextWindow: 1_048_576, maxOutputTokens: 1_048_576, pricePerMillionTokens: { input: 3, output: 15 }, thinking: K3_THINKING, inputs: IMAGE_INPUT },
-  { id: 'kimi-k2.6', contextWindow: 262_144, maxOutputTokens: 262_144, pricePerMillionTokens: { input: 0.95, output: 4 }, thinking: SWITCHABLE_THINKING, inputs: IMAGE_INPUT },
-  { id: 'kimi-k2.7-code', contextWindow: 262_144, maxOutputTokens: 262_144, pricePerMillionTokens: { input: 0.95, output: 4 }, thinking: ALWAYS_THINKING, inputs: IMAGE_INPUT },
-  { id: 'kimi-k2.7-code-highspeed', contextWindow: 262_144, maxOutputTokens: 262_144, pricePerMillionTokens: { input: 1.9, output: 8 }, thinking: ALWAYS_THINKING, inputs: IMAGE_INPUT },
+  { id: 'kimi-k3', contextWindow: 1_048_576, maxOutputTokens: 1_048_576, pricePerMillionTokens: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3 }, thinking: K3_THINKING, inputs: IMAGE_INPUT },
+  { id: 'kimi-k2.6', contextWindow: 262_144, maxOutputTokens: 262_144, pricePerMillionTokens: { input: 0.95, output: 4, cacheRead: 0.16 }, thinking: SWITCHABLE_THINKING, inputs: IMAGE_INPUT },
+  { id: 'kimi-k2.7-code', contextWindow: 262_144, maxOutputTokens: 262_144, pricePerMillionTokens: { input: 0.95, output: 4, cacheRead: 0.19 }, thinking: ALWAYS_THINKING, inputs: IMAGE_INPUT },
+  { id: 'kimi-k2.7-code-highspeed', contextWindow: 262_144, maxOutputTokens: 262_144, pricePerMillionTokens: { input: 1.9, output: 8, cacheRead: 0.38 }, thinking: ALWAYS_THINKING, inputs: IMAGE_INPUT },
 ]
 
 const KIMI_CODING_MODELS: readonly ModelInfo[] = [
@@ -74,8 +73,8 @@ export class KimiProvider extends OpenAIChatProvider {
   }
 
   protected override thinkingBody(level: ThinkingLevel, modelId: string): Record<string, unknown> {
-    if (!gradedByEffort(this.model(modelId)?.thinking)) return { thinking: { type: level === 'off' ? 'disabled' : 'enabled' } }
-    return { reasoning_effort: level === 'off' ? 'none' : K3_EFFORT[level] }
+    if (level === 'on' || !gradedByEffort(this.model(modelId)?.thinking)) return { thinking: { type: level === 'off' ? 'disabled' : 'enabled' } }
+    return { reasoning_effort: level === 'off' ? 'none' : level }
   }
 
   protected override reasoningReplay(modelId: string): ReasoningReplay {
@@ -90,5 +89,5 @@ export class KimiProvider extends OpenAIChatProvider {
 }
 
 function gradedByEffort(thinking: ModelThinking | undefined): boolean {
-  return thinking !== undefined && thinking.levels.some((level) => level === 'low' || level === 'medium')
+  return thinking !== undefined && thinking.levels.some(isThinkingEffort)
 }

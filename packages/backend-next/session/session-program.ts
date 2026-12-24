@@ -2,6 +2,7 @@ import type { FoldedAssistantMessage, FoldedMeta, FoldedPart, FoldedSession } fr
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import type { TaskDescription, TaskEnd, TaskRow, TaskWaitingOn } from '@onething/contract/task'
 import type { TaskProgram } from '@onething/backend-next/task'
+import { HOP_LIMIT, heldMessageOf } from './session-hops.js'
 import type { Session } from './session-commands.js'
 import type { SessionIndexRow } from './session-index.js'
 
@@ -57,7 +58,11 @@ function branchRowOf(fold: FoldedSession, branchId: string): TaskRow {
     const exited = exitedRow(own, meta)
     if (exited !== null) return exited
   }
-  if (run === undefined || run.status !== 'streaming') return { ...own, end: endOf(run) }
+  if (run === undefined || run.status !== 'streaming') {
+    const held = heldMessageOf(fold, branchId)
+    if (held === null) return { ...own, end: endOf(run) }
+    return { ...own, state: 'waiting', waitingOn: { kind: 'person', label: `已连续互相叫醒 ${HOP_LIMIT} 轮,等你说话`, since: held.time }, end: endOf(run) }
+  }
   const waitingOn = waitingOnOf(fold, run)
   return { ...own, state: waitingOn === null ? 'running' : 'waiting', waitingOn, doing: doingOf(run) }
 }

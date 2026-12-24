@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { ContractError } from '@onething/contract/contract-define'
+import { thinkingLevelSchema } from '@onething/contract/models'
 import type { ModelChoice, ThinkingLevel } from '@onething/contract/stages'
 import type { SessionSetting, SettingPlace } from '@onething/backend-next/extension'
 import type { ModelInfo } from '@onething/backend-next/provider'
@@ -56,10 +57,9 @@ export interface CoreSettingSources {
 }
 
 const modelSchema = z.strictObject({ providerId: z.string().min(1), modelId: z.string().min(1) })
-const thinkingSchema = z.enum(['off', 'low', 'medium', 'high'])
 const toolsSchema = z.array(z.string().min(1))
 
-export const THINKING_NAMES: Readonly<Record<ThinkingLevel, string>> = { off: '关', low: '低', medium: '中', high: '高' }
+export const THINKING_NAMES: Readonly<Record<ThinkingLevel, string>> = { off: '关', on: '开', minimal: '最少', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最大' }
 
 export function registerCoreSettings(settings: SessionSettings, sources: CoreSettingSources): void {
   settings.register<ModelChoice>({
@@ -74,7 +74,7 @@ export function registerCoreSettings(settings: SessionSettings, sources: CoreSet
   settings.register<ThinkingLevel>({
     key: 'thinking', label: '思考等级', keptByFork: true,
     check: (value, { identity, model }) => {
-      const level = parsed('thinking', '思考等级', thinkingSchema, value)
+      const level = parsed('thinking', '思考等级', thinkingLevelSchema, value)
       const levels = model === null ? undefined : sources.info(identity.spaceId, model.providerId, model.modelId)?.thinking.levels
       if (model !== null && levels !== undefined && !levels.includes(level)) {
         throw new ContractError('THINKING_LEVEL_NOT_DECLARED', `${model.providerId}/${model.modelId} 没有声明思考档 ${level},它声明的是 ${levels.join('、')}`, { levels })

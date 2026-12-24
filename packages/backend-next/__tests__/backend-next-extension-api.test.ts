@@ -149,7 +149,7 @@ describe('扩展经 api 用到的通用件', () => {
       ext('kit', (api) => { api.tools.registerSet({ id: 'kit-files', members: ['write', 'read', 'local'] }) }),
       ext('picker', (api) => { hooks = { resolve: (selection) => api.tools.resolve(selection) } }),
     ])
-    expect(hooks!.resolve(['kit-files'])).toEqual({ tools: ['bash', 'read', 'stop', 'write'], unknown: [] })
+    expect(hooks!.resolve(['kit-files'])).toEqual({ tools: ['bash', 'edit', 'read', 'stop', 'write'], unknown: [] })
     expect(() => b.toolkit.registerSet({ id: 'kit-files', members: [] }, 'ext:other')).toThrow(/kit-files/)
     await b.host.deactivate('kit')
     expect(hooks!.resolve(['kit-files', 'read'])).toEqual({ tools: ['read'], unknown: ['kit-files'] })
@@ -203,7 +203,7 @@ describe('扩展经 api 用到的通用件', () => {
     const t2 = await sessions!.create({ title: 'T2', parentSessionId: project.id })
     await expect(sessions!.create({ parentSessionId: t1.id })).rejects.toMatchObject({ code: 'PARENT_CANNOT_HAVE_THREADS' })
     const sent = await sessions!.send(t1.id, '!hang')
-    expect(sent.steered).toBe(false)
+    expect(sent).toMatchObject({ steered: false })
     expect(await sessions!.status(t1.id)).toEqual({ running: true, runningBranches: ['main'], pendingPermissions: 0, lastRunOutcome: null })
     const user = (await b.sessions.readLedger(t1.id)).find((record) => record.type === 'message/user')
     expect(user?.data).toMatchObject({ id: sent.messageId, content: '!hang', source: 'ext:lead' })

@@ -10,6 +10,7 @@ import type { WechatState } from './wechat-state.js'
 
 export const WECHAT_CHANNEL = 'wechat'
 export const NEW_SESSION_REPLY = '已开新会话'
+export const HELD_REPLY = '几个会话互相叫醒太多轮了,先停在这里。你说一句(比如「继续」),我再接着做。'
 export const DEFAULT_SOURCE = 'onething'
 const WECHAT_PICK_ATTEMPTS = 3
 
@@ -27,6 +28,10 @@ interface PendingAsk {
 }
 
 const WATCHED: ReadonlySet<string> = new Set(['notice/posted', 'permission/asked', 'permission/answered'])
+
+function isWatched(record: SealedSessionRecord): boolean {
+  return WATCHED.has(record.type) || (record.type === 'message/user' && record.data.held === true)
+}
 
 export interface WechatConversationsDeps {
   readonly api: ExtensionApi
@@ -94,7 +99,7 @@ export class WechatConversations {
   }
 
   observe(sessionId: string, record: SealedSessionRecord): Promise<void> {
-    if (!WATCHED.has(record.type)) return Promise.resolve()
+    if (!isWatched(record)) return Promise.resolve()
     return this.serially(() => this.observeNow(sessionId, record), { sessionId, type: record.type })
   }
 
@@ -108,7 +113,7 @@ export class WechatConversations {
           continue
         }
         if (card.lastSeq <= through) continue
-        const missed = (await api.ledger.read(card.id, { after: through })).filter((record) => WATCHED.has(record.type))
+        const missed = (await api.ledger.read(card.id, { after: through })).filter(isWatched)
         if (missed.length > 0) api.log.info('wechat catching up on channel session', { sessionId: card.id, records: missed.length })
         for (const record of missed) await this.observeNow(card.id, record)
       }
@@ -131,6 +136,7 @@ export class WechatConversations {
     if (card === null || peer === undefined) return
     const through = this.deps.state.relayedThrough(sessionId)
     if (through !== null && record.seq <= through) return
+    if (record.type === 'message/user') await this.deps.outbox.enqueue(peer, { kind: 'text', id: `held:${record.data.id}`, text: HELD_REPLY })
     const pending = this.pendingOf(card, record)
     if (pending !== null) await this.relay(peer, pending)
     await this.deps.state.setRelayed(sessionId, record.seq)

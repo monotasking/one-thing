@@ -217,6 +217,20 @@ describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
     expect(withModelThinking(high, 'fake', 'fake-counted', null).prefs.configs.fake).toMatchObject({ thinking: {}, thinkingEffort: {} })
     expect(withModelThinking(high, 'nobody', 'x', 'high')).toBe(high)
   })
+
+  it('厂商的档名原样进阶梯;只有开关的模型画开 / 关,配了「开」= 开着、不带强度', () => {
+    const cards = (levels: ThinkingLevel[], fallback: ThinkingLevel, configured: ThinkingLevel | null) =>
+      cardsOf(() => configured).map((card) => (card.id === 'fake-counted' ? { ...card, thinking: { levels, default: fallback, configured } } : card))
+    const stateOf = (levels: ThinkingLevel[], fallback: ThinkingLevel, configured: ThinkingLevel | null) => {
+      const facts = modelsFactsOf({ providers: PROVIDERS, models: cards(levels, fallback, configured) })
+      return thinkingStateOf(facts.catalog.fake[1], facts.prefs.configs.fake, 'fake-counted')
+    }
+    expect(stateOf(['off', 'low', 'high', 'max'], 'high', 'max')).toMatchObject({ supported: true, on: true, level: 'max', levels: ['low', 'high', 'max'], toggleable: true })
+    expect(stateOf(['minimal', 'low', 'high', 'xhigh'], 'high', null)).toMatchObject({ on: true, level: 'high', levels: ['minimal', 'low', 'high', 'xhigh'], toggleable: false })
+    expect(stateOf(['off', 'on'], 'on', null)).toMatchObject({ supported: true, on: true, level: null, explicit: false, levels: [], toggleable: true })
+    expect(stateOf(['off', 'on'], 'on', 'on')).toMatchObject({ on: true, level: null, explicit: true })
+    expect(stateOf(['off', 'on'], 'on', 'off')).toMatchObject({ on: false, explicit: true })
+  })
 })
 
 
@@ -258,7 +272,7 @@ describe('NextModelsBackend', () => {
     expect(backend.lists.get('default').get().data?.prefs.configs.fake.thinking).toEqual({})
   })
 
-  it('切档位被拒:回滚到原来那一档 + 通知带后端原话;写不进去的档(只开不分档)一发都不发', async () => {
+  it('切档位被拒:回滚到原来那一档 + 通知带后端原话;厂商的档名原样发(只有开关的发 on)', async () => {
     const server = fakeServer()
     const { backend } = backendOver(server)
     await backend.lists.get('s2').ensure()
@@ -270,7 +284,7 @@ describe('NextModelsBackend', () => {
     expect(items[0]).toMatchObject({ level: 'warn', body: '这个模型没有声明这一档思考' })
 
     await backend.setThinking({ provider: 'fake', model: 'fake-counted', spaceId: 's2' }, 'on', '')
-    expect(server.calls.setThinking).toHaveLength(1)
+    expect(server.calls.setThinking.map((call) => call.level)).toEqual(['medium', 'on'])
   })
 
   it('设置变了重读:信号 task.changed 与记录 session/configured 都让有人在看的那一格后台补拉;别的会话不建格', async () => {

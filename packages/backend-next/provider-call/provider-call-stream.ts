@@ -1,6 +1,6 @@
 import type { BudgetSegment, RequestBudget, Usage } from '@onething/contract/session-records'
-import type { ModelContentPart, ModelMessage, PartKind, RequestAfter, RequestAttribution, RequestBefore, RequestParams, ToolSpec } from '@onething/contract/stages'
-import { IMAGE_TOKENS_EACH, charsPerTokenFallback, countRequestTokens, documentTokensOf } from '@onething/contract/token-count'
+import type { ModelMessage, PartKind, RequestAfter, RequestAttribution, RequestBefore, RequestParams, ToolSpec } from '@onething/contract/stages'
+import { charsPerTokenFallback, countRequestTokens, mediaIn, mediaTokensOf, messageText } from '@onething/contract/token-count'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -233,12 +233,11 @@ function buildBudget(request: RequestBefore, attribution: RequestAttribution | u
   const history = new Map<string, string[]>()
   const attachments: BudgetSegment[] = []
   for (const message of request.messages) {
-    const text = contentText(message.content)
+    const text = messageText(message.content)
     if (message.role === 'system') segments.push(segment('environment', message.id, text))
     else history.set(message.role, [...(history.get(message.role) ?? []), text])
     for (const part of message.content) {
-      if (part.kind === 'image') attachments.push(estimated(part.name, part.data.length, IMAGE_TOKENS_EACH))
-      else if (part.kind === 'document') attachments.push(estimated(part.name, part.data.length, documentTokensOf(part.data)))
+      for (const media of mediaIn(part)) attachments.push(estimated(media.name, media.data.length, mediaTokensOf(media)))
     }
   }
   for (const [role, texts] of history) segments.push(segment('history', role, texts.join('\n')))
@@ -255,10 +254,3 @@ function buildBudget(request: RequestBefore, attribution: RequestAttribution | u
   }
 }
 
-function contentText(content: readonly ModelContentPart[]): string {
-  return content.filter((part) => !isAttachmentBytes(part)).map((part) => (part.kind === 'text' ? part.text : JSON.stringify(part))).join('\n')
-}
-
-function isAttachmentBytes(part: ModelContentPart): boolean {
-  return part.kind === 'image' || part.kind === 'document'
-}

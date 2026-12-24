@@ -39,9 +39,13 @@ import s from './ServiceModelList.module.css'
 
 const LEVEL_LABEL: Readonly<Record<ServiceThinkingLevel, MessageKey>> = {
   off: 'composer.thinkOff',
+  on: 'composer.thinkOn',
+  minimal: 'composer.thinkMinimal',
   low: 'composer.thinkLow',
   medium: 'composer.thinkMedium',
   high: 'composer.thinkHigh',
+  xhigh: 'composer.thinkXhigh',
+  max: 'composer.thinkMax',
 }
 
 /** 思考那一格的「缺省」选项的值(不是一档,是「不配,跟着模型走」)。 */

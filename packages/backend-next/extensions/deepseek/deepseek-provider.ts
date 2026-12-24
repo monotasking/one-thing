@@ -1,6 +1,6 @@
 import type { Usage } from '@onething/contract/session-records'
-import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
-import { OpenAIChatProvider, type ListedModel, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule, type Tokenizer } from '@onething/backend-next/extension'
+import { THINKING_LEVELS, type ModelThinking, type ThinkingLevel } from '@onething/contract/stages'
+import { OpenAIChatProvider, isThinkingEffort, type ListedModel, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule, type Tokenizer } from '@onething/backend-next/extension'
 
 export const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
 
@@ -16,8 +16,8 @@ export class DeepSeekProvider extends OpenAIChatProvider {
 
   catalog(): readonly ModelInfo[] {
     return [
-      { id: 'deepseek-flash', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0.15, output: 0.6 }, thinking: SWITCHABLE_WITH_EFFORT, inputs: { image: true, document: false } },
-      { id: 'deepseek-v4-pro', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0.66, output: 1.98 }, thinking: SWITCHABLE_WITH_EFFORT, inputs: { image: false, document: false } },
+      { id: 'deepseek-flash', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0.15, output: 0.6, cacheRead: 0.003 }, thinking: SWITCHABLE_WITH_EFFORT, inputs: { image: true, document: false } },
+      { id: 'deepseek-v4-pro', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0.66, output: 1.98, cacheRead: 0.022 }, thinking: SWITCHABLE_WITH_EFFORT, inputs: { image: false, document: false } },
     ]
   }
 
@@ -25,11 +25,15 @@ export class DeepSeekProvider extends OpenAIChatProvider {
     const listed = super.listedModelOf(raw)
     const effort = raw.effort as { readonly supported_levels?: unknown; readonly default_level?: unknown } | null | undefined
     if (listed === null || !Array.isArray(effort?.supported_levels)) return listed
-    const offered = new Set(effort.supported_levels.flatMap((value) => (typeof value === 'string' && Object.hasOwn(LEVEL_OF_EFFORT, value) ? [LEVEL_OF_EFFORT[value]] : [])))
-    const graded = (['low', 'medium', 'high'] as const).filter((level) => offered.has(level))
+    const offered: readonly unknown[] = effort.supported_levels
+    const graded = THINKING_LEVELS.filter(isThinkingEffort).filter((level) => offered.includes(level))
     if (graded.length === 0) return { ...listed, thinking: { thinks: false } }
-    const wanted = typeof effort.default_level === 'string' && Object.hasOwn(LEVEL_OF_EFFORT, effort.default_level) ? LEVEL_OF_EFFORT[effort.default_level] : undefined
+    const wanted = graded.find((level) => level === effort.default_level)
     return { ...listed, thinking: { thinks: true, graded, switchable: true, ...(wanted === undefined ? {} : { default: wanted }) } }
+  }
+
+  override priceMultiplierAt(_modelId: string, time: number): number {
+    return isDeepSeekPeak(time) ? DEEPSEEK_PEAK_MULTIPLIER : 1
   }
 
   override tokenizer(): Tokenizer {
@@ -38,7 +42,7 @@ export class DeepSeekProvider extends OpenAIChatProvider {
 
   protected override thinkingBody(level: ThinkingLevel): Record<string, unknown> {
     if (level === 'off') return { thinking: { type: 'disabled' } }
-    return { thinking: { type: 'enabled' }, reasoning_effort: DEEPSEEK_EFFORT[level] }
+    return { thinking: { type: 'enabled' }, ...(level === 'on' ? {} : { reasoning_effort: level }) }
   }
 
   protected override reasoningReplay(): ReasoningReplay {
@@ -57,15 +61,22 @@ export class DeepSeekProvider extends OpenAIChatProvider {
   }
 }
 
-const DEEPSEEK_EFFORT: Readonly<Record<Exclude<ThinkingLevel, 'off'>, string>> = { low: 'low', medium: 'high', high: 'max' }
-
-const LEVEL_OF_EFFORT: Readonly<Record<string, Exclude<ThinkingLevel, 'off'>>> = { minimal: 'low', low: 'low', medium: 'medium', high: 'medium', xhigh: 'high', max: 'high', ultra: 'high' }
-
-const SWITCHABLE_WITH_EFFORT: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }
+const SWITCHABLE_WITH_EFFORT: ModelThinking = { levels: ['off', 'low', 'high', 'max'], default: 'high' }
 
 export const DEEPSEEK_THINKING_RULES: readonly ThinkingRule[] = [
   { id: /^deepseek-/, thinking: SWITCHABLE_WITH_EFFORT },
 ]
+
+const DEEPSEEK_PEAK_MULTIPLIER = 2
+const DEEPSEEK_PEAK_HOURS = [{ from: 9, to: 12 }, { from: 14, to: 18 }] as const
+const BEIJING_OFFSET_MS = 8 * 60 * 60_000
+
+function isDeepSeekPeak(time: number): boolean {
+  const beijing = new Date(time + BEIJING_OFFSET_MS)
+  const weekday = beijing.getUTCDay()
+  const hour = beijing.getUTCHours()
+  return weekday >= 1 && weekday <= 5 && DEEPSEEK_PEAK_HOURS.some(({ from, to }) => hour >= from && hour < to)
+}
 
 const HAN = /\p{Script=Han}/u
 

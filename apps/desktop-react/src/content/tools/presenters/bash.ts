@@ -10,6 +10,7 @@ export const bashPresenter: ToolPresenter = {
     const command = argString(call, 'command', 'CommandLine')
     const flat = command?.replace(/\s*\n\s*/g, ' ').trim()
     const [head, ...rest] = flat ? flat.split(/\s+/) : []
+    const desc = oneLine(argString(call, 'desc'))
     const exit = detailNumber(call, 'exitCode')
     return baseToolRow(call, {
       icon: 'Terminal',
@@ -17,6 +18,7 @@ export const bashPresenter: ToolPresenter = {
       workingCountLabel: { key: 'chat.tool.count.command' },
       workingSummaryLabel: { one: 'chat.tool.summary.command.one', many: 'chat.tool.summary.command.many' },
       ...(head && command ? { name: head, headLabel: head, title: flat, command: command.trim() } : {}),
+      ...(desc ? { desc } : {}),
       ...(rest.length > 0 ? { summary: truncate(rest.join(' '), 72) } : {}),
       ...(exit !== undefined && exit !== 0
         ? { outcome: { key: 'chat.tool.exitCode', vars: { code: exit } } as const }
@@ -27,10 +29,12 @@ export const bashPresenter: ToolPresenter = {
   partial: (call) => {
     const command = partialArgString(call, 'command', 'CommandLine')
     const flat = command?.replace(/\s*\n\s*/g, ' ')
-    if (!command || !flat) return {}
+    const desc = oneLine(partialArgString(call, 'desc'))
+    if (!command || !flat) return desc ? { icon: 'Terminal', desc, summary: truncate(desc, 72) } : {}
     const [head, ...rest] = flat.trimStart().split(/\s+/)
     return {
       icon: 'Terminal',
+      ...(desc ? { desc } : {}),
       ...(head ? { name: head, headLabel: head, title: flat, command: command.trimStart() } : {}),
       ...(rest.length > 0 ? { summary: truncate(rest.join(' '), 72) } : {}),
     }
@@ -52,4 +56,8 @@ export const bashPresenter: ToolPresenter = {
         : {}),
     }]
   },
+}
+
+function oneLine(text: string | undefined): string | undefined {
+  return text?.replace(/\s+/g, ' ').trim()
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import { modelsContract, type ModelCard, type ModelsContract, type ProviderCard } from '@onething/contract/models'
 import { sessionContract, type SessionContract } from '@onething/contract/session'
-import type { ThinkingLevel } from '@onething/contract/stages'
+import type { ThinkingEffort, ThinkingLevel } from '@onething/contract/stages'
 import type { TaskDescription } from '@onething/contract/task'
 import type { ThinkingRung } from '../../providers/store'
 import { familyNameOf, familyOrderOf } from '../../providers/model-services'
@@ -49,15 +49,15 @@ type ThinkingReadings = Pick<
 >
 
 export function thinkingReadingsOf(thinking: ModelCard['thinking']): ThinkingReadings {
-  const levels = thinking.levels.filter((level): level is Exclude<ThinkingLevel, 'off'> => level !== 'off')
-  if (levels.length === 0) {
+  const levels = thinking.levels.filter((level): level is ThinkingEffort => level !== 'off' && level !== 'on')
+  if (thinking.levels.every((level) => level === 'off')) {
     return { thinkingLevels: null, thinkingToggleable: false, thinkingDefaultOn: false, thinkingDefaultLevel: null }
   }
   return {
     thinkingLevels: levels,
     thinkingToggleable: thinking.levels.includes('off'),
     thinkingDefaultOn: thinking.default !== 'off',
-    thinkingDefaultLevel: thinking.default === 'off' ? null : thinking.default,
+    thinkingDefaultLevel: thinking.default === 'off' || thinking.default === 'on' ? null : thinking.default,
   }
 }
 
@@ -126,13 +126,6 @@ export function withModelThinking(
     ...facts,
     prefs: { ...facts.prefs, configs: { ...facts.prefs.configs, [providerId]: withThinkingConfigured(config, modelId, configured) } },
   }
-}
-
-const LEVEL_OF_RUNG: Readonly<Partial<Record<ThinkingRung, ThinkingLevel>>> = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
 }
 
 export function thinkingKey(sessionId: string, spaceId: string, providerId: string, modelId: string): string {
@@ -248,14 +241,13 @@ export class NextModelsBackend implements ModelsBackend {
   }
 
   async setThinking(selection: ModelSelection, rung: ThinkingRung, sessionId: string): Promise<void> {
-    const level = LEVEL_OF_RUNG[rung]
-    if (!level || !selection.provider || !selection.model) return
+    if (!selection.provider || !selection.model) return
     await this.thinkingMutation.run({
       sessionId,
       spaceId: selection.spaceId ?? currentSpaceId(),
       providerId: selection.provider,
       modelId: selection.model,
-      level,
+      level: rung,
     })
   }
 

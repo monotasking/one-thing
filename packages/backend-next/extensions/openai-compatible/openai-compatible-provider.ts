@@ -10,7 +10,7 @@ export const COMPATIBLE_NOT_FOR_CHAT: readonly RegExp[] = [
 const EVERY_MODEL = /^/
 
 const WIRE_BODY: Readonly<Record<Exclude<CompatibleThinkingWire, 'none'>, (level: ThinkingLevel) => Record<string, unknown>>> = {
-  reasoning_effort: (level) => ({ reasoning_effort: level === 'off' ? 'none' : level }),
+  reasoning_effort: (level) => (level === 'on' ? {} : { reasoning_effort: level === 'off' ? 'none' : level }),
   enable_thinking: (level) => ({ enable_thinking: level !== 'off' }),
   thinking_type: (level) => ({ thinking: { type: level === 'off' ? 'disabled' : 'enabled' } }),
   chat_template_kwargs: (level) => ({ chat_template_kwargs: { enable_thinking: level !== 'off' } }),

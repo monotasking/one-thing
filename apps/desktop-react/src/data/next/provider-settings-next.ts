@@ -67,7 +67,7 @@ const DEFAULT_DEPS: NextProviderSettingsDeps = {
 const TIER_SETTLE_TRIES = 5
 
 
-const LEVELS: ReadonlySet<string> = new Set(['off', 'low', 'medium', 'high'])
+const LEVELS: ReadonlySet<string> = new Set(['off', 'on', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
 
 function levelOf(value: unknown): ServiceThinkingLevel | null {
   return typeof value === 'string' && LEVELS.has(value) ? (value as ServiceThinkingLevel) : null

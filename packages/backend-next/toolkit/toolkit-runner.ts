@@ -8,7 +8,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
 import type { SignalBus } from '@onething/backend-next/signal'
 import { CALLS_PER_SESSION_LIMIT, CALL_HANDLE_KIND, callRef, type DetachedCalls } from '@onething/backend-next/process'
-import { inlineText } from '@onething/contract/shapes'
+import { inlineText, type Ref } from '@onething/contract/shapes'
 import { CallLife } from './toolkit-call-life.js'
 import { runInToolCall } from './toolkit-call-scope.js'
 import { clipToFile } from './toolkit-clip.js'
@@ -47,6 +47,7 @@ export interface ToolRunContext {
   readonly stageContext: StageContext
   yolo(): boolean
   loadTools(names: readonly string[]): Promise<void>
+  keepBlob(bytes: Uint8Array, mime: string): Promise<Ref>
   exit(ok: boolean, summary: string): Promise<void>
   readonly handles: HandleAccess
 }
@@ -332,6 +333,7 @@ export class Toolkit {
       text: (key, values) => toolResultText(tool, texts, key, values),
       loadTools: (names) => context.loadTools(names),
       fileOf: async (requested) => deliverableFile((await gate.open(requested, 'read')).realPath, requested),
+      keepMedia: (bytes, mime) => context.keepBlob(bytes, mime),
       exit: (ok, summary) => context.exit(ok, summary),
     }
   }

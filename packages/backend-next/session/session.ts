@@ -15,7 +15,7 @@ export { Session, RunRejectedError, TASK_CHANGED_SIGNAL } from './session-comman
 export { SessionBusyError } from './session-delivery.js'
 export { NOTICE_SIGNAL } from './session-notices.js'
 export type { SessionDeps, SendInput } from './session-commands.js'
-export type { SendResult } from './session-delivery.js'
+export type { HeldMessage, SendResult } from './session-delivery.js'
 export { Run, setupTurn } from './session-run.js'
 export type { RunHandle, RunExecutor, ExecutorUse, RunResult, SetupTurnInput, TurnSetupResult } from './session-run.js'
 export { ExecutorRegistry, EXECUTOR_LIMIT } from './session-executors.js'

@@ -24,6 +24,7 @@ export interface ToolRowModel {
   name: string
   headLabel?: string
   command?: string
+  desc?: string
   workingLabel?: { key: MessageKey; vars?: MessageVars }
   workingCountLabel?: { key: MessageKey; vars?: MessageVars }
   workingSummaryLabel?: { one: MessageKey; many: MessageKey; vars?: MessageVars }

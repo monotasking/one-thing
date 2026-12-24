@@ -45,7 +45,8 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
     const { id } = await this.api.sessions.create({ kind: 'coding', parentSessionId: ctx.sessionId, title: args.title, ...(args.fork ? { fork: { sessionId: ctx.sessionId, runId: ctx.runId, callId: ctx.callId } } : {}) })
     const name = `T${(await this.api.sessions.get(id)).meta.ordinal ?? '?'}`
     try {
-      await this.api.sessions.send(id, args.fork ? `${ctx.text('result forked', { name, title: args.title })}\n${args.instructions}` : args.instructions)
+      const sent = await this.api.sessions.send(id, args.fork ? `${ctx.text('result forked', { name, title: args.title })}\n${args.instructions}` : args.instructions)
+      if ('held' in sent) return { text: ctx.text('result held', { name }) }
     } catch (err) {
       throw new Error(`线程 #${name} 已建(会话 id ${id}),指令没发出去:${err instanceof Error ? err.message : String(err)};用 write #${name} 把指令补发过去,不要再开一个线程`)
     }

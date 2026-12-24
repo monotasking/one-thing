@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtensionSettingsSpec } from '@onething/contract/extension-manifest'
-import type { ThinkingLevel } from '@onething/contract/stages'
+import { THINKING_LEVELS, type ThinkingLevel } from '@onething/contract/stages'
 import type { Logger } from '@onething/backend-next/logging'
-import type { ModelInfo, Provider } from '@onething/backend-next/provider'
+import { nearestThinkingLevel, type ModelInfo, type Provider } from '@onething/backend-next/provider'
 import type { ProviderRegistry } from './provider-call-registry.js'
 
 export const MODEL_SETTINGS_ID = 'models'
@@ -43,8 +43,9 @@ export class ModelThinking {
     const stored = entryOf(entryOf(this.options.settings.get(spaceId)?.thinking ?? {}, providerId) ?? {}, modelId)
     if (stored === undefined) return null
     const declared = this.options.providers.info(spaceId, providerId, modelId)?.thinking.levels ?? []
-    const level = declared.find((candidate) => candidate === stored)
-    if (level !== undefined) return level
+    const wanted = THINKING_LEVELS.find((candidate) => candidate === stored)
+    if (wanted !== undefined && declared.length > 1) return nearestThinkingLevel(declared, wanted)
+    if (wanted !== undefined && declared.includes(wanted)) return wanted
     const key = JSON.stringify([spaceId, providerId, modelId, stored])
     if (!this.warned.has(key)) {
       this.warned.add(key)

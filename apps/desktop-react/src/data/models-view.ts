@@ -37,7 +37,7 @@ export interface ProviderGroup {
   tag?: string
 }
 
-export type SessionThinking = 'off' | ThinkingEffort
+export type SessionThinking = 'off' | 'on' | ThinkingEffort
 
 export interface ModelSelection {
   provider: string
@@ -212,7 +212,7 @@ export function withThinkingConfigured(
   if (configured === 'off') thinking[modelId] = false
   else if (configured !== null) {
     thinking[modelId] = true
-    thinkingEffort[modelId] = configured
+    if (configured !== 'on') thinkingEffort[modelId] = configured
   }
   return { ...config, thinking, thinkingEffort }
 }

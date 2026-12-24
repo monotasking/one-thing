@@ -1,5 +1,5 @@
 import type { CostUsage, CostUsageGrouping, CostUsageRow, CostUsageTotals } from '@onething/contract/cost'
-import type { CostRequest } from './cost-request.js'
+import type { CostRepricedLine, CostRequest } from './cost-request.js'
 
 export type CostUsageDays = Record<string, Record<string, Record<string, CostUsageTotals>>>
 
@@ -61,14 +61,25 @@ function addTotals(into: CostUsageTotals, from: CostUsageTotals): void {
   into.unpriced += from.unpriced
 }
 
-export function addRequest(days: CostUsageDays, day: string, spaceId: string, request: CostRequest): void {
+function totalsAt(days: CostUsageDays, day: string, spaceId: string, model: { readonly providerId: string; readonly modelId: string }): CostUsageTotals {
   const spaces = days[day] ?? {}
   days[day] = spaces
   const models = spaces[spaceId] ?? {}
   spaces[spaceId] = models
-  const key = modelKeyOf(request.providerId, request.modelId)
+  const key = modelKeyOf(model.providerId, model.modelId)
   const totals = models[key] ?? emptyTotals()
   models[key] = totals
+  return totals
+}
+
+export function addRepriced(days: CostUsageDays, day: string, spaceId: string, line: CostRepricedLine): void {
+  const totals = totalsAt(days, day, spaceId, line)
+  totals.usd = sumUsd(totals.usd, line.usd - line.usdBefore)
+  totals.unpriced -= line.unpricedBefore
+}
+
+export function addRequest(days: CostUsageDays, day: string, spaceId: string, request: CostRequest): void {
+  const totals = totalsAt(days, day, spaceId, request)
   totals.requests += 1
   totals.inputTokens += request.usage.inputTokens
   totals.outputTokens += request.usage.outputTokens

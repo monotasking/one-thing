@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>新建自动化</title>
+<style>
+:root{color-scheme:light dark;
+--s0:light-dark(#fafaf8,#1b1a18);--s1:light-dark(#f3f3f1,#232220);--s2:light-dark(#fff,#2a2927);
+--t1:light-dark(#1a1a18,#ecebe7);--t2:light-dark(#454541,#c2bfb7);--t3:light-dark(#56564f,#a09d95);
+--line:light-dark(#e6e6e2,#3a3833);--line2:light-dark(#d2d2cd,#4c4942);--accent:light-dark(#1b62c9,#7fb0f5);--on:light-dark(#fff,#10203a);
+--hover:light-dark(rgba(26,26,24,.06),rgba(236,235,231,.07));--act:light-dark(rgba(26,26,24,.1),rgba(236,235,231,.13));
+--sel:light-dark(#dfe3ea,#333a45);--bubble:light-dark(#e6eaf1,#2d3440);--ok:light-dark(#1b7349,#6cc79a);--bad:light-dark(#bf2f28,#f08f88);--warn:light-dark(#8f5b00,#dcae5c);
+--sh:0 8px 24px light-dark(rgba(26,26,24,.12),rgba(0,0,0,.45));--sh1:0 1px 2px light-dark(rgba(26,26,24,.05),rgba(0,0,0,.3));
+--mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--s1);color:var(--t1);font:15px/1.6 'Schibsted Grotesk','Noto Sans SC',system-ui,-apple-system,'PingFang SC',sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:start}
+:is(button,input,textarea,select):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+p{margin:0}
+.page{max-width:1280px;margin:0 auto;padding:28px 20px 64px}
+h1{font-size:24px;line-height:1.2;margin:0 0 16px;font-weight:650}
+.opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.opts button{padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--s2)}
+.opts button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.opts b{display:block;font-weight:650}.opts span{display:block;color:var(--t3);font-size:13px;line-height:1.45}
+.ctl{display:flex;gap:12px;align-items:center;margin-bottom:12px;font-size:14px;flex-wrap:wrap}
+.seg{display:inline-flex;height:36px;padding:3px;border-radius:10px;background:var(--hover);color:var(--t2)}
+.seg button{padding:0 10px;border-radius:8px;font-weight:500;font-size:14px}.seg button:hover{color:var(--t1)}
+.seg [aria-pressed=true]{background:light-dark(#fff,#45423c);color:var(--t1);box-shadow:var(--sh1)}
+.gap{flex:1}
+.scroll{overflow-x:auto;border-radius:12px}
+.win{position:relative;display:flex;min-width:1080px;height:740px;border-radius:12px;border:1px solid var(--line);background:var(--s0);overflow:hidden;font-size:14px}
+.side{width:256px;flex:none;background:var(--s1);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.bar{height:52px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px}
+.lights{display:flex;gap:8px;padding:0 4px}.lights i{width:12px;height:12px;border-radius:50%}
+.ib{position:relative;width:28px;height:28px;border-radius:8px;display:inline-grid;place-items:center;color:var(--t2);flex:none}
+.ib:hover{background:var(--hover);color:var(--t1)}.ib.on{background:var(--act);color:var(--t1)}
+.ib.dot::after{content:'';position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--s1)}
+.nav{padding:2px 8px 6px;display:flex;flex-direction:column}
+.row{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;width:100%;white-space:nowrap;flex:none}
+.row svg{color:var(--t2)}.row:hover{background:var(--hover)}.row.sel{background:var(--sel)}
+.row span{flex:1;overflow:hidden;text-overflow:ellipsis}.row small{color:var(--t3);font-size:12px}
+.row em{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}.row em.bad{background:var(--bad)}
+.row.off span{color:var(--t3)}
+.gh{padding:12px 18px 4px;font-size:12px;color:var(--t3)}
+.list{flex:1;overflow:auto}
+.foot{flex:none;display:flex;align-items:center;gap:2px;padding:8px;border-top:1px solid var(--line)}
+.foot .row{flex:1;width:auto;padding:0 8px;gap:8px}
+.sw{width:18px;height:18px;border-radius:5px;background:#7c6fa0;flex:none}
+.main{flex:1;display:flex;flex-direction:column;position:relative}
+.main>.bar{border-bottom:1px solid var(--line);padding:0 12px 0 20px;gap:10px}
+.title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;font-weight:500;font-size:14px;white-space:nowrap;flex:none;border:1px solid transparent}
+.btn svg{width:14px;height:14px}
+.btn:active{transform:translateY(1px)}
+.btn.p{background:var(--accent);color:var(--on)}.btn.p:hover{background:color-mix(in srgb,var(--accent) 86%,var(--t1))}
+.btn.s{background:var(--hover)}.btn.s:hover{background:var(--act)}
+.btn.o{border-color:var(--line);box-shadow:var(--sh1);background:var(--s2)}.btn.o:hover{border-color:var(--line2);background:var(--s0)}
+.btn.g:hover{background:var(--hover)}
+.btn.d{color:var(--bad)}.btn.d:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.btn:disabled{opacity:.5;cursor:default}
+.st{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.st::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--t3);flex:none}
+.st.wait{color:var(--accent)}.st.wait::before,.st.run::before{background:var(--accent)}.st.bad{color:var(--bad)}.st.bad::before{background:var(--bad)}
+.f{display:block}.f>label,.f>.lb{display:block;font-weight:500;font-size:14px;margin-bottom:6px}
+.in{width:100%;border:1px solid var(--line2);border-radius:8px;background:var(--s2);padding:7px 10px;font-size:14px;line-height:1.5}
+textarea.in{display:block;resize:none}
+select.in,input[type=time].in{height:34px;width:auto;padding:0 8px}
+.when{display:flex;gap:6px;flex-wrap:wrap}
+.switch{width:32px;height:18px;border-radius:9px;background:var(--line2);position:relative;flex:none}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .14s}
+.switch[aria-checked=true]{background:var(--accent)}.switch[aria-checked=true]::after{transform:translateX(14px)}
+.ask{border:1px solid var(--line2);border-radius:10px;background:var(--s2);padding:12px}
+.ask code{display:block;font:13px/1.5 var(--mono);background:var(--s1);border-radius:6px;padding:8px 10px;margin:8px 0 10px;overflow-wrap:anywhere}
+.ask div{display:flex;gap:8px}
+.pop{position:absolute;z-index:5;width:320px;background:var(--s2);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);padding:14px;display:grid;gap:14px}
+.pop .end{display:flex;gap:8px;align-items:center}
+.menu{width:176px;padding:5px;gap:0}.menu .row{height:32px;padding:0 9px}.menu .d{color:var(--bad)}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:9;background:var(--t1);color:var(--s0);border-radius:8px;padding:8px 14px;font-size:14px}
+.ans p+p,.ans ul,.ans p{margin:0}.ans p+*{margin-top:8px}.ans ul{padding-left:18px}.ans li{margin:3px 0}
+
+.chat{flex:1;display:flex;flex-direction:column;min-height:0}
+.msgs{flex:1;overflow:auto;padding:24px 20px 28px}
+.col{max-width:700px;margin:0 auto}
+.me{margin:0 0 24px auto;width:fit-content;max-width:80%;background:var(--bubble);border-radius:17px;padding:8px 16px;font-size:15px}
+.ai{margin:0 0 24px;font-size:15px;line-height:1.75}
+.comp{flex:none;padding:0 20px 14px}
+.cap{display:flex;align-items:center;gap:8px;min-height:46px;border:1px solid var(--line2);border-radius:23px;background:var(--s2);padding:0 6px 0 18px}
+.cap input{flex:1;border:0;background:none;outline:0!important;font-size:15px;height:40px}.cap:focus-within{border-color:var(--accent)}
+.send{width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--on);display:grid;place-items:center;flex:none}
+.send:disabled{opacity:.4;cursor:default}
+.tools{display:flex;align-items:center;gap:4px;margin-top:6px;padding:0 8px;color:var(--t3);font-size:13px}
+.tools .btn{height:26px;padding:0 8px;font-size:13px;font-weight:400}.tools .btn.set{color:var(--accent)}
+.made{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:10px;background:var(--s2);padding:10px 10px 10px 14px;margin-top:10px;font-size:14px;line-height:1.5}
+.made div{flex:1}.made b{display:block;font-weight:500}.made span{color:var(--t3)}
+
+.sep{display:flex;align-items:center;gap:12px;color:var(--t3);font-size:13px;margin:0 0 14px}.sep::after{content:'';flex:1;height:1px;background:var(--line)}
+.sch{color:var(--t2);font-weight:400}
+.quiet{color:var(--t3);font-size:14px;margin:0 0 24px;display:flex;align-items:center;gap:10px}
+.hero{flex:1;display:grid;align-content:center;padding:0 20px 60px}.hero h2{font-size:22px;font-weight:600;text-align:center;margin:0 0 20px}
+
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 36px;margin-top:22px;font-size:14.5px}
+.facts h3{font-size:15px;margin:0 0 4px;font-weight:650}.facts p{margin:0 0 8px}
+@media(max-width:760px){.facts{grid-template-columns:1fr}.opts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts{gap:14px}}
+@media(prefers-reduced-motion:no-preference){.ib,.row,.btn,.ai1{transition:background .12s,color .12s}}
+
+.opts em{font-style:normal;font-weight:400;font-size:12px;color:var(--t3);margin-left:6px}
+.end{display:flex;gap:8px}
+.modes{display:flex;margin:0 10px 6px;height:32px}.modes button{flex:1;text-align:center;font-size:13px}
+.gh{display:flex;align-items:center;height:32px;padding:6px 10px 0 18px}.gh span{flex:1}.gh .ib{width:24px;height:24px}.gh .ib svg{width:14px;height:14px}
+.anc{position:relative;display:inline-block;flex:none}
+.anc>.pop{left:0;top:calc(100% + 6px)}.anc>.pop.up{top:auto;bottom:calc(100% + 6px)}
+.wk{display:flex;gap:4px}.wk button{width:36px;height:32px;border-radius:8px;text-align:center;font-weight:500;background:var(--hover);color:var(--t2)}.wk button:hover{background:var(--act)}.wk button[aria-pressed=true]{background:var(--accent);color:var(--on)}
+.wp{display:grid;gap:12px;justify-items:start}.wp .seg{height:34px}.wp .seg button{padding:0 9px;font-size:13px}
+.line{display:flex;align-items:center;gap:8px}
+.nx{color:var(--t3);font-size:13px;line-height:1.5}
+.pop{color:var(--t1);line-height:1.6;font-size:14px}.pop.w{width:348px}.pop.dir{width:240px;padding:5px;gap:0}.pop.dir .row{height:32px;padding:0 9px}.pop.dir hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+.big{border:1px solid var(--line2);border-radius:18px;background:var(--s2);padding:12px 12px 10px 18px}.big:focus-within{border-color:var(--accent)}
+.ta{position:relative;font-size:15px;line-height:1.7}
+.ta textarea,.mir{font:inherit;line-height:inherit;padding:0;margin:0;border:0;width:100%;display:block;white-space:pre-wrap;overflow-wrap:break-word;letter-spacing:inherit}
+.ta textarea{position:relative;background:none;resize:none;outline:0!important;height:52px;color:var(--t1)}
+.mir{position:absolute;inset:0;color:transparent;pointer-events:none}.mir mark{color:transparent;background:color-mix(in srgb,var(--accent) 20%,transparent);border-radius:4px;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 20%,transparent)}
+.big .end{justify-content:space-between;align-items:center;margin-top:10px;margin-left:-8px}
+.big .btn.o{font-weight:400}.btn.need{color:var(--accent)}
+.egs{margin-top:22px;border-top:1px solid var(--line)}.egs button{display:flex;gap:16px;width:100%;padding:10px 12px;border-bottom:1px solid var(--line);line-height:1.5}.egs button:hover{background:var(--hover)}.egs span{flex:1}.egs small{font-size:13px;color:var(--t3)}
+.tools .btn{color:var(--t3)}
+.pg{flex:1;overflow:auto;padding:32px 40px 40px}.pg .two{display:grid;grid-template-columns:minmax(0,500px) 200px;gap:56px;max-width:760px;margin:0 auto}
+.fm{display:grid;gap:22px;align-content:start}.fm h2{font-size:18px;font-weight:600;margin:0}
+.fm .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.fm select.in{width:100%}
+.pv h3{font-size:13px;font-weight:400;color:var(--t3);margin:52px 0 8px}.pv div{padding:7px 0;border-top:1px solid var(--line)}
+.acts{display:flex;gap:2px;justify-content:flex-end;margin:-18px 0 20px;color:var(--t3)}.acts>.btn,.acts>.anc>.btn{height:26px;padding:0 8px;font-size:13px;font-weight:400}.acts .anc>.pop{left:auto;right:0}
+.prop{border:1px solid var(--line2);border-radius:10px;background:var(--s2);padding:14px;margin-top:10px;font-size:14px;line-height:1.5}
+.prop b{display:block;font-weight:500}.prop p{color:var(--t2)}.prop .chipz{display:flex;gap:6px;margin:12px 0 14px}.prop .btn.o{font-weight:400}
+.first{display:flex;align-items:center;gap:12px;color:var(--t3);font-size:14px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="Bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol><symbol id="Settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="PanelLeft" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol><symbol id="MessageSquare" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol><symbol id="SquarePen" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></symbol><symbol id="Search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol><symbol id="Check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="Plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol><symbol id="Folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol><symbol id="FolderOpen" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol><symbol id="ArrowUp" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol><symbol id="ShieldCheck" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="Clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol><symbol id="Play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol></defs></svg>
+<div class="page">
+<h1>新建自动化</h1>
+<div class="opts" id="opts"></div>
+<div class="ctl"><div class="seg" id="scenes"></div><i class="gap"></i><div class="seg"><button data-mode="light" aria-pressed="false">浅色</button><button data-mode="dark" aria-pressed="false">深色</button></div></div>
+<div class="scroll"><div class="win" id="win"></div></div>
+<div class="facts" id="facts"></div>
+</div>
+<script>
+{
+const NOW=new Date(2026,11,24,11,20)
+const Z='日一二三四五六',WD=[...Z].map(x=>'周'+x)
+const REP=[['hour','每小时'],['day','每天'],['work','工作日'],['week','每周'],['month','每月']]
+const $=i=>document.getElementById(i)
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
+const ic=n=>`<svg aria-hidden="true"><use href="#${n}"/></svg>`
+const pad=n=>String(n).padStart(2,'0'),hm=d=>pad(d.getHours())+':'+pad(d.getMinutes())
+const dayNo=d=>Math.round(new Date(d.getFullYear(),d.getMonth(),d.getDate())/864e5)
+const day=d=>{const n=dayNo(d)-dayNo(NOW);return n===0?'今天':n===1?'明天':n===-1?'昨天':n>1&&n<7?WD[d.getDay()]:`${d.getMonth()+1}月${d.getDate()}日`}
+const at=d=>day(d)+' '+hm(d)
+const nexts=(a,n)=>{const [h,m]=a.time.split(':').map(Number),out=[],d=new Date(NOW)
+if(a.rep==='hour'){d.setMinutes(m,0,0);while(out.length<n){if(d>NOW)out.push(new Date(d));d.setHours(d.getHours()+1)}return out}
+d.setHours(h,m,0,0)
+for(let i=0;i<900&&out.length<n;i++){const w=d.getDay();if(d>NOW&&(a.rep==='day'||(a.rep==='work'&&w>0&&w<6)||(a.rep==='week'&&a.days.includes(w))||(a.rep==='month'&&d.getDate()===a.md)))out.push(new Date(d));d.setDate(d.getDate()+1)}return out}
+const nx=a=>nexts(a,1)[0]
+const ord=x=>[...x].sort((p,q)=>(p||7)-(q||7))
+const sch=a=>a.rep==='hour'?`每小时 ${a.time.slice(3)} 分`:({day:'每天',work:'工作日',week:'每周'+ord(a.days).map(i=>Z[i]).join('、'),month:`每月 ${a.md} 日`})[a.rep]+' '+a.time
+
+const FREQ=/(以后\s*)?(每(?:个)?小时|(?:每(?:个)?)?工作日|每(?:个)?(?:周|星期|礼拜)(?:([一二三四五六日天](?:[、和,，]?(?:周)?[一二三四五六日天])*))?|每(?:个)?月\s*(\d{1,2})\s*[号日]|每天|每日|天天)/
+const TIME=/(早上|上午|中午|下午|晚上|凌晨)?\s*(\d{1,2}|十[一二]?|[一二两三四五六七八九])\s*(?:点钟?|:|：)\s*(半|\d{2})?/
+const parse=s=>{const o={spans:[]};let m=s.match(FREQ)
+if(m){const w=m[2];o.rep=/小时/.test(w)?'hour':/工作日/.test(w)?'work':/月/.test(w)?'month':/周|星期|礼拜/.test(w)?'week':'day'
+if(o.rep==='week')o.days=m[3]?[...new Set([...m[3].replace(/天/g,'日')].filter(c=>Z.includes(c)).map(c=>Z.indexOf(c)))]:[1]
+if(o.rep==='month')o.md=Math.min(28,Math.max(1,+m[4]))
+o.time='09:00';if(o.rep==='hour')o.time='09:00';o.spans.push([m.index,m.index+m[0].length])
+if(o.rep!=='hour'){const t=s.match(TIME);if(t){let h=/\d/.test(t[2])?+t[2]:t[2]==='两'?2:t[2].length>1?10+Z.indexOf(t[2][1]):t[2]==='十'?10:'零一二三四五六七八九'.indexOf(t[2]);if(/下午|晚上/.test(t[1]||'')&&h<12)h+=12;o.time=pad(Math.min(h,23))+':'+(t[3]==='半'?'30':t[3]||'00');o.spans.push([t.index,t.index+t[0].length])}}}
+return o}
+const strip=(s,sp)=>{let r=s;for(const [a,b] of [...sp].sort((x,y)=>y[0]-x[0]))r=r.slice(0,a)+r.slice(b);return r.replace(/^[\s，,、的]+/,'').replace(/[，,、\s]+$/,'').trim()}
+
+const DIRS=['start-electron','personal-site','TransReader']
+const R={
+c:['昨天合进来 11 笔，主要是三件事：','提交历史面板做完了，能看历史、切换和新建分支','线程默认开在右边，线程之间能直接交东西','代码块不再限高，回到底部换成居中的圆钮'],
+w:['这周 23 个会话，按项目分：','start-electron：内置连接器登录、扩展计时、流式出字','笔记：两篇读书摘录'],
+d:['有 2 个小版本可以升，已经升好，测试全过。'],x:['看完了，一切正常。']}
+const rk=p=>/提交/.test(p)?'c':/会话|周报/.test(p)?'w':/依赖/.test(p)?'d':'x'
+const ans=k=>`<div class="ans"><p>${R[k][0]}</p>${R[k].length>1?`<ul>${R[k].slice(1).map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div>`
+const EG=['每个工作日早上 9 点，总结昨天的提交','每周五下午 6 点，把这周的会话整理成周报','每周一和周四上午 10 点，看看有没有该升的依赖']
+const blank=()=>({text:'',rep:null,days:[1],time:'09:00',md:1,dir:'start-electron',manual:false,spans:[],model:'Opus 5.6',perm:'先问我'})
+const filled=s=>{const d=blank();d.text=s;Object.assign(d,parse(s));return d}
+const exist=()=>[{id:'w',name:'整理本周会话',prompt:'把这周的会话整理成周报',rep:'week',days:[5],time:'18:00',md:1,dir:null,runs:[{d:new Date(2026,11,18,18),k:'w'}]},{id:'d',name:'检查依赖更新',prompt:'看看有没有该升的依赖',rep:'week',days:[4],time:'10:00',md:1,dir:'start-electron',runs:[{d:new Date(2026,11,24,10),k:'d'}]}]
+const SRC='看一遍昨天的提交，按改了什么行为写一段总结'
+const STEPS={
+1:[['open','刚打开'],['typed','写好一句话'],['when','选时间'],['dir','选目录'],['done','建好之后'],['zero','一条都没有']],
+2:[['open','刚打开'],['typed','填好'],['done','建好之后']],
+3:[['open','做完一件事'],['typed','设成定时'],['done','建好之后']],
+4:[['open','AI 提议'],['when','改时间'],['done','建好之后']]}
+let ver=1,step='open',S
+const newAuto=d=>{const p=d.prompt??(strip(d.text,d.manual?[]:d.spans)||d.text.trim());return {id:'n'+Math.random().toString(36).slice(2),name:p.replace(/[，。,.！!？?].*$/,'').slice(0,16),prompt:p,rep:d.rep,days:[...d.days],time:d.time,md:d.md,dir:d.dir,runs:d.runs||[]}}
+const prop=t=>{const d=filled(t);d.prompt=strip(t,d.spans)||t;if(!d.rep){d.rep='day'}return {who:'prop',d,st:'ask'}}
+const go=(v,s)=>{ver=v;step=s
+S={autos:s==='zero'?[]:exist(),mode:'coding',view:['new','form','src','talk'][v-1],cur:null,pop:null,d:blank(),toast:null,talk:[],text:'',moved:false}
+if(v===1&&['typed','when','dir'].includes(s)){S.d=filled(EG[0]);S.pop=s==='typed'?null:s}
+if(v===1&&s==='done')build(filled(EG[0]))
+if(v===2&&s!=='open'){S.d=filled('看看有没有该升的依赖，小版本直接升');S.d.rep='week';S.d.days=[1,4];S.d.time='10:00';S.d.manual=true;if(s==='done')build(S.d)}
+if(v===3){S.d={...blank(),text:SRC,prompt:SRC,rep:'work'};if(s==='typed')S.pop='src';if(s==='done')buildSrc()}
+if(v===4){S.talk=[{who:'me',t:'以后每个工作日早上 9 点，看一遍昨天的提交，写段总结'},prop('以后每个工作日早上 9 点，看一遍昨天的提交，写段总结')];if(s==='when')S.pop='pw:1';if(s==='done')buildProp(1)}}
+const build=d=>{const a=newAuto(d);S.autos.push(a);S.cur=a.id;S.view='auto';S.pop=null;return a}
+const buildSrc=()=>{const a=build({...S.d,prompt:S.d.prompt,runs:[{d:new Date(2026,11,24,11,12),k:'c',plain:true}]});S.moved=true;return a}
+const buildProp=i=>{const m=S.talk[i],a=newAuto(m.d);S.autos.push(a);m.st='done';m.id=a.id;S.pop=null}
+
+const btn=(c,act,label,icon='',x='')=>`<button class="btn ${c}" data-act="${act}" ${x}>${icon?ic(icon):''}${label}</button>`
+const opt=(v,l,s)=>`<option value="${esc(v)}" ${String(v)===String(s)?'selected':''}>${l}</option>`
+const picker=(d,p,prev=true)=>`<div class="wp"><div class="seg" role="group" aria-label="多久一次">${REP.map(([v,l])=>`<button data-act="rep:${p}:${v}" aria-pressed="${d.rep===v}">${l}</button>`).join('')}</div>${d.rep==='week'?`<div class="wk" role="group" aria-label="星期几">${[1,2,3,4,5,6,0].map(i=>`<button data-act="wd:${p}:${i}" aria-pressed="${d.days.includes(i)}" aria-label="${WD[i]}">${Z[i]}</button>`).join('')}</div>`:''}${d.rep&&d.rep!=='hour'?`<div class="line">${d.rep==='month'?`<select class="in" data-set="${p}.md" aria-label="几号">${Array.from({length:28},(_,i)=>opt(i+1,i+1+' 日',d.md)).join('')}</select>`:''}<input class="in" type="time" value="${d.time}" data-set="${p}.time" aria-label="几点"></div>`:''}${prev&&d.rep?`<p class="nx" id="nx">接下来 ${nexts(d,3).map(at).join('、')}</p>`:''}</div>`
+const dirName=d=>d||'不用目录'
+const dirPop=(d,p)=>`<div class="pop dir" role="menu">${DIRS.map(x=>`<button class="row" role="menuitemradio" aria-checked="${d.dir===x}" data-act="dir:${p}:${x}">${ic('Folder')}<span>${x}</span>${d.dir===x?ic('Check'):''}</button>`).join('')}<button class="row" data-act="x">${ic('FolderOpen')}<span>其他位置…</span></button><hr><button class="row" role="menuitemradio" aria-checked="${!d.dir}" data-act="dir:${p}:">${ic('MessageSquare')}<span>不用目录</span>${d.dir?'':ic('Check')}</button></div>`
+const whenChip=(d,p,k,cls='o')=>`<span class="anc">${btn(cls+(d.rep?'':' need'),'pop:'+k,d.rep?sch(d):'什么时候','Clock',`aria-expanded="${S.pop===k}"`)}${S.pop===k?`<div class="pop w">${picker(d,p)}</div>`:''}</span>`
+const dirChip=(d,p,k)=>`<span class="anc">${btn('o','pop:'+k,dirName(d.dir),d.dir?'Folder':'MessageSquare',`aria-expanded="${S.pop===k}"`)}${S.pop===k?dirPop(d,p):''}</span>`
+
+const CHAT=[['今天',[['读书摘录：设计心理学','10:05']]],['昨天',[['周末去哪','昨天'],['英语句子批改','昨天']]]]
+const CODE=[['start-electron',[['昨天的提交','11:12','src'],['每天的提交总结','10:42','talk'],['移除 Dock','09:15'],['看改动按 IDEA 重做','昨天'],['提交历史面板','昨天']]],['personal-site',[['换一版首页','周一']]]]
+const srow=([t,w,v])=>v==='src'&&S.moved||v==='talk'&&ver!==4||v==='src'&&ver!==3?'':`<button class="row ${v&&S.view===v?'sel':''}" data-act="${v?'view:'+v:'x'}">${ic('MessageSquare')}<span>${t}</span><small>${w}</small></button>`
+const side=()=>`<aside class="side"><div class="bar"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><i class="gap"></i><button class="ib" data-act="x" aria-label="收起左侧栏" title="收起左侧栏">${ic('PanelLeft')}</button></div>
+<div class="seg modes"><button data-act="mode:chat" aria-pressed="${S.mode==='chat'}">聊天</button><button data-act="mode:coding" aria-pressed="${S.mode==='coding'}">编程</button></div>
+<div class="nav"><button class="row" data-act="x">${ic('SquarePen')}<span>${S.mode==='chat'?'新聊天':'新建'}</span></button><button class="row" data-act="x">${ic('Search')}<span>搜索</span></button></div>
+<div class="list"><div class="gh"><span>自动化</span>${S.autos.length?`<button class="ib" data-act="new" aria-label="新建自动化" title="新建自动化">${ic('Plus')}</button>`:''}</div><div class="nav">${S.autos.length?[...S.autos].sort((a,b)=>nx(a)-nx(b)).map(a=>`<button class="row ${S.view==='auto'&&S.cur===a.id?'sel':''}" data-act="open:${a.id}">${ic('Clock')}<span>${esc(a.name)}</span><small>${a.run?'正在跑':day(nx(a))==='今天'?hm(nx(a)):day(nx(a))}</small></button>`).join(''):`<button class="row ${['new','form'].includes(S.view)?'sel':''}" data-act="new">${ic('Plus')}<span>新建自动化</span></button>`}</div>
+${(S.mode==='chat'?CHAT:CODE).map(([h,r])=>`<div class="gh"><span>${h}</span></div><div class="nav">${r.map(srow).join('')}</div>`).join('')}</div>
+<div class="foot"><button class="row" data-act="x"><i class="sw"></i><span>默认工作区</span></button><button class="ib" data-act="x" aria-label="通知" title="通知">${ic('Bell')}</button><button class="ib" data-act="x" aria-label="设置" title="设置">${ic('Settings')}</button></div></aside>`
+const comp=()=>`<div class="comp"><div class="col"><div class="cap"><input data-text placeholder="说点什么…" value="${esc(S.text)}" aria-label="消息"><button class="send" data-act="send" aria-label="发送" title="发送" ${S.text.trim()?'':'disabled'}>${ic('ArrowUp')}</button></div><div class="tools">${btn('g','x','Opus 5.6')}${btn('g','x','先问我','ShieldCheck')}</div></div></div>`
+const mirror=d=>{if(d.manual||!d.spans.length)return esc(d.text);let o='',i=0;for(const [a,b] of [...d.spans].sort((x,y)=>x[0]-y[0])){o+=esc(d.text.slice(i,a))+'<mark>'+esc(d.text.slice(a,b))+'</mark>';i=b}return o+esc(d.text.slice(i))}
+const ready=d=>d.rep&&(d.rep!=='week'||d.days.length)&&(d.prompt??strip(d.text,d.manual?[]:d.spans)).trim()
+const view1=()=>{const d=S.d;return `<div class="bar"><span class="title">新建自动化</span></div><div class="hero" style="align-content:start;padding-top:120px"><div class="col" style="width:100%"><div class="big"><div class="ta"><div class="mir" id="mir">${mirror(d)}</div><textarea id="t1" data-main aria-label="做什么，什么时候" placeholder="每个工作日早上 9 点，总结昨天的提交">${esc(d.text)}</textarea></div><div class="end"><div class="line" id="chips">${whenChip(d,'d','when')}${dirChip(d,'d','dir')}</div>${btn('p','build','创建','',ready(d)?'':'disabled')}</div></div><div class="tools">${btn('g','x',d.model)}${btn('g','x',d.perm,'ShieldCheck')}</div>
+<div class="egs" id="egs" ${d.text?'hidden':''}>${EG.map((e,i)=>{const p=parse(e);return `<button data-act="eg:${i}"><span>${strip(e,p.spans)}</span><small>${sch({...blank(),...p})}</small></button>`}).join('')}</div></div></div>`}
+const view2=()=>{const d=S.d;return `<div class="bar"><span class="title">新建自动化</span></div><div class="pg"><div class="two"><div class="fm"><div class="f"><label for="f1">做什么</label><textarea class="in" id="f1" rows="4" data-form>${esc(d.text)}</textarea></div><div class="f"><span class="lb">什么时候</span>${picker(d,'d',false)}</div><div class="f"><label for="f2">工作目录</label><select class="in" id="f2" data-set="d.dir">${DIRS.map(x=>opt(x,x,d.dir)).join('')}${opt('','不用目录',d.dir||'')}</select></div><div class="pair"><div class="f"><label for="f3">模型</label><select class="in" id="f3" data-set="d.model">${['Opus 5.6','Sonnet 5.6','Haiku 5.5'].map(x=>opt(x,x,d.model)).join('')}</select></div><div class="f"><label for="f4">权限</label><select class="in" id="f4" data-set="d.perm">${['先问我','直接动手'].map(x=>opt(x,x,d.perm)).join('')}</select></div></div><div class="end">${btn('p','build','创建','',ready(d)?'':'disabled')}${btn('s','cancel','取消')}</div></div><div class="pv" id="pv">${pv(d)}</div></div></div>`}
+const pv=d=>d.rep&&(d.rep!=='week'||d.days.length)?`<h3>接下来</h3>${nexts(d,4).map(x=>`<div>${at(x)}</div>`).join('')}`:''
+const view3=()=>{const d=S.d;return `<div class="bar"><span class="title">昨天的提交</span></div><div class="chat"><div class="msgs"><div class="col"><div class="me">${SRC}</div><div class="acts">${btn('g','x','复制')}${btn('g','x','修改')}<span class="anc">${btn('g','pop:src','定时重复','Clock',`aria-expanded="${S.pop==='src'}"`)}${S.pop==='src'?`<div class="pop w"><div class="f"><label for="s1">做什么</label><textarea class="in" id="s1" rows="3" data-src>${esc(d.prompt)}</textarea></div><div class="f"><span class="lb">什么时候</span>${picker(d,'d')}</div><div class="end">${btn('p','buildSrc','创建','',ready(d)?'':'disabled')}${btn('s','close','取消')}</div></div>`:''}</span></div><div class="ai">${ans('c')}</div></div></div>${comp()}</div>`}
+const view4=()=>`<div class="bar"><span class="title">每天的提交总结</span></div><div class="chat"><div class="msgs" id="msgs"><div class="col">${S.talk.map((m,i)=>m.who==='me'?`<div class="me">${esc(m.t)}</div>`:m.who==='ai'?`<div class="ai">${m.t}</div>`:m.st==='ask'?`<div class="ai"><p>这样可以吗？</p><div class="prop"><b>${esc(m.d.prompt)}</b><div class="chipz">${whenChip(m.d,'t'+i,'pw:'+i)}${dirChip(m.d,'t'+i,'pd:'+i)}</div><div class="end">${btn('p','buildProp:'+i,'创建','',ready(m.d)?'':'disabled')}${btn('s','drop:'+i,'不用了')}</div></div></div>`:m.st==='done'?`<div class="ai"><p>建好了，${at(nx(m.d))} 第一次跑。</p><div class="made"><div><b>${esc(m.d.prompt)}</b><span>${sch(m.d)} · ${dirName(m.d.dir)}</span></div>${btn('s','open:'+m.id,'打开')}</div></div>`:'<div class="ai"><p>好，不建了。</p></div>').join('')}</div></div>${comp()}</div>`
+const viewA=()=>{const a=S.autos.find(x=>x.id===S.cur);return `<div class="bar"><span class="title">${esc(a.name)}</span><span class="anc">${btn('g sch','pop:edit',sch(a),'Clock',`aria-expanded="${S.pop==='edit'}"`)}${S.pop==='edit'?`<div class="pop w">${picker(a,'a')}</div>`:''}</span>${a.dir?`<span class="line" style="color:var(--t3);gap:6px">${ic('Folder')}${a.dir}</span>`:''}</div><div class="chat"><div class="msgs" id="msgs"><div class="col"><div class="me">${esc(a.prompt)}</div>${a.runs.map(r=>r.plain?`<div class="ai">${ans(r.k)}</div>`:`<div class="sep">${at(r.d)}</div><div class="ai">${ans(r.k)}</div>`).join('')}${a.run?'<div class="ai"><span class="st run">正在跑</span></div>':`<div class="first"><span>${a.runs.some(r=>!r.plain)?'下次':'第一次'} ${at(nx(a))}</span>${a.runs.length?'':btn('s','try:'+a.id,'现在试一次','Play')}</div>`}</div></div>${comp()}</div>`}
+const FACTS={
+1:[['怎么建','点左栏「自动化」旁边的加号，写一句话。话里的时间会被认出来，变成下面的「工作日 09:00」；没写时间就自己点开选。'],['好处','和平时发消息一样，一句话就建好。模型和权限用的就是输入框现有的那两个按钮。'],['代价','时间说得绕，比如「隔周的周二」，认不出来，要自己选。']],
+2:[['怎么建','点左栏「自动化」旁边的加号，打开一张表，逐项填。右边列出接下来四次的时间。'],['好处','有哪些可以设的都看得到，不会漏掉目录、模型和权限。'],['代价','每次都要过一遍五项，多数时候只想改前两项。']],
+3:[['怎么建','先在普通会话里做一遍，满意了再点那句话下面的「定时重复」。这个会话就变成自动化，挪到左栏上面。'],['好处','建之前已经看过结果，不用等到明天早上才知道写得对不对。'],['代价','只适合先做过一遍的事，不能当唯一的入口。']],
+4:[['怎么建','在任何会话里说「以后每天……」，AI 摆出一张卡，你点了「创建」才算数。'],['好处','不用找入口。时间说得绕也听得懂。'],['代价','要等 AI 回一轮，比自己写慢几秒。']]}
+const TITLE={1:['1 写一句话','时间从话里认出来','主入口'],2:['2 填一张表','每一项都摆出来','主入口'],3:['3 做过的事设成定时','先看结果再定','补充'],4:['4 在聊天里说','AI 摆卡，你点头','补充']}
+const draw=()=>{const top=$('msgs')?.scrollTop
+$('opts').innerHTML=Object.entries(TITLE).map(([k,[b,s,e]])=>`<button data-ver="${k}" aria-pressed="${ver==k}"><b>${b}<em>${e}</em></b><span>${s}</span></button>`).join('')
+$('scenes').innerHTML=STEPS[ver].map(([k,l])=>`<button data-step="${k}" aria-pressed="${step===k}">${l}</button>`).join('')
+$('win').innerHTML=side()+`<main class="main">${({new:view1,form:view2,src:view3,talk:view4,auto:viewA})[S.view]()}${S.toast?`<div class="toast" role="status">${S.toast}</div>`:''}</main>`
+$('facts').innerHTML=FACTS[ver].map(([h,p])=>`<div><h3>${h}</h3><p>${p}</p></div>`).join('')
+const p=document.querySelector('.anc>.pop');if(p&&p.getBoundingClientRect().bottom>(p.closest('.msgs')||$('win')).getBoundingClientRect().bottom-8)p.classList.add('up')
+if(top!=null&&$('msgs'))$('msgs').scrollTop=top}
+const say=t=>{S.toast=t;const me=S;setTimeout(()=>{if(S===me){S.toast=null;const f=document.activeElement?.id;draw();f&&$(f)?.focus()}},1600)}
+const D=p=>p==='d'?S.d:p==='a'?S.autos.find(a=>a.id===S.cur):S.talk[+p.slice(1)].d
+let was=null
+const KEEP=new Set(['rep','wd'])
+const ACT={x:()=>say('样例里没有接这一处'),mode:m=>{S.mode=m},view:v=>{S.view=v},open:id=>{S.cur=id;S.view='auto';S.text=''},
+new:()=>{if(ver>2)ver=1,step='open';S.d=blank();if(S.mode==='chat')S.d.dir=null;S.view=ver===2?'form':'new'},
+pop:(...k)=>{k=k.join(':');S.pop=was===k?null:k},close:()=>{},cancel:()=>{S.cur=S.autos[0]?.id;S.view=S.cur?'auto':'form';S.d=blank()},
+rep:(p,v)=>{const d=D(p);d.rep=v;if(v==='week'&&!d.days.length)d.days=[1];if(p==='d'&&d.spans.length&&!d.manual){d.manual=true;d.text=strip(d.text,d.spans);d.spans=[]}},
+wd:(p,i)=>{const d=D(p);i=+i;const n=d.days.includes(i)?d.days.filter(x=>x!==i):[...d.days,i];if(n.length)d.days=n},
+dir:(p,x)=>{D(p).dir=x||null},eg:i=>{S.d={...filled(EG[i]),dir:S.d.dir}},
+build:()=>build(S.d),buildSrc,buildProp:i=>buildProp(+i),drop:i=>{S.talk[i].st='no'},
+try:id=>{const a=S.autos.find(x=>x.id===id),me=S;a.run=true;setTimeout(()=>{a.run=false;a.runs.push({d:new Date(NOW),k:rk(a.prompt)});if(S===me)draw()},1600)},
+send:()=>{const t=S.text.trim();if(!t)return;S.text='';if(S.view!=='talk')return say('样例里没有接这一处')
+S.talk.push({who:'me',t},parse(t).rep?prop(t):{who:'ai',t:'要多久跑一次？比如「每天早上 9 点」。'});setTimeout(()=>{$('msgs').scrollTop=1e6})}}
+document.addEventListener('click',e=>{const b=e.target.closest('button'),v=b?.dataset||{}
+if(v.ver){go(+v.ver,'open');draw();return}
+if(v.step){go(ver,v.step);draw();return}
+if(v.mode){document.documentElement.dataset.theme=v.mode;document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));return}
+if(!v.act){if(S.pop&&!e.target.closest('.pop')){S.pop=null;draw()}return}
+const [k,...a]=v.act.split(':');was=S.pop;if(!KEEP.has(k))S.pop=null
+ACT[k](...a);draw()
+if(k==='new'||k==='eg')($('t1')||$('f1'))?.focus();else if(KEEP.has(k)||k==='pop')document.querySelector(`[data-act="${v.act}"]`)?.focus()})
+const sync=()=>{const d=S.d,b=document.querySelector('[data-act^=build]');if(b)b.disabled=!ready(d)}
+document.addEventListener('input',e=>{const t=e.target,v=t.dataset
+if('main' in v){const d=S.d;d.text=t.value;if(!d.manual){const p=parse(t.value);Object.assign(d,p);if(!p.rep)Object.assign(d,{rep:null,days:[1],time:'09:00',md:1})}
+$('mir').innerHTML=mirror(d);$('chips').innerHTML=whenChip(d,'d','when')+dirChip(d,'d','dir');$('egs').hidden=!!d.text;if(!d.text)d.manual=false;t.style.height='52px';t.style.height=Math.max(52,t.scrollHeight)+'px';sync();return}
+if('form' in v){S.d.text=t.value;S.d.manual=true;sync();return}
+if('src' in v){S.d.prompt=t.value;sync();return}
+if('text' in v){S.text=t.value;document.querySelector('.send').disabled=!t.value.trim();return}
+if(v.set){const [p,k]=v.set.split('.'),d=D(p);d[k]=k==='md'?+t.value:k==='dir'?t.value||null:t.value;if(k==='time'&&!t.value)d.time='09:00'
+if(p==='d'&&d.spans.length&&!d.manual&&(k==='time'||k==='md')){d.manual=true;d.text=strip(d.text,d.spans);d.spans=[];const m=$('mir');if(m){m.innerHTML=mirror(d);$('t1').value=d.text}}
+if($('nx'))$('nx').textContent='接下来 '+nexts(d,3).map(at).join('、');if($('pv'))$('pv').innerHTML=pv(d)
+const c=t.closest('.anc')?.querySelector(':scope>.btn');if(c&&p!=='d'||c&&S.pop==='when')c.innerHTML=ic('Clock')+sch(d)}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.pop){const k=S.pop;S.pop=null;draw();document.querySelector(`[data-act="pop:${k}"]`)?.focus()}
+if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey){if('main' in e.target.dataset){e.preventDefault();if(ready(S.d)){build(S.d);draw()}else if(S.d.text.trim()){S.pop='when';draw()}}else if('text' in e.target.dataset)document.querySelector('.send').click()}})
+const q=new URLSearchParams(location.hash.slice(1));if(q.get('t'))document.documentElement.dataset.theme=q.get('t')
+const dark=q.get('t')?q.get('t')==='dark':matchMedia('(prefers-color-scheme:dark)').matches;document.querySelector(`[data-mode=${dark?'dark':'light'}]`).setAttribute('aria-pressed','true')
+go(+(q.get('v')||1),q.get('s')||'open');draw()
+}
+</script>
+</body>
+</html>

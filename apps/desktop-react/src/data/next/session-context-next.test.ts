@@ -88,7 +88,7 @@ describe('sessionContextViewOf', () => {
     expect(view.turn.map((row) => [row.name, row.source, row.text])).toEqual([
       ['当前目录', t('extension.workspace.name'), '/repo(macOS,zsh)'],
       ['日期', t('extension.workspace.name'), '2026-10-26'],
-      ['skills', 'skills', 'review'],
+      ['skills', t('extension.skills.name'), 'review'],
     ])
     expect(view.turn[0].tokens).toBe(Math.ceil('cwd: /repo(macOS,zsh)'.length * 0.5))
     expect(view.turnTokens).toBe(75)

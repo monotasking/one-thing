@@ -118,11 +118,11 @@ export function presentToolCard(calls: readonly ProjectedToolCall[]): ToolCardMo
 
 function headDetail(step: ToolStepModel): string | undefined {
   if (step.row.status !== 'input-streaming') {
-    return titleTipText(step.row.title) ?? step.row.summary ?? step.row.name
+    return step.row.desc ?? titleTipText(step.row.title) ?? step.row.summary ?? step.row.name
   }
   const presenter = resolveToolPresenter(step.call)
   const written = { ...presenter.row(step.call), ...presenter.partial?.(step.call) }
-  return titleTipText(written.title) ?? written.summary
+  return written.desc ?? titleTipText(written.title) ?? written.summary
 }
 
 const FAILED_STATUSES = new Set(['failed', 'cancelled'])

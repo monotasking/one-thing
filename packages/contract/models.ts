@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { defineContract } from './contract-define.js'
+import { THINKING_LEVELS } from './stages.js'
 
-export const thinkingLevelSchema = z.enum(['off', 'low', 'medium', 'high'])
+export const thinkingLevelSchema = z.enum(THINKING_LEVELS)
 
 export const providerCardSchema = z.object({
   id: z.string(),
@@ -13,12 +14,26 @@ export const providerCardSchema = z.object({
   enabled: z.boolean(),
 })
 
+export const tokenPriceSchema = z.object({
+  input: z.number().nonnegative(),
+  output: z.number().nonnegative(),
+  cacheRead: z.number().nonnegative().optional(),
+  cacheWrite: z.number().nonnegative().optional(),
+})
+
+export const modelPriceSchema = tokenPriceSchema.extend({
+  longContext: z.array(tokenPriceSchema.extend({ aboveInputTokens: z.number().positive() })).readonly().optional(),
+})
+
+export type TokenPrice = Readonly<z.infer<typeof tokenPriceSchema>>
+export type ModelPrice = Readonly<z.infer<typeof modelPriceSchema>>
+
 export const modelCardSchema = z.object({
   providerId: z.string(),
   id: z.string(),
   contextWindow: z.number(),
   maxOutputTokens: z.number(),
-  pricePerMillionTokens: z.object({ input: z.number(), output: z.number() }),
+  pricePerMillionTokens: modelPriceSchema,
   tokenizer: z.string().nullable(),
   thinking: z.object({ levels: z.array(thinkingLevelSchema), default: thinkingLevelSchema, configured: thinkingLevelSchema.nullable() }),
   inputs: z.object({ image: z.boolean(), document: z.boolean() }),
@@ -39,7 +54,7 @@ export const modelsContract = defineContract('models', '模型目录:每个空�
   },
   queries: {
     list: {
-      description: '列出 spaceId 那个空间(不给是 default)里登记着的服务商与模型:服务商按空间各登记一份,端点、档位这类按空间的设置不同,列出来的就不同;这个空间里没有钥匙或没登录的服务商照样列出来(发请求时才答没有钥匙)。给 providerId 只列那一家;缺省不列这个空间里停用了的服务商(停用记在哪由登记了服务商选项的扩展说,今天是 provider-options),给 includeDisabled 连它们一起列(设置页用)。每张服务商卡带 enabled(这个空间里启用着没有:停用了的不进缺省列表,用它的请求一律拒,轮收场成 failed,错误名 ProviderDisabledError)、name(给人看的名字:登记它的扩展的名字,自配端点是端点的名字)、family(在界面上归哪一家:同一个 family 的几家是同一个服务商的几种接法,比如按 API 钥匙计费与用订阅登录;登记它的扩展清单里声明,没声明就是它自己的 id)、balance(这家登记了查余额,credentials.balance 查得了它的钥匙)与 settings(这家的设置在哪一节:登记它的扩展有设置节时是那一节的 id,否则 null)。每张模型卡的 thinking 带声明的档位 levels、不发参数时的缺省档 default 与设置里给它配的档 configured(spaceId 那个空间的表里给它配的档,不给是 default;没配或配的档这个模型没声明时是 null,也就是用缺省档)',
+      description: '列出 spaceId 那个空间(不给是 default)里登记着的服务商与模型:服务商按空间各登记一份,端点、档位这类按空间的设置不同,列出来的就不同;这个空间里没有钥匙或没登录的服务商照样列出来(发请求时才答没有钥匙)。给 providerId 只列那一家;缺省不列这个空间里停用了的服务商(停用记在哪由登记了服务商选项的扩展说,今天是 provider-options),给 includeDisabled 连它们一起列(设置页用)。每张服务商卡带 enabled(这个空间里启用着没有:停用了的不进缺省列表,用它的请求一律拒,轮收场成 failed,错误名 ProviderDisabledError)、name(给人看的名字:登记它的扩展的名字,自配端点是端点的名字)、family(在界面上归哪一家:同一个 family 的几家是同一个服务商的几种接法,比如按 API 钥匙计费与用订阅登录;登记它的扩展清单里声明,没声明就是它自己的 id)、balance(这家登记了查余额,credentials.balance 查得了它的钥匙)与 settings(这家的设置在哪一节:登记它的扩展有设置节时是那一节的 id,否则 null)。每张模型卡的 pricePerMillionTokens 是每百万 token 的美元价:input 与 output 必有,cacheRead / cacheWrite 是缓存命中与写入价(没有就是按 input 收),longContext 是输入超过 aboveInputTokens 时整笔请求换用的那一档。thinking 带声明的档位 levels(厂商自己的档名,原样发出去;off 是关,只有开关没有强度的模型是 on)、不发参数时的缺省档 default 与设置里给它配的档 configured(spaceId 那个空间的表里给它配的档,不给是 default;没配是 null,也就是用缺省档;配的档这个模型没声明时答最近的那一档)',
       input: z.object({ providerId: z.string().min(1).optional(), spaceId: z.string().min(1).optional(), includeDisabled: z.boolean().optional() }),
       output: z.object({ providers: z.array(providerCardSchema), models: z.array(modelCardSchema) }),
     },

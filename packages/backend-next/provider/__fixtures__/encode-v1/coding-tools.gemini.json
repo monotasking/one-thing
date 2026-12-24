@@ -61,7 +61,7 @@
     "automaticFunctionCalling": {
       "disable": true
     },
-    "systemInstruction": "你是写代码的助手:先读再改,只改要改的那几行,改完跑测试。\n\n<tool-usage>\n[bash]\n- 每次都是新的 bash,从工作目录起跑,没有输入;调用之间 cd 和变量不保留。\n- 输出太长时只给头尾,完整输出存成文件,结果里给路径。\n- 命令不会因为跑得久被杀。等 120 秒还没完就转到后台:结果里给一个号 #N 和目前的输出,命令照跑,结束时会告诉你;输出用 read #N 读,要停用 stop。\n- wait 是这一次愿意等几秒(最多 600),不会自己结束的命令(开发服务器、watch)传 wait: 0,马上拿到号。\n- 命令结束时它起的其他进程会被清掉。\n\n[read]\npath 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。\n按行分页:offset 从 1 数,limit 缺省 400 行;一页另有 32KB 上限,先到哪个停在哪。\n每行前面是行号加一个 tab,不是文件内容。\n末尾一行说到没到文件末尾,没到就写着下一页的 offset。\n超过 2000 字符的行截断并注明总长;目录答「用 bash 的 ls」,二进制文件只答大小。\n读 #号:#0 按条(用户一句话,或你的一步),#1 这些按行;不写 offset 从上次读到的地方接着读,写 offset 只看不动位置,负数是最后几条。文件真叫 #1 就写 ./#1。\n\n[write]\n写文件:content 是文件的全部内容;path 相对工作目录或写绝对路径。改已有文件先 read 读全再整份写回,不抄行号。\n写 #名字(列在环境块里):content 是话,from 是交过去的东西,对方马上处理;写 #0 加 from 把文件放进对话。\nfrom 可以是文件路径,也可以是 #号:#1 是整份,#1:100-200 是第 100–200 行,#0:12 是对话第 12 条。已有的东西直接交,不用先读出来再抄一遍。\n</tool-usage>\n\n<project-instructions>\n# 规矩\n测试用 vitest。\n</project-instructions>",
+    "systemInstruction": "你是写代码的助手:先读再改,只改要改的那几行,改完跑测试。\n\n<tool-usage>\n[bash]\n- 每次都是新的 bash,从工作目录起跑,没有输入;调用之间 cd 和变量不保留。\n- 输出太长时只给头尾,完整输出存成文件,结果里给路径。\n- 命令不会因为跑得久被杀。等 120 秒还没完就转到后台:结果里给一个号 #N 和目前的输出,命令照跑,结束时会告诉你;输出用 read #N 读,要停用 stop。\n- wait 是这一次愿意等几秒(最多 600),不会自己结束的命令(开发服务器、watch)传 wait: 0,马上拿到号。\n- 命令结束时它起的其他进程会被清掉。\n\n[edit]\n改已有文件的局部用它;新建文件、整份重写用 write。\noldText 要和文件里的原文逐字相同(空格、缩进、换行都算),并且在文件里只出现一次;重复就多带几行前后文。read 每行前面的行号和 tab 不是原文,别抄进来。\n同一个文件要改几处,放进一次调用的 edits 里:每处都按改之前的文件来找,互不重叠;挨着的几处合成一处。有一处对不上就整次不写。\nnewText 留空就是删掉那一段。\n\n[read]\npath 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。\n按行分页:offset 从 1 数,limit 缺省 400 行;一页另有 32KB 上限,先到哪个停在哪。\n每行前面是行号加一个 tab,不是文件内容。\n末尾一行说到没到文件末尾,没到就写着下一页的 offset。\n超过 2000 字符的行截断并注明总长;目录答「用 bash 的 ls」,其他二进制文件只答大小。\n图片(PNG、JPEG、GIF、WebP)和 PDF 整份给你看,offset 和 limit 不管它们;当前模型看不了时只有一句说明。\n读 #号:#0 按条(用户一句话,或你的一步),#1 这些按行;不写 offset 从上次读到的地方接着读,写 offset 只看不动位置,负数是最后几条。文件真叫 #1 就写 ./#1。\n\n[write]\n写文件:content 是文件的全部内容;path 相对工作目录或写绝对路径。整份重写已有文件先 read 读全,不抄行号。\n写 #名字(列在环境块里):content 是话,from 是交过去的东西,对方马上处理;写 #0 加 from 把文件放进对话。\nfrom 可以是文件路径,也可以是 #号:#1 是整份,#1:100-200 是第 100–200 行,#0:12 是对话第 12 条。已有的东西直接交,不用先读出来再抄一遍。\n</tool-usage>\n\n<project-instructions>\n# 规矩\n测试用 vitest。\n</project-instructions>",
     "tools": [
       {
         "functionDeclarations": [
@@ -71,6 +71,10 @@
             "parametersJsonSchema": {
               "type": "object",
               "properties": {
+                "desc": {
+                  "type": "string",
+                  "description": "这条命令要做的事,一句短话,命令执行时用户看到的就是它。写目的,不复述命令,例如「跑登录页的测试」"
+                },
                 "command": {
                   "type": "string"
                 },
@@ -79,13 +83,50 @@
                 }
               },
               "required": [
+                "desc",
                 "command"
               ]
             }
           },
           {
+            "name": "edit",
+            "description": "改文件里的一处或几处:每处给原文 oldText 和换成的 newText,其余内容不动。",
+            "parametersJsonSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "要改的文件,相对工作目录的路径或绝对路径"
+                },
+                "edits": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "oldText": {
+                        "type": "string"
+                      },
+                      "newText": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "oldText",
+                      "newText"
+                    ]
+                  },
+                  "description": "要改的各处,每项 { oldText, newText }"
+                }
+              },
+              "required": [
+                "path",
+                "edits"
+              ]
+            }
+          },
+          {
             "name": "read",
-            "description": "读一个文本文件,按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。path 也可以写 #号:#0 是你的对话,#1 这些是工具结果里给的号。",
+            "description": "读一个文本文件、图片或 PDF。文本按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。path 也可以写 #号:#0 是你的对话,#1 这些是工具结果里给的号。",
             "parametersJsonSchema": {
               "type": "object",
               "properties": {

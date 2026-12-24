@@ -10,6 +10,7 @@ describe('wantedAct', () => {
     ['bun run test', { kind: 'test', what: null }],
     ['cat src/a.ts', { kind: 'read', what: 'a.ts' }],
     ['web_fetch {"url":"https://pi.dev/a"}', { kind: 'web', what: 'pi.dev' }],
+    ['edit {"path":"src/a.ts","edits":[]}', { kind: 'edit', what: 'a.ts' }],
     ['write {"path":"src/a.ts","content":"x"}', { kind: 'edit', what: 'a.ts' }],
   ])('%s', (request, act) => expect(wantedAct(request)).toEqual(act))
 
@@ -44,6 +45,6 @@ describe('doingAct', () => {
     expect(doingAct('web_search', 'pi roam')).toEqual({ kind: 'search', what: 'pi roam' })
     expect(doingAct('write', '#T3')).toBeNull()
     expect(doingAct('bash', 'python deploy.py')).toBeNull()
-    expect(doingAct('ocr', null)).toBeNull()
+    expect(doingAct('remember', null)).toBeNull()
   })
 })

@@ -2,7 +2,7 @@ import { CircleAlert } from '../../components/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { formatUsd } from '../../composer/transitions'
 import { useQueryHeld } from '../../data/kernel'
-import { tokensOf, USAGE_RANGES, type UsageRangeDays, type UsageRow, type UsageView } from '../../data/usage-backend'
+import { cacheHitPctOfTokens, tokensOf, USAGE_RANGES, type UsageRangeDays, type UsageRow, type UsageTotals, type UsageView } from '../../data/usage-backend'
 import { usageBackend } from '../../data/usage-source'
 import { formatQuantity } from '../../format/quantity'
 import { useT, type TFn } from '../../i18n'
@@ -105,6 +105,11 @@ function UsageBody({
 
 const usd = (value: number) => `$${formatUsd(value)}`
 
+function cacheHitText(totals: UsageTotals, t: TFn): string {
+  const pct = cacheHitPctOfTokens(totals)
+  return pct === null ? '—' : t('meter.cacheValue', { pct })
+}
+
 function Totals({ view, t }: { view: UsageView; t: TFn }) {
   const { total } = view
   return (
@@ -121,6 +126,13 @@ function Totals({ view, t }: { view: UsageView; t: TFn }) {
         <span className={s.statLabel}>{t('usage.tokens')}</span>
         <span className={s.statValue} data-testid="usage-total-tokens">{formatQuantity(tokensOf(total))}</span>
         <span className={s.statSub}>{t('usage.tokenSplit', { input: formatQuantity(total.inputTokens), output: formatQuantity(total.outputTokens) })}</span>
+      </div>
+      <div className={s.stat}>
+        <span className={s.statLabel}>
+          {t('meter.cache')}
+          <HelpTip content={t('usage.cacheHelp')} />
+        </span>
+        <span className={s.statValue} data-testid="usage-total-cache">{cacheHitText(total, t)}</span>
       </div>
       <div className={s.stat}>
         <span className={s.statLabel}>{t('usage.requests')}</span>
@@ -200,6 +212,7 @@ function BreakdownTable({ rows, t }: { rows: readonly UsageRow[]; t: TFn }) {
             <TableHead className={s.first}>{t('usage.colName')}</TableHead>
             <TableHead className={s.num}>{t('usage.cost')}</TableHead>
             <TableHead className={s.num}>{t('usage.tokens')}</TableHead>
+            <TableHead className={s.num}>{t('meter.cache')}</TableHead>
             <TableHead className={`${s.num} ${s.last}`}>{t('usage.requests')}</TableHead>
           </TableRow>
         </TableHeader>
@@ -209,6 +222,7 @@ function BreakdownTable({ rows, t }: { rows: readonly UsageRow[]; t: TFn }) {
               <TableCell className={`${s.first} ${s.name}`}>{row.label}</TableCell>
               <TableCell className={s.num}>{usd(row.usd)}</TableCell>
               <TableCell className={s.num}>{formatQuantity(tokensOf(row))}</TableCell>
+              <TableCell className={s.num}>{cacheHitText(row, t)}</TableCell>
               <TableCell className={`${s.num} ${s.last}`}>{row.requests}</TableCell>
             </TableRow>
           ))}

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { CredentialFault } from '@onething/contract/credentials'
+import type { ModelPrice } from '@onething/contract/models'
 import type { Usage } from '@onething/contract/session-records'
-import { THINKING_LEVELS, type ModelMessage, type ModelThinking, type PartKind, type RequestParams, type ThinkingLevel, type ToolSpec } from '@onething/contract/stages'
+import { THINKING_LEVELS, type ModelMessage, type ModelThinking, type PartKind, type RequestParams, type ThinkingEffort, type ThinkingLevel, type ToolSpec } from '@onething/contract/stages'
 
 export type ModelFact = 'contextWindow' | 'maxOutputTokens' | 'price'
 
@@ -9,19 +10,19 @@ export interface ModelInfo {
   readonly id: string
   readonly contextWindow: number
   readonly maxOutputTokens: number
-  readonly pricePerMillionTokens: { readonly input: number; readonly output: number }
+  readonly pricePerMillionTokens: ModelPrice
   readonly thinking: ModelThinking
   readonly inputs: { readonly image: boolean; readonly document: boolean }
   readonly estimated?: readonly ModelFact[]
 }
 
-export type ListedThinking = { readonly thinks?: boolean; readonly graded?: readonly Exclude<ThinkingLevel, 'off'>[]; readonly switchable?: boolean; readonly default?: ThinkingLevel }
+export type ListedThinking = { readonly thinks?: boolean; readonly graded?: readonly ThinkingEffort[]; readonly switchable?: boolean; readonly default?: ThinkingLevel }
 
 export interface ListedModel {
   readonly id: string
   readonly contextWindow?: number
   readonly maxOutputTokens?: number
-  readonly pricePerMillionTokens?: { readonly input: number; readonly output: number }
+  readonly pricePerMillionTokens?: ModelPrice
   readonly thinking?: ListedThinking
   readonly inputs?: { readonly image: boolean; readonly document: boolean }
 }
@@ -52,9 +53,30 @@ export function resolveThinkingLevel(requested: ThinkingLevel | undefined, model
   const { levels, default: fallback } = model.thinking
   if (requested === undefined || levels.length <= 1) return { level: fallback, explicit: false }
   if (levels.includes(requested)) return { level: requested, explicit: true }
-  const wanted = THINKING_LEVELS.indexOf(requested)
-  const nearest = [...levels].sort((a, b) => Math.abs(THINKING_LEVELS.indexOf(a) - wanted) - Math.abs(THINKING_LEVELS.indexOf(b) - wanted) || THINKING_LEVELS.indexOf(a) - THINKING_LEVELS.indexOf(b))[0]
-  return { level: nearest, explicit: true }
+  return { level: nearestThinkingLevel(levels, requested), explicit: true }
+}
+
+export function nearestThinkingLevel(levels: readonly ThinkingLevel[], wanted: ThinkingLevel): ThinkingLevel {
+  if (levels.includes(wanted)) return wanted
+  const thinking = levels.filter((level) => level !== 'off')
+  const candidates = wanted === 'off' || thinking.length === 0 ? levels : thinking
+  const distance = (level: ThinkingLevel): number => Math.abs(strengthOf(level) - strengthOf(wanted))
+  return [...candidates].sort((a, b) => distance(a) - distance(b) || strengthOf(b) - strengthOf(a))[0] ?? 'off'
+}
+
+function strengthOf(level: ThinkingLevel): number {
+  return THINKING_LEVELS.indexOf(level === 'on' ? 'high' : level)
+}
+
+export function isThinkingEffort(level: ThinkingLevel): level is ThinkingEffort {
+  return level !== 'off' && level !== 'on'
+}
+
+export type BudgetGrade = 'low' | 'medium' | 'high'
+
+export function budgetGradeOf(level: ThinkingLevel): BudgetGrade {
+  if (level === 'minimal' || level === 'low') return 'low'
+  return level === 'medium' ? 'medium' : 'high'
 }
 
 export function abortError(): Error {
@@ -115,6 +137,10 @@ export abstract class Provider {
   readonly thinkingRules: readonly ThinkingRule[] = []
   readonly modelsDevProvider: string | null = null
   private listed: readonly ModelInfo[] | null = null
+
+  priceMultiplierAt(_modelId: string, _time: number): number {
+    return 1
+  }
 
   models(): readonly ModelInfo[] {
     return this.listed ?? this.catalog()

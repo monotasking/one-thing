@@ -139,5 +139,15 @@ describe('KeyFailoverProvider 交出模板的自述', () => {
     expect(failover.notForChat).toBe(template.notForChat)
     expect(failover.thinkingRules).toBe(template.thinkingRules)
   })
+
+  it('时段倍数照模板的答(计费读的是包着的这一层)', () => {
+    class Peaked extends Scripted {
+      override priceMultiplierAt(_modelId: string, time: number): number {
+        return time === 1 ? 2 : 1
+      }
+    }
+    const failover = new KeyFailoverProvider(new Peaked(async () => DONE), { attempts: async () => [], failed: async () => {}, succeeded: async () => {} }, noopLogger)
+    expect([failover.priceMultiplierAt('m', 1), failover.priceMultiplierAt('m', 2)]).toEqual([2, 1])
+  })
 })
 

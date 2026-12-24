@@ -176,7 +176,7 @@
 }
 
 .on {
-  background: var(--st-hover);
+  background: var(--icon-btn-on, var(--st-hover));
   color: var(--text-1);
 }
 

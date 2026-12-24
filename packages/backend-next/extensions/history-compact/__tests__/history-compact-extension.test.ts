@@ -11,7 +11,7 @@ const SCENARIO_TIMEOUT_MS = 20_000
 let world: World
 beforeEach(async () => {
   world = await buildWorld({ extensions: [historyCompactExtension] })
-  await world.settings.patch('history-compact', { threshold: 0.52 })
+  await world.settings.patch('history-compact', { threshold: 0.55 })
 })
 afterEach(async () => { await world.dispose() })
 

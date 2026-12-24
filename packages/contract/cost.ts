@@ -7,6 +7,8 @@ export const costSummarySchema = z.object({
   usd: z.number(),
   requests: z.number().int(),
   unpriced: z.number().int(),
+  inputTokens: z.number().int(),
+  cachedInputTokens: z.number().int(),
   byPurpose: z.record(z.string(), costBucketSchema),
 })
 
@@ -38,11 +40,27 @@ export const costUsageGroupingSchema = z.enum(['day', 'model', 'provider', 'spac
 
 export type CostUsageGrouping = z.infer<typeof costUsageGroupingSchema>
 
-export const costContract = defineContract('cost', '花费读数:每次模型请求按目录单价算成美元记进会话账本(ext/cost/request),按会话汇总、按用途分桶;跨会话按后端所在机器的本地时区取日期,按日汇总 token 与花费。', {
-  commands: {},
+export const costRepriceSchema = z.object({
+  sessions: z.number().int(),
+  requests: z.number().int(),
+  usdBefore: z.number(),
+  usd: z.number(),
+  unreadable: z.number().int(),
+})
+
+export type CostReprice = z.infer<typeof costRepriceSchema>
+
+export const costContract = defineContract('cost', '花费读数:每次模型请求按目录单价(缓存命中与写入、长上下文档、服务商的时段倍数都算)算成美元记进会话账本(ext/cost/request),按会话汇总、按用途分桶;跨会话按后端所在机器的本地时区取日期,按日汇总 token 与花费。', {
+  commands: {
+    reprice: {
+      description: '把没记单价的旧请求(带 rates 之前记下的)按现在目录里的价格与请求当时的时段重算:用量不动,每个有变化的会话账本里追加一条 ext/cost/repriced(按天、模型、用途写重算前后的美元),会话总额与按日汇总跟着变;删掉的会话只要还算在汇总里也重算;价格查不到的请求留原来的数。重复执行不会再变。答改了几个会话、几条请求、这些请求重算前后的美元,与读不出来跳过的会话数',
+      input: z.object({}),
+      output: costRepriceSchema,
+    },
+  },
   queries: {
     session: {
-      description: '一个会话到现在花了多少:总额、请求数、没有单价的请求数、按用途(turn / title / translate …)分桶',
+      description: '一个会话到现在花了多少:总额、请求数、没有单价的请求数、输入 token 总数与其中缓存命中的、按用途(turn / title / translate …)分桶',
       input: z.object({ sessionId: z.string().min(1) }),
       output: costSummarySchema,
     },
@@ -55,7 +73,7 @@ export const costContract = defineContract('cost', '花费读数:每次模型请
   signals: {
     'cost.updated': {
       description: '又记了一笔花费',
-      payload: z.object({ sessionId: z.string(), runId: z.string(), purpose: z.string(), usd: z.number().nullable(), totalUsd: z.number() }),
+      payload: z.object({ sessionId: z.string(), runId: z.string(), purpose: z.string(), usd: z.number().nullable(), totalUsd: z.number(), totalInputTokens: z.number().int(), totalCachedInputTokens: z.number().int() }),
       recover: 'session',
     },
   },

@@ -214,7 +214,8 @@ function saidPart(part: FoldedPart): HistoryPart {
 
 function toolResultsOf(part: FoldedPart): HistoryPart[] {
   if (part.kind !== 'tool' || part.status !== 'done' || !part.result) return []
-  return [toolResultPart(part.id, 'text' in part.result ? part.result.text : part.result, part.ok === false)]
+  const media = 'text' in part.result ? part.result.media : undefined
+  return [{ ...toolResultPart(part.id, 'text' in part.result ? part.result.text : part.result, part.ok === false), ...(media === undefined ? {} : { media }) }]
 }
 
 function reasoningPart(value: Inline | Ref, annotations: Readonly<Record<string, unknown>>): HistoryPart {
@@ -232,7 +233,7 @@ function textPart(value: Inline | Ref): HistoryPart {
   return { kind: 'text_blob', ref: refOf(value) }
 }
 
-function toolResultPart(toolUseId: string, value: Inline | Ref, isError: boolean): HistoryPart {
+function toolResultPart(toolUseId: string, value: Inline | Ref, isError: boolean): Extract<HistoryPart, { readonly kind: 'tool_result' | 'tool_result_blob' }> {
   if (typeof value === 'string') return { kind: 'tool_result', toolUseId, content: value, isError }
   return { kind: 'tool_result_blob', toolUseId, ref: refOf(value), isError }
 }

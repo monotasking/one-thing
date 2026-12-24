@@ -1,5 +1,5 @@
 import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
-import { OpenAIChatProvider, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule } from '@onething/backend-next/extension'
+import { OpenAIChatProvider, isThinkingEffort, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule } from '@onething/backend-next/extension'
 
 export type ZhipuEndpoint = 'general' | 'coding'
 
@@ -8,15 +8,13 @@ export const ZHIPU_BASE_URLS: Readonly<Record<ZhipuEndpoint, string>> = {
   coding: 'https://open.bigmodel.cn/api/coding/paas/v4',
 }
 
-const SWITCHABLE_THINKING: ModelThinking = { levels: ['off', 'high'], default: 'high' }
-const ALWAYS_THINKING: ModelThinking = { levels: ['high'], default: 'high' }
-const GRADED_ALWAYS_THINKING: ModelThinking = { levels: ['low', 'medium', 'high'], default: 'high' }
-const SWITCHABLE_HIGH_OR_MAX: ModelThinking = { levels: ['off', 'medium', 'high'], default: 'high' }
+const SWITCHABLE_THINKING: ModelThinking = { levels: ['off', 'on'], default: 'on' }
+const ALWAYS_THINKING: ModelThinking = { levels: ['on'], default: 'on' }
+const GRADED_ALWAYS_THINKING: ModelThinking = { levels: ['low', 'high', 'max'], default: 'max' }
+const SWITCHABLE_HIGH_OR_MAX: ModelThinking = { levels: ['off', 'high', 'max'], default: 'max' }
 const TEXT_INPUT = { image: false, document: false } as const
 
 export const ZHIPU_MODELS_DEV: Readonly<Record<ZhipuEndpoint, string>> = { general: 'zhipuai', coding: 'zhipuai-coding-plan' }
-
-const ZHIPU_EFFORT: Readonly<Record<Exclude<ThinkingLevel, 'off'>, string>> = { low: 'low', medium: 'high', high: 'max' }
 
 export const ZHIPU_THINKING_RULES: readonly ThinkingRule[] = [
   { id: /^glm-(5\.([3-9]|\d{2,})|[6-9])/, thinking: GRADED_ALWAYS_THINKING },
@@ -26,14 +24,14 @@ export const ZHIPU_THINKING_RULES: readonly ThinkingRule[] = [
 ]
 
 const ZHIPU_GENERAL_MODELS: readonly ModelInfo[] = [
-  { id: 'glm-5.3', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.4, output: 4.4 }, thinking: GRADED_ALWAYS_THINKING, inputs: TEXT_INPUT },
-  { id: 'glm-5.3-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.15, output: 0.5 }, thinking: GRADED_ALWAYS_THINKING, inputs: TEXT_INPUT },
-  { id: 'glm-5.2', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.4, output: 4.4 }, thinking: SWITCHABLE_HIGH_OR_MAX, inputs: TEXT_INPUT },
-  { id: 'glm-5.1', contextWindow: 200_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.4, output: 4.4 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
-  { id: 'glm-5', contextWindow: 204_800, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1, output: 3.2 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
-  { id: 'glm-4.7', contextWindow: 204_800, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.6, output: 2.2 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-5.3', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.4, output: 4.4, cacheRead: 0.26 }, thinking: GRADED_ALWAYS_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-5.3-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.15, output: 0.5, cacheRead: 0.03 }, thinking: GRADED_ALWAYS_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-5.2', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.4, output: 4.4, cacheRead: 0.26 }, thinking: SWITCHABLE_HIGH_OR_MAX, inputs: TEXT_INPUT },
+  { id: 'glm-5.1', contextWindow: 200_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.4, output: 4.4, cacheRead: 0.26 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-5', contextWindow: 204_800, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1, output: 3.2, cacheRead: 0.2 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-4.7', contextWindow: 204_800, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.6, output: 2.2, cacheRead: 0.11 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
   { id: 'glm-4.7-flash', contextWindow: 200_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0, output: 0 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
-  { id: 'glm-4.6', contextWindow: 204_800, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.6, output: 2.2 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-4.6', contextWindow: 204_800, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.6, output: 2.2, cacheRead: 0.11 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
 ]
 
 const ZHIPU_CODING_MODELS: readonly ModelInfo[] = [
@@ -64,8 +62,8 @@ export class ZhipuProvider extends OpenAIChatProvider {
 
   protected override thinkingBody(level: ThinkingLevel, modelId: string): Record<string, unknown> {
     if (level === 'off') return { thinking: { type: 'disabled' } }
-    const graded = this.model(modelId)?.thinking.levels.some((one) => one === 'low' || one === 'medium') === true
-    return { thinking: { type: 'enabled' }, ...(graded ? { reasoning_effort: ZHIPU_EFFORT[level] } : {}) }
+    const graded = this.model(modelId)?.thinking.levels.some(isThinkingEffort) === true
+    return { thinking: { type: 'enabled' }, ...(graded && level !== 'on' ? { reasoning_effort: level } : {}) }
   }
 
   protected override reasoningReplay(): ReasoningReplay {

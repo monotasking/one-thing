@@ -20,6 +20,7 @@ export interface Usage {
   readonly inputTokens: number
   readonly outputTokens: number
   readonly cachedInputTokens?: number
+  readonly cacheWriteInputTokens?: number
   readonly reasoningTokens?: number
 }
 
@@ -30,7 +31,13 @@ export interface HandleRead {
   readonly through: number
 }
 
-export type ToolResult = { readonly text: Inline; readonly fullBytes?: number; readonly read?: HandleRead } | { readonly ref: Ref }
+export interface ToolMedia {
+  readonly name: string
+  readonly ref: Ref
+  readonly pages?: number
+}
+
+export type ToolResult = { readonly text: Inline; readonly fullBytes?: number; readonly read?: HandleRead; readonly media?: readonly ToolMedia[] } | { readonly ref: Ref }
 
 export interface HandleSourceRef {
   readonly kind: string
@@ -109,6 +116,8 @@ export type MessageUser = Rec<'message/user', {
   readonly source: 'user' | 'task' | `ext:${string}` | `job:${string}` | `session:${string}`
   readonly origin?: SessionOrigin
   readonly queuedFor?: string
+  readonly hops?: number
+  readonly held?: true
 }>
 export type MessageDeleted = Rec<'message/deleted', { readonly messageId: string }>
 

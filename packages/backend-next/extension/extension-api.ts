@@ -124,7 +124,7 @@ export interface ExtensionCredentialsApi {
    * 能力 provider 按**声明的 providerId** 读模型服务商钥匙（内置扩展才可调用）。
    *
    * 普通 `forProvider` 只让登记者读自己的钥匙（`requireProviderOwner`）；能力
-   * 扩展不是模型服务商的登记者，但 OCR / 搜索要复用同一把 DeepSeek 钥匙。
+   * 扩展不是模型服务商的登记者，但搜索与抓页要复用同一把 DeepSeek 钥匙。
    * 所以给内置扩展开这一格只读口；`user` / `dev` 档仍只能走 `forProvider`。
    */
   forCapability(providerId: string): Promise<readonly ApiKeyEntry[]>
@@ -186,7 +186,7 @@ export type ExtensionSessionCreateInput = SessionCreateInput & { readonly fork?:
 
 type SessionSendAttachments = CommandInput<SessionContract, 'send'>['attachments']
 
-type SessionSendResult = CommandOutput<SessionContract, 'send'>
+type SessionSendResult = CommandOutput<SessionContract, 'send'> | { readonly messageId: string; readonly held: true }
 
 export interface SessionRecordAppended {
   readonly sessionId: string
@@ -225,6 +225,7 @@ export interface SessionFacts {
   create(input: SessionCreateInput & { readonly fork?: SessionForkPoint; readonly channel?: SessionChannel; readonly origin?: SessionOrigin }): Promise<{ readonly id: string }>
   textOf(sessionId: string, content: Inline): Promise<string>
   send(sessionId: string, input: { readonly text: string; readonly clipAs?: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}` | `session:${string}`; readonly origin?: SessionOrigin }): Promise<SessionSendResult>
+  relay(from: string, sessionId: string, input: { readonly text: string; readonly clipAs?: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}` | `session:${string}`; readonly origin?: SessionOrigin }): Promise<SessionSendResult>
   /** 跑一轮**不带会话**的 loop：不建会话、不落账本、不落 blob。 */
   runOneShot(input: OneShotInput): Promise<OneShotResult>
   postNotice(to: { readonly sessionId: string }, notice: NoticeFacts): Promise<void>
@@ -719,13 +720,16 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       },
       send: (sessionId, text, options) => {
         const call = currentToolCall()
-        return wiring.collections().sessions.send(sessionId, {
+        const { sessions } = wiring.collections()
+        const from = options?.from ?? call?.sessionId
+        const input = {
           text,
           ...(options?.attachments === undefined ? {} : { attachments: options.attachments }),
           ...(options?.clipAs === undefined ? {} : { clipAs: options.clipAs }),
-          source: options?.from === undefined ? `ext:${wiring.id}` : `session:${options.from}`,
+          source: options?.from === undefined ? `ext:${wiring.id}` as const : `session:${options.from}` as const,
           ...(call === null ? {} : { origin: call.origin }),
-        })
+        }
+        return from === undefined ? sessions.send(sessionId, input) : sessions.relay(from, sessionId, input)
       },
       textOf: (sessionId, content) => wiring.collections().sessions.textOf(sessionId, content),
       runOneShot: (input) => wiring.collections().sessions.runOneShot({

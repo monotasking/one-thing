@@ -24,7 +24,7 @@ import s from './ToolCallPanel.module.css'
 import { Alert, AlertDescription, AlertTitle } from '../../ui/Alert'
 
 
-const ALL_LEVELS: readonly ThinkingLevel[] = ['off', 'low', 'medium', 'high']
+const ALL_LEVELS: readonly ThinkingLevel[] = ['off', 'low', 'medium', 'high', 'xhigh', 'max']
 
 type Facts = ToolCallFacts
 
@@ -40,6 +40,8 @@ function levelsOf(model: ModelCard | undefined): readonly ThinkingLevel[] {
 function clampThinking(model: ModelCard | undefined, current: ThinkingLevel): ThinkingLevel {
   const levels = levelsOf(model)
   if (levels.includes(current)) return current
+  if (current !== 'off' && levels.includes('on')) return 'on'
+  if (current === 'on' && levels.includes('high')) return 'high'
   return model !== undefined && levels.includes(model.thinking.default) ? model.thinking.default : levels[0] ?? 'off'
 }
 

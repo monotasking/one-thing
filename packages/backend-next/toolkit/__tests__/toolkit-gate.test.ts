@@ -78,7 +78,7 @@ function run(tools: readonly Tool[], toolCalls: ReadonlyArray<readonly [string, 
   const context: ToolRunContext = {
     sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 's', messageId: 'm' }, detachable: true, workdir, tools: tools.map((tool) => tool.id),
     fileWrites: true, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal, stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo: () => false,
-    loadTools: () => Promise.resolve(), exit: () => Promise.resolve(),
+    loadTools: () => Promise.resolve(), keepBlob: () => Promise.reject(new Error('这里不存 blob')), exit: () => Promise.resolve(),
     handles: { open: (draft) => { draft(1); return Promise.resolve(1) }, read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')) },
     ...patch,
   }
@@ -159,11 +159,14 @@ describe('做的那一刻才问', () => {
     expect(await exists(path.join(elsewhere, 'two.txt'))).toBe(false)
   })
 
-  it('只读会话里 write 直接拒,不问', async () => {
+  it('参数里的文件不存在、改不了:不问,直接说为什么(edit 表内);只读会话里 write 直接拒,不问', async () => {
+    const { results, asked, batch } = run(CORE_TOOLS, [['c1', 'edit', { path: 'none.txt', edits: [{ oldText: 'a', newText: 'b' }] }]])
+    await batch
+    expect(results.get('c1')?.text).toContain('没有 none.txt 这个文件')
     const readOnly = run(CORE_TOOLS, [['c2', 'write', { path: path.join(elsewhere, 'x.txt'), content: 'x' }]], { fileWrites: false })
     await readOnly.batch
     expect(readOnly.results.get('c2')).toEqual({ text: FILE_WRITES_REFUSAL, ok: false, decision: null })
-    expect(readOnly.asked).toEqual([])
+    expect([...asked, ...readOnly.asked]).toEqual([])
   })
 
   it('打开之后把链接换到别处:写的还是问过的那个真实文件', async () => {

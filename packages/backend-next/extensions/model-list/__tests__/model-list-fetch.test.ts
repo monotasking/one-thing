@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { NO_THINKING, Provider, ProviderHttpError, type ListedModel, type ModelInfo, type ProviderCapabilities, type ProviderStreamResult } from '@onething/backend-next/extension'
 import { ExtensionStorageSpace } from '@onething/backend-next/storage'
 import { noopLogger } from '@onething/backend-next/logging'
-import { MODEL_LIST_FILE, MODEL_LIST_FILE_VERSION, ModelListFetcher } from '../model-list-fetch.js'
+import { MODEL_LIST_FILE, MODEL_LIST_FILE_VERSION, MODEL_LIST_MAX_AGE_MS, ModelListFetcher } from '../model-list-fetch.js'
 
 const KNOWN: ModelInfo = { id: 'known', contextWindow: 64_000, maxOutputTokens: 4_000, pricePerMillionTokens: { input: 1, output: 2 }, thinking: { levels: ['off', 'high'], default: 'high' }, inputs: { image: true, document: false } }
 
@@ -55,10 +55,10 @@ async function storageWith(initial: unknown = null): Promise<ExtensionStorageSpa
   return storage
 }
 
-function fetcher(options: { readonly fetchOnRegister?: boolean; readonly enabled?: boolean } = {}) {
+function fetcher(options: { readonly fetchOnRegister?: boolean; readonly enabled?: boolean; readonly now?: () => number } = {}) {
   const changes: string[] = []
   const subject = new ModelListFetcher({
-    fetchOnRegister: options.fetchOnRegister ?? true, enabled: () => options.enabled ?? true, now: () => 5_000, log: noopLogger,
+    fetchOnRegister: options.fetchOnRegister ?? true, enabled: () => options.enabled ?? true, now: options.now ?? (() => 5_000), log: noopLogger,
     changed: (spaceId, providerId) => { changes.push(`${spaceId}/${providerId}`) },
   })
   return { subject, changes }
@@ -76,6 +76,35 @@ describe('ModelListFetcher:每个空间一家服务商一份现拉的模型列�
     expect(provider.calls).toBe(0)
     expect(ids(provider)).toEqual(['known', 'cached-new'])
     expect(subject.status('default', 'vendor')).toEqual({ source: 'vendor', fetchedAt: 1_234, refreshing: false, problem: null, httpStatus: null })
+  })
+
+  it('存着的列表过了一天:登记时先用着、后台重拉一次;跑着的时候到点查一遍,过期的才重拉;不自动拉或服务商关着时都不拉', async () => {
+    let now = 1_000 + MODEL_LIST_MAX_AGE_MS + 1
+    const stored = { version: MODEL_LIST_FILE_VERSION, lists: { vendor: { key: 'k1', fetchedAt: 1_000, models: [{ id: 'known' }, { id: 'cached' }] } } }
+    const { subject } = fetcher({ now: () => now })
+    await subject.openSpace('default', await storageWith(stored))
+    const provider = new ListingProvider('k1')
+    subject.attach('default', provider)
+    expect(ids(provider)).toEqual(['known', 'cached'])
+    expect(subject.status('default', 'vendor').refreshing).toBe(true)
+    await subject.refresh('default', 'vendor')
+    expect([provider.calls, ids(provider)]).toEqual([1, ['known', 'fresh']])
+
+    subject.refreshExpired()
+    expect(provider.calls).toBe(1)
+    now += MODEL_LIST_MAX_AGE_MS + 1
+    subject.refreshExpired()
+    await subject.refresh('default', 'vendor')
+    expect(provider.calls).toBe(2)
+
+    for (const options of [{ fetchOnRegister: false }, { enabled: false }]) {
+      const quiet = fetcher({ ...options, now: () => now })
+      await quiet.subject.openSpace('default', await storageWith(stored))
+      const untouched = new ListingProvider('k1')
+      quiet.subject.attach('default', untouched)
+      quiet.subject.refreshExpired()
+      expect([untouched.calls, ids(untouched)]).toEqual([0, ['known', 'cached']])
+    }
   })
 
   it('钥匙或地址变了(listingKey 对不上):登记时去拉,滤掉嵌入、与资料表合并、存盘、发两次 changed(开始拉、拉完)', async () => {

@@ -6,7 +6,8 @@ import { listedModelSchema } from './model-list-shapes.js'
 
 export const MODEL_LIST_TIMEOUT_MS = 20_000
 export const MODEL_LIST_FILE = 'model-lists.json'
-export const MODEL_LIST_FILE_VERSION = 2
+export const MODEL_LIST_FILE_VERSION = 4
+export const MODEL_LIST_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 type ModelListStatus = Omit<ModelListRow, 'providerId'>
 
@@ -83,6 +84,7 @@ export class ModelListFetcher {
     const cached = lists.cached.get(provider.id)
     if (adoptListed(provider, cached?.key === provider.listingKey() ? cached.models : null, this.referenceOf(provider))) {
       slot.status = { ...CATALOG_ONLY, source: 'vendor', fetchedAt: cached?.fetchedAt ?? null }
+      if (this.expired(spaceId, provider.id, slot)) void this.refresh(spaceId, provider.id)
       return
     }
     slot.status = provider.keyMissing() ? { ...CATALOG_ONLY, problem: 'no-credentials' } : CATALOG_ONLY
@@ -91,6 +93,18 @@ export class ModelListFetcher {
 
   signedIn(spaceId: string, providerId: string): void {
     if (this.options.fetchOnRegister && this.options.enabled(spaceId, providerId)) void this.refresh(spaceId, providerId)
+  }
+
+  refreshExpired(): void {
+    for (const [spaceId, lists] of this.spaces) {
+      for (const [providerId, slot] of lists.slots) if (this.expired(spaceId, providerId, slot)) void this.refresh(spaceId, providerId)
+    }
+  }
+
+  private expired(spaceId: string, providerId: string, slot: Slot): boolean {
+    const { source, fetchedAt } = slot.status
+    return this.options.fetchOnRegister && source === 'vendor' && fetchedAt !== null
+      && this.options.now() - fetchedAt > MODEL_LIST_MAX_AGE_MS && this.options.enabled(spaceId, providerId)
   }
 
   optionsChanged(spaceId: string | null): void {

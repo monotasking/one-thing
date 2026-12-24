@@ -114,6 +114,7 @@ function toolAct(tool: string, target: string | null): ThreadAct | null {
     }
     case 'read':
       return { kind: 'read', what: baseName(target) }
+    case 'edit':
     case 'write':
       return target.startsWith('#') ? null : { kind: 'edit', what: baseName(target) }
     default:
@@ -126,8 +127,8 @@ export function doingAct(tool: string, detail: string | null): ThreadAct | null 
   return detail === null ? null : commandAct(detail.replace(/…$/, ''), false)
 }
 
-const TOOL_REQUEST = /^(web_search|web_fetch|read|write) (\{[\s\S]*\})$/
-const TARGET_FIELD: Readonly<Record<string, string>> = { web_search: 'query', web_fetch: 'url', read: 'path', write: 'path' }
+const TOOL_REQUEST = /^(web_search|web_fetch|read|edit|write) (\{[\s\S]*\})$/
+const TARGET_FIELD: Readonly<Record<string, string>> = { web_search: 'query', web_fetch: 'url', read: 'path', edit: 'path', write: 'path' }
 
 function targetIn(tool: string, json: string): string | null {
   try {

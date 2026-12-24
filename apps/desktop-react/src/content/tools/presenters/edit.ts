@@ -1,4 +1,4 @@
-import type { BlockModel } from '../../model/blocks'
+import type { BlockModel, DiffLine } from '../../model/blocks'
 import type { ProjectedToolCall } from '../../model/segments'
 import type { ToolPresenter } from '../presenter'
 import { parseUnifiedDiff } from '../../blocks/kinds/diff/parse'
@@ -18,8 +18,9 @@ export const editPresenter: ToolPresenter = {
   row: (call) => {
     const path = filePath(call)
     const changes = toolChanges(call)
-    const add = changes?.additions
-    const del = changes?.deletions
+    const written = changes === undefined ? writtenDiff(call) : undefined
+    const add = changes?.additions ?? written?.stat.add
+    const del = changes?.deletions ?? written?.stat.del
     return baseToolRow(call, {
       icon: 'Pencil',
       workingLabel: { key: 'chat.tool.working.edit' },
@@ -58,6 +59,9 @@ export const editPresenter: ToolPresenter = {
       return blocks
     }
 
+    const edited = call.status === 'completed' ? writtenDiff(call) : undefined
+    if (edited) return [edited]
+
     const source = toolOutputText(call)
     if (source !== undefined) {
       blocks.push({
@@ -73,6 +77,51 @@ export const editPresenter: ToolPresenter = {
 }
 
 const EDIT_TOOLS = new Set(['edit', 'write'])
+
+type DiffBlock = Extract<BlockModel, { kind: 'diff' }>
+
+function writtenDiff(call: ProjectedToolCall): DiffBlock | undefined {
+  const { edits } = call.arguments
+  if (!Array.isArray(edits)) return undefined
+  const hunks = edits.flatMap((edit: unknown) => {
+    const { oldText, newText } = (edit ?? {}) as Record<string, unknown>
+    return typeof oldText === 'string' && typeof newText === 'string' ? [{ lines: changedLines(oldText, newText) }] : []
+  })
+  if (hunks.length === 0) return undefined
+  const lines = hunks.flatMap((hunk) => hunk.lines)
+  const path = filePath(call)
+  return {
+    kind: 'diff',
+    ...(path ? { file: path } : {}),
+    source: hunks.map((hunk) => hunk.lines.map(({ kind, text }) => `${DIFF_MARKS[kind]}${text}`).join('\n')).join('\n'),
+    hunks,
+    stat: { add: lines.filter(({ kind }) => kind === 'add').length, del: lines.filter(({ kind }) => kind === 'del').length },
+  }
+}
+
+const DIFF_MARKS: Readonly<Record<DiffLine['kind'], string>> = { add: '+', del: '-', ctx: ' ' }
+
+function changedLines(oldText: string, newText: string): DiffLine[] {
+  const before = textLines(oldText)
+  const after = textLines(newText)
+  const most = Math.min(before.length, after.length)
+  let head = 0
+  while (head < most && before[head] === after[head]) head += 1
+  let tail = 0
+  while (tail < most - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1
+  const kept = (text: string): DiffLine => ({ kind: 'ctx', text })
+  return [
+    ...before.slice(0, head).map(kept),
+    ...before.slice(head, before.length - tail).map((text): DiffLine => ({ kind: 'del', text })),
+    ...after.slice(head, after.length - tail).map((text): DiffLine => ({ kind: 'add', text })),
+    ...before.slice(before.length - tail).map(kept),
+  ]
+}
+
+function textLines(text: string): string[] {
+  if (text === '') return []
+  return text.replace(/\r?\n$/, '').split(/\r?\n/)
+}
 
 export function diffBlockOf(input: {
   diff: string

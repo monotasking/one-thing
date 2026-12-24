@@ -7,6 +7,7 @@ import type { Session } from '@onething/backend-next/session'
 import { agentExtension } from '../../agent/agent-extension.js'
 import { threadsExtension } from '../../threads/threads-extension.js'
 import { ASK_HANDLED_REPLY, whichPrompt } from '../wechat-approvals.js'
+import { HELD_REPLY } from '../wechat-conversations.js'
 import { wechatExtension } from '../wechat-extension.js'
 import { outboxFileOf, type OutboxQueueFile } from '../wechat-outbox.js'
 import { FAKE_OWNER_ID, aesKeyHexOf, textMessage, type FakeIlinkSent } from './wechat-fake-ilink.js'
@@ -74,6 +75,18 @@ async function started(r: Rig): Promise<{ readonly id: string; readonly messageI
   await sentText(r, 'echo(1): 你好')
   return channelOf(r)
 }
+
+describe('微信扩展:会话互相叫醒到了上限', () => {
+  it('话停在微信会话里:微信收到一句提示,没有起轮', async () => {
+    const r = await relayRig()
+    const channel = await started(r)
+    const session = await r.w.sessions.open(channel.id)
+    const before = (await session.records()).filter((record) => record.type === 'run/start').length
+    expect(await session.relay({ text: '又做完一棒', source: 'session:elsewhere' }, 11)).toMatchObject({ held: true })
+    await sentText(r, HELD_REPLY)
+    expect((await session.records()).filter((record) => record.type === 'run/start')).toHaveLength(before)
+  }, SCENARIO_TIMEOUT_MS)
+})
 
 describe('微信扩展:把通知发出去', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   it('别处替微信会话干活:授权提示由结构化字段拼成人话;回 1 允许(记 by ext:wechat)、回执「已允许」,这句不进会话、只在收件账本里;那边的回复与别的通知都不自动发回微信', async () => {

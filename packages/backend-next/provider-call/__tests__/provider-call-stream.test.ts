@@ -9,7 +9,8 @@ import { SIGNAL_BATCH_MS } from '@onething/backend-next/signal'
 import { buildWorld, type World } from '../../session/__tests__/session-world.js'
 import { ProviderHttpError } from '@onething/backend-next/provider'
 import { PART_CHUNK_SIGNAL, isModelGone, type PartChunkSignal } from '../provider-call-stream.js'
-import { charsPerTokenFallback, countRequestTokens } from '@onething/contract/token-count'
+import type { ModelContentPart } from '@onething/contract/stages'
+import { IMAGE_TOKENS_EACH, charsPerTokenFallback, countRequestTokens, documentTokensOf } from '@onething/contract/token-count'
 
 let world: World | null = null
 afterEach(async () => {
@@ -215,5 +216,13 @@ describe('上下文计数', () => {
       messages: [...last.messages, { id: 'reasoning-1', role: 'assistant' as const, content: [{ kind: 'reasoning' as const, text: 'R'.repeat(4_000) }] }],
     })
     expect(withReasoning - without).toBeGreaterThan(1_000)
+  })
+
+  it('工具结果里的图片按张、PDF 按大小折算,base64 不当文字数', () => {
+    const result = { kind: 'tool_result' as const, toolUseId: 'c', content: '图片', isError: false }
+    const tokens = (part: ModelContentPart): number => countRequestTokens({ system: '', tools: [], count: charsPerTokenFallback, messages: [{ id: 'a', role: 'assistant', content: [part] }] })
+    expect(tokens({ ...result, media: [{ kind: 'image', mime: 'image/png', name: 'a.png', data: 'A'.repeat(1_000_000) }] }) - tokens(result)).toBe(IMAGE_TOKENS_EACH)
+    const pdf = 'A'.repeat(400 * 1024)
+    expect(tokens({ ...result, media: [{ kind: 'document', mime: 'application/pdf', name: 'a.pdf', data: pdf }] }) - tokens(result)).toBe(documentTokensOf(pdf))
   })
 })

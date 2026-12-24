@@ -8,6 +8,7 @@ import type { SignalBus } from '@onething/backend-next/signal'
 import type { SessionLedger } from './session-ledger.js'
 import { NOTICE_SIGNAL } from './session-notices.js'
 import type { Run, RunAbortedBy, RunRead, RunResult } from './session-run.js'
+import { standingFrom, standingOf, type Standing } from './session-hops.js'
 
 export type MessageSource = 'user' | 'task' | `ext:${string}` | `job:${string}` | `session:${string}`
 
@@ -16,6 +17,12 @@ export interface UserMessageDraft {
   readonly content: Inline
   readonly source: MessageSource
   readonly origin: SessionOrigin
+  readonly hops?: number
+}
+
+export interface HeldMessage {
+  readonly messageId: string
+  readonly held: true
 }
 
 export interface SendResult {
@@ -73,6 +80,7 @@ export class SessionDelivery {
   private readonly places = new Map<string, RunPlace>()
   private readonly releasing = new Set<RunPlace>()
   private readonly queues = new Map<string, QueuedTurn[]>()
+  private readonly standings = new Map<string, Standing>()
   private arriving: Promise<unknown> = Promise.resolve()
   private closed = false
 
@@ -95,6 +103,7 @@ export class SessionDelivery {
       if (holder === undefined) return { start: await this.start(message, branchId, attachments, givenRunId) }
       if (holder.origin.sessionId === message.origin.sessionId) {
         await this.appendUserMessage(message, branchId, attachments, null)
+        if (message.hops === undefined) this.noteStanding(branchId, this.userMessage(message.id))
         return { joined: { messageId: message.id, runId: holder.runId, steered: true, queued: false } }
       }
       return { joined: await this.queue(message, branchId, attachments) }
@@ -108,6 +117,14 @@ export class SessionDelivery {
       if (holder === undefined) return { start: await this.start(message, branchId, [], undefined) }
       await this.appendUserMessage(message, branchId, [], null)
       return { joined: { messageId: message.id, runId: holder.runId, steered: true, queued: false } }
+    })
+  }
+
+  hold(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[]): Promise<HeldMessage> {
+    return this.exclusively(async () => {
+      if (!this.deps.isLive()) throw new ContractError('SESSION_NOT_FOUND', `会话 ${this.deps.sessionId} 已删除`)
+      await this.appendUserMessage(message, branchId, attachments, null, true)
+      return { messageId: message.id, held: true }
     })
   }
 
@@ -135,7 +152,11 @@ export class SessionDelivery {
 
   finish(place: RunPlace, result: RunResult | null, end: (() => Promise<void>) | null = null, read: RunRead = UNREAD): Promise<boolean> {
     return this.exclusively(async () => {
-      if (read.mayContinue && place.abortedBy === null && this.unansweredAfter(place, read.readThrough, true) !== null) return false
+      const unanswered = read.mayContinue && place.abortedBy === null ? this.unansweredAfter(place, read.readThrough, true) : null
+      if (unanswered !== null) {
+        this.noteStanding(place.branchId, unanswered)
+        return false
+      }
       this.places.delete(place.branchId)
       this.releasing.add(place)
       try {
@@ -182,6 +203,10 @@ export class SessionDelivery {
     return result
   }
 
+  standing(branchId: string): Standing {
+    return this.standings.get(branchId) ?? standingOf(this.deps.state(), branchId)
+  }
+
   busy(): boolean {
     return this.places.size > 0
   }
@@ -204,6 +229,7 @@ export class SessionDelivery {
       place.release(null)
       throw err
     }
+    this.noteStanding(branchId, this.userMessage(message.id))
     return place
   }
 
@@ -224,12 +250,14 @@ export class SessionDelivery {
     return created
   }
 
-  private appendUserMessage(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[], queuedFor: string | null): Promise<number> {
+  private appendUserMessage(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[], queuedFor: string | null, held = false): Promise<number> {
     const root = message.origin.sessionId === this.deps.sessionId && message.origin.messageId === message.id
     return this.deps.ledger.append({ type: 'message/user', data: {
       id: message.id, branchId, content: message.content, attachments, source: message.source,
       ...(root ? {} : { origin: message.origin }),
       ...(queuedFor === null ? {} : { queuedFor }),
+      ...(message.hops === undefined ? {} : { hops: message.hops }),
+      ...(held ? { held } : {}),
     } })
   }
 
@@ -238,7 +266,7 @@ export class SessionDelivery {
     const after = readThrough ?? this.userMessage(place.userMessageId)?.seq ?? lastSeq
     let latest: FoldedUserMessage | null = null
     for (const message of messages) {
-      if (message.role !== 'user' || message.deleted || message.branchId !== place.branchId || message.seq <= after) continue
+      if (message.role !== 'user' || message.deleted || message.branchId !== place.branchId || message.seq <= after || message.held === true) continue
       if (message.queuedFor === undefined && (wakes || message.source !== 'task')) latest = message
     }
     return latest
@@ -265,7 +293,12 @@ export class SessionDelivery {
     this.begin(this.occupy(branchId, opener.id, turn.origin, turn.runId), opener)
   }
 
+  private noteStanding(branchId: string, message: FoldedUserMessage | null): void {
+    if (message !== null && message.source !== 'task') this.standings.set(branchId, standingFrom(message))
+  }
+
   private begin(place: RunPlace, opener: FoldedUserMessage): void {
+    this.noteStanding(place.branchId, opener)
     this.deps.begin(place, opener).catch((err: unknown) => { this.deps.log.warn('follow-up turn did not start', { sessionId: this.deps.sessionId, branchId: place.branchId, messageId: opener.id, err }) })
   }
 

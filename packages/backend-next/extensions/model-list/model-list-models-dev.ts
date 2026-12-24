@@ -1,21 +1,19 @@
 import { z } from 'zod'
-import type { ThinkingLevel } from '@onething/contract/stages'
-import { positiveNumber, type ExtensionApi, type ExtensionStorageSpace, type ListedModel, type ListedThinking } from '@onething/backend-next/extension'
+import { tokenPriceSchema, type ModelPrice, type TokenPrice } from '@onething/contract/models'
+import { THINKING_LEVELS } from '@onething/contract/stages'
+import { isThinkingEffort, positiveNumber, type BudgetGrade, type ExtensionApi, type ExtensionStorageSpace, type ListedModel, type ListedThinking } from '@onething/backend-next/extension'
 import type { ReferenceLookup } from './model-list-merge.js'
 import { listedModelSchema } from './model-list-shapes.js'
 
 export const MODELS_DEV_ENV = 'ONETHING_NEXT_MODELS_DEV'
 export const MODELS_DEV_URL = 'https://models.dev/api.json'
 export const MODELS_DEV_FILE = 'models-dev.json'
-export const MODELS_DEV_FILE_VERSION = 1
+export const MODELS_DEV_FILE_VERSION = 3
 export const MODELS_DEV_MAX_AGE_MS = 24 * 60 * 60 * 1000
 export const MODELS_DEV_RETRY_GAP_MS = 10 * 60 * 1000
 export const MODELS_DEV_TIMEOUT_MS = 60_000
 
-type GradedLevel = Exclude<ThinkingLevel, 'off'>
-
-const GRADED_OF_EFFORT: Readonly<Record<string, GradedLevel>> = { minimal: 'low', low: 'low', medium: 'medium', high: 'high', xhigh: 'high', max: 'high' }
-const EVERY_GRADE: readonly GradedLevel[] = ['low', 'medium', 'high']
+const BUDGET_GRADES: readonly BudgetGrade[] = ['low', 'medium', 'high']
 
 const fileSchema = z.object({
   version: z.literal(MODELS_DEV_FILE_VERSION),
@@ -125,10 +123,9 @@ export function referenceModelsOf(body: unknown, providerId: string): ListedMode
 
 function referenceModelOf(raw: Readonly<Record<string, unknown>>, id: string): ListedModel {
   const limit = recordOf(raw.limit)
-  const cost = recordOf(raw.cost)
   const contextWindow = positiveNumber(limit?.context)
   const maxOutputTokens = positiveNumber(limit?.output)
-  const price = typeof cost?.input === 'number' && typeof cost.output === 'number' && cost.input >= 0 && cost.output >= 0 ? { input: cost.input, output: cost.output } : undefined
+  const price = modelPriceOf(recordOf(raw.cost))
   const modalities = recordOf(raw.modalities)
   const inputs = Array.isArray(modalities?.input) ? { image: modalities.input.includes('image'), document: modalities.input.includes('pdf') } : undefined
   const thinking = thinkingOf(raw)
@@ -142,17 +139,35 @@ function referenceModelOf(raw: Readonly<Record<string, unknown>>, id: string): L
   }
 }
 
+function tokenPriceOf(cost: Readonly<Record<string, unknown>> | undefined): TokenPrice | undefined {
+  const parsed = tokenPriceSchema.safeParse({ input: cost?.input, output: cost?.output, cacheRead: cost?.cache_read, cacheWrite: cost?.cache_write })
+  return parsed.success ? parsed.data : undefined
+}
+
+function modelPriceOf(cost: Readonly<Record<string, unknown>> | undefined): ModelPrice | undefined {
+  const base = tokenPriceOf(cost)
+  if (base === undefined) return undefined
+  const longContext = (Array.isArray(cost?.tiers) ? cost.tiers : []).flatMap((raw) => {
+    const row = recordOf(raw)
+    const tier = recordOf(row?.tier)
+    const price = tokenPriceOf(row)
+    const aboveInputTokens = positiveNumber(tier?.size)
+    return tier?.type !== 'context' || price === undefined || aboveInputTokens === undefined ? [] : [{ aboveInputTokens, ...price }]
+  })
+  return longContext.length === 0 ? base : { ...base, longContext }
+}
+
 function thinkingOf(raw: Readonly<Record<string, unknown>>): ListedThinking | undefined {
   if (typeof raw.reasoning !== 'boolean') return undefined
   if (!raw.reasoning) return { thinks: false }
   const options = (Array.isArray(raw.reasoning_options) ? raw.reasoning_options : []).map(recordOf).filter((option): option is Readonly<Record<string, unknown>> => option !== undefined)
   const efforts = options.filter((option) => option.type === 'effort').flatMap((option) => (Array.isArray(option.values) ? option.values.filter((value): value is string => typeof value === 'string') : []))
-  const graded = new Set(efforts.flatMap((effort) => (Object.hasOwn(GRADED_OF_EFFORT, effort) ? [GRADED_OF_EFFORT[effort]] : [])))
-  if (options.some((option) => option.type === 'budget_tokens')) for (const level of EVERY_GRADE) graded.add(level)
+  const named = THINKING_LEVELS.filter(isThinkingEffort).filter((level) => efforts.includes(level))
+  const graded = named.length === 0 && options.some((option) => option.type === 'budget_tokens') ? BUDGET_GRADES : named
   const switchable = options.some((option) => option.type === 'toggle') || efforts.includes('none')
   return {
     thinks: true,
-    ...(graded.size === 0 ? {} : { graded: EVERY_GRADE.filter((level) => graded.has(level)) }),
+    ...(graded.length === 0 ? {} : { graded }),
     ...(switchable ? { switchable: true } : {}),
   }
 }

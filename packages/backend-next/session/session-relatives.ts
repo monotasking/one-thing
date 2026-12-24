@@ -8,7 +8,8 @@ import { OUTPUT_HANDLE_KIND } from '@onething/backend-next/toolkit'
 import { isTextFileName } from './session-attachments.js'
 import { CONVERSATION_DEFAULT_LIMIT, conversationSource, SESSION_HANDLES_TEXT_FILE } from './session-handles.js'
 import type { SessionIndexRow } from './session-index.js'
-import type { MessageSource, SendResult } from './session-delivery.js'
+import { HOP_LIMIT } from './session-hops.js'
+import type { HeldMessage, MessageSource, SendResult } from './session-delivery.js'
 
 export const RELATIVE_KIND = 'session'
 export const PARENT_NAME = '项目'
@@ -36,7 +37,7 @@ export interface RelativesDeps {
   readonly fold: (sessionId: string) => Promise<FoldedSession>
   readonly identity: (sessionId: string) => Promise<TaskIdentity>
   readonly namesOf: (identity: TaskIdentity) => readonly NamedHandle[]
-  readonly send: (sessionId: string, input: RelativeSend) => Promise<SendResult>
+  readonly send: (from: string, sessionId: string, input: RelativeSend) => Promise<SendResult | HeldMessage>
   readonly receive: (sessionId: string, gift: HandleGift, arrival: GiftArrival) => Promise<ReceivedGift>
   readonly texts: ExtensionTexts
 }
@@ -86,7 +87,8 @@ async function written(deps: RelativesDeps, name: string, targetId: string, inpu
     slips.push(slipOf(gift, await deps.receive(targetId, gift, { from: callerName, note: input.text }), callerName, say))
   }
   const text = [say('written-header', { name: callerName }), ...(input.text === null ? [] : [input.text]), ...slips].join('\n')
-  const sent = await deps.send(targetId, { text, attachments: input.files.filter((file) => !readable.includes(file)).map((file) => ({ path: file.path })), source: `session:${input.caller.sessionId}` })
+  const sent = await deps.send(input.caller.sessionId, targetId, { text, attachments: input.files.filter((file) => !readable.includes(file)).map((file) => ({ path: file.path })), source: `session:${input.caller.sessionId}` })
+  if ('held' in sent) return say('session-held', { limit: HOP_LIMIT })
   return say(sent.steered ? 'session-steered' : sent.queued ? 'session-queued' : 'session-started')
 }
 

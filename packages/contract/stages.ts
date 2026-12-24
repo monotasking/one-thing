@@ -1,5 +1,5 @@
 import type { Attachment, Inline, Ref } from './shapes.js'
-import type { PermissionDecision, SessionChannel, SessionKind, ToolResult, Usage } from './session-records.js'
+import type { PermissionDecision, SessionChannel, SessionKind, ToolMedia, ToolResult, Usage } from './session-records.js'
 
 export type Stage =
   | 'settings'
@@ -18,9 +18,11 @@ declare const appendableBrand: unique symbol
 export type Appendable<T> = readonly T[] & { readonly [appendableBrand]: true }
 export const appendable = <T>(items: readonly T[] = []): Appendable<T> => items as Appendable<T>
 
-export type ThinkingLevel = 'off' | 'low' | 'medium' | 'high'
+export const THINKING_LEVELS = ['off', 'on', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 
-export const THINKING_LEVELS: readonly ThinkingLevel[] = ['off', 'low', 'medium', 'high']
+export type ThinkingLevel = (typeof THINKING_LEVELS)[number]
+
+export type ThinkingEffort = Exclude<ThinkingLevel, 'off' | 'on'>
 
 export interface ModelThinking {
   readonly levels: readonly ThinkingLevel[]
@@ -175,8 +177,8 @@ export type HistoryPart =
   | { readonly kind: 'text_blob'; readonly ref: Ref }
   | { readonly kind: 'reasoning_blob'; readonly ref: Ref; readonly signature?: string; readonly encryptedContent?: string; readonly thoughtSignature?: string }
   | { readonly kind: 'tool_use'; readonly id: string; readonly name: string; readonly input: unknown }
-  | { readonly kind: 'tool_result'; readonly toolUseId: string; readonly content: string; readonly isError: boolean }
-  | { readonly kind: 'tool_result_blob'; readonly toolUseId: string; readonly ref: Ref; readonly isError: boolean }
+  | { readonly kind: 'tool_result'; readonly toolUseId: string; readonly content: string; readonly isError: boolean; readonly media?: readonly ToolMedia[] }
+  | { readonly kind: 'tool_result_blob'; readonly toolUseId: string; readonly ref: Ref; readonly isError: boolean; readonly media?: readonly ToolMedia[] }
 
 export interface HistoryMessage {
   readonly id: string
@@ -186,13 +188,19 @@ export interface HistoryMessage {
 
 export const COMPACTED_MESSAGE_ID_PREFIX = 'compacted@'
 
+export interface ModelMedia {
+  readonly kind: 'image' | 'document'
+  readonly mime: string
+  readonly name: string
+  readonly data: string
+}
+
 export type ModelContentPart =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'reasoning'; readonly text: string; readonly signature?: string; readonly encryptedContent?: string; readonly thoughtSignature?: string }
-  | { readonly kind: 'image'; readonly mime: string; readonly name: string; readonly data: string }
-  | { readonly kind: 'document'; readonly mime: string; readonly name: string; readonly data: string }
+  | ModelMedia
   | { readonly kind: 'tool_use'; readonly id: string; readonly name: string; readonly input: unknown }
-  | { readonly kind: 'tool_result'; readonly toolUseId: string; readonly content: string; readonly isError: boolean }
+  | { readonly kind: 'tool_result'; readonly toolUseId: string; readonly content: string; readonly isError: boolean; readonly media?: readonly ModelMedia[] }
 
 export interface ModelMessage {
   readonly id: string

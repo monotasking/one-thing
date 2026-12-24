@@ -36,3 +36,7 @@ export interface UsageBackend {
 export function tokensOf(totals: UsageTotals): number {
   return totals.inputTokens + totals.outputTokens
 }
+
+export function cacheHitPctOfTokens(totals: Pick<UsageTotals, 'inputTokens' | 'cachedInputTokens'>): number | null {
+  return totals.inputTokens > 0 ? Math.round((totals.cachedInputTokens / totals.inputTokens) * 1000) / 10 : null
+}

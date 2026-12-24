@@ -61,7 +61,7 @@ describe('一轮对话', () => {
     const budgets = (await session.records()).filter((r) => r.type === 'request/recipe').map((r) => (r.data as { budget: RequestBudget }).budget)
     expect(budgets).toHaveLength(2)
     const tools = budgets[0].segments.filter((s) => s.group === 'tools')
-    expect(tools.map((s) => `${s.origin}:${s.name}`).sort()).toEqual(['core:bash', 'core:read', 'core:stop', 'core:write'])
+    expect(tools.map((s) => `${s.origin}:${s.name}`).sort()).toEqual(['core:bash', 'core:edit', 'core:read', 'core:stop', 'core:write'])
     expect(budgets[0].segments.filter((s) => s.group === 'history').map((s) => s.name)).toEqual(['user'])
     expect(budgets[0].totalChars).toBe(budgets[0].segments.reduce((n, s) => n + s.chars, 0))
     expect(budgets[0].totalTokens).toBe(budgets[0].segments.reduce((n, s) => n + s.tokens, 0))
@@ -91,10 +91,10 @@ describe('一轮对话', () => {
     try {
       other.fake.script([{ toolCalls: [{ id: 't1', name: 'echo', args: { text: 'hi' } }] }, { parts: [{ kind: 'text', text: '好了' }] }])
       const session = await other.sessions.create({ workdir: other.workdir })
-      expect(session.task().settings.tools).toEqual(['bash', 'echo', 'read', 'stop', 'write'])
+      expect(session.task().settings.tools).toEqual(['bash', 'echo', 'edit', 'read', 'stop', 'write'])
       await session.send({ text: '回声' })
       await session.idle()
-      expect(other.fake.requests[0]?.tools.map((t) => `${t.origin}:${t.name}`)).toEqual(['core:bash', 'ext:echoer:echo', 'core:read', 'core:stop', 'core:write'])
+      expect(other.fake.requests[0]?.tools.map((t) => `${t.origin}:${t.name}`)).toEqual(['core:bash', 'ext:echoer:echo', 'core:edit', 'core:read', 'core:stop', 'core:write'])
       const assistant = session.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant')
       const part = assistant?.parts.find((p) => p.kind === 'tool')
       expect(part?.kind === 'tool' && part.result && 'text' in part.result ? part.result.text : null).toBe('echo:hi')
@@ -926,7 +926,7 @@ describe('插过话的那一轮:事后的模型历史与那一轮里模型看到
   it('插话恰好在这一轮自动压缩的摘要请求期间到:压完重读的折账把它带进这次请求,它就算带上了;这一轮只请求主模型一次,不再补发一次同样输入的请求', async () => {
     await world.dispose()
     world = await buildWorld({ extensions: [historyCompactExtension] })
-    await world.settings.patch('history-compact', { threshold: 0.5 })
+    await world.settings.patch('history-compact', { threshold: 0.53 })
     const say = (n: number): string => `第${n}轮 ${'x'.repeat(600)}`
     world.fake.script([
       ...[1, 2, 3, 4, 5].map((n) => ({ parts: [{ kind: 'text' as const, text: `ok${n}` }] })),

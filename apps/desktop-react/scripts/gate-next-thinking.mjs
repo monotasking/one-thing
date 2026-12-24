@@ -9,11 +9,11 @@
  * `reasoning_content`,就答官方那句 400「The `reasoning_content` in the thinking mode must be passed back to the API.」。
  *
  *  ① 每个模型有对的思考档:DeepSeek 填服务地址、加钥匙 → 型号表从假厂商拉回来;
- *     · 资料表里的 deepseek-v4-pro:关 / 低 / 中 / 高四档,缺省中;
- *     · 厂商接口没说、资料表也没有、models.dev 收了的 deepseek-v9-dev:档位、上下文、单价都是 models.dev 给的(关 / 低 / 高);
- *     · 厂商接口没说、资料表与 models.dev 都没有的 deepseek-v8-rule:按 DeepSeek 自己声明的家族规则认出关 / 低 / 中 / 高;
+ *     · 资料表里的 deepseek-v4-pro:关 / 低 / 高 / 最大四档,缺省高;
+ *     · 厂商接口没说、资料表也没有、models.dev 收了的 deepseek-v9-dev:档位、上下文、单价都是 models.dev 给的(关 / 低 / 高 / 最大);
+ *     · 厂商接口没说、资料表与 models.dev 都没有的 deepseek-v8-rule:按 DeepSeek 自己声明的家族规则认出关 / 低 / 高 / 最大;
  *     · 型号表上两只新型号都有「思考」那一格;
- *  ② 选档与发参数:deepseek-v4-pro 的会话里点药丸 → 抽屉右栏的思考阶梯是关低中高 → 点「高」→ 后端记成 high →
+ *  ② 选档与发参数:deepseek-v4-pro 的会话里点药丸 → 抽屉右栏的思考阶梯是关 / 低 / 高 / 最大 → 点「最大」→ 后端记成 max →
  *     发一句 → 假厂商收到 thinking { type: enabled } + reasoning_effort max;
  *  ③ 聊天里看得到思考:这一轮在想的时候,思考那一行在长(收起态、带 data-live);想完收起成一行、不再 live;点开看得到全文;
  *     在想的时候把档改成「低」→ 这一轮的请求体照旧是 max,下一句才是 low;
@@ -22,7 +22,7 @@
  *     线程的流里有思考那一行、点开有全文;
  *  ⑥ 思考 → 调工具 → 再请求:编程会话(同一型、YOLO)里发一句「工具问」→ 想完调 read → 工具结果回来后的那一发把这一轮的
  *     reasoning_content 带回去(假厂商一次 400 都没答)→ 这一轮收场 completed → 打开会话,思考上屏、没有错误卡;
- *  ⑦ 自定义端点能开思考:「＋ 自定义端点」对话框里「思考参数」选「千问式」→ 端点现拉回来的型号有开 / 关两档 → 型号表上选「高」→
+ *  ⑦ 自定义端点能开思考:「＋ 自定义端点」对话框里「思考参数」选「千问式」→ 端点现拉回来的型号有开 / 关两档 → 型号表上选「开」→
  *     发一句 → 假厂商收到 enable_thinking true;
  *  全程页面零报错;假厂商只收到这几样请求;门的环境里没有任何真钥匙,models.dev 指的是本机假文件。
  *
@@ -375,33 +375,33 @@ async function main() {
     const cardsOf = async () => new Map((await nextCall(record, 'models', 'list', { providerId: 'deepseek' })).models.map((one) => [one.id, one]))
     const cards = await cardsOf()
     const pro = cards.get('deepseek-v4-pro')
-    check(JSON.stringify(pro?.thinking.levels) === JSON.stringify(['off', 'low', 'medium', 'high']) && pro.thinking.default === 'medium', `资料表里的 deepseek-v4-pro:关 / 低 / 中 / 高,缺省中`, JSON.stringify(pro?.thinking))
+    check(JSON.stringify(pro?.thinking.levels) === JSON.stringify(['off', 'low', 'high', 'max']) && pro.thinking.default === 'high', `资料表里的 deepseek-v4-pro:关 / 低 / 高 / 最大,缺省高`, JSON.stringify(pro?.thinking))
     const viaDev = cards.get('deepseek-v9-dev')
     check(
-      JSON.stringify(viaDev?.thinking.levels) === JSON.stringify(['off', 'low', 'high']) && viaDev.contextWindow === 777_000 && viaDev.maxOutputTokens === 99_000
+      JSON.stringify(viaDev?.thinking.levels) === JSON.stringify(['off', 'low', 'high', 'max']) && viaDev.contextWindow === 777_000 && viaDev.maxOutputTokens === 99_000
         && viaDev.pricePerMillionTokens.input === 0.33 && viaDev.pricePerMillionTokens.output === 1.1 && viaDev.estimated.length === 0,
-      '接口没说、资料表也没有的 deepseek-v9-dev:档位(关 / 低 / 高)、上下文 777000、输出 99000、单价 0.33 / 1.1 都来自 models.dev,没有一格是估的',
+      '接口没说、资料表也没有的 deepseek-v9-dev:档位(关 / 低 / 高 / 最大)、上下文 777000、输出 99000、单价 0.33 / 1.1 都来自 models.dev,没有一格是估的',
       JSON.stringify(viaDev),
     )
     const viaRule = cards.get('deepseek-v8-rule')
     check(
-      JSON.stringify(viaRule?.thinking.levels) === JSON.stringify(['off', 'low', 'medium', 'high']) && viaRule.thinking.default === 'medium' && viaRule.estimated.includes('contextWindow'),
-      '接口、资料表、models.dev 都没有的 deepseek-v8-rule:按 DeepSeek 声明的家族规则认出关 / 低 / 中 / 高(缺省中),上下文是估的',
+      JSON.stringify(viaRule?.thinking.levels) === JSON.stringify(['off', 'low', 'high', 'max']) && viaRule.thinking.default === 'high' && viaRule.estimated.includes('contextWindow'),
+      '接口、资料表、models.dev 都没有的 deepseek-v8-rule:按 DeepSeek 声明的家族规则认出关 / 低 / 高 / 最大(缺省高),上下文是估的',
       JSON.stringify(viaRule?.thinking),
     )
     check(await rowHasThinking(page, 'deepseek', 'deepseek-v9-dev') && await rowHasThinking(page, 'deepseek', 'deepseek-v8-rule'), '型号表上两只新型号都有「思考」那一格')
     await shot(page, '01-deepseek-models-with-thinking')
 
-    process.stdout.write('\n[4/10] ② 选档:deepseek-v4-pro 的会话 → 药丸 → 抽屉右栏阶梯是关低中高 → 点「高」\n')
+    process.stdout.write('\n[4/10] ② 选档:deepseek-v4-pro 的会话 → 药丸 → 抽屉右栏阶梯是关 / 低 / 高 / 最大 → 点「最大」\n')
     const chatId = (await nextCall(record, 'session', 'create', { settings: { model: { providerId: 'deepseek', modelId: 'deepseek-v4-pro' } }, title: '想一想' })).id
     await openSession(page, chatId)
     const thinkingOf = async (id) => (await nextCall(record, 'task', 'describe', { id })).settings.thinking
     const rungs = await openThinkingLadder(page)
-    check(JSON.stringify(rungs) === JSON.stringify(['off', 'low', 'medium', 'high']), `阶梯只画这一型声明的档:${rungs.join(' / ')}`)
-    await pickRung(page, 'high')
-    await waitFor('后端记成 high', async () => (await thinkingOf(chatId)) === 'high', 10_000)
-    check((await cardsOf()).get('deepseek-v4-pro')?.thinking.configured === null, '点「高」→ 只有这个会话是 high,模型自己的缺省没动')
-    await shot(page, '02-thinking-ladder-high')
+    check(JSON.stringify(rungs) === JSON.stringify(['off', 'low', 'high', 'max']), `阶梯只画这一型声明的档:${rungs.join(' / ')}`)
+    await pickRung(page, 'max')
+    await waitFor('后端记成 max', async () => (await thinkingOf(chatId)) === 'max', 10_000)
+    check((await cardsOf()).get('deepseek-v4-pro')?.thinking.configured === null, '点「最大」→ 只有这个会话是 max,模型自己的缺省没动')
+    await shot(page, '02-thinking-ladder-max')
     await closeDrawer(page)
 
     process.stdout.write('\n[5/10] ③ 发一句:请求带 max;思考边出边显示;想的时候改成「低」;想完收起、点开有全文;下一句是 low\n')
@@ -522,10 +522,10 @@ async function main() {
     const endpoint = (await nextCall(record, 'openaiCompatible', 'endpoints', {})).endpoints.find((one) => one.id === endpointId)
     check(endpoint?.thinkingWire === 'enable_thinking', `后端记下了思考参数:${endpoint?.thinkingWire}`)
     const hybrid = (await nextCall(record, 'models', 'list', { providerId: endpointId })).models.find((one) => one.id === 'gate-hybrid-1')
-    check(JSON.stringify(hybrid?.thinking.levels) === JSON.stringify(['off', 'high']), `端点现拉回来的型号有档:${JSON.stringify(hybrid?.thinking)}`)
+    check(JSON.stringify(hybrid?.thinking.levels) === JSON.stringify(['off', 'on']), `端点现拉回来的型号有档:${JSON.stringify(hybrid?.thinking)}`)
     await page.evaluate((selector) => document.querySelector(selector)?.click(), `[data-testid="service-model-${endpointId}-gate-hybrid-1"] [role="combobox"]`)
-    await pickOption(page, msg('composer.thinkHigh'))
-    await waitFor('后端记成 high', async () => (await nextCall(record, 'models', 'list', { providerId: endpointId })).models.find((one) => one.id === 'gate-hybrid-1')?.thinking.configured === 'high', 10_000)
+    await pickOption(page, msg('composer.thinkOn'))
+    await waitFor('后端记成 on', async () => (await nextCall(record, 'models', 'list', { providerId: endpointId })).models.find((one) => one.id === 'gate-hybrid-1')?.thinking.configured === 'on', 10_000)
     await shot(page, '09-endpoint-model-thinking')
     const endpointChat = (await nextCall(record, 'session', 'create', { settings: { model: { providerId: endpointId, modelId: 'gate-hybrid-1' } } })).id
     await nextCall(record, 'session', 'send', { sessionId: endpointChat, text: '端点问:想一想' })

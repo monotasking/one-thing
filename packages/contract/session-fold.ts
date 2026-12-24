@@ -80,6 +80,8 @@ export interface FoldedUserMessage {
   readonly source: string
   readonly origin: SessionOrigin
   readonly queuedFor?: string
+  readonly hops?: number
+  readonly held?: true
   readonly deleted: boolean
 }
 
@@ -282,6 +284,8 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
         content: record.data.content, attachments: record.data.attachments, source: record.data.source,
         origin: originOrRoot(record.data.origin, state.meta.id, record.data.id),
         ...(record.data.queuedFor === undefined ? {} : { queuedFor: record.data.queuedFor }),
+        ...(record.data.hops === undefined ? {} : { hops: record.data.hops }),
+        ...(record.data.held === undefined ? {} : { held: record.data.held }),
         deleted: false,
       }] }
     case 'message/deleted':
@@ -359,8 +363,10 @@ function addUsage(a: Usage | null, b: Usage): Usage {
   if (a === null) return b
   const out: { -readonly [K in keyof Usage]: Usage[K] } = { inputTokens: a.inputTokens + b.inputTokens, outputTokens: a.outputTokens + b.outputTokens }
   const cached = (a.cachedInputTokens ?? 0) + (b.cachedInputTokens ?? 0)
+  const written = (a.cacheWriteInputTokens ?? 0) + (b.cacheWriteInputTokens ?? 0)
   const reasoning = (a.reasoningTokens ?? 0) + (b.reasoningTokens ?? 0)
   if (a.cachedInputTokens !== undefined || b.cachedInputTokens !== undefined) out.cachedInputTokens = cached
+  if (a.cacheWriteInputTokens !== undefined || b.cacheWriteInputTokens !== undefined) out.cacheWriteInputTokens = written
   if (a.reasoningTokens !== undefined || b.reasoningTokens !== undefined) out.reasoningTokens = reasoning
   return out
 }

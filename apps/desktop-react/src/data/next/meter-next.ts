@@ -7,6 +7,7 @@ import { createQueryFamily, useQuery } from '../kernel'
 import type { QueryFamily } from '../kernel'
 import { EMPTY_VIEW } from '../meter-backend'
 import type { MeterBackend, MeterReads, MeterView, QuotaFacts } from '../meter-backend'
+import { cacheHitPctOfTokens } from '../usage-backend'
 import type { NextStreamFeed } from './session-task-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
@@ -36,6 +37,8 @@ export interface CostUpdate {
   readonly purpose: string
   readonly usd: number | null
   readonly totalUsd: number
+  readonly totalInputTokens: number
+  readonly totalCachedInputTokens: number
 }
 
 
@@ -68,7 +71,7 @@ export function nextMeterViewOf(facts: NextMeterFacts | null, windowTokens: numb
     tokensOut: null,
     costUsd: costUsdOf(facts.cost),
     providerCostUsd: null,
-    cacheHitPct: null,
+    cacheHitPct: facts.cost === null ? null : cacheHitPctOfTokens(facts.cost),
   }
 }
 
@@ -78,6 +81,8 @@ export function withCostUpdate(cost: CostSummary, update: CostUpdate): CostSumma
     usd: update.totalUsd,
     requests: cost.requests + 1,
     unpriced: cost.unpriced + (update.usd === null ? 1 : 0),
+    inputTokens: update.totalInputTokens,
+    cachedInputTokens: update.totalCachedInputTokens,
     byPurpose: { ...cost.byPurpose, [update.purpose]: { usd: bucket.usd + (update.usd ?? 0), requests: bucket.requests + 1 } },
   }
 }
@@ -85,16 +90,19 @@ export function withCostUpdate(cost: CostSummary, update: CostUpdate): CostSumma
 function costUpdateOf(payload: unknown): CostUpdate | null {
   const value = payload as Partial<CostUpdate> | null
   if (!value || typeof value.sessionId !== 'string' || typeof value.totalUsd !== 'number' || typeof value.purpose !== 'string') return null
+  if (typeof value.totalInputTokens !== 'number' || typeof value.totalCachedInputTokens !== 'number') return null
   return {
     sessionId: value.sessionId,
     runId: typeof value.runId === 'string' ? value.runId : '',
     purpose: value.purpose,
     usd: typeof value.usd === 'number' ? value.usd : null,
     totalUsd: value.totalUsd,
+    totalInputTokens: value.totalInputTokens,
+    totalCachedInputTokens: value.totalCachedInputTokens,
   }
 }
 
-const REFRESH_ON = new Set(['run/end', 'session/compacted'])
+const REFRESH_ON = new Set(['run/end', 'session/compacted', 'ext/cost/repriced'])
 
 const NO_QUOTA: { key: string; facts: QuotaFacts | null } = { key: '', facts: null }
 

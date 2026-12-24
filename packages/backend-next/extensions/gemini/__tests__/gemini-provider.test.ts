@@ -28,7 +28,7 @@ describe('GeminiVendor 的模型表', () => {
   it('2.5 系列发 thinkingBudget(官方 OpenAI 兼容页的换算:低 1024、中 8192、高 24576,关 = 0,能关的只有 flash 两只)、3.x 发 thinkingLevel;没选档位时缺省会想的只带 includeThoughts', () => {
     const provider = new GeminiVendor('key')
     const thinkingOf = (modelId: string, thinking?: 'off' | 'low' | 'medium' | 'high') => provider.encode({ modelId, system: '', tools: [], params: thinking === undefined ? {} : { thinking }, signal: new AbortController().signal, messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }] }).config?.thinkingConfig
-    expect(GEMINI_THINKING_BUDGETS).toEqual({ off: 0, low: 1_024, medium: 8_192, high: 24_576 })
+    expect(GEMINI_THINKING_BUDGETS).toEqual({ low: 1_024, medium: 8_192, high: 24_576 })
     expect(thinkingOf('gemini-2.5-flash', 'off')).toEqual({ thinkingBudget: 0 })
     expect(thinkingOf('gemini-2.5-flash', 'low')).toEqual({ includeThoughts: true, thinkingBudget: 1_024 })
     expect(thinkingOf('gemini-2.5-flash', 'high')).toEqual({ includeThoughts: true, thinkingBudget: 24_576 })
@@ -77,6 +77,10 @@ describe('GeminiVendor 的模型列表', () => {
     const ruled = (id: string) => vendor.thinkingRules.find((rule) => rule.id.test(id))?.thinking
     expect(ruled('gemini-2.5-flash-preview-09')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'medium' })
     expect(ruled('gemini-3-pro-preview')).toEqual({ levels: ['low', 'high'], default: 'high' })
+    expect(ruled('gemini-3.6-flash')).toEqual({ levels: ['minimal', 'low', 'medium', 'high'], default: 'high' })
+    expect(ruled('gemini-3.8-flash')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
+    expect(ruled('gemini-4-neon')).toEqual({ levels: ['low', 'medium', 'high', 'xhigh'], default: 'high' })
+    expect(ruled('gemini-4-carbon')).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
     expect(ruled('gemini-9-ultra')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
     expect(ruled('learnlm-9')).toBeUndefined()
   })

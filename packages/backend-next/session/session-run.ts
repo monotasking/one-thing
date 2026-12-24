@@ -1,3 +1,4 @@
+import type { Ref } from '@onething/contract/shapes'
 import type { RunEnd, RunOutcome, SessionOrigin, Usage } from '@onething/contract/session-records'
 import type { ModelMessage, RequestAttribution, TurnSetup, RequestParams, SessionTask, Settle, Stage, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
@@ -11,7 +12,6 @@ import type { BlobStore } from '@onething/backend-next/storage'
 import { outsideToolCall, type Toolkit } from '@onething/backend-next/toolkit'
 import type { FoldedSession } from '@onething/contract/session-fold'
 import { resolveIoOf } from './session-attachment-resolve.js'
-import { attachmentInputsOf } from './session-attachments.js'
 import type { ThinkingOf } from './session-task.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import { ModelView } from './session-model-view.js'
@@ -49,7 +49,7 @@ export interface RunOptions {
   readonly permissions: PermissionDesk
   readonly executors: ExecutorRegistry
   readonly fold: () => FoldedSession
-  readonly blobs: RunBlobReader
+  readonly blobs: RunBlobs
   readonly log: Logger
   readonly clock: Clock
   readonly origin: SessionOrigin
@@ -61,9 +61,9 @@ export interface RunOptions {
   readonly release: (end: () => Promise<void>, result: RunResult, read: RunRead) => Promise<boolean>
 }
 
-/** `Run` 对 blob 只读；一次性 run 用内存表实现它，不落盘。 */
-export interface RunBlobReader {
+export interface RunBlobs {
   get(hash: string): Promise<Buffer>
+  put(bytes: Uint8Array, mime: string): Promise<Ref>
 }
 
 export interface RunRead {
@@ -183,7 +183,7 @@ export class Run {
     const tools = (): readonly string[] => toolkit.withLoaded(task.settings.tools, fold().meta.loadedTools ?? []).tools
     const view = new ModelView({
       stages, recorder, fold, setup, task, context,
-      io: resolveIoOf(task, blobs, attachmentInputsOf(models.info(task.identity.spaceId, providerId, modelId)), texts),
+      io: resolveIoOf(task, blobs, models.info(task.identity.spaceId, providerId, modelId), texts),
     })
     return {
       setup,
@@ -208,6 +208,7 @@ export class Run {
           {
             sessionId: setup.sessionId, spaceId: task.identity.spaceId, runId: this.id, branchId: setup.branchId, origin, detachable: this.options.detachable === true, workdir: task.settings.workdir, fileWrites: task.identity.kind !== 'project', tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
             loadTools: async (names) => { await recorder.append({ type: 'tools/loaded', data: { names, by: 'model' } }) },
+            keepBlob: (bytes, mime) => blobs.put(bytes, mime),
             exit,
             handles,
           },

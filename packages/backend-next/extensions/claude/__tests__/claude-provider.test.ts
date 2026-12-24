@@ -17,11 +17,11 @@ describe('ClaudeProvider', () => {
       return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { status: 200 })
     })
     expect(provider.models().map((m) => m.id)).toEqual(['claude-fable-5-1', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'])
-    expect(provider.model('claude-sonnet-5-5')).toEqual({ id: 'claude-sonnet-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 2, output: 10 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'high' }, inputs: { image: true, document: true } })
-    expect(provider.model('claude-fable-5-1')?.thinking).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
+    expect(provider.model('claude-sonnet-5-5')).toEqual({ id: 'claude-sonnet-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }, thinking: { levels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], default: 'high' }, inputs: { image: true, document: true } })
+    expect(provider.model('claude-fable-5-1')?.thinking).toEqual({ levels: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'high' })
     expect(provider.tokenizer('claude-opus-5-5')).toBeNull()
     const result = await provider.streamTurn({ modelId: 'claude-sonnet-5-5', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: { thinking: 'medium' }, signal: new AbortController().signal }, { partStart: () => {}, chunk: () => {}, partEnd: () => {} })
-    expect(result).toEqual({ finish: 'stop', usage: { inputTokens: 100, outputTokens: 5, cachedInputTokens: 60 }, toolCalls: [] })
+    expect(result).toEqual({ finish: 'stop', usage: { inputTokens: 160, outputTokens: 5, cachedInputTokens: 60 }, toolCalls: [] })
     expect(seen[0].url).toBe('https://api.anthropic.com/v1/messages')
     expect([seen[0].headers.get('x-api-key'), seen[0].headers.get('anthropic-version')]).toEqual(['key', '2023-06-01'])
     expect(seen[0].body).toMatchObject({ model: 'claude-sonnet-5-5', max_tokens: 128_000, thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'medium' } })
@@ -30,12 +30,14 @@ describe('ClaudeProvider', () => {
 
 describe('ClaudeProvider 的思考参数', () => {
   const provider = new ClaudeProvider('key')
-  const thinkingOf = (modelId: string, thinking?: 'off' | 'low' | 'medium' | 'high', maxTokens?: number) => {
+  const thinkingOf = (modelId: string, thinking?: 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max', maxTokens?: number) => {
     const body = provider.encode({ modelId, system: '', tools: [], params: { ...(thinking === undefined ? {} : { thinking }), ...(maxTokens === undefined ? {} : { maxTokens }) }, signal: new AbortController().signal, messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }] })
     return { thinking: body.thinking, output_config: body.output_config, max_tokens: body.max_tokens }
   }
 
   it('选了档:adaptive + display summarized + output_config.effort;Sonnet 5.5 选关发 between_tools(它拒 disabled),Haiku 5.5 选关发 disabled;关不掉的 Opus 5.5 要关夹到 low', () => {
+    expect(thinkingOf('claude-sonnet-5-5', 'max')).toMatchObject({ output_config: { effort: 'max' } })
+    expect(thinkingOf('claude-opus-5-5', 'xhigh')).toMatchObject({ output_config: { effort: 'xhigh' } })
     expect(thinkingOf('claude-sonnet-5-5', 'high')).toMatchObject({ thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'high' } })
     expect(thinkingOf('claude-sonnet-5-5', 'off')).toMatchObject({ thinking: { type: 'between_tools' }, output_config: undefined })
     expect(thinkingOf('claude-haiku-5-5', 'off')).toMatchObject({ thinking: { type: 'disabled' }, output_config: undefined })
@@ -58,12 +60,38 @@ describe('ClaudeProvider 的思考参数', () => {
 
   it('型号规则:新型号按家族认档,3.x 老型号与对不上的分开', () => {
     const thinkingOfId = (id: string) => provider.thinkingRules.find((rule) => rule.id.test(id))?.thinking
-    expect(thinkingOfId('claude-fable-5-2')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
-    expect(thinkingOfId('claude-opus-5')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'high' })
-    expect(thinkingOfId('claude-sonnet-4-6')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'off' })
+    expect(thinkingOfId('claude-fable-5-2')).toEqual({ levels: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'high' })
+    expect(thinkingOfId('claude-opus-5')).toEqual({ levels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], default: 'high' })
+    expect(thinkingOfId('claude-sonnet-4-6')).toEqual({ levels: ['off', 'low', 'medium', 'high', 'max'], default: 'off' })
+    expect(thinkingOfId('claude-opus-4-8')).toEqual({ levels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], default: 'off' })
+    for (const id of ['claude-opus-5-5', 'claude-opus-5-6', 'claude-sonnet-5-6']) expect(thinkingOfId(id)).toEqual({ levels: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'medium' })
     expect(thinkingOfId('claude-haiku-4-5-20251001')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'off' })
     expect(thinkingOfId('claude-3-5-haiku-20241022')).toEqual({ levels: ['off'], default: 'off' })
-    expect(thinkingOfId('claude-opus-6')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
+    expect(thinkingOfId('claude-opus-6')).toEqual({ levels: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'high' })
+  })
+})
+
+describe('ClaudeProvider 的提示缓存', () => {
+  const user = { id: 'u', role: 'user' as const, content: [{ kind: 'text' as const, text: 'x' }] }
+  const base = { modelId: 'claude-opus-5-5', system: '你是助手', messages: [user], tools: [], params: {}, signal: new AbortController().signal }
+  const encode = (request: Partial<Parameters<ClaudeProvider['encode']>[0]>) => new ClaudeProvider('key').encode({ ...base, ...request })
+
+  it('会接着聊的请求(带工具,或已经有过回答)开缓存:系统提示末尾一个断点,整个请求末尾一个自动断点', () => {
+    const cached = { cache_control: { type: 'ephemeral' }, system: [{ type: 'text', text: '你是助手', cache_control: { type: 'ephemeral' } }] }
+    expect(encode({ tools: [{ name: 'read', description: '读', inputSchema: { type: 'object' } }] as never })).toMatchObject(cached)
+    expect(encode({ messages: [user, { id: 'a', role: 'assistant', content: [{ kind: 'text', text: '答' }] }, user] })).toMatchObject(cached)
+  })
+
+  it('一次性的请求(起标题、压缩、翻译)不开:写进去的缓存没人再读,只会多付写入价', () => {
+    const body = encode({})
+    expect(body.system).toBe('你是助手')
+    expect(body).not.toHaveProperty('cache_control')
+  })
+
+  it('没有系统提示时只留请求末尾的自动断点', () => {
+    const body = encode({ system: '', tools: [{ name: 'read', description: '读', inputSchema: { type: 'object' } }] as never })
+    expect(body).not.toHaveProperty('system')
+    expect(body.cache_control).toEqual({ type: 'ephemeral' })
   })
 })
 

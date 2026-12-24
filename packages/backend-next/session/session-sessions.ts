@@ -5,13 +5,15 @@ import { messagesOnBranch } from '@onething/contract/session-branch'
 import { ownSettings, ownWorkdir, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
 import type { Inline } from '@onething/contract/shapes'
 import { ContractError } from '@onething/contract/contract-define'
-import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type ExtRecord, type PermissionDecision, type SealedSessionRecord, type SessionChannel, type SessionKind, type SessionOrigin } from '@onething/contract/session-records'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { ModelChoice, ModelMessage, SessionTask, TaskIdentity } from '@onething/contract/stages'
 import type { Spaces } from '@onething/backend-next/space'
 import { parseLedgerText, type Storage } from '@onething/backend-next/storage'
 import { Session, type CompactionInput, type SendInput, type SessionDeps } from './session-commands.js'
-import type { SendResult } from './session-delivery.js'
+import { currentToolCall } from '@onething/backend-next/toolkit'
+import { branchOfRun, hopsInto } from './session-hops.js'
+import type { HeldMessage, SendResult } from './session-delivery.js'
 import { forkDestination, movedTo, recordsBeforeCall, type ForkPoint } from './session-fork.js'
 import { relativeNames, relativeSource } from './session-relatives.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
@@ -76,7 +78,7 @@ export class Sessions implements NoticeBoard {
       fold: async (id) => (await this.require(id)).fold(),
       identity: async (id) => (await this.require(id)).task().identity,
       namesOf: (identity) => deps.handleSources.namesOf(identity),
-      send: async (id, input) => (await this.require(id)).send(input),
+      send: (from, id, input) => this.relay(from, id, input),
       receive: async (id, gift, arrival) => (await this.require(id)).receive(gift, arrival),
       texts: deps.texts,
     }))
@@ -211,6 +213,13 @@ export class Sessions implements NoticeBoard {
 
   async send(id: string, input: SendInput): Promise<SendResult> {
     return (await this.require(id)).send(input)
+  }
+
+  async relay(from: string, id: string, input: SendInput): Promise<SendResult | HeldMessage> {
+    const [sender, target] = await Promise.all([this.require(from), this.require(id)])
+    const call = currentToolCall()
+    const writingBranch = call?.sessionId === from ? branchOfRun(sender.fold(), call.runId) : null
+    return target.relay(input, hopsInto(sender.standing(writingBranch ?? ROOT_BRANCH_ID), target.standing(input.branchId ?? ROOT_BRANCH_ID)))
   }
 
   async textOf(id: string, content: Inline): Promise<string> {

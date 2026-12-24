@@ -275,6 +275,26 @@ describe('folded-view:工具卡(笔 6a)', () => {
     expect(toolResultReference(callsById(failed).get('big')!)?.hash).toBe(ref.hash)
   })
 
+  it('read 读的图片:先是一枚「还没取」的引用,展开取到后抽屉画那张图;edit 的抽屉是照参数画的 diff', () => {
+    const ref = { hash: 'd'.repeat(64), bytes: 90_000, mime: 'image/png' }
+    const session = build(
+      call(5, 'img', 'read', { path: 'shot.png' }),
+      result(6, 'img', { result: { text: '图片 shot.png(image/png,2×2,88KB)', media: [{ name: 'shot.png', ref }] }, ok: true, decision: 'allow' }),
+      call(7, 'ed', 'edit', { path: 'src/a.ts', edits: [{ oldText: 'a\nb\nc', newText: 'a\nB\nB2\nc' }] }),
+      result(8, 'ed', { result: { text: '已改 src/a.ts(1 处):现在的第 1–4 行' }, ok: true, decision: 'allow' }),
+      ended(9),
+    )
+    const before = callsById(foldedView(session))
+    expect(toolResultReference(before.get('img')!)).toEqual({ toolCallId: 'img', slot: 'result', bytes: 90_000, hash: ref.hash })
+    const after = callsById(foldedView(session, [], { blobs: new Map([[ref.hash, { base64: 'QUJD', mime: 'image/png' }]]) }))
+    expect(readPresenter.detail(after.get('img')!)).toEqual([{ kind: 'image', ref: { kind: 'url', url: 'data:image/png;base64,QUJD' }, alt: 'shot.png' }])
+    expect(editPresenter.row(before.get('ed')!)).toMatchObject({ name: 'a.ts', outcome: { key: 'chat.tool.diffStat', vars: { add: 2, del: 1 } } })
+    expect(editPresenter.detail(before.get('ed')!)).toEqual([{
+      kind: 'diff', file: 'src/a.ts', source: ' a\n-b\n+B\n+B2\n c', stat: { add: 2, del: 1 },
+      hunks: [{ lines: [{ kind: 'ctx', text: 'a' }, { kind: 'del', text: 'b' }, { kind: 'add', text: 'B' }, { kind: 'add', text: 'B2' }, { kind: 'ctx', text: 'c' }] }],
+    }])
+  })
+
   it('结果截过(fullBytes):引用带前 200 字的开头与全文字节数;全文到手是全文,完整输出已清掉(cleared)是截过的那份加一句「完整输出只在对话进行中保留」', () => {
     const cut = 'x'.repeat(300)
     const session = build(call(5, 'cut', 'mcp_query', { q: 1 }), result(6, 'cut', { result: { text: cut, fullBytes: 90_000 }, ok: true, decision: 'allow' }), ended(7))

@@ -64,14 +64,17 @@ describe('思考档一层一层拼', () => {
   it('会不会想、有哪几档、能不能关、缺省档各自往下找:上一层没说的听下一层;能不能关谁都没说就是不能关;缺省档谁都没说取中档(没有中档取最高)', () => {
     expect(resolvedThinking([{ thinks: true, graded: ['low', 'medium', 'high'] }, undefined, { thinks: true, graded: ['high'], switchable: true, default: 'off' }])).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'off' })
     expect(resolvedThinking([{ thinks: true }, { thinks: true, graded: ['low', 'high'] }])).toEqual({ levels: ['low', 'high'], default: 'high' })
+    expect(resolvedThinking([{ thinks: true, graded: ['minimal', 'low', 'high', 'xhigh', 'max'], switchable: true }])).toEqual({ levels: ['off', 'minimal', 'low', 'high', 'xhigh', 'max'], default: 'high' })
+    expect(resolvedThinking([{ thinks: true, graded: ['low', 'medium', 'high'], switchable: true }, { thinks: true, switchable: true, default: 'on' }])).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'high' })
+    expect(resolvedThinking([{ thinks: true, switchable: true }])).toEqual({ levels: ['off', 'on'], default: 'on' })
     expect(resolvedThinking([{ thinks: true, graded: ['low', 'medium', 'high'] }])).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
-    expect(resolvedThinking([{ thinks: true }])).toEqual({ levels: ['high'], default: 'high' })
-    expect(resolvedThinking([{ thinks: true, switchable: false }, { thinks: true, switchable: true }])).toEqual({ levels: ['high'], default: 'high' })
+    expect(resolvedThinking([{ thinks: true }])).toEqual({ levels: ['on'], default: 'on' })
+    expect(resolvedThinking([{ thinks: true, switchable: false }, { thinks: true, switchable: true }])).toEqual({ levels: ['on'], default: 'on' })
   })
 
   it('上层说不想就不想;上层说会想时,下层「不思考」的表不算数(它的「能关」也不算)', () => {
     expect(resolvedThinking([{ thinks: false }, { thinks: true, graded: ['low'] }])).toEqual({ levels: ['off'], default: 'off' })
-    expect(resolvedThinking([{ thinks: true }, { thinks: false }])).toEqual({ levels: ['high'], default: 'high' })
+    expect(resolvedThinking([{ thinks: true }, { thinks: false }])).toEqual({ levels: ['on'], default: 'on' })
     expect(resolvedThinking([undefined, undefined])).toEqual({ levels: ['off'], default: 'off' })
   })
 })

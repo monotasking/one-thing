@@ -301,6 +301,11 @@ async function main() {
     check(onThread.thread.title === '线程 · 丙', `右架子的标签只写线程标题(${onThread.thread.title})`)
     check(titled(onThread, '项目 · 己') && (await mainChatSame(page)), '主聊天还在中间,DOM 节点没换')
     check(onThread.refCurrent.join() === `thread-ref-open-${threadC}`, `消息底下那一行标着正开着(${onThread.refCurrent.join()})`)
+    const openFaces = await page.evaluate((id) => {
+      const face = (selector) => getComputedStyle([...document.querySelectorAll(selector)].find((el) => !el.closest('[inert]'))).backgroundColor
+      return { row: face(`[data-testid="thread-ref-open-${id}"]`), toggle: face('[data-testid="topbar"] [data-shelf-toggle="right"][aria-pressed="true"]') }
+    }, threadC)
+    check(Object.values(openFaces).every((color) => color === 'rgba(0, 0, 0, 0)'), `打开着不垫悬停底色:线程那一行与顶带的右架子钮(${JSON.stringify(openFaces)})`)
     await page.keyboard.type('用 8080')
     await page.keyboard.press('Enter')
     await waitFor('丙自己的流里多了那句话', async () => (await readProject(page))?.thread?.messages.some((m) => m.role === 'user' && m.text.includes('用 8080')), 10_000, 30)

@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { costUsageTotalsSchema, type CostUsage, type CostUsageGrouping } from '@onething/contract/cost'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import type { ExtensionApi } from '@onething/backend-next/extension'
-import { COST_REQUEST_RECORD, type CostRequest } from './cost-request.js'
-import { addRequest, localDayOf, usageOf, usageRangeOf, type CostUsageDays } from './cost-usage-days.js'
+import { COST_REPRICED_RECORD, COST_REQUEST_RECORD, type CostRepriced, type CostRequest } from './cost-request.js'
+import { addRepriced, addRequest, localDayOf, usageOf, usageRangeOf, type CostUsageDays } from './cost-usage-days.js'
 
 export const COST_USAGE_FILE = 'usage.json'
 
@@ -67,6 +67,10 @@ export class CostUsageBook {
     return usageOf(this.days, usageRangeOf(input, localDayOf(this.api.clock.now())), input.by, input.spaceId)
   }
 
+  countedSessions(): readonly string[] {
+    return Object.keys(this.throughSessions)
+  }
+
   async close(): Promise<void> {
     this.closed = true
     await this.queue
@@ -91,7 +95,7 @@ export class CostUsageBook {
   private async follow(sessionId: string, record: SealedSessionRecord): Promise<void> {
     const cursor = this.throughSessions[sessionId] ?? 0
     if (record.seq <= cursor) return
-    if (record.type !== COST_REQUEST_RECORD && record.seq === cursor + 1) {
+    if (record.type !== COST_REQUEST_RECORD && record.type !== COST_REPRICED_RECORD && record.seq === cursor + 1) {
       this.throughSessions[sessionId] = record.seq
       this.cursorsUnsaved = true
       return
@@ -113,6 +117,7 @@ export class CostUsageBook {
     const spaceId = this.api.sessions.spaceOf(sessionId)
     for (const record of records) {
       if (record.type === COST_REQUEST_RECORD) addRequest(this.days, localDayOf(record.time), spaceId, record.data as CostRequest)
+      if (record.type === COST_REPRICED_RECORD) for (const line of (record.data as CostRepriced).lines) addRepriced(this.days, localDayOf(line.time), spaceId, line)
     }
     this.throughSessions[sessionId] = last.seq
     return true

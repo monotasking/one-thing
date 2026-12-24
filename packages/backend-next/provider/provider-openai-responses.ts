@@ -91,6 +91,7 @@ export abstract class OpenAIResponsesProvider extends Provider {
   }
 
   protected override thinkingBody(level: ThinkingLevel, modelId: string): Record<string, unknown> {
+    if (level === 'on') return this.thinkingShownBody()
     if (level !== 'off') return { reasoning: { effort: level, summary: 'auto' } }
     const model = this.model(modelId)
     return model !== null && model.thinking.levels.includes('off') ? { reasoning: { effort: 'none' } } : {}
@@ -146,6 +147,8 @@ export abstract class OpenAIResponsesProvider extends Provider {
     }
     const cached = raw?.input_tokens_details?.cached_tokens
     if (cached !== undefined) usage.cachedInputTokens = cached
+    const written = raw?.input_tokens_details?.cache_write_tokens
+    if (written !== undefined) usage.cacheWriteInputTokens = written
     const reasoning = raw?.output_tokens_details?.reasoning_tokens
     if (reasoning !== undefined) usage.reasoningTokens = reasoning
     return usage
@@ -254,8 +257,12 @@ function userInput(part: ModelContentPart): unknown[] {
 function assistantItem(part: ModelContentPart): unknown {
   if (part.kind === 'reasoning') return part.encryptedContent === undefined ? null : { type: 'reasoning', summary: [], encrypted_content: part.encryptedContent }
   if (part.kind === 'tool_use') return { type: 'function_call', call_id: part.id, name: part.name, arguments: JSON.stringify(part.input ?? {}) }
-  if (part.kind === 'tool_result') return { type: 'function_call_output', call_id: part.toolUseId, output: part.content }
+  if (part.kind === 'tool_result') return { type: 'function_call_output', call_id: part.toolUseId, output: toolOutput(part) }
   return null
+}
+
+function toolOutput(part: Extract<ModelContentPart, { readonly kind: 'tool_result' }>): string | unknown[] {
+  return part.media === undefined ? part.content : [{ type: 'input_text', text: part.content }, ...part.media.flatMap(userInput)]
 }
 
 function dataUrl(mime: string, base64: string): string {

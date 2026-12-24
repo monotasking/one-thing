@@ -10,6 +10,8 @@ import { settingsContract } from '@onething/contract/settings'
 import { defineExtension } from '@onething/backend-next/extension'
 import type { LogFields, Logger } from '@onething/backend-next/logging'
 import { AnthropicMessagesProvider, OpenAIChatProvider, type ModelInfo } from '@onething/backend-next/provider'
+import type { ProviderRegistry } from '../provider-call-registry.js'
+import { ModelThinking } from '../provider-call-thinking.js'
 import { buildWorld, type World } from '../../session/__tests__/session-world.js'
 
 let world: World | null = null
@@ -104,6 +106,25 @@ describe('models.setThinking', () => {
       api.commands.setThinking({ providerId: 'fake', modelId: 'fake-1', level: 'off' }),
     ])
     expect(w.settings.get('models', 'default')).toEqual({ thinking: { fake: { 'fake-counted': 'low', 'fake-1': 'off' } } })
+  })
+})
+
+describe('表里的档这个模型没有', () => {
+  it('厂商换了档名之后旧值照用:取最近的那一档,同样近取强的;只有开关的模型把强度当开;只有一档的模型不带档', async () => {
+    const levelOf = async (levels: ModelInfo['thinking']['levels'], stored: string): Promise<unknown> => {
+      const table = new ModelThinking({
+        settings: { get: () => ({ thinking: { vendor: { m: stored } } }), patch: async () => undefined },
+        providers: { info: () => WIRE_MODEL('m', levels, levels[0]) } as unknown as ProviderRegistry,
+        log: recordingLogger([]),
+      })
+      return table.levelFor('default', 'vendor', 'm')
+    }
+    expect(await levelOf(['off', 'low', 'high', 'max'], 'medium')).toBe('high')
+    expect(await levelOf(['off', 'on'], 'high')).toBe('on')
+    expect(await levelOf(['off', 'on'], 'off')).toBe('off')
+    expect(await levelOf(['off', 'low', 'medium', 'xhigh'], 'max')).toBe('xhigh')
+    expect(await levelOf(['on'], 'high')).toBeNull()
+    expect(await levelOf(['off', 'low', 'high'], 'ultra')).toBeNull()
   })
 })
 

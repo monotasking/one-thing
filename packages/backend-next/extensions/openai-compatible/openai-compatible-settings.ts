@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { compatibleThinkingWireSchema, type CompatibleThinkingWire } from '@onething/contract/openai-compatible'
+import { thinkingLevelSchema } from '@onething/contract/models'
 import type { ModelThinking } from '@onething/contract/stages'
 import { NO_THINKING, type ModelInfo } from '@onething/backend-next/extension'
 
@@ -7,7 +8,6 @@ export const OPENAI_COMPATIBLE_SETTINGS_VERSION = 1
 
 export const ENDPOINT_ID_PATTERN = /^[a-z][a-z0-9-]*$/
 
-const thinkingLevelSchema = z.enum(['off', 'low', 'medium', 'high'])
 
 const modelEntrySchema = z.object({
   id: z.string(),
@@ -76,7 +76,7 @@ export interface EndpointPlan {
 const FREE: ModelInfo['pricePerMillionTokens'] = { input: 0, output: 0 }
 const TEXT_ONLY: ModelInfo['inputs'] = { image: false, document: false }
 
-const SWITCH: ModelThinking = { levels: ['off', 'high'], default: 'high' }
+const SWITCH: ModelThinking = { levels: ['off', 'on'], default: 'on' }
 
 export const WIRE_THINKING: Readonly<Record<CompatibleThinkingWire, ModelThinking | null>> = {
   none: null,

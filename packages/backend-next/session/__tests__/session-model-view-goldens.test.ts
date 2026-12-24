@@ -43,7 +43,7 @@ describe('系统提示金样(环境的段 + 常驻工具面 → 模型看到的�
     const usage = golden.attribution.system[1].text
     expect(usage.startsWith('<tool-usage>\n[bash]\n')).toBe(true)
     expect(usage.endsWith('\n</tool-usage>')).toBe(true)
-    expect([...usage.matchAll(/^\[(\w+)\]$/gm)].map((m) => m[1])).toEqual(['bash', 'read', 'write'])
+    expect([...usage.matchAll(/^\[(\w+)\]$/gm)].map((m) => m[1])).toEqual(['bash', 'edit', 'read', 'write'])
     expect(golden.system).toBe(golden.attribution.system.map((s) => s.text).join('\n\n'))
   })
 })

@@ -97,7 +97,7 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
       ['deepseek-flash', 1_048_576, []],
       ['deepseek-v9', 128_000, ['contextWindow', 'maxOutputTokens', 'price']],
     ])
-    expect(listed.models.find((model) => model.id === 'deepseek-v9')?.thinking).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'medium', configured: null })
+    expect(listed.models.find((model) => model.id === 'deepseek-v9')?.thinking).toEqual({ levels: ['off', 'low', 'high', 'max'], default: 'high', configured: null })
 
     const session = await w.sessions.create({ settings: { model: { providerId: 'deepseek', modelId: 'deepseek-v9' } } })
     await session.send({ text: '新模型你好' })
@@ -160,7 +160,7 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
     const models = client.of(modelsContract)
     const card = async (id: string) => (await models.queries.list({ providerId: 'deepseek' })).models.find((model) => model.id === id)
     await until('没钥匙时资料表里的 deepseek-v4-pro 也用上 models.dev 的上下文', async () => ((await card('deepseek-v4-pro'))?.contextWindow === 160_000 ? true : undefined))
-    expect(await card('deepseek-v4-pro')).toMatchObject({ contextWindow: 160_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 0.5, output: 2 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' } })
+    expect(await card('deepseek-v4-pro')).toMatchObject({ contextWindow: 160_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 0.5, output: 2 }, thinking: { levels: ['off', 'low', 'high', 'max'], default: 'high' } })
     expect(vendor.seen.filter((one) => one.url === '/models-dev/api.json')).toHaveLength(1)
 
     await client.of(providerOptionsContract).commands.setBaseUrl({ providerId: 'deepseek', baseUrl: vendor.baseUrl })
@@ -169,7 +169,7 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
     expect(await card('deepseek-v9')).toEqual({
       providerId: 'deepseek', id: 'deepseek-v9', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0.15, output: 0.6 },
       tokenizer: expect.any(String), inputs: { image: true, document: false }, source: 'builtin', estimated: [],
-      thinking: { levels: ['off', 'low', 'high'], default: 'high', configured: null },
+      thinking: { levels: ['off', 'low', 'high', 'max'], default: 'high', configured: null },
     })
     const saved = await w.storage.extensionSpace('model-list', ['derived']).readJson<{ providers: Record<string, unknown> }>('derived', MODELS_DEV_FILE)
     expect(Object.keys(saved?.providers ?? {})).toEqual(['deepseek'])

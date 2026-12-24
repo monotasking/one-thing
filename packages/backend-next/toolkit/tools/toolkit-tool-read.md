@@ -1,6 +1,6 @@
 # description
 
-读一个文本文件,按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。path 也可以写 #号:#0 是你的对话,#1 这些是工具结果里给的号。
+读一个文本文件、图片或 PDF。文本按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。path 也可以写 #号:#0 是你的对话,#1 这些是工具结果里给的号。
 
 # usage
 
@@ -8,7 +8,8 @@ path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝�
 按行分页:offset 从 1 数,limit 缺省 {{defaultLimit}} 行;一页另有 {{pageKb}}KB 上限,先到哪个停在哪。
 每行前面是行号加一个 tab,不是文件内容。
 末尾一行说到没到文件末尾,没到就写着下一页的 offset。
-超过 {{maxLineChars}} 字符的行截断并注明总长;目录答「用 bash 的 ls」,二进制文件只答大小。
+超过 {{maxLineChars}} 字符的行截断并注明总长;目录答「用 bash 的 ls」,其他二进制文件只答大小。
+图片(PNG、JPEG、GIF、WebP)和 PDF 整份给你看,offset 和 limit 不管它们;当前模型看不了时只有一句说明。
 读 #号:#0 按条(用户一句话,或你的一步),#1 这些按行;不写 offset 从上次读到的地方接着读,写 offset 只看不动位置,负数是最后几条。文件真叫 #1 就写 ./#1。
 
 # param path
@@ -29,7 +30,31 @@ path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝�
 
 # result binary
 
-{{path}} 是二进制文件({{bytes}} 字节),read 只读文本
+{{path}} 是二进制文件({{bytes}} 字节),read 只读文本、图片(PNG、JPEG、GIF、WebP)和 PDF
+
+# result image
+
+图片 {{path}}({{mime}},{{width}}×{{height}},{{size}})
+
+# result image-too-large
+
+{{path}} 太大了({{size}}{{sides}}),图片最多 {{limit}}、单边 {{side}} 像素;先用 bash 缩小另存一份再读(macOS:sips -Z 2000 原图 --out 新图)
+
+# result image-broken
+
+{{path}} 不是完整的图片,没有给你看
+
+# result pdf
+
+PDF {{path}}({{pages}} 页,{{size}})
+
+# result pdf-too-large
+
+{{path}} 太大了({{size}}{{length}}),PDF 最多 {{limit}}、{{pages}} 页;先用 bash 拆成几份再读,或者抽出文字
+
+# result pdf-unreadable
+
+{{path}} 没有给你看:这份 PDF 不完整,或者加了密码
 
 # result removed
 

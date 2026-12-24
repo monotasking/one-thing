@@ -153,4 +153,52 @@ describe('skills 扩展', () => {
       ['delta', delta],
     ])
   }, 30_000)
+
+  it('关掉的用户级 skill 哪个会话都不列,点了名的也不列;项目层同名的照常列;已经开着的会话下一轮提醒一次 removed,开回来又列', async () => {
+    const user = path.join(home, '.agents', 'skills')
+    const alpha = await writeSkill(user, 'alpha', 'name: alpha\ndescription: A.')
+    await writeSkill(user, 'beta', 'name: beta\ndescription: B.')
+    await writeSkill(user, 'gamma', 'name: gamma\ndescription: G.')
+    const projectBeta = await writeSkill(path.join(world.workdir, '.agents', 'skills'), 'beta', 'name: beta\ndescription: Project beta.')
+    await skillsApi().commands.refresh({ workdir: world.workdir })
+    const open = await world.sessions.create({ workdir: world.workdir })
+    const picked = await world.sessions.create({ workdir: world.workdir, settings: { skills: ['alpha', 'gamma'] } })
+    const listed = (session: typeof open): string[] => [...session.task().memory.system.map((segment) => segment.text).join('\n').matchAll(/<name>(\w+)<\/name>/g)].map((match) => match[1])
+    await open.send({ text: '一' })
+    await open.idle()
+    expect(listed(open)).toEqual(['alpha', 'gamma', 'beta'])
+
+    const listing = await skillsApi().commands.setEnabled({ names: ['alpha', 'beta'], enabled: false })
+    expect(listing.skills.map((skill) => [skill.name, skill.disabled])).toEqual([['alpha', true], ['beta', true], ['gamma', false]])
+    expect(world.settings.get('skills')).toEqual({ disabled: ['alpha', 'beta'] })
+    expect((await skillsApi().queries.list({ workdir: world.workdir })).skills.map((skill) => [skill.scope, skill.name, skill.disabled])).toEqual([
+      ['user', 'alpha', true], ['user', 'beta', true], ['user', 'gamma', false], ['project', 'beta', false],
+    ])
+    expect(listed(open)).toEqual(['gamma', 'beta'])
+    expect(listed(picked)).toEqual(['gamma'])
+    expect(open.task().memory.system.map((segment) => segment.text).join('\n')).toContain(projectBeta)
+
+    await open.send({ text: '二' })
+    await open.idle()
+    const reminders = world.fake.requests.at(-1)!.messages.filter((message) => message.role === 'system').map((message) => (message.content[0] as { text: string }).text)
+    expect(reminders).toEqual([`<system-reminder>\nskills: removed alpha ${alpha}\n</system-reminder>`])
+
+    await skillsApi().commands.setEnabled({ names: ['alpha', 'beta'], enabled: true })
+    expect(listed(open)).toEqual(['alpha', 'gamma', 'beta'])
+  }, 30_000)
+
+  it('同时来的几次开关一次都不丢;关一个没有的名字拒掉、什么都不改;关着的那只文件没了也开得回来', async () => {
+    const user = path.join(home, '.agents', 'skills')
+    const names = ['alpha', 'beta', 'delta', 'gamma']
+    for (const name of names) await writeSkill(user, name, `name: ${name}\ndescription: ${name}.`)
+    await skillsApi().commands.refresh({})
+    await Promise.all(names.map((name) => skillsApi().commands.setEnabled({ names: [name], enabled: false })))
+    expect(world.settings.get('skills')).toEqual({ disabled: names })
+    await expect(skillsApi().commands.setEnabled({ names: ['nope'], enabled: false })).rejects.toMatchObject({ code: 'SKILL_NOT_FOUND' })
+    expect(world.settings.get('skills')).toEqual({ disabled: names })
+    await fs.rm(path.join(user, 'alpha'), { recursive: true })
+    await skillsApi().commands.refresh({})
+    await skillsApi().commands.setEnabled({ names: ['alpha'], enabled: true })
+    expect(world.settings.get('skills')).toEqual({ disabled: ['beta', 'delta', 'gamma'] })
+  }, 30_000)
 })

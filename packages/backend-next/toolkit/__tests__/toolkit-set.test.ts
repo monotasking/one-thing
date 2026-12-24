@@ -64,8 +64,8 @@ describe('工具集合', () => {
     expect(() => kit.register(new StubTool('web-kit'), 'ext:y', null)).not.toThrow()
   })
 
-  it('核心登记了 local = 核心四只工具;线程用的 exit 也是核心登记的常驻工具,但不在 local 里、不进缺省面;经 resolve 展开按 id 排序;展开只经 Toolkit.resolve,入口不交 resolveSelection', () => {
-    expect(toolkit().resolve(['local'])).toEqual({ tools: ['bash', 'read', 'stop', 'write'], unknown: [] })
+  it('核心登记了 local = 核心五只工具;线程用的 exit 也是核心登记的常驻工具,但不在 local 里、不进缺省面;经 resolve 展开按 id 排序;展开只经 Toolkit.resolve,入口不交 resolveSelection', () => {
+    expect(toolkit().resolve(['local'])).toEqual({ tools: ['bash', 'edit', 'read', 'stop', 'write'], unknown: [] })
     expect(toolkit().resolve(['exit'])).toEqual({ tools: ['exit'], unknown: [] })
     expect(toolkit().tierOf('exit')).toBe('resident')
     expect(toolkit().residentIds()).not.toContain('exit')
@@ -76,10 +76,10 @@ describe('工具集合', () => {
     const kit = toolkit()
     kit.register(new StubTool('zeta'), 'ext:x', null)
     kit.register(new StubTool('alpha', 'on-demand'), 'ext:x', null)
-    expect(kit.residentIds()).toEqual(['bash', 'read', 'stop', 'tools_load', 'write', 'zeta'])
-    expect(kit.surface().map((spec) => spec.name)).toEqual(['alpha', 'bash', 'exit', 'read', 'stop', 'tools_load', 'write', 'zeta'])
+    expect(kit.residentIds()).toEqual(['bash', 'edit', 'read', 'stop', 'tools_load', 'write', 'zeta'])
+    expect(kit.surface().map((spec) => spec.name)).toEqual(['alpha', 'bash', 'edit', 'exit', 'read', 'stop', 'tools_load', 'write', 'zeta'])
     expect(kit.surface(['zeta', 'write', 'alpha']).map((spec) => `${spec.origin}:${spec.name}`)).toEqual(['ext:x:alpha', 'core:write', 'ext:x:zeta'])
-    expect(kit.surface(kit.residentIds()).map((spec) => spec.name)).toEqual(['bash', 'read', 'stop', 'tools_load', 'write', 'zeta'])
+    expect(kit.surface(kit.residentIds()).map((spec) => spec.name)).toEqual(['bash', 'edit', 'read', 'stop', 'tools_load', 'write', 'zeta'])
   })
 
   it('tools_load 是核心登记的常驻工具、不在 local 里,要挑才进面:withLoaded 只在挑选里有 tools_load 且登记表里有按需工具时留着它,并把加载的名字展开成其中的按需工具并进来(常驻成员不带);没挑就原样不加;登记表里没有按需工具时连挑了的 tools_load 也去掉;登记表里没了的照样进 unknown', () => {
@@ -87,7 +87,7 @@ describe('工具集合', () => {
     expect(kit.surface(['tools_load']).map((spec) => `${spec.origin}:${spec.name}`)).toEqual(['core:tools_load'])
     expect(kit.resolve(['local']).tools).not.toContain('tools_load')
     expect(kit.resolve(['tools_load', 'read'])).toEqual({ tools: ['read', 'tools_load'], unknown: [] })
-    expect(kit.residentIds()).toEqual(['bash', 'read', 'stop', 'tools_load', 'write'])
+    expect(kit.residentIds()).toEqual(['bash', 'edit', 'read', 'stop', 'tools_load', 'write'])
     expect(kit.withLoaded(['read', 'tools_load'], [])).toEqual({ tools: ['read'], unknown: [] })
     const unregister = kit.register(new StubTool('probe_a', 'on-demand'), 'ext:probe-tools', null)
     kit.registerSet({ id: 'probe', members: ['probe_a', 'read'] }, 'ext:probe-tools')
@@ -113,7 +113,7 @@ describe('工具集合', () => {
     const loaded: (readonly string[])[] = []
     const ctx: ToolContext = {
       sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir: null, outputs: outputs.ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')) }, clip: (text: string) => Promise.resolve(text), signal: new AbortController().signal, log: noopLogger, clock: systemClock, sys: { open: () => Promise.reject(new Error('tools_load 不开文件')), fetch: () => Promise.reject(new Error('tools_load 不连网')), start: () => Promise.reject(new Error('tools_load 不起进程')), ask: () => Promise.reject(new Error('tools_load 不问人')) },
-      output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: (key, values) => toolResultText(load, texts, key, values), loadTools: async (names) => { loaded.push(names) }, fileOf: () => Promise.reject(new Error('tools_load 不交文件')), exit: () => Promise.reject(new Error('不收场')),
+      output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: (key, values) => toolResultText(load, texts, key, values), loadTools: async (names) => { loaded.push(names) }, fileOf: () => Promise.reject(new Error('tools_load 不交文件')), keepMedia: () => Promise.reject(new Error('这里不存图')), exit: () => Promise.reject(new Error('不收场')),
     }
     expect(await load.run({ names: ['probe', 'probe_a'] }, ctx)).toEqual({ text: '已加载:probe, probe_a;下一次请求起可用' })
     expect(loaded).toEqual([['probe', 'probe_a']])

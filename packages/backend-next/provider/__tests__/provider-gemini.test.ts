@@ -251,6 +251,19 @@ describe('GeminiProvider 的编码', () => {
     expect(contentsOf([{ kind: 'reasoning', text: '一', thoughtSignature: 'sig-a' }, { kind: 'reasoning', text: '二', thoughtSignature: 'sig-b' }, { kind: 'text', text: '答' }])).toEqual([{ role: 'model', parts: [{ text: '一', thought: true, thoughtSignature: 'sig-a' }, { text: '答', thoughtSignature: 'sig-b' }] }])
   })
 
+  it('工具结果里的图片与 PDF:Gemini 3 放进 functionResponse.parts,更早的模型放在同一条 user 的 functionResponse 之后;Gemini 不收的 GIF 换成一句说明', () => {
+    const messages: ModelMessage[] = [{ id: 'a', role: 'assistant', content: [
+      { kind: 'tool_use', id: 'c1', name: 'read', input: {} }, { kind: 'tool_use', id: 'c2', name: 'read', input: {} },
+      { kind: 'tool_result', toolUseId: 'c1', content: 'A', isError: false, media: [{ kind: 'image', mime: 'image/png', name: 'a.png', data: 'QUJD' }, { kind: 'document', mime: 'application/pdf', name: 'b.pdf', data: 'UERG' }] },
+      { kind: 'tool_result', toolUseId: 'c2', content: 'B', isError: false, media: [{ kind: 'image', mime: 'image/gif', name: 'b.gif', data: 'QUJD' }] },
+    ] }]
+    const inline = [{ inlineData: { mimeType: 'image/png', data: 'QUJD' } }, { inlineData: { mimeType: 'application/pdf', data: 'UERG' } }]
+    const resultsFor = (modelId: string): unknown => (provider.encode(request({ modelId, messages })).contents as unknown[]).at(-1)
+    const refused = { functionResponse: { id: 'c2', name: 'read', response: { output: 'B\n[图片 b.gif 没有给你看:Gemini 不收 image/gif,转成 PNG 再读]' } } }
+    expect(resultsFor('gemini-3-flash-preview')).toEqual({ role: 'user', parts: [{ functionResponse: { id: 'c1', name: 'read', response: { output: 'A' }, parts: inline } }, refused] })
+    expect(resultsFor('gemini-2.5-flash')).toEqual({ role: 'user', parts: [{ functionResponse: { id: 'c1', name: 'read', response: { output: 'A' } } }, refused, ...inline] })
+  })
+
   it('tool_result 找不到对应的 tool_use 时 name 用 toolUseId;tool_use 的 input 不是对象时 args 发空对象', () => {
     const contents = provider.encode(request({ messages: [{ id: 'a', role: 'assistant', content: [
       { kind: 'tool_use', id: 'c1', name: 'read', input: null },
@@ -284,8 +297,8 @@ describe('GeminiProvider 的思考档位', () => {
   const provider = new TestProvider({ apiKey: 'k' })
   const thinkingOf = (modelId: string, thinking?: 'off' | 'low' | 'medium' | 'high') => provider.encode(request({ modelId, params: thinking === undefined ? {} : { thinking } })).config?.thinkingConfig
 
-  it('映射表:档位名按字面,低 LOW、中 MEDIUM、高 HIGH', () => {
-    expect(GEMINI_THINKING_LEVELS).toEqual({ low: 'LOW', medium: 'MEDIUM', high: 'HIGH' })
+  it('映射表:档名大写就是线上的值,minimal 到 xhigh', () => {
+    expect(GEMINI_THINKING_LEVELS).toEqual({ minimal: 'MINIMAL', low: 'LOW', medium: 'MEDIUM', high: 'HIGH', xhigh: 'XHIGH' })
   })
 
   it('协议的标准写法发 thinkingLevel:低 / 中 / 高各一档且带 includeThoughts;常开的模型要 off 夹到最低档 LOW', () => {

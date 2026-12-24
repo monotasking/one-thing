@@ -1,4 +1,4 @@
-import type { ModelContentPart, ModelMessage, ToolSpec } from './stages.js'
+import type { ModelContentPart, ModelMedia, ModelMessage, ToolSpec } from './stages.js'
 
 export const IMAGE_TOKENS_EACH = 1_600
 const DOCUMENT_TOKENS_PER_UNIT = 3_000
@@ -24,8 +24,7 @@ export function countRequestTokens(input: {
   for (const message of input.messages) {
     total += input.count(messageText(message.content))
     for (const part of message.content) {
-      if (part.kind === 'image') total += IMAGE_TOKENS_EACH
-      else if (part.kind === 'document') total += documentTokensOf(part.data)
+      for (const media of mediaIn(part)) total += mediaTokensOf(media)
     }
   }
   return total
@@ -35,12 +34,31 @@ export function charsPerTokenFallback(text: string): number {
   return Math.ceil(text.length / 4)
 }
 
-function messageText(content: readonly ModelContentPart[]): string {
-  return content.filter((part) => part.kind !== 'image' && part.kind !== 'document').map((part) => (part.kind === 'text' ? part.text : JSON.stringify(part))).join('\n')
+export function mediaIn(part: ModelContentPart): readonly ModelMedia[] {
+  if (part.kind === 'image' || part.kind === 'document') return [part]
+  return part.kind === 'tool_result' ? part.media ?? [] : []
+}
+
+export function mediaTokensOf(media: ModelMedia): number {
+  return media.kind === 'image' ? IMAGE_TOKENS_EACH : documentTokensOf(media.data)
+}
+
+export function messageText(content: readonly ModelContentPart[]): string {
+  return content.filter((part) => part.kind !== 'image' && part.kind !== 'document').map(partText).join('\n')
+}
+
+function partText(part: ModelContentPart): string {
+  if (part.kind === 'text') return part.text
+  if (part.kind !== 'tool_result') return JSON.stringify(part)
+  const { media: _media, ...said } = part
+  return JSON.stringify(said)
 }
 
 export function documentTokensOf(data: string): number {
   const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0
-  const bytes = Math.max(0, Math.floor((data.length * 3) / 4) - padding)
+  return documentTokensOfBytes(Math.max(0, Math.floor((data.length * 3) / 4) - padding))
+}
+
+export function documentTokensOfBytes(bytes: number): number {
   return Math.ceil((bytes / DOCUMENT_UNIT_BYTES) * DOCUMENT_TOKENS_PER_UNIT)
 }

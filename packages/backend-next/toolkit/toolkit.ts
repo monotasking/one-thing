@@ -1,5 +1,6 @@
 import { TOOLKIT_RUNNER_TEXT_FILE } from './toolkit-runner.js'
 import { bashTool } from './tools/toolkit-tool-bash.js'
+import { editTool } from './tools/toolkit-tool-edit.js'
 import { LOAD_TOOL_TEXT_FILE } from './tools/toolkit-tool-load.js'
 import { readTool } from './tools/toolkit-tool-read.js'
 import { exitTool } from './tools/toolkit-tool-exit.js'
@@ -28,7 +29,7 @@ export { WriteTool, writeTool } from './tools/toolkit-tool-write.js'
 export { BashTool, bashTool, BASH_MAX_WAIT_SECONDS } from './tools/toolkit-tool-bash.js'
 export { currentToolCall, outsideToolCall } from './toolkit-call-scope.js'
 export { LOAD_TOOL_ID } from './tools/toolkit-tool-load.js'
-export const CORE_TOOLS = [readTool, writeTool, bashTool, stopTool] as const
+export const CORE_TOOLS = [readTool, writeTool, editTool, bashTool, stopTool] as const
 export const THREAD_TOOLS = [exitTool] as const
 export const TOOLKIT_TEXT_FILES: readonly string[] = [
   TOOLKIT_RUNNER_TEXT_FILE,

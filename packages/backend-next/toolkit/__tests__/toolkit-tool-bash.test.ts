@@ -47,7 +47,7 @@ function context(patch: Partial<ToolContext> = {}, processGroups: ShellPlace['pr
     signal, log: noopLogger, clock: systemClock, sys: bareSystem(workdir, { signal, processGroups, output: (text) => { live.push(text) } }),
     output: (text) => { live.push(text) }, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const),
     text: () => { throw new Error('bash 跑的时候不读文字文件') },
-    loadTools: () => Promise.reject(new Error('bash 不加载工具')), fileOf: () => Promise.reject(new Error('bash 不交文件')), exit: () => Promise.reject(new Error('不收场')),
+    loadTools: () => Promise.reject(new Error('bash 不加载工具')), fileOf: () => Promise.reject(new Error('bash 不交文件')), keepMedia: () => Promise.reject(new Error('这里不存图')), exit: () => Promise.reject(new Error('不收场')),
     ...patch,
   }
   return { ctx, live }
@@ -105,7 +105,13 @@ describe('bash 经管道跑(bash.md §2–§4)', () => {
     expect(bashTool.parse({ command: 'ls', wait: -3 })).toEqual({ command: 'ls', wait: 120 })
     expect(bashTool.parse({ command: 'ls', timeout: 5, background: true })).toEqual({ command: 'ls', wait: 120 })
     expect(bashTool.waitSeconds({ command: 'ls', wait: 7 })).toBe(7)
-    expect(bashTool.inputSchema).toEqual({ type: 'object', properties: { command: { type: 'string' }, wait: { type: 'number' } }, required: ['command'] })
+  })
+
+  it('desc 排在 command 前面、要求模型写;漏写不拦,命令照跑;确认和号上的标签仍是命令本身,不是 desc', () => {
+    expect(bashTool.inputSchema).toEqual({ type: 'object', properties: { desc: { type: 'string' }, command: { type: 'string' }, wait: { type: 'number' } }, required: ['desc', 'command'] })
+    expect(Object.keys(bashTool.inputSchema.properties)).toEqual(['desc', 'command', 'wait'])
+    expect(bashTool.parse({ command: 'rm -rf build' })).toEqual({ command: 'rm -rf build', wait: 120 })
+    expect(bashTool.callLabel(bashTool.parse({ desc: '看看目录', command: 'rm -rf build' }))).toBe('rm -rf build')
   })
 
   it('收场话从结果最后一行读:[exit N] 给退出码,[exit signal X] 给信号,别的退回第一行', () => {

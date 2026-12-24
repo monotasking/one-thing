@@ -8,7 +8,7 @@ import { MODELS_DEV_FILE, MODELS_DEV_MAX_AGE_MS, MODELS_DEV_RETRY_GAP_MS, Models
 
 const BODY = {
   anthropic: { id: 'anthropic', models: {
-    'claude-haiku-5-5': { id: 'claude-haiku-5-5', reasoning: true, reasoning_options: [{ type: 'toggle' }, { type: 'effort', values: ['low', 'medium', 'high', 'xhigh', 'max'] }], limit: { context: 1_000_000, output: 128_000 }, cost: { input: 0.1, output: 0.5 }, modalities: { input: ['text', 'image', 'pdf'], output: ['text'] } },
+    'claude-haiku-5-5': { id: 'claude-haiku-5-5', reasoning: true, reasoning_options: [{ type: 'toggle' }, { type: 'effort', values: ['low', 'medium', 'high', 'xhigh', 'max'] }], limit: { context: 1_000_000, output: 128_000 }, cost: { input: 0.1, output: 0.5, cache_read: 0.01, cache_write: 0.125, tiers: [{ input: 0.5, output: 2.5, cache_read: 0.05, cache_write: 0.625, tier: { type: 'context', size: 100_000 } }, { input: 9, output: 9, tier: { type: 'someday', size: 1 } }] }, modalities: { input: ['text', 'image', 'pdf'], output: ['text'] } },
     'claude-sonnet-4-5': { id: 'claude-sonnet-4-5', reasoning: true, reasoning_options: [{ type: 'budget_tokens', min: 1024 }], limit: { context: 200_000, output: 64_000 }, cost: { input: 3, output: 15 } },
   } },
   openai: { id: 'openai', models: {
@@ -22,17 +22,17 @@ const BODY = {
 }
 
 describe('models.dev 的一个模型换成一层资料', () => {
-  it('档位按名字换成低中高(minimal 并进低,xhigh / max 并进高);只给预算的算低中高三档;有 toggle 或 effort 里有 none 才算能关;没说的不填;上下文、输出、单价、收图收 PDF 照抄,0 当不知道', () => {
+  it('档名照厂商的原样收(minimal 到 max);只给预算的算低中高三档;有 toggle 或 effort 里有 none 才算能关;没说的不填;上下文、输出、单价、收图收 PDF 照抄,0 当不知道', () => {
     const byId = (provider: string) => new Map(referenceModelsOf(BODY, provider).map((model) => [model.id, model]))
     const anthropic = byId('anthropic')
-    expect(anthropic.get('claude-haiku-5-5')).toEqual({ id: 'claude-haiku-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 0.1, output: 0.5 }, inputs: { image: true, document: true }, thinking: { thinks: true, graded: ['low', 'medium', 'high'], switchable: true } })
+    expect(anthropic.get('claude-haiku-5-5')).toEqual({ id: 'claude-haiku-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, longContext: [{ aboveInputTokens: 100_000, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 }] }, inputs: { image: true, document: true }, thinking: { thinks: true, graded: ['low', 'medium', 'high', 'xhigh', 'max'], switchable: true } })
     expect(anthropic.get('claude-sonnet-4-5')?.thinking).toEqual({ thinks: true, graded: ['low', 'medium', 'high'] })
     const openai = byId('openai')
-    expect(openai.get('gpt-5')?.thinking).toEqual({ thinks: true, graded: ['low', 'medium', 'high'] })
-    expect(openai.get('gpt-5.5')?.thinking).toEqual({ thinks: true, graded: ['low', 'medium', 'high'], switchable: true })
+    expect(openai.get('gpt-5')?.thinking).toEqual({ thinks: true, graded: ['minimal', 'low', 'medium', 'high'] })
+    expect(openai.get('gpt-5.5')?.thinking).toEqual({ thinks: true, graded: ['low', 'medium', 'high', 'xhigh'], switchable: true })
     expect(openai.get('gpt-4o')).toEqual({ id: 'gpt-4o', contextWindow: 128_000, maxOutputTokens: 16_384, thinking: { thinks: false } })
     expect(openai.get('gpt-image')).toEqual({ id: 'gpt-image', contextWindow: 1_024 })
-    expect(byId('kimi-code-plan-cn').get('k3')?.thinking).toEqual({ thinks: true, graded: ['low', 'high'], switchable: true })
+    expect(byId('kimi-code-plan-cn').get('k3')?.thinking).toEqual({ thinks: true, graded: ['low', 'high', 'max'], switchable: true })
     expect(referenceModelsOf(BODY, 'nobody')).toEqual([])
     expect(referenceModelsOf('不是 JSON 对象', 'openai')).toEqual([])
   })
@@ -79,7 +79,7 @@ describe('ModelsDevReference:后台拉一份、只存用到的几家、一天内
     await one.subject.refresh()
     expect(one.fetched).toEqual(['http://127.0.0.1:9/api.json'])
     expect(one.changes()).toBe(1)
-    expect(one.subject.lookup('openai')?.('gpt-5.5')?.thinking).toEqual({ thinks: true, graded: ['low', 'medium', 'high'], switchable: true })
+    expect(one.subject.lookup('openai')?.('gpt-5.5')?.thinking).toEqual({ thinks: true, graded: ['low', 'medium', 'high', 'xhigh'], switchable: true })
     expect(one.subject.lookup('anthropic')).toBeUndefined()
     expect(one.subject.lookup(null)).toBeUndefined()
     const saved = await space.readJson<{ providers: Record<string, unknown[]> }>('derived', MODELS_DEV_FILE)

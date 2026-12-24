@@ -51,7 +51,7 @@ describe('OpenRouterVendor', () => {
 
   it('思考:缺省档位不发 reasoning,低中高发 reasoning.effort,关发 reasoning.enabled false;关不掉的 claude-opus 选关按 low 发,gpt-4o 什么都不发;从不发顶层 reasoning_effort', async () => {
     const { vendor, seen } = recordingVendor()
-    for (const level of [undefined, 'low', 'medium', 'high', 'off'] as const) await vendor.streamTurn(turn('anthropic/claude-sonnet-5.5', level), sink)
+    for (const level of [undefined, 'low', 'medium', 'high', 'max', 'off'] as const) await vendor.streamTurn(turn('anthropic/claude-sonnet-5.5', level), sink)
     await vendor.streamTurn(turn('anthropic/claude-opus-5.5', 'off'), sink)
     await vendor.streamTurn(turn('openai/gpt-4o', 'high'), sink)
     expect(seen.map((s) => s.body.reasoning)).toEqual([
@@ -59,6 +59,7 @@ describe('OpenRouterVendor', () => {
       { effort: 'low' },
       { effort: 'medium' },
       { effort: 'high' },
+      { effort: 'max' },
       { enabled: false },
       { effort: 'low' },
       undefined,
@@ -100,7 +101,7 @@ describe('OpenRouterVendor', () => {
       { choices: [], usage: { prompt_tokens: 120, completion_tokens: 30, cost: 0.0042, prompt_tokens_details: { cached_tokens: 80, cache_write_tokens: 10 }, completion_tokens_details: { reasoning_tokens: 12 } } },
     ]))
     const result = await vendor.streamTurn(turn('anthropic/claude-sonnet-5.5'), sink)
-    expect(result.usage).toEqual({ inputTokens: 120, outputTokens: 30, cachedInputTokens: 80, reasoningTokens: 12 })
+    expect(result.usage).toEqual({ inputTokens: 120, outputTokens: 30, cachedInputTokens: 80, cacheWriteInputTokens: 10, reasoningTokens: 12 })
   })
 
   it('空钥匙当场 401,不出网', async () => {
@@ -119,11 +120,11 @@ describe('OpenRouterVendor', () => {
 describe('OpenRouterVendor 的模型列表', () => {
   it('厂商接口给的上下文、单价(每 token 的美元数换成每百万)、看图读文件、会不会思考都用上;只出图不出字的不列', async () => {
     const vendor = new OpenRouterVendor('sk-or', async () => new Response(JSON.stringify({ data: [
-      { id: 'acme/thinker-2', context_length: 200_000, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { input_modalities: ['text', 'image', 'file'], output_modalities: ['text'] }, top_provider: { max_completion_tokens: 64_000 }, supported_parameters: ['tools', 'reasoning'] },
+      { id: 'acme/thinker-2', context_length: 200_000, pricing: { prompt: '0.000003', completion: '0.000015', input_cache_read: '0.0000003', input_cache_write: '0.00000375' }, architecture: { input_modalities: ['text', 'image', 'file'], output_modalities: ['text'] }, top_provider: { max_completion_tokens: 64_000 }, supported_parameters: ['tools', 'reasoning'] },
       { id: 'acme/painter', context_length: 32_000, pricing: { prompt: '0', completion: '0' }, architecture: { input_modalities: ['text'], output_modalities: ['image'] } },
     ] }), { status: 200, headers: { 'content-type': 'application/json' } }))
     expect(await vendor.listModels(new AbortController().signal)).toEqual([{
-      id: 'acme/thinker-2', contextWindow: 200_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 3, output: 15 },
+      id: 'acme/thinker-2', contextWindow: 200_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
       thinking: { thinks: true, graded: ['low', 'medium', 'high'] }, inputs: { image: true, document: true },
     }])
   })
@@ -136,7 +137,7 @@ describe('OpenRouterVendor 的模型列表', () => {
     ] }), { status: 200, headers: { 'content-type': 'application/json' } }))
     const listed = await vendor.listModels(new AbortController().signal)
     expect(listed.map((one) => [one.id, one.thinking])).toEqual([
-      ['acme/hybrid', { thinks: true, graded: ['low', 'medium', 'high'], switchable: true, default: 'off' }],
+      ['acme/hybrid', { thinks: true, graded: ['low', 'medium', 'high', 'xhigh'], switchable: true, default: 'off' }],
       ['acme/always', { thinks: true, graded: ['low', 'high'], switchable: false, default: 'high' }],
       ['acme/plain', { thinks: false }],
     ])

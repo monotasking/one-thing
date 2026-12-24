@@ -82,18 +82,20 @@ describe('OpenAIVendor', () => {
     expect(calls).toEqual([])
   })
 
-  it('型号规则(官方 reasoning 指南与模型页):现拉回来、资料表里没有的型号按家族认档;-chat / 4 一代不思考,gpt-5 一代与 o 系关不掉,5.1–5.4 能关且缺省不想,5.5 以后能关缺省中档,pro 只有高档', () => {
+  it('型号规则(官方 reasoning 指南与模型页):现拉回来、资料表里没有的型号按家族认档;-chat / 4 一代不思考,gpt-5 一代与 o 系关不掉,5.1–5.4 能关且缺省不想,5.5 以后能关缺省中档,pro 从 medium 起,最早那只只有 high', () => {
     const rules = new OpenAIVendor('k').thinkingRules
     const thinkingOf = (id: string) => rules.find((rule) => rule.id.test(id))?.thinking
     expect(thinkingOf('gpt-5-chat-latest')).toEqual({ levels: ['off'], default: 'off' })
     expect(thinkingOf('gpt-4.1-mini')).toEqual({ levels: ['off'], default: 'off' })
     expect(thinkingOf('gpt-5-pro')).toEqual({ levels: ['high'], default: 'high' })
-    expect(thinkingOf('gpt-5.5-pro')).toEqual({ levels: ['medium', 'high'], default: 'high' })
+    expect(thinkingOf('gpt-5.5-pro')).toEqual({ levels: ['medium', 'high', 'xhigh'], default: 'high' })
     expect(thinkingOf('gpt-5.1-codex-max')).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
-    expect(thinkingOf('gpt-5-mini-2025-08-07')).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
-    expect(thinkingOf('gpt-5.3-mini')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'off' })
-    expect(thinkingOf('gpt-5.7')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'medium' })
-    expect(thinkingOf('gpt-6.2-nova')).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
+    expect(thinkingOf('gpt-5-mini-2025-08-07')).toEqual({ levels: ['minimal', 'low', 'medium', 'high'], default: 'medium' })
+    expect(thinkingOf('gpt-5.3-mini')).toEqual({ levels: ['off', 'low', 'medium', 'high', 'xhigh'], default: 'off' })
+    expect(thinkingOf('gpt-5.7')).toEqual({ levels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], default: 'medium' })
+    expect(thinkingOf('gpt-6.2-nova')).toEqual({ levels: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'medium' })
+    expect(thinkingOf('gpt-5.1-2025-11-13')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'off' })
+    expect(thinkingOf('gpt-5.3-codex-spark')).toEqual({ levels: ['low', 'medium', 'high', 'xhigh'], default: 'medium' })
     expect(thinkingOf('o4-mini')).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
     expect(thinkingOf('davinci-002')).toBeUndefined()
   })

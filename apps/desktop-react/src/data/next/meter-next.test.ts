@@ -26,7 +26,7 @@ function budgetOf(totalTokens: number, inputTokens: number | null): SessionBudge
   }
 }
 
-const cost = (usd: number, requests = 1, unpriced = 0): CostSummary => ({ usd, requests, unpriced, byPurpose: { turn: { usd, requests } } })
+const cost = (usd: number, requests = 1, unpriced = 0): CostSummary => ({ usd, requests, unpriced, inputTokens: requests * 1_000, cachedInputTokens: requests * 900, byPurpose: { turn: { usd, requests } } })
 
 
 describe('nextMeterViewOf —— 只画真拿得到的数', () => {
@@ -44,20 +44,20 @@ describe('nextMeterViewOf —— 只画真拿得到的数', () => {
     expect(costUsdOf(null)).toBeNull()
   })
 
-  it('六格:窗口由调用方给;tokens ↑↓、厂商报价、缓存命中率在新契约里没有按会话的产地,一律缺席', () => {
+  it('六格:窗口由调用方给;缓存命中率 = 命中的输入 ÷ 全部输入,还没有输入就缺席;tokens ↑↓、厂商报价在新契约里没有按会话的产地,一律缺席', () => {
     expect(nextMeterViewOf(null, 8_000)).toBe(EMPTY_VIEW)
     expect(nextMeterViewOf({ sessionId: 's1', budget: budgetOf(4_000, 3_000), cost: cost(0.5) }, 16_000)).toEqual({
-      present: true, contextUsed: 4_000, contextMax: 16_000, tokensIn: null, tokensOut: null, costUsd: 0.5, providerCostUsd: null, cacheHitPct: null,
+      present: true, contextUsed: 4_000, contextMax: 16_000, tokensIn: null, tokensOut: null, costUsd: 0.5, providerCostUsd: null, cacheHitPct: 90,
     })
     expect(nextMeterViewOf({ sessionId: 's1', budget: null, cost: null }, null)).toMatchObject({ present: false, contextUsed: null, contextMax: null, costUsd: null })
-    expect(nextMeterViewOf({ sessionId: 's1', budget: null, cost: cost(0, 0) }, 0)).toMatchObject({ present: true, contextMax: null, costUsd: 0 })
+    expect(nextMeterViewOf({ sessionId: 's1', budget: null, cost: cost(0, 0) }, 0)).toMatchObject({ present: true, contextMax: null, costUsd: 0, cacheHitPct: null })
   })
 
   it('cost.updated 的就地换数:总额换成信号里的绝对值,请求数与那一桶加一,没单价那一笔记进 unpriced', () => {
-    const priced = withCostUpdate(cost(0.1), { sessionId: 's1', runId: 'r2', purpose: 'turn', usd: 0.05, totalUsd: 0.15 })
-    expect(priced).toMatchObject({ usd: 0.15, requests: 2, unpriced: 0, byPurpose: { turn: { requests: 2 } } })
+    const priced = withCostUpdate(cost(0.1), { sessionId: 's1', runId: 'r2', purpose: 'turn', usd: 0.05, totalUsd: 0.15, totalInputTokens: 3_000, totalCachedInputTokens: 1_500 })
+    expect(priced).toMatchObject({ usd: 0.15, requests: 2, inputTokens: 3_000, cachedInputTokens: 1_500, unpriced: 0, byPurpose: { turn: { requests: 2 } } })
     expect(priced.byPurpose.turn.usd).toBeCloseTo(0.15)
-    expect(withCostUpdate(cost(0.1), { sessionId: 's1', runId: 'r2', purpose: 'title', usd: null, totalUsd: 0.1 })).toMatchObject({
+    expect(withCostUpdate(cost(0.1), { sessionId: 's1', runId: 'r2', purpose: 'title', usd: null, totalUsd: 0.1, totalInputTokens: 1_000, totalCachedInputTokens: 900 })).toMatchObject({
       usd: 0.1, requests: 2, unpriced: 1, byPurpose: { title: { usd: 0, requests: 1 } },
     })
   })
@@ -124,14 +124,15 @@ describe('NextMeterBackend', () => {
     expect(backend.facts.get('s1').get().data?.cost?.usd).toBe(0.25)
     expect(calls).toEqual({ budget: 1, cost: 1 })
 
-    feed.signal('cost.updated', { sessionId: 's1', runId: 'r2', purpose: 'turn', usd: 0.5, totalUsd: 0.75 })
+    feed.signal('cost.updated', { sessionId: 's1', runId: 'r2', purpose: 'turn', usd: 0.5, totalUsd: 0.75, totalInputTokens: 2_000, totalCachedInputTokens: 1_000 })
+    expect(nextMeterViewOf(backend.facts.get('s1').get().data ?? null, 8_000).cacheHitPct).toBe(50)
     expect(backend.facts.get('s1').get().data?.cost).toMatchObject({ usd: 0.75, requests: 2, unpriced: 0 })
     expect(nextMeterViewOf(backend.facts.get('s1').get().data ?? null, 8_000).costUsd).toBe(0.75)
-    feed.signal('cost.updated', { sessionId: 's1', runId: 'r3', purpose: 'title', usd: null, totalUsd: 0.75 })
+    feed.signal('cost.updated', { sessionId: 's1', runId: 'r3', purpose: 'title', usd: null, totalUsd: 0.75, totalInputTokens: 2_000, totalCachedInputTokens: 1_000 })
     expect(nextMeterViewOf(backend.facts.get('s1').get().data ?? null, 8_000).costUsd).toBeNull()
     expect(calls).toEqual({ budget: 1, cost: 1 })
 
-    feed.signal('cost.updated', { sessionId: 'other', runId: 'r9', purpose: 'turn', usd: 1, totalUsd: 1 })
+    feed.signal('cost.updated', { sessionId: 'other', runId: 'r9', purpose: 'turn', usd: 1, totalUsd: 1, totalInputTokens: 1, totalCachedInputTokens: 0 })
     expect(backend.facts.keys()).toEqual(['s1'])
     backend.reset()
   })
@@ -151,8 +152,10 @@ describe('NextMeterBackend', () => {
     await waitFor(() => expect(contextUsedOfBudget(query.get().data?.budget ?? null)).toBe(6_200))
     feed.record('s1', 'session/compacted')
     await waitFor(() => expect(calls.budget).toBe(3))
-    feed.ready(false)
+    feed.record('s1', 'ext/cost/repriced')
     await waitFor(() => expect(calls.budget).toBe(4))
+    feed.ready(false)
+    await waitFor(() => expect(calls.budget).toBe(5))
     off()
     backend.reset()
   })
@@ -239,8 +242,8 @@ describe('meter-source 在新后端下', () => {
     await waitFor(() => expect(pushFrame).toBeDefined())
     const costCalls = hits.filter((path) => path === 'cost/session').length
 
-    act(() => pushFrame!({ kind: 'signal', name: 'cost.updated', payload: { sessionId: 's1', runId: 'r2', purpose: 'turn', usd: 0.02, totalUsd: 0.032 } }))
-    await waitFor(() => expect(result.current.costUsd).toBe(0.032))
+    act(() => pushFrame!({ kind: 'signal', name: 'cost.updated', payload: { sessionId: 's1', runId: 'r2', purpose: 'turn', usd: 0.02, totalUsd: 0.032, totalInputTokens: 2_000, totalCachedInputTokens: 1_900 } }))
+    await waitFor(() => expect(result.current).toMatchObject({ costUsd: 0.032, cacheHitPct: 95 }))
     expect(hits.filter((path) => path === 'cost/session').length).toBe(costCalls)
     useMeterSource.getState().close('s1')
   })

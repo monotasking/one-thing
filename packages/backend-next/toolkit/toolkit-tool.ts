@@ -1,4 +1,5 @@
 import type { NoticeAttachment, SessionOrigin } from '@onething/contract/session-records'
+import type { Ref } from '@onething/contract/shapes'
 import type { ToolResultData } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { HandleAccess } from '@onething/backend-next/handle'
@@ -29,6 +30,7 @@ export interface ToolContext {
   text(key: string, values?: TextValues): string
   loadTools(names: readonly string[]): Promise<void>
   fileOf(path: string): Promise<NoticeAttachment>
+  keepMedia(bytes: Uint8Array, mime: string): Promise<Ref>
   exit(ok: boolean, summary: string): Promise<void>
 }
 

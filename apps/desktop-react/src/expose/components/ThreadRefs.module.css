@@ -45,8 +45,7 @@
   align-items: flex-start;
 }
 
-.line:hover:not([aria-disabled='true']),
-.line[aria-current='true'] {
+.line:hover:not([aria-disabled='true']) {
   background: var(--st-hover);
 }
 

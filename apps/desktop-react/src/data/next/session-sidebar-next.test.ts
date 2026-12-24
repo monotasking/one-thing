@@ -264,6 +264,7 @@ describe('线程状态', () => {
   it('进程表一行换成壳的状态:在跑 / 在等 / 退出成功 = 完成 / 退出没成 = 卡住 / 睡着且上一轮失败 = 失败 / 别的睡着 = 空闲', () => {
     expect(threadStatusOf(taskRow('t', { state: 'running' }))).toBe('running')
     expect(threadStatusOf(taskRow('t', { state: 'waiting', waitingOn: { kind: 'permission', label: '写文件', since: 1 } }))).toBe('waiting-approval')
+    expect(threadRowOf(taskRow('t', { state: 'waiting', end: { outcome: 'completed', code: null, summary: null }, waitingOn: { kind: 'person', label: '等你说话', since: 1 } }), undefined)).toMatchObject({ status: 'blocked', reason: '等你说话', wants: null })
     expect(threadStatusOf(taskRow('t', { state: 'ended', end: { outcome: 'completed', code: 0, summary: null } }))).toBe('completed')
     expect(threadStatusOf(taskRow('t', { state: 'ended', end: { outcome: 'failed', code: 1, summary: '缺钥匙' } }))).toBe('blocked')
     expect(threadStatusOf(taskRow('t', { state: 'sleeping', end: { outcome: 'failed', code: null, summary: null } }))).toBe('failed')

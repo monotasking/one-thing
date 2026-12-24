@@ -8,8 +8,8 @@ describe('DeepSeekProvider', () => {
       { status: 200 },
     ))
     expect(provider.models().map((m) => [m.id, m.contextWindow, m.maxOutputTokens, m.pricePerMillionTokens, m.inputs])).toEqual([
-      ['deepseek-flash', 1_048_576, 393_216, { input: 0.15, output: 0.6 }, { image: true, document: false }],
-      ['deepseek-v4-pro', 1_048_576, 393_216, { input: 0.66, output: 1.98 }, { image: false, document: false }],
+      ['deepseek-flash', 1_048_576, 393_216, { input: 0.15, output: 0.6, cacheRead: 0.003 }, { image: true, document: false }],
+      ['deepseek-v4-pro', 1_048_576, 393_216, { input: 0.66, output: 1.98, cacheRead: 0.022 }, { image: false, document: false }],
     ])
     expect(provider.model('deepseek-chat')).toBeNull()
     expect(provider.model('deepseek-reasoner')).toBeNull()
@@ -17,7 +17,14 @@ describe('DeepSeekProvider', () => {
     expect(result.usage).toEqual({ inputTokens: 100, outputTokens: 5, cachedInputTokens: 60, reasoningTokens: 2 })
   })
 
-  it('思考档位(官方 Thinking Mode 页的 OpenAI 格式):两型都能关、低中高三档、缺省中;开着的档发 thinking { type: enabled } 加 reasoning_effort(低 low、中 high、高 max),关发 thinking { type: disabled };没选档位什么都不发', async () => {
+  it('高峰价翻倍(官方价格页):北京时间周一到周五 9:00–12:00 与 14:00–18:00,端点含头不含尾;其余时间与周末是原价', () => {
+    const provider = new DeepSeekProvider('key')
+    const at = (beijing: string) => provider.priceMultiplierAt('deepseek-flash', Date.parse(`${beijing}+08:00`))
+    expect(['2026-12-21T09:00:00', '2026-12-21T11:59:59', '2026-12-25T14:00:00', '2026-12-25T17:59:59'].map(at)).toEqual([2, 2, 2, 2])
+    expect(['2026-12-21T08:59:59', '2026-12-21T12:00:00', '2026-12-21T13:59:59', '2026-12-21T18:00:00', '2026-12-26T10:00:00', '2026-12-27T15:00:00'].map(at)).toEqual([1, 1, 1, 1, 1, 1])
+  })
+
+  it('思考档位(官方 Thinking Mode 页的 OpenAI 格式):两型都能关、官方的 low / high / max 三档、缺省 high;开着的档发 thinking { type: enabled } 加同名的 reasoning_effort,关发 thinking { type: disabled };没选档位什么都不发', async () => {
     const bodies: Record<string, unknown>[] = []
     const provider = new DeepSeekProvider('key', async (_url, init) => {
       bodies.push(JSON.parse(String(init?.body)))
@@ -27,8 +34,8 @@ describe('DeepSeekProvider', () => {
     const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
     provider.adoptModelList([...provider.catalog(), { id: 'deepseek-v9-flash', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0, output: 0 }, thinking: provider.thinkingRules[0].thinking, inputs: { image: false, document: false } }])
     await provider.streamTurn({ ...base, modelId: 'deepseek-flash', params: { thinking: 'low' } }, sink)
-    await provider.streamTurn({ ...base, modelId: 'deepseek-flash', params: { thinking: 'medium' } }, sink)
-    await provider.streamTurn({ ...base, modelId: 'deepseek-v4-pro', params: { thinking: 'high' } }, sink)
+    await provider.streamTurn({ ...base, modelId: 'deepseek-flash', params: { thinking: 'high' } }, sink)
+    await provider.streamTurn({ ...base, modelId: 'deepseek-v4-pro', params: { thinking: 'max' } }, sink)
     await provider.streamTurn({ ...base, modelId: 'deepseek-v4-pro', params: { thinking: 'off' } }, sink)
     await provider.streamTurn({ ...base, modelId: 'deepseek-flash', params: {} }, sink)
     await provider.streamTurn({ ...base, modelId: 'deepseek-v9-flash', params: { thinking: 'off' } }, sink)
@@ -43,7 +50,7 @@ describe('DeepSeekProvider', () => {
       { thinking: { type: 'disabled' }, reasoning_effort: undefined, reasoning: undefined },
       { thinking: undefined, reasoning_effort: undefined, reasoning: undefined },
     ])
-    const switchable = { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }
+    const switchable = { levels: ['off', 'low', 'high', 'max'], default: 'high' }
     expect([provider.model('deepseek-flash')?.thinking, provider.model('deepseek-v4-pro')?.thinking]).toEqual([switchable, switchable])
     expect(provider.thinkingRules[0].thinking).toEqual(switchable)
   })
@@ -61,18 +68,18 @@ describe('DeepSeekProvider', () => {
     expect((body.messages as Array<Record<string, unknown>>)[1]).toEqual({ role: 'assistant', content: '答', reasoning_content: '想过' })
   })
 
-  it('型号列表里带 effort.supported_levels 的照厂商说的交出(官方 /models 页:low / high / max,缺省 high → 低、中、高三档,缺省中;OpenAI 格式里 thinking 都能关);列表没说的型号按 deepseek- 打头的规则认四档', async () => {
+  it('型号列表里带 effort.supported_levels 的照厂商说的交出(官方 /models 页:low / high / max,缺省 high,档名原样收;OpenAI 格式里 thinking 都能关);列表没说的型号按 deepseek- 打头的规则认四档', async () => {
     const provider = new DeepSeekProvider('key', async () => new Response(JSON.stringify({ object: 'list', data: [
       { id: 'deepseek-flash', object: 'model', owned_by: 'deepseek', context_window: 1_048_576, max_output_tokens: 393_216, effort: { supported_levels: ['low', 'high', 'max'], default_level: 'high' } },
       { id: 'deepseek-lite', object: 'model', owned_by: 'deepseek', effort: { supported_levels: ['low'], default_level: 'low' } },
       { id: 'deepseek-v9', object: 'model', owned_by: 'deepseek' },
     ] }), { status: 200, headers: { 'content-type': 'application/json' } }))
     expect(await provider.listModels(new AbortController().signal)).toEqual([
-      { id: 'deepseek-flash', contextWindow: 1_048_576, maxOutputTokens: 393_216, thinking: { thinks: true, graded: ['low', 'medium', 'high'], switchable: true, default: 'medium' } },
+      { id: 'deepseek-flash', contextWindow: 1_048_576, maxOutputTokens: 393_216, thinking: { thinks: true, graded: ['low', 'high', 'max'], switchable: true, default: 'high' } },
       { id: 'deepseek-lite', thinking: { thinks: true, graded: ['low'], switchable: true, default: 'low' } },
       { id: 'deepseek-v9' },
     ])
-    expect(provider.thinkingRules.find((rule) => rule.id.test('deepseek-v9'))?.thinking).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'medium' })
+    expect(provider.thinkingRules.find((rule) => rule.id.test('deepseek-v9'))?.thinking).toEqual({ levels: ['off', 'low', 'high', 'max'], default: 'high' })
   })
 
   it('token 计数按官方公布的比例:一个汉字 0.6、其余字符 0.3', () => {

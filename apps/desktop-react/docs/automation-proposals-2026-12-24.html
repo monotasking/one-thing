@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自动化三版</title>
+<style>
+:root{color-scheme:light dark;
+--s0:light-dark(#fafaf8,#1b1a18);--s1:light-dark(#f3f3f1,#232220);--s2:light-dark(#fff,#2a2927);
+--t1:light-dark(#1a1a18,#ecebe7);--t2:light-dark(#454541,#c2bfb7);--t3:light-dark(#56564f,#a09d95);
+--line:light-dark(#e6e6e2,#3a3833);--line2:light-dark(#d2d2cd,#4c4942);--accent:light-dark(#1b62c9,#7fb0f5);--on:light-dark(#fff,#10203a);
+--hover:light-dark(rgba(26,26,24,.06),rgba(236,235,231,.07));--act:light-dark(rgba(26,26,24,.1),rgba(236,235,231,.13));
+--sel:light-dark(#dfe3ea,#333a45);--bubble:light-dark(#e6eaf1,#2d3440);--ok:light-dark(#1b7349,#6cc79a);--bad:light-dark(#bf2f28,#f08f88);--warn:light-dark(#8f5b00,#dcae5c);
+--sh:0 8px 24px light-dark(rgba(26,26,24,.12),rgba(0,0,0,.45));--sh1:0 1px 2px light-dark(rgba(26,26,24,.05),rgba(0,0,0,.3));
+--mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--s1);color:var(--t1);font:15px/1.6 'Schibsted Grotesk','Noto Sans SC',system-ui,-apple-system,'PingFang SC',sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:start}
+:is(button,input,textarea,select):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+p{margin:0}
+.page{max-width:1280px;margin:0 auto;padding:28px 20px 64px}
+h1{font-size:24px;line-height:1.2;margin:0 0 16px;font-weight:650}
+.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.opts button{padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--s2)}
+.opts button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.opts b{display:block;font-weight:650}.opts span{display:block;color:var(--t3);font-size:13px;line-height:1.45}
+.ctl{display:flex;gap:12px;align-items:center;margin-bottom:12px;font-size:14px;flex-wrap:wrap}
+.seg{display:inline-flex;height:36px;padding:3px;border-radius:10px;background:var(--hover);color:var(--t2)}
+.seg button{padding:0 10px;border-radius:8px;font-weight:500;font-size:14px}.seg button:hover{color:var(--t1)}
+.seg [aria-pressed=true]{background:light-dark(#fff,#45423c);color:var(--t1);box-shadow:var(--sh1)}
+.gap{flex:1}
+.scroll{overflow-x:auto;border-radius:12px}
+.win{position:relative;display:flex;min-width:1080px;height:740px;border-radius:12px;border:1px solid var(--line);background:var(--s0);overflow:hidden;font-size:14px}
+.side{width:256px;flex:none;background:var(--s1);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.bar{height:52px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px}
+.lights{display:flex;gap:8px;padding:0 4px}.lights i{width:12px;height:12px;border-radius:50%}
+.ib{position:relative;width:28px;height:28px;border-radius:8px;display:inline-grid;place-items:center;color:var(--t2);flex:none}
+.ib:hover{background:var(--hover);color:var(--t1)}.ib.on{background:var(--act);color:var(--t1)}
+.ib.dot::after{content:'';position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--s1)}
+.nav{padding:2px 8px 6px;display:flex;flex-direction:column}
+.row{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;width:100%;white-space:nowrap;flex:none}
+.row svg{color:var(--t2)}.row:hover{background:var(--hover)}.row.sel{background:var(--sel)}
+.row span{flex:1;overflow:hidden;text-overflow:ellipsis}.row small{color:var(--t3);font-size:12px}
+.row em{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}.row em.bad{background:var(--bad)}
+.row.off span{color:var(--t3)}
+.gh{padding:12px 18px 4px;font-size:12px;color:var(--t3)}
+.list{flex:1;overflow:auto}
+.foot{flex:none;display:flex;align-items:center;gap:2px;padding:8px;border-top:1px solid var(--line)}
+.foot .row{flex:1;width:auto;padding:0 8px;gap:8px}
+.sw{width:18px;height:18px;border-radius:5px;background:#7c6fa0;flex:none}
+.main{flex:1;display:flex;flex-direction:column;position:relative}
+.main>.bar{border-bottom:1px solid var(--line);padding:0 12px 0 20px;gap:10px}
+.title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;font-weight:500;font-size:14px;white-space:nowrap;flex:none;border:1px solid transparent}
+.btn svg{width:14px;height:14px}
+.btn:active{transform:translateY(1px)}
+.btn.p{background:var(--accent);color:var(--on)}.btn.p:hover{background:color-mix(in srgb,var(--accent) 86%,var(--t1))}
+.btn.s{background:var(--hover)}.btn.s:hover{background:var(--act)}
+.btn.o{border-color:var(--line);box-shadow:var(--sh1);background:var(--s2)}.btn.o:hover{border-color:var(--line2);background:var(--s0)}
+.btn.g:hover{background:var(--hover)}
+.btn.d{color:var(--bad)}.btn.d:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.btn:disabled{opacity:.5;cursor:default}
+.st{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.st::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--t3);flex:none}
+.st.wait{color:var(--accent)}.st.wait::before,.st.run::before{background:var(--accent)}.st.bad{color:var(--bad)}.st.bad::before{background:var(--bad)}
+.f{display:block}.f>label,.f>.lb{display:block;font-weight:500;font-size:14px;margin-bottom:6px}
+.in{width:100%;border:1px solid var(--line2);border-radius:8px;background:var(--s2);padding:7px 10px;font-size:14px;line-height:1.5}
+textarea.in{display:block;resize:none}
+select.in,input[type=time].in{height:34px;width:auto;padding:0 8px}
+.when{display:flex;gap:6px;flex-wrap:wrap}
+.switch{width:32px;height:18px;border-radius:9px;background:var(--line2);position:relative;flex:none}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .14s}
+.switch[aria-checked=true]{background:var(--accent)}.switch[aria-checked=true]::after{transform:translateX(14px)}
+.ask{border:1px solid var(--line2);border-radius:10px;background:var(--s2);padding:12px}
+.ask code{display:block;font:13px/1.5 var(--mono);background:var(--s1);border-radius:6px;padding:8px 10px;margin:8px 0 10px;overflow-wrap:anywhere}
+.ask div{display:flex;gap:8px}
+.pop{position:absolute;z-index:5;width:320px;background:var(--s2);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);padding:14px;display:grid;gap:14px}
+.pop .end{display:flex;gap:8px;align-items:center}
+.menu{width:176px;padding:5px;gap:0}.menu .row{height:32px;padding:0 9px}.menu .d{color:var(--bad)}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:9;background:var(--t1);color:var(--s0);border-radius:8px;padding:8px 14px;font-size:14px}
+.ans p+p,.ans ul,.ans p{margin:0}.ans p+*{margin-top:8px}.ans ul{padding-left:18px}.ans li{margin:3px 0}
+
+.chat{flex:1;display:flex;flex-direction:column;min-height:0}
+.msgs{flex:1;overflow:auto;padding:24px 20px 28px}
+.col{max-width:700px;margin:0 auto}
+.me{margin:0 0 24px auto;width:fit-content;max-width:80%;background:var(--bubble);border-radius:17px;padding:8px 16px;font-size:15px}
+.ai{margin:0 0 24px;font-size:15px;line-height:1.75}
+.comp{flex:none;padding:0 20px 14px}
+.cap{display:flex;align-items:center;gap:8px;min-height:46px;border:1px solid var(--line2);border-radius:23px;background:var(--s2);padding:0 6px 0 18px}
+.cap input{flex:1;border:0;background:none;outline:0!important;font-size:15px;height:40px}.cap:focus-within{border-color:var(--accent)}
+.send{width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--on);display:grid;place-items:center;flex:none}
+.send:disabled{opacity:.4;cursor:default}
+.tools{display:flex;align-items:center;gap:4px;margin-top:6px;padding:0 8px;color:var(--t3);font-size:13px}
+.tools .btn{height:26px;padding:0 8px;font-size:13px;font-weight:400}.tools .btn.set{color:var(--accent)}
+.made{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:10px;background:var(--s2);padding:10px 10px 10px 14px;margin-top:10px;font-size:14px;line-height:1.5}
+.made div{flex:1}.made b{display:block;font-weight:500}.made span{color:var(--t3)}
+
+.a{flex:1;display:flex;min-height:0}
+.al{width:312px;flex:none;border-right:1px solid var(--line);overflow:auto;padding:8px;display:flex;flex-direction:column;gap:1px}
+.ai1{display:block;width:100%;border-radius:8px;padding:9px 12px;flex:none}
+.ai1:hover{background:var(--hover)}.ai1.sel{background:var(--sel)}
+.ai1 b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai1 span.l{display:flex;justify-content:space-between;gap:8px;color:var(--t3);font-size:13px;white-space:nowrap}.ai1.off b{color:var(--t3)}
+.ad{flex:1;overflow:auto;padding:26px 32px 40px}
+.ad .hd{display:flex;align-items:center;gap:8px;margin-bottom:18px}
+.ad h2{font-size:18px;line-height:1.35;font-weight:600;margin:0;flex:1}
+.def{font-size:15px;line-height:1.7;margin-bottom:8px;max-width:62ch}
+.facts1{display:flex;gap:4px;margin:0 0 24px -10px;flex-wrap:wrap}.facts1>.btn{font-weight:400;color:var(--t2)}.facts1>.btn svg{color:var(--t3)}
+.runs{border-top:1px solid var(--line)}
+.run{display:grid;grid-template-columns:96px 1fr;gap:16px;padding:14px 0;border-bottom:1px solid var(--line);align-items:start}
+.run time{color:var(--t3);font-size:13px;line-height:22px;white-space:nowrap}
+.run .x{display:flex;gap:12px;align-items:center}.run .x>span,.run .x>.st{flex:1}
+.run .open{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:22px;width:100%}.run .open:hover{color:var(--accent)}
+.form{max-width:520px;display:grid;gap:20px}.form h2{font-size:18px;font-weight:600;margin:0}
+.eg{display:flex;gap:6px;flex-wrap:wrap}
+.end{display:flex;gap:8px}
+
+.sep{display:flex;align-items:center;gap:12px;color:var(--t3);font-size:13px;margin:0 0 14px}.sep::after{content:'';flex:1;height:1px;background:var(--line)}
+.sch{color:var(--t2);font-weight:400}
+.quiet{color:var(--t3);font-size:14px;margin:0 0 24px;display:flex;align-items:center;gap:10px}
+.hero{flex:1;display:grid;align-content:center;padding:0 20px 60px}.hero h2{font-size:22px;font-weight:600;text-align:center;margin:0 0 20px}
+
+.c{flex:1;overflow:auto;padding:24px 20px 48px}.c .col{max-width:760px}
+.chips{display:flex;align-items:center;gap:6px;margin:8px 0 0 10px;flex-wrap:wrap}
+.tl{display:grid;grid-template-columns:118px 1fr;margin-top:28px}
+.tl>time{color:var(--t3);font-size:13px;line-height:24px;padding-right:20px;text-align:right;white-space:nowrap}
+.tl>div{border-left:1px solid var(--line);padding:0 0 28px 22px;position:relative}
+.tl>div::before{content:'';position:absolute;left:-4.5px;top:8px;width:8px;height:8px;border-radius:50%;background:var(--line2);box-shadow:0 0 0 3px var(--s0)}
+.tl>div.wait::before,.tl>div.run::before{background:var(--accent)}.tl>div.bad::before{background:var(--bad)}
+.tl>div.next{border-left-style:dashed;padding-bottom:10px}.tl>div.next::before{background:var(--s0);border:1.5px solid var(--line2)}
+.tl>div.now{padding-bottom:22px;border-left-style:dashed}.tl>div.now::before{background:var(--accent)}
+.nm{display:flex;align-items:center;gap:8px;line-height:24px}.nm button.n{font-weight:500}.nm button.n:hover{color:var(--accent)}.nm span{color:var(--t3);font-size:13px}
+.tl.nx{margin-top:0}.tl.nx .n{font-weight:400!important}
+.tl .ans{margin-top:6px;line-height:1.7}.tl .more{margin-top:8px;margin-left:-10px;color:var(--t2)}
+.say{font-size:14px;margin-top:4px;color:var(--t2);display:flex;gap:12px;align-items:center}
+
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 36px;margin-top:22px;font-size:14.5px}
+.facts h3{font-size:15px;margin:0 0 4px;font-weight:650}.facts p{margin:0 0 8px}
+@media(max-width:760px){.facts,.opts{grid-template-columns:1fr}.facts{gap:14px}}
+@media(prefers-reduced-motion:no-preference){.ib,.row,.btn,.ai1{transition:background .12s,color .12s}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="Bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol><symbol id="Settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="PanelLeft" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol><symbol id="MessageSquare" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol><symbol id="SquarePen" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></symbol><symbol id="Search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol><symbol id="Plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol><symbol id="Ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol><symbol id="X" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol><symbol id="ArrowUp" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol><symbol id="ShieldCheck" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="Clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol><symbol id="Play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol><symbol id="Pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol></defs></svg>
+<div class="page">
+<h1>自动化三版</h1>
+<div class="opts" id="opts"></div>
+<div class="ctl"><div class="seg" id="scenes"></div><i class="gap"></i><div class="seg"><button data-mode="light" aria-pressed="false">浅色</button><button data-mode="dark" aria-pressed="false">深色</button></div></div>
+<div class="scroll"><div class="win" id="win"></div></div>
+<div class="facts" id="facts"></div>
+</div>
+<script>
+{
+const NOW=new Date(2026,11,24,11,20)
+const WD=['周日','周一','周二','周三','周四','周五','周六']
+const REP=[['hour','每小时'],['day','每天'],['work','工作日'],['week','每周'],['month','每月']]
+const $=i=>document.getElementById(i)
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
+const ic=n=>`<svg aria-hidden="true"><use href="#${n}"/></svg>`
+const pad=n=>String(n).padStart(2,'0')
+const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes())
+const dayNo=d=>Math.round(new Date(d.getFullYear(),d.getMonth(),d.getDate())/864e5)
+const day=d=>{const n=dayNo(d)-dayNo(NOW);return n===0?'今天':n===1?'明天':n===-1?'昨天':n>1&&n<7?WD[d.getDay()]:`${d.getMonth()+1}月${d.getDate()}日`}
+const at=d=>day(d)+' '+hm(d)
+const nextOf=a=>{const [h,m]=a.time.split(':').map(Number);const d=new Date(NOW)
+if(a.rep==='hour'){d.setMinutes(m,0,0);if(d<=NOW)d.setHours(d.getHours()+1);return d}
+d.setHours(h,m,0,0)
+for(let i=0;i<400;i++){const w=d.getDay();if(d>NOW&&(a.rep==='day'||(a.rep==='work'&&w>0&&w<6)||(a.rep==='week'&&w===a.wd)||(a.rep==='month'&&d.getDate()===a.md)))return d;d.setDate(d.getDate()+1)}return d}
+const sch=a=>a.rep==='hour'?`每小时 ${a.time.slice(3)} 分`:({day:'每天',work:'工作日',week:'每'+WD[a.wd],month:`每月 ${a.md} 日`})[a.rep]+' '+a.time
+const T=(mo,d,h=9)=>new Date(2026,mo-1,d,h)
+const R={
+c1:['昨天合进来 11 笔，主要是三件事：','提交历史面板做完了，能看历史、切换和新建分支','线程默认开在右边，线程之间能直接交东西','代码块不再限高，回到底部换成居中的圆钮','拿不准：线程每做完一轮就把回复交给父会话，这个行为第二天又改过一次，建议再看一眼。'],
+c2:['昨天合进来 3 笔，都和线程有关：','开线程从工具卡里拿出来，挂在消息底下','线程收场改用 exit','停止会一直传到正在进行的网络请求'],
+c3:['周末没有提交。'],
+w1:['这周 23 个会话，按项目分：','start-electron：内置连接器登录、扩展计时、流式出字','笔记：两篇读书摘录','没收尾的有两件：图标 hover 的样例、扩展的计时面板。'],
+d1:['有 2 个小版本可以升，已经升好，测试全过。','electron-builder 有大版本，没动。'],
+d0:['有 3 个小版本可以升，已经升好，测试全过。']}
+const run=(d,s,k)=>({d,s,k})
+const base=()=>[
+{id:'commits',name:'总结昨天的提交',prompt:'看一遍昨天的提交，按改了什么行为写一段总结，拿不准的单独列出来。',rep:'work',time:'09:00',wd:1,md:1,where:'new',on:true,runs:[run(T(12,24),'ok','c1'),run(T(12,23),'ok','c2'),run(T(12,22),'missed'),run(T(12,21),'ok','c3')]},
+{id:'deps',name:'检查依赖更新',prompt:'看看有没有该升的依赖。小版本直接升，升完跑一遍测试；大版本只告诉我。',rep:'week',time:'10:00',wd:4,md:1,where:'new',on:true,runs:[run(T(12,24,10),'ok','d1'),run(T(12,17,10),'ok','d0')]},
+{id:'weekly',name:'整理本周会话',prompt:'把这周的会话按项目整理成一份周报，没收尾的事放在最后。',rep:'week',time:'18:00',wd:5,md:1,where:'new',on:true,runs:[run(T(12,18,18),'ok','w1')]},
+{id:'clean',name:'清理旧的构建产物',prompt:'列出超过 30 天的构建产物，我点头之后再删。',rep:'month',time:'08:00',wd:1,md:1,where:'new',on:false,runs:[]}]
+const EG=[['总结昨天的提交','看一遍昨天的提交，写一段总结','work','09:00'],['整理本周会话','把这周的会话整理成一份周报','week','18:00'],['检查依赖更新','看看有没有该升的依赖','week','10:00']]
+let ver='a',scene='usual',S
+const blank=()=>({prompt:'',rep:'work',time:'09:00',wd:1,md:1,where:'new'})
+const reset=()=>{let autos=scene==='empty'?[]:base()
+if(scene==='ask')autos[1].runs[0]=run(T(12,24,10),'ask')
+if(scene==='bad')autos[1].runs[0]=run(T(12,24,10),'bad')
+S={autos,view:ver==='b'?(autos.length?'auto':'new'):'panel',cur:scene==='usual'||!autos.length?autos[0]?.id:'deps',form:ver==='a'&&!autos.length?blank():null,edit:false,pop:null,draft:blank(),text:'',timed:false,toast:null,talk:{}}}
+const A=id=>S.autos.find(a=>a.id===id)
+const last=a=>a.runs[0]
+const flag=a=>last(a)?.s==='ask'?'wait':last(a)?.s==='bad'?'bad':last(a)?.s==='run'?'run':''
+const word={wait:'等你批准',bad:'没跑成',run:'正在跑'}
+const order=()=>[...S.autos].sort((x,y)=>(flag(y)==='wait')-(flag(x)==='wait')||(flag(y)==='bad')-(flag(x)==='bad')||y.on-x.on||nextOf(x)-nextOf(y))
+const ans=k=>{const l=R[k];if(l.length<3)return `<div class="ans">${l.map(p=>`<p>${p}</p>`).join('')}</div>`
+const tail=/[。]$/.test(l.at(-1))?l.at(-1):'';const li=l.slice(1,tail?-1:undefined)
+return `<div class="ans"><p>${l[0]}</p><ul>${li.map(x=>`<li>${x}</li>`).join('')}</ul>${tail?`<p>${tail}</p>`:''}</div>`}
+const btn=(c,act,label,icon='',x='')=>`<button class="btn ${c}" data-act="${act}" ${x}>${icon?ic(icon):''}${label}</button>`
+const ask=id=>`<div class="ask"><b style="font-weight:500">要运行这条命令</b><code>npm install vite@7.3.2 vitest@4.1.9</code><div>${btn('p','allow:'+id,'允许')}${btn('s','deny:'+id,'拒绝')}</div></div>`
+const opt=(v,l,s)=>`<option value="${v}" ${String(v)===String(s)?'selected':''}>${l}</option>`
+const when=(a,p)=>`<div class="when"><select class="in" data-set="${p}.rep" aria-label="多久一次">${REP.map(([v,l])=>opt(v,l,a.rep)).join('')}</select>${a.rep==='week'?`<select class="in" data-set="${p}.wd" aria-label="星期几">${[1,2,3,4,5,6,0].map(i=>opt(i,WD[i],a.wd)).join('')}</select>`:''}${a.rep==='month'?`<select class="in" data-set="${p}.md" aria-label="几号">${Array.from({length:28},(_,i)=>opt(i+1,i+1+' 日',a.md)).join('')}</select>`:''}<input class="in" type="time" value="${a.time}" data-set="${p}.time" aria-label="几点"></div>`
+const SESS=[['移除 Dock','09:15'],['看改动按 IDEA 重做','昨天'],['提交历史面板','昨天'],['线程卡改成小人','昨天'],['等待小人的动作','周一'],['流式出字的节奏','周一'],['每天早上看一遍提交','12-18','talk'],['内置连接器的登录','12-15']]
+const side=()=>{const hot=S.autos.some(a=>flag(a)==='wait'||flag(a)==='bad')
+return `<aside class="side"><div class="bar"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><i class="gap"></i><button class="ib" data-act="x" aria-label="收起左侧栏" title="收起左侧栏">${ic('PanelLeft')}</button></div>
+<div class="nav"><button class="row ${S.view==='new'?'sel':''}" data-act="new">${ic('SquarePen')}<span>新聊天</span></button><button class="row" data-act="x">${ic('Search')}<span>搜索</span></button>${ver!=='b'?`<button class="row ${S.view==='panel'?'sel':''}" data-act="panel">${ic('Clock')}<span>自动化</span>${hot?`<em aria-label="有事要处理"></em>`:''}</button>`:''}</div>
+<div class="list">${ver==='b'&&S.autos.length?`<div class="gh">自动化</div><div class="nav">${order().map(a=>`<button class="row ${S.view==='auto'&&S.cur===a.id?'sel':''} ${a.on?'':'off'}" data-act="go:${a.id}">${ic('Clock')}<span>${esc(a.name)}</span>${flag(a)==='wait'?'<small>等你批准</small><em></em>':flag(a)==='bad'?'<small>没跑成</small><em class="bad"></em>':flag(a)==='run'?'<small>正在跑</small>':`<small>${a.on?(day(nextOf(a))==='今天'?hm(nextOf(a)):day(nextOf(a))):'已暂停'}</small>`}</button>`).join('')}</div>`:''}
+<div class="gh">最近</div><div class="nav">${SESS.map(([t,w,v])=>`<button class="row ${v&&S.view===v?'sel':''}" data-act="${v||'x'}">${ic('MessageSquare')}<span>${t}</span><small>${w}</small></button>`).join('')}</div></div>
+<div class="foot"><button class="row" data-act="x"><i class="sw"></i><span>默认工作区</span></button><button class="ib" data-act="x" aria-label="通知" title="通知">${ic('Bell')}</button><button class="ib" data-act="x" aria-label="设置" title="设置">${ic('Settings')}</button></div></aside>`}
+const comp=(ph,timed)=>`<div class="comp"><div class="col"><div class="cap"><input data-text placeholder="${ph}" value="${esc(S.text)}" aria-label="消息"><button class="send" data-act="send" aria-label="${timed&&S.timed?'建好自动化':'发送'}" title="${timed&&S.timed?'建好自动化':'发送'}" ${S.text.trim()?'':'disabled'}>${ic(timed&&S.timed?'Clock':'ArrowUp')}</button></div><div class="tools">${btn('g','x','Opus 5.6','','')}${btn('g','x','先问我','ShieldCheck')}${timed?btn('g '+(S.timed?'set':''),'pop:timed',S.timed?sch(S.draft):'定时','Clock',`aria-expanded="${S.pop==='timed'}"`):''}</div></div></div>`
+const talk=()=>`<div class="bar"><span class="title">每天早上看一遍提交</span></div><div class="chat"><div class="msgs"><div class="col"><div class="me">以后每个工作日早上 9 点，帮我看一遍昨天的提交，写段总结</div><div class="ai"><p>建好了，周一早上 9 点第一次跑。</p>${A('commits')?`<div class="made"><div><b>总结昨天的提交</b><span>${sch(A('commits'))}</span></div>${btn('s','go:commits','打开')}</div>`:''}</div></div></div>${comp('说点什么…')}</div>`
+
+const chg=(a,p)=>`<div class="pop" style="${p}"><div class="f"><label for="ep">做什么</label><textarea class="in" id="ep" rows="4" data-set="draft.prompt">${esc(S.draft.prompt)}</textarea></div><div class="f"><span class="lb">什么时候</span>${when(S.draft,'draft')}</div><div class="end">${btn('p','saveEdit:'+a.id,'保存')}${btn('s','close','取消')}</div></div>`
+const menu=(a,p)=>`<div class="pop menu" style="${p}" role="menu">${ver==='a'?'':`<button class="row" role="menuitem" data-act="run:${a.id}" ${flag(a)==='run'||flag(a)==='wait'?'disabled':''}>${ic('Play')}<span>现在运行</span></button>`}<button class="row" role="menuitem" data-act="edit:${a.id}">${ic('SquarePen')}<span>修改</span></button><button class="row" role="menuitem" data-act="toggle:${a.id}">${ic(a.on?'Pause':'Clock')}<span>${a.on?'暂停':'恢复'}</span></button><button class="row d" role="menuitem" data-act="del:${a.id}">${ic('X')}<span>删除</span></button></div>`
+
+const runA=(a,r)=>`<div class="run"><time>${at(r.d)}</time>${r.s==='ok'?`<button class="open" data-act="x" title="打开会话">${R[r.k][0]}${R[r.k].slice(1).join('；')}</button>`:r.s==='run'?'<span class="st run">正在跑</span>':r.s==='ask'?ask(a.id):r.s==='bad'?`<div class="x"><span class="st bad">测试没过，升级已经退回</span>${btn('s','x','打开会话')}${btn('s','retry:'+a.id,'再跑一次')}</div>`:r.s==='deny'?'<span class="st">你拒绝了，没有继续</span>':`<div class="x"><span style="color:var(--t3)">电脑关着，没有跑</span></div>`}</div>`
+const formA=()=>{const f=S.form;return `<div class="ad"><div class="form"><h2>新建自动化</h2><div class="f"><label for="fp">做什么</label><textarea class="in" id="fp" rows="4" data-set="form.prompt" placeholder="像发消息一样写">${esc(f.prompt)}</textarea>${S.autos.length?'':`<div class="eg" style="margin-top:8px">${EG.map((e,i)=>btn('s','eg:'+i,e[0])).join('')}</div>`}</div><div class="f"><span class="lb">什么时候</span>${when(f,'form')}</div><div class="f"><label for="fw">在哪里跑</label><select class="in" id="fw" data-set="form.where">${opt('new','每次新开会话',f.where)}${SESS.slice(0,4).map(s=>opt(s[0],s[0],f.where)).join('')}</select></div><div class="end">${btn('p','create','建好','',f.prompt.trim()?'':'disabled id="mk"')}${S.autos.length?btn('s','cancelForm','取消'):''}</div></div></div>`}
+const viewA=()=>{const a=A(S.cur)
+return `<div class="bar"><span class="title">自动化</span><i class="gap"></i>${S.autos.length?btn('s','newForm','新建','Plus'):''}</div><div class="a">${S.autos.length?`<div class="al">${order().map(x=>`<button class="ai1 ${!S.form&&x.id===S.cur?'sel':''} ${x.on?'':'off'}" data-act="go:${x.id}"><b>${esc(x.name)}</b><span class="l"><span>${sch(x)}</span>${flag(x)?`<span class="st ${flag(x)}">${word[flag(x)]}</span>`:x.on?'':'<span>已暂停</span>'}</span></button>`).join('')}</div>`:''}
+${S.form?formA():!a?'':`<div class="ad"><div class="hd"><h2>${esc(a.name)}</h2>${btn('s','run:'+a.id,'现在运行','Play',flag(a)==='run'||flag(a)==='wait'?'disabled':'')}<span style="position:relative"><button class="ib" data-act="pop:menu" aria-label="更多" title="更多" aria-expanded="${S.pop==='menu'}">${ic('Ellipsis')}</button>${S.pop==='menu'?menu(a,'right:0;top:34px'):''}</span></div>
+<p class="def">${esc(a.prompt)}</p><div class="facts1" style="position:relative">${btn('g','edit:'+a.id,sch(a),'Clock')}${btn('g','edit:'+a.id,a.where==='new'?'每次新开会话':esc(a.where),'MessageSquare')}${a.on?`<span class="btn" style="color:var(--t3)">下次 ${at(nextOf(a))}</span>`:btn('g','toggle:'+a.id,'已暂停，点这里恢复')}${S.pop==='edit'?chg(a,'left:10px;top:36px'):''}</div>
+${a.runs.length?`<div class="runs">${a.runs.map(r=>runA(a,r)).join('')}</div>`:'<p style="color:var(--t3)">还没跑过</p>'}</div>`}</div>`}
+
+const runB=(a,r)=>`<div class="sep">${at(r.d)}</div>`+(r.s==='ok'?`<div class="ai">${ans(r.k)}</div>`:r.s==='run'?'<div class="ai"><span class="st run">正在跑</span></div>':r.s==='ask'?`<div class="ai"><p style="margin-bottom:10px">有 2 个小版本可以升。</p><div style="font-size:14px">${ask(a.id)}</div></div>`:r.s==='bad'?`<div class="ai"><p>升到 vitest 4.1.9 之后有 3 条测试没过，我把升级退回去了。</p><div style="margin-top:10px">${btn('s','retry:'+a.id,'再跑一次')}</div></div>`:r.s==='deny'?'<div class="quiet">你拒绝了，没有继续</div>':`<div class="quiet">电脑关着，没有跑</div>`)
+const viewB=()=>{if(S.view==='new')return `<div class="bar"></div><div class="hero"><h2>今天做点什么</h2><div style="position:relative">${comp('说点什么…',true)}${S.pop==='timed'?`<div class="col" style="position:relative"><div class="pop" style="left:150px;top:-10px;width:300px"><div class="f"><span class="lb">什么时候发</span>${when(S.draft,'draft')}</div><div class="end">${btn('p','timed','好')}${S.timed?btn('s','untimed','不定时'):btn('s','close','取消')}</div></div></div>`:''}</div></div>`
+const a=A(S.cur);if(!a)return ''
+return `<div class="bar"><span class="title">${esc(a.name)}</span><span style="position:relative">${btn('g sch','edit:'+a.id,sch(a)+(a.on?'':'，已暂停'),'Clock',`aria-expanded="${S.pop==='edit'}"`)}${S.pop==='edit'?chg(a,'left:0;top:38px'):''}</span><i class="gap"></i>${a.on?'':btn('s','toggle:'+a.id,'恢复')}<span style="position:relative"><button class="ib" data-act="pop:menu" aria-label="更多" title="更多">${ic('Ellipsis')}</button>${S.pop==='menu'?menu(a,'right:0;top:34px'):''}</span></div>
+<div class="chat"><div class="msgs" id="msgs"><div class="col"><div class="me">${esc(a.prompt)}</div>${[...a.runs].reverse().map(r=>runB(a,r)).join('')}${(S.talk[a.id]||[]).map(m=>`<div class="${m[0]}">${m[1]}</div>`).join('')}${a.on&&!flag(a)?`<div class="quiet">下次 ${at(nextOf(a))}</div>`:''}</div></div>${comp('说点什么…')}</div>`}
+
+const parse=s=>{const o={};let m
+if(/每(个)?小时/.test(s))o.rep='hour',o.time='09:00'
+else if(/工作日/.test(s))o.rep='work'
+else if(m=s.match(/每(?:个)?(?:周|星期)([一二三四五六日天])/))o.rep='week',o.wd='日一二三四五六'.indexOf(m[1]==='天'?'日':m[1])
+else if(m=s.match(/每(?:个)?月(\d+)[号日]/))o.rep='month',o.md=Math.min(28,+m[1])
+else if(/每天|每日/.test(s))o.rep='day'
+const N='零一二三四五六七八九十'
+if(m=s.match(/(早上|上午|中午|下午|晚上)?\s*(\d{1,2}|十[一二]?|[一二两三四五六七八九])\s*(?:点|:|：)(半|\d{2})?/)){let h=/\d/.test(m[2])?+m[2]:m[2]==='两'?2:m[2].length>1?10+N.indexOf(m[2][1]):N.indexOf(m[2]);if(/下午|晚上/.test(m[1]||'')&&h<12)h+=12;o.time=pad(Math.min(h,23))+':'+(m[3]==='半'?'30':m[3]||'00')}
+return o}
+const strip=s=>s.replace(/(以后)?(每(个)?小时|(每(个)?)?工作日|每(个)?(周|星期)[一二三四五六日天]|每(个)?月\d+[号日]|每天|每日)/,'').replace(/(早上|上午|中午|下午|晚上)?\s*(\d{1,2}|十[一二]?|[一二两三四五六七八九])\s*(点|:|：)(半|\d{2})?/,'').replace(/^[\s，,、的]+/,'').trim()
+const runC=(a,r)=>`<div class="tl"><time>${at(r.d)}</time><div class="${{ask:'wait',run:'run',bad:'bad'}[r.s]||''}"><div class="nm"><button class="n" data-act="popc:${a.id}:${+r.d}">${esc(a.name)}</button></div>${S.pop===`c:${a.id}:${+r.d}`?chg(a,'left:22px;top:30px'):''}${r.s==='ok'?ans(r.k)+btn('g more','x','接着聊','MessageSquare'):r.s==='run'?'<div class="say">正在跑</div>':r.s==='ask'?`<div style="margin-top:8px">${ask(a.id)}</div>`:r.s==='bad'?`<div class="say"><span>升级后有 3 条测试没过，已经退回</span></div><div style="margin-top:8px;display:flex;gap:8px">${btn('s','retry:'+a.id,'再跑一次')}${btn('g','x','接着聊')}</div>`:r.s==='deny'?'<div class="say">你拒绝了，没有继续</div>':`<div class="say">电脑关着，没有跑</div>`}</div></div>`
+const viewC=()=>{const all=S.autos.flatMap(a=>a.runs.map(r=>[a,r])).sort((x,y)=>(y[1].s==='ask')-(x[1].s==='ask')||y[1].d-x[1].d)
+const up=[...S.autos].sort((x,y)=>x.on-y.on||nextOf(y)-nextOf(x))
+const d=S.draft,typed=S.text.trim()
+return `<div class="bar"><span class="title">自动化</span></div><div class="c"><div class="col"><div class="cap"><input data-text placeholder="每个工作日早上 9 点，总结昨天的提交" value="${esc(S.text)}" aria-label="要做什么，什么时候"><button class="send" data-act="createC" aria-label="建好" title="建好" ${typed?'':'disabled'}>${ic('Plus')}</button></div><div id="chips">${chipsC()}</div>
+<div style="margin-top:32px">${up.map(a=>`<div class="tl nx"><time>${a.on?at(nextOf(a)):'已暂停'}</time><div class="next"><div class="nm"><button class="n" data-act="popc:${a.id}:n">${esc(a.name)}</button><span>${sch(a)}</span><i class="gap"></i><span style="position:relative"><button class="ib" data-act="popm:${a.id}" aria-label="更多" title="更多" style="height:24px">${ic('Ellipsis')}</button>${S.pop==='m:'+a.id?menu(a,'right:0;top:28px'):''}</span></div>${S.pop===`c:${a.id}:n`?chg(a,'left:22px;top:28px'):''}</div></div>`).join('')}
+${S.autos.length?`<div class="tl nx"><time style="color:var(--accent)">现在</time><div class="now">&nbsp;</div></div>`:''}</div>${all.map(([a,r])=>runC(a,r)).join('').replaceAll('class="tl"','class="tl nx"')}</div></div>`}
+const chipsC=()=>S.text.trim()?`<div class="chips">${when(S.draft,'draft')}<span style="color:var(--t3);font-size:13px">下次 ${at(nextOf(S.draft))}</span></div>`:S.autos.length?'':`<div class="chips">${['每个工作日早上 9 点，总结昨天的提交','每周五下午 6 点，整理这周的会话'].map((s,i)=>btn('s','egc:'+s,s)).join('')}</div>`
+
+const FACTS={
+a:[['结构','左边是所有自动化，右边是选中那条的内容和跑过的记录。每次跑默认新开一个会话，点记录进去看全文。'],['好处','规则多了也好管。新建时三样东西都摆在面前，不用学。'],['代价','结果只看得到两行，读全文要多点一次。多一块要单独照看的面板。']],
+b:[['结构','没有新面板。一条自动化就是左栏里的一个会话，到点自己发那句话，结果一次次往下接。'],['好处','看完马上能接着问，也能直接说「以后只看我自己的提交」来改它。批准、停止、未读都沿用会话现有的。'],['代价','每次都在同一个会话里，跑久了要靠压缩。自动化多了左栏会变长，「定时」藏在输入框下面，头一次不容易发现。']],
+c:[['结构','一条时间线：上面是接下来要跑的，下面是跑出来的结果，全文直接展开。写一句话就能新建。'],['好处','早上打开一眼读完所有结果，要批准的排在最前。'],['代价','同一条自动化的历史散在各天里，不好前后对比。结果长的时候要滚很远。']]}
+const TITLE={a:['A 清单','管理所有自动化，一条一页'],b:['B 会话','每条自动化就是一个会话'],c:['C 时间线','按时间读结果']}
+const SC=[['usual','平常'],['ask','等你批准'],['bad','没跑成'],['empty','还没建过']]
+const draw=(keep)=>{const sc=document.querySelector('.ad,.c,#msgs'),top=sc?.scrollTop
+$('opts').innerHTML=Object.entries(TITLE).map(([k,[b,s]])=>`<button data-ver="${k}" aria-pressed="${ver===k}"><b>${b}</b><span>${s}</span></button>`).join('')
+$('scenes').innerHTML=SC.map(([k,l])=>`<button data-scene="${k}" aria-pressed="${scene===k}">${l}</button>`).join('')
+$('win').innerHTML=side()+`<main class="main">${S.view==='talk'?talk():ver==='b'||S.view==='new'?(ver!=='b'?`<div class="bar"></div><div class="hero"><h2>今天做点什么</h2>${comp('说点什么…')}</div>`:viewB()):ver==='a'?viewA():viewC()}${S.toast?`<div class="toast" role="status">${S.toast}</div>`:''}</main>`
+$('facts').innerHTML=FACTS[ver].map(([h,p])=>`<div><h3>${h}</h3><p>${p}</p></div>`).join('')
+const n=document.querySelector('.ad,.c,#msgs');if(n)n.scrollTop=keep&&top!=null?top:n.id==='msgs'?n.scrollHeight:0}
+const say=t=>{S.toast=t;const me=S;setTimeout(()=>{if(S===me){S.toast=null;draw(1)}},1800)}
+const nameOf=p=>p.replace(/[，。,.！!？?].*$/,'').slice(0,18)||p.slice(0,18)
+const add=d=>{const a={id:'n'+Date.now(),name:nameOf(d.prompt),prompt:d.prompt.trim(),rep:d.rep,time:d.time,wd:+d.wd,md:+d.md,where:d.where,on:true,runs:[]};S.autos.push(a);S.cur=a.id;return a}
+const start=id=>{const a=A(id),r=run(new Date(NOW),'run');if(last(a)?.s==='bad')a.runs.shift();a.runs.unshift(r);const me=S;setTimeout(()=>{r.s='ok';r.k={commits:'c1',weekly:'w1',deps:'d1'}[id]||'c3';if(S===me)draw(1)},1600)}
+const pick=a=>({prompt:a.prompt,rep:a.rep,time:a.time,wd:a.wd,md:a.md,where:a.where})
+const ACT={
+x:()=>say('样例里没有接这一处'),panel:()=>{S.view='panel'},new:()=>{S.view='new';S.text='';S.timed=false;S.draft=blank()},talk:()=>{S.view='talk';S.text=''},
+go:id=>{S.cur=id;S.form=null;S.text='';S.view=ver==='b'?'auto':'panel'},
+newForm:()=>{S.form=blank()},cancelForm:()=>{S.form=null},eg:i=>{const e=EG[i];S.form={...blank(),prompt:e[1],rep:e[2],time:e[3],wd:5}},
+create:()=>{add(S.form);S.form=null},
+pop:k=>{S.pop=was===k?null:k},edit:id=>{S.cur=id;S.draft=pick(A(id));S.pop=ver==='c'?`c:${id}:n`:'edit'},
+popc:(id,k)=>{S.draft=pick(A(id));S.pop=`c:${id}:${k}`},popm:id=>{S.pop=was==='m:'+id?null:'m:'+id},
+close:()=>{},saveEdit:id=>{const d=S.draft;Object.assign(A(id),{...d,wd:+d.wd,md:+d.md});say('改好了')},
+timed:()=>{S.timed=true},untimed:()=>{S.timed=false},
+toggle:id=>{A(id).on=!A(id).on},del:id=>{const a=A(id);S.autos=S.autos.filter(x=>x!==a);if(S.cur===id)S.cur=S.autos[0]?.id;if(!S.autos.length){S.form=ver==='a'?blank():null;if(ver==='b')S.view='new'}say(`删掉了「${esc(a.name)}」`)},
+run:start,retry:start,
+allow:id=>{const r=last(A(id));r.s='run';const me=S;setTimeout(()=>{r.s='ok';r.k='d1';if(S===me)draw(1)},1600)},deny:id=>{last(A(id)).s='deny'},
+send:()=>{const t=S.text.trim();if(!t)return;S.text=''
+if(ver==='b'&&S.view==='new'&&S.timed){add({...S.draft,prompt:t});S.view='auto';S.timed=false;return}
+if(ver==='b'&&S.view==='auto'){(S.talk[S.cur]??=[]).push(['me',esc(t)],['ai','好，从下次开始就按这个来。']);return}say('样例里没有接这一处')},
+createC:()=>{const t=S.text.trim();if(!t)return;add({...S.draft,prompt:strip(t)||t});S.text='';S.draft=blank()},
+egc:s=>{S.text=s;Object.assign(S.draft=blank(),parse(s))}}
+let was=null
+document.addEventListener('click',e=>{const b=e.target.closest('button');const inPop=e.target.closest('.pop')
+if(b?.dataset.ver){ver=b.dataset.ver;reset();draw();return}
+if(b?.dataset.scene){scene=b.dataset.scene;reset();draw();return}
+if(b?.dataset.mode){document.documentElement.dataset.theme=b.dataset.mode;document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));return}
+if(!b?.dataset.act){if(S.pop&&!inPop&&!e.target.closest('select,input')){S.pop=null;draw(1)}return}
+const [k,...v]=b.dataset.act.split(':');was=S.pop;S.pop=null
+ACT[k](...(k==='egc'?[v.join(':')]:v));draw(!['go','send','panel','talk','new','newForm','create'].includes(k))
+if(['eg','newForm'].includes(k))$('fp')?.focus()
+if(k==='egc')document.querySelector('[data-text]')?.focus()})
+document.addEventListener('input',e=>{const t=e.target
+if('text' in t.dataset){S.text=t.value;const s=document.querySelector('.send');s.disabled=!t.value.trim();if(ver==='c'&&S.view==='panel'){Object.assign(S.draft,parse(t.value));$('chips').innerHTML=chipsC()}return}
+const p=t.dataset.set;if(!p)return;const [o,k]=p.split('.');S[o][k]=t.value
+if(k==='prompt'){const m=document.querySelector('[data-act=create]');if(m)m.disabled=!t.value.trim()}
+if(['rep','wd','md'].includes(k)){if(k!=='rep')S[o][k]=+t.value;draw(1);document.querySelector(`[data-set="${p}"]`)?.focus()}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.pop){S.pop=null;draw(1)}
+if(e.key==='Enter'&&!e.isComposing&&'text' in e.target.dataset)document.querySelector('.send')?.click()})
+const q=new URLSearchParams(location.hash.slice(1));ver=q.get('v')||'a';scene=q.get('s')||'usual';if(q.get('t'))document.documentElement.dataset.theme=q.get('t')
+const dark=q.get('t')?q.get('t')==='dark':matchMedia('(prefers-color-scheme:dark)').matches;document.querySelector(`[data-mode=${dark?'dark':'light'}]`).setAttribute('aria-pressed','true')
+reset();if(q.get('view'))S.view=q.get('view');draw()
+}
+</script>
+</body>
+</html>

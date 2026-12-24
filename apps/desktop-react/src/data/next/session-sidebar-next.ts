@@ -175,7 +175,7 @@ function failureOf(error: unknown): SidebarOutcome {
 
 export function threadStatusOf(row: TaskRow): SidebarThreadStatus {
   if (row.state === 'running') return 'running'
-  if (row.state === 'waiting') return 'waiting-approval'
+  if (row.state === 'waiting') return row.waitingOn?.kind === 'person' ? 'blocked' : 'waiting-approval'
   if (row.state === 'ended') return row.end?.outcome === 'completed' ? 'completed' : 'blocked'
   return row.end?.outcome === 'failed' ? 'failed' : 'idle'
 }
@@ -209,7 +209,7 @@ export function threadRowOf(row: TaskRow, card: SidebarCard | undefined): Sideba
     status,
     doing: status === 'running' ? threadDoingOf(row.doing) : null,
     wants: status === 'waiting-approval' ? (row.waitingOn?.label.replace(APPROVAL_PREFIX, '').trim() || null) : null,
-    reason: status === 'blocked' || status === 'failed' ? (row.end?.summary ?? null) : null,
+    reason: status === 'blocked' || status === 'failed' ? (row.end?.summary ?? row.waitingOn?.label ?? null) : null,
     summary: status === 'completed' ? (row.end?.summary ?? null) : null,
     since: ended ? row.endedAt : null,
   }

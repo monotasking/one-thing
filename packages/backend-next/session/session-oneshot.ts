@@ -7,7 +7,7 @@
  *
  *   ① `RunRecorder` —— 内存记账，`foldAll` 照样折出一份 `FoldedSession`，模型历史、
  *      tool call / result、run/end 都与真会话说同一种话；
- *   ② `RunBlobReader` —— 内存 blob 表；这次 run 的引用不写到磁盘；
+ *   ② `RunBlobs` —— 内存 blob 表；这次 run 的引用不写到磁盘；
  *   ③ 一个空的 `ExtensionHost` —— 只用于 `view` / `settle` 阶段。请求前后的
  *      `request.before` / `part.end` 仍走 `models` 自己的真 host，所以扩展对服务商
  *      请求的变换照旧生效；`settle` 不跑自动标题之类「属于一条真会话」的观察者。
@@ -15,9 +15,10 @@
  * 会话本身仍是唯一的持久事实：需要历史、要能在列表里看见的东西，仍走
  * `api.sessions.create/send`。
  */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { foldAll, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type PermissionDecision, type RunOutcome, type SealedSessionRecord, type SessionOrigin, type SessionRecord, type Usage } from '@onething/contract/session-records'
+import type { Ref } from '@onething/contract/shapes'
 import { appendable, type ModelMessage, type RequestAfter, type RequestBefore, type SessionTask, type Stage, type SystemPromptMode, type ToolResultData, type TurnBlock } from '@onething/contract/stages'
 import type { RequestBudget } from '@onething/contract/session-records'
 import type { ModelStreamRecorder } from '@onething/backend-next/provider-call'
@@ -130,6 +131,12 @@ export class OneShotRecorder implements RunRecorder {
     return [...this.records]
   }
 
+  keepBlob(bytes: Uint8Array, mime: string): Promise<Ref> {
+    const hash = createHash('sha256').update(bytes).digest('hex')
+    this.blobs.set(hash, Buffer.from(bytes))
+    return Promise.resolve({ hash, bytes: bytes.length, mime })
+  }
+
   readBlob(hash: string): Promise<Buffer> {
     const bytes = this.blobs.get(hash)
     return bytes === undefined ? Promise.reject(new Error(`一次性 run 没有这个 blob:${hash}`)) : Promise.resolve(bytes)
@@ -203,7 +210,7 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
     permissions: deps.permissions,
     executors: deps.executors,
     fold: () => recorder.fold(),
-    blobs: { get: (hash) => recorder.readBlob(hash) },
+    blobs: { get: (hash) => recorder.readBlob(hash), put: (bytes, mime) => recorder.keepBlob(bytes, mime) },
     log: deps.log,
     clock: deps.clock,
     origin,

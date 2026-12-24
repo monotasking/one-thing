@@ -75,23 +75,33 @@ function planError(error: ResponsesErrorDetail): { readonly sentence: string; re
   }
 }
 
-const EFFORT_ONLY: ModelThinking = { levels: ['low', 'medium', 'high'], default: 'medium' }
-const EFFORT_OR_NONE: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }
-const EFFORT_OR_NONE_SERVER_DEFAULT_NONE: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'off' }
+const TO_HIGH: ModelThinking = { levels: ['low', 'medium', 'high'], default: 'medium' }
+const MINIMAL_TO_HIGH: ModelThinking = { levels: ['minimal', 'low', 'medium', 'high'], default: 'medium' }
+const TO_XHIGH: ModelThinking = { levels: ['low', 'medium', 'high', 'xhigh'], default: 'medium' }
+const TO_MAX: ModelThinking = { levels: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'medium' }
+const OFF_TO_HIGH_DEFAULT_OFF: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'off' }
+const OFF_TO_XHIGH_DEFAULT_OFF: ModelThinking = { levels: ['off', 'low', 'medium', 'high', 'xhigh'], default: 'off' }
+const OFF_TO_XHIGH: ModelThinking = { levels: ['off', 'low', 'medium', 'high', 'xhigh'], default: 'medium' }
+const OFF_TO_MAX: ModelThinking = { levels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], default: 'medium' }
 const READS_IMAGES_AND_FILES = { image: true, document: true } as const
 const PLAN_USAGE = { input: 0, output: 0 } as const
 
 const CHATGPT_MODELS: readonly ModelInfo[] = [
-  { id: 'gpt-6.1-sol', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: PLAN_USAGE, thinking: EFFORT_ONLY, inputs: READS_IMAGES_AND_FILES },
-  { id: 'gpt-6-astra', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: PLAN_USAGE, thinking: EFFORT_ONLY, inputs: READS_IMAGES_AND_FILES },
-  { id: 'gpt-6-sol', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: PLAN_USAGE, thinking: EFFORT_OR_NONE, inputs: READS_IMAGES_AND_FILES },
-  { id: 'gpt-6-luna', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: PLAN_USAGE, thinking: EFFORT_OR_NONE, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-6.1-sol', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: PLAN_USAGE, thinking: TO_MAX, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-6-astra', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: PLAN_USAGE, thinking: TO_MAX, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-6-sol', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: PLAN_USAGE, thinking: OFF_TO_MAX, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-6-luna', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: PLAN_USAGE, thinking: OFF_TO_MAX, inputs: READS_IMAGES_AND_FILES },
 ]
 
 export const CHATGPT_THINKING_RULES: readonly ThinkingRule[] = [
   { id: /-chat(-latest)?$|-instant\b|^gpt-[34]|^chatgpt-/, thinking: NO_THINKING },
-  { id: /^gpt-6-(sol|luna)$/, thinking: EFFORT_OR_NONE },
-  { id: /codex|^gpt-5(-|$)|^gpt-([6-9]|\d{2,})|^o\d/, thinking: EFFORT_ONLY },
-  { id: /^gpt-5\.[1-4](?!\d)/, thinking: EFFORT_OR_NONE_SERVER_DEFAULT_NONE },
-  { id: /^gpt-5\.\d+/, thinking: EFFORT_OR_NONE },
+  { id: /^gpt-6-(sol|luna)$/, thinking: OFF_TO_MAX },
+  { id: /^gpt-5\.([2-9]|\d{2,})-codex/, thinking: TO_XHIGH },
+  { id: /codex|^o\d/, thinking: TO_HIGH },
+  { id: /^gpt-5(-|$)/, thinking: MINIMAL_TO_HIGH },
+  { id: /^gpt-([6-9]|\d{2,})/, thinking: TO_MAX },
+  { id: /^gpt-5\.1(?!\d)/, thinking: OFF_TO_HIGH_DEFAULT_OFF },
+  { id: /^gpt-5\.[2-4](?!\d)/, thinking: OFF_TO_XHIGH_DEFAULT_OFF },
+  { id: /^gpt-5\.5(?!\d)/, thinking: OFF_TO_XHIGH },
+  { id: /^gpt-5\.\d+/, thinking: OFF_TO_MAX },
 ]

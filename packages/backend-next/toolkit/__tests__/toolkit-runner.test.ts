@@ -134,7 +134,7 @@ const contextWith = (tools: readonly string[], workdir: string | null = '/workdi
   const signal = new AbortController().signal
   return {
     sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 's', messageId: 'm' }, detachable: true, workdir, fileWrites: true, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
-    stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo, loadTools: () => Promise.resolve(), exit: () => Promise.reject(new Error('这里的工具不收场')),
+    stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo, loadTools: () => Promise.resolve(), keepBlob: () => Promise.reject(new Error('这里不存 blob')), exit: () => Promise.reject(new Error('这里的工具不收场')),
     handles: { open: (draft) => { openedHandles.push(draft(openedHandles.length + 1)); return Promise.resolve(openedHandles.length) }, read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')) },
   }
 }
@@ -619,7 +619,7 @@ describe('用法段的登记规矩', () => {
     expect(kit.usage([])).toEqual([])
   })
 
-  it('四只核心工具都是常驻工具;read、write、bash 各带一段不空的用法,stop 只有说明', () => {
-    expect(CORE_TOOLS.map((tool) => [tool.id, tool.tier, (toolWords(tool, texts).usage ?? '').length > 0])).toEqual([['read', 'resident', true], ['write', 'resident', true], ['bash', 'resident', true], ['stop', 'resident', false]])
+  it('五只核心工具都是常驻工具;read、write、edit、bash 各带一段不空的用法,stop 只有说明', () => {
+    expect(CORE_TOOLS.map((tool) => [tool.id, tool.tier, (toolWords(tool, texts).usage ?? '').length > 0])).toEqual([['read', 'resident', true], ['write', 'resident', true], ['edit', 'resident', true], ['bash', 'resident', true], ['stop', 'resident', false]])
   })
 })

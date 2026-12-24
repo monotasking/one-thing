@@ -39,14 +39,14 @@ describe('GrokVendor', () => {
     }
   })
 
-  it('请求打到 /v1/chat/completions;思考走顶层 reasoning_effort:缺省档位不发,4.7 低中高原样发、关不掉选关按 low 发,4.3 关发 none,4.20 没有档位什么都不发', async () => {
+  it('请求打到 /v1/chat/completions;思考走顶层 reasoning_effort:缺省档位不发,4.7 low 到 xhigh 原样发、关不掉选关按 low 发,4.3 关发 none,4.20 没有档位什么都不发', async () => {
     const { vendor, seen } = recordingVendor()
-    for (const level of [undefined, 'low', 'medium', 'high', 'off'] as const) await vendor.streamTurn(turn('grok-4.7', level), sink)
+    for (const level of [undefined, 'low', 'medium', 'high', 'xhigh', 'off'] as const) await vendor.streamTurn(turn('grok-4.7', level), sink)
     await vendor.streamTurn(turn('grok-4.3', 'off'), sink)
     await vendor.streamTurn(turn('grok-4.3', 'medium'), sink)
     await vendor.streamTurn(turn('grok-4.20-0309-reasoning', 'high'), sink)
     expect(seen[0].url).toBe('https://api.x.ai/v1/chat/completions')
-    expect(seen.map((s) => s.body.reasoning_effort)).toEqual([undefined, 'low', 'medium', 'high', 'low', 'none', 'medium', undefined])
+    expect(seen.map((s) => s.body.reasoning_effort)).toEqual([undefined, 'low', 'medium', 'high', 'xhigh', 'low', 'none', 'medium', undefined])
     expect(seen.some((s) => 'reasoning' in s.body)).toBe(false)
   })
 
@@ -73,9 +73,9 @@ describe('GrokVendor', () => {
 
   it('型号规则(xAI reasoning 页):4.5 起只能调强度关不掉、缺省高;4.3 能关缺省低;3-mini 只有低高两档;带 reasoning 字样的 4.20 两只没有档', () => {
     const thinkingOf = (id: string) => new GrokVendor('k').thinkingRules.find((rule) => rule.id.test(id))?.thinking
-    expect(thinkingOf('grok-4.8')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
-    expect(thinkingOf('grok-5')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
-    expect(thinkingOf('grok-4.3-fast')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'low' })
+    expect(thinkingOf('grok-4.8')).toEqual({ levels: ['low', 'medium', 'high', 'xhigh'], default: 'high' })
+    expect(thinkingOf('grok-5')).toEqual({ levels: ['low', 'medium', 'high', 'xhigh'], default: 'high' })
+    expect(thinkingOf('grok-4.3-fast')).toEqual({ levels: ['off', 'low', 'medium', 'high', 'xhigh'], default: 'low' })
     expect(thinkingOf('grok-3-mini')).toEqual({ levels: ['low', 'high'], default: 'low' })
     expect(thinkingOf('grok-4.20-0309-non-reasoning')).toEqual({ levels: ['off'], default: 'off' })
     expect(thinkingOf('grok-build-0.2')).toBeUndefined()

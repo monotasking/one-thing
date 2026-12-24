@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract } from './contract-define.js'
 import { thinkingLevelSchema } from './models.js'
+import { THINKING_LEVELS } from './stages.js'
 
 /**
  * 工具调用模型:辅助模型调用(标题、工具前审查这类走 `api.models.complete` 的旁路请求)
@@ -14,7 +15,7 @@ import { thinkingLevelSchema } from './models.js'
  * provider / model 取的是**当前空间真实登记着的那一份**(models.list),思考档取的是
  * 模型自己声明过的档(模型卡的 `thinking.levels`),所以这里不写死任何一家。
  */
-export const toolCallThinkingChoiceSchema = z.enum(['inherit', 'off', 'low', 'medium', 'high'])
+export const toolCallThinkingChoiceSchema = z.enum(['inherit', ...THINKING_LEVELS])
 export type ToolCallThinkingChoice = z.infer<typeof toolCallThinkingChoiceSchema>
 
 export const toolCallConsumerOverrideSchema = z.object({

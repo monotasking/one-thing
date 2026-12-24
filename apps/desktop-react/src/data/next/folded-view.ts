@@ -671,7 +671,7 @@ function depsOf(message: FoldedMessage): Deps {
         const ref = refOf(part.content)
         if (ref) textRefs.push(ref)
       } else if (part.kind === 'tool' && part.result) {
-        const ref = resultRefOf(part.result)
+        const ref = shownRefOf(part.result)
         if (ref) resultRefs.push([part.id, ref.hash])
         else if ('fullBytes' in part.result && part.result.fullBytes !== undefined) fullCalls.push(part.id)
       }
@@ -887,13 +887,13 @@ function argumentsOf(args: unknown): Record<string, unknown> {
 
 function resultMark(part: ToolPart, extras: ViewExtras): string {
   if (!part.result) return ''
-  const ref = resultRefOf(part.result)
+  const ref = shownRefOf(part.result)
   if (ref) return blobMark(extras.blobs?.get(ref.hash))
   return 'fullBytes' in part.result && part.result.fullBytes !== undefined ? fullMark(extras.fullOutputs?.get(part.id)) : ''
 }
 
 function shapedResult(part: ToolPart, result: ToolResult, extras: ViewExtras): unknown {
-  const ref = resultRefOf(result)
+  const ref = shownRefOf(result)
   if (ref) {
     const body = extras.blobs?.get(ref.hash)
     if (body && 'text' in body) return withFacts(part.toolId, body.text)
@@ -934,6 +934,10 @@ function resultTextOf(id: string, result: ToolResult, extras: ViewExtras): strin
   const full = result.fullBytes !== undefined ? extras.fullOutputs?.get(id) : undefined
   if (full && 'text' in full) return full.text
   return typeof result.text === 'string' ? result.text : undefined
+}
+
+export function shownRefOf(result: ToolResult): Ref | undefined {
+  return resultRefOf(result) ?? ('text' in result ? result.media?.find(({ ref }) => ref.mime?.startsWith('image/'))?.ref : undefined)
 }
 
 function resultRefOf(result: ToolResult): Ref | undefined {

@@ -37,7 +37,7 @@ export interface ServiceEndpointForm {
   readonly thinkingWire: EndpointThinkingWire
 }
 
-export type ServiceThinkingLevel = 'off' | 'low' | 'medium' | 'high'
+export type ServiceThinkingLevel = 'off' | 'on' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 export interface ServiceModel {
   readonly providerId: string

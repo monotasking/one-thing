@@ -38,12 +38,12 @@ function sinkRecorder() {
 }
 
 describe('AnthropicMessagesProvider', () => {
-  it('thinking / text / tool_use 三种块各成一个 part;工具参数的 partial_json 边到边发;用量从 message_start 与 message_delta 读、缓存命中记 cachedInputTokens;请求体:system 顶层、system 角色消息并进 user、工具结果是 user 的 tool_result 块、相邻同角色合并', async () => {
+  it('thinking / text / tool_use 三种块各成一个 part;工具参数的 partial_json 边到边发;用量从 message_start 与 message_delta 读、三段输入(没走缓存、命中、写入)加起来才是 inputTokens,命中记 cachedInputTokens、写入记 cacheWriteInputTokens;请求体:system 顶层、system 角色消息并进 user、工具结果是 user 的 tool_result 块、相邻同角色合并', async () => {
     const seen: Array<{ url: string; headers: Headers; body: Record<string, unknown> }> = []
     const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k', fetch: async (url, init) => {
       seen.push({ url: String(url), headers: new Headers(init?.headers as ConstructorParameters<typeof Headers>[0]), body: JSON.parse(String(init?.body)) })
       return sseResponse([
-        { type: 'message_start', message: { usage: { input_tokens: 25, cache_read_input_tokens: 10, output_tokens: 1 } } },
+        { type: 'message_start', message: { usage: { input_tokens: 25, cache_read_input_tokens: 10, cache_creation_input_tokens: 5, output_tokens: 1 } } },
         { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
         { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: '想一' } },
         { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: '想' } },
@@ -56,7 +56,7 @@ describe('AnthropicMessagesProvider', () => {
         { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '{"pa' } },
         { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: 'th":"a.ts"}' } },
         { type: 'content_block_stop', index: 2 },
-        { type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 7 } },
+        { type: 'message_delta', delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { input_tokens: null, cache_read_input_tokens: 10, output_tokens: 7 } },
         { type: 'message_stop' },
       ])
     } })
@@ -71,7 +71,7 @@ describe('AnthropicMessagesProvider', () => {
       ],
     }, sink)
     expect(events).toEqual(['start 0 reasoning', 'chunk 0 想一', 'chunk 0 想', 'end 0 想一想 {"signature":"sig"}', 'start 1 text', 'chunk 1 答', 'end 1 答', 'start 2 tool_input read/toolu_1', 'chunk 2 {"pa', 'chunk 2 th":"a.ts"}', 'end 2 {"path":"a.ts"}'])
-    expect(result).toEqual({ finish: 'tool_calls', usage: { inputTokens: 25, outputTokens: 7, cachedInputTokens: 10 }, toolCalls: [{ id: 'toolu_1', name: 'read', args: { path: 'a.ts' } }] })
+    expect(result).toEqual({ finish: 'tool_calls', usage: { inputTokens: 40, outputTokens: 7, cachedInputTokens: 10, cacheWriteInputTokens: 5 }, toolCalls: [{ id: 'toolu_1', name: 'read', args: { path: 'a.ts' } }] })
     expect(seen[0].url).toBe('https://example.test/v1/messages')
     expect([seen[0].headers.get('x-api-key'), seen[0].headers.get('anthropic-version')]).toEqual(['k', '2023-06-01'])
     expect(seen[0].body).toMatchObject({ model: 'm', max_tokens: 128_000, system: 'sys', temperature: 0.2, stream: true })
@@ -103,6 +103,19 @@ describe('AnthropicMessagesProvider', () => {
       { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c2', content: 'B', is_error: true }] },
       { role: 'assistant', content: [{ type: 'text', text: '都读完了' }] },
     ])
+  })
+
+  it('编码:工具结果带图或 PDF 时 content 是文字块加图片块、文件块,都没有时仍是一串文字', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k' })
+    const body = provider.encode({ modelId: 'm', system: '', tools: [], params: {}, signal: new AbortController().signal, messages: [
+      { id: 'a', role: 'assistant', content: [
+        { kind: 'tool_use', id: 'c1', name: 'read', input: { path: 'a.png' } }, { kind: 'tool_result', toolUseId: 'c1', content: '图片 a.png', isError: false, media: [{ kind: 'image', mime: 'image/png', name: 'a.png', data: 'QUJD' }, { kind: 'document', mime: 'application/pdf', name: 'b.pdf', data: 'UERG' }] },
+      ] },
+    ] })
+    expect(body.messages).toContainEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', is_error: false, content: [
+      { type: 'text', text: '图片 a.png' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD' } },
+      { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'UERG' }, title: 'b.pdf' },
+    ] }] })
   })
 
   it('编码:一次回答里同时调了两个工具(两个调用在前、两份结果在后):一条 assistant 带两个 tool_use,紧跟一条 user 带两份 tool_result', () => {

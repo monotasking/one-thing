@@ -26,8 +26,9 @@ import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
 import { composeSystem, landingProblem, landingRejection, lastShownEnvironment, modelHistoryOf } from './session-model-view.js'
 import { requestPreviewOf } from './session-request-preview.js'
-import { SessionDelivery, type MessageSource, type PostedNotice, type RunPlace, type SendResult, type UserMessageDraft } from './session-delivery.js'
-import { wakeText, type WakeCall } from './session-wake.js'
+import { HOP_LIMIT, type Standing } from './session-hops.js'
+import { SessionDelivery, type HeldMessage, type MessageSource, type PostedNotice, type RunPlace, type SendResult, type UserMessageDraft } from './session-delivery.js'
+import { SESSION_WAKE_TEXT_FILE, wakeText, type WakeCall } from './session-wake.js'
 import type { NoticeBoard } from './session-notices.js'
 import { handleReserver, sessionHandles } from './session-handles.js'
 import type { GiftArrival, ReceivedGift } from './session-relatives.js'
@@ -81,6 +82,7 @@ export interface SendInput {
   readonly origin?: SessionOrigin
   readonly runId?: string
   readonly branchId?: string
+  readonly hops?: number
   readonly override?: Pick<TurnOverride, 'providerId' | 'modelId'>
 }
 
@@ -387,6 +389,23 @@ export class Session {
   }
 
   async send(input: SendInput): Promise<SendResult> {
+    const { message, branchId, attachments, override } = await this.drafted(input)
+    const placed = await this.delivery.startOrJoin(message, branchId, attachments, input.runId)
+    return 'start' in placed ? this.startTurn(placed.start, message, override) : placed.joined
+  }
+
+  standing(branchId: string): Standing {
+    return this.delivery.standing(branchId)
+  }
+
+  async relay(input: SendInput, hops: number): Promise<SendResult | HeldMessage> {
+    if (hops <= HOP_LIMIT) return this.send({ ...input, hops })
+    const { message, branchId, attachments } = await this.drafted({ ...input, hops })
+    const note = this.deps.texts.section(SESSION_WAKE_TEXT_FILE, 'held', { limit: HOP_LIMIT })
+    return this.delivery.hold({ ...message, content: typeof message.content === 'string' ? `${message.content}\n${note}` : message.content }, branchId, attachments)
+  }
+
+  private async drafted(input: SendInput): Promise<{ readonly message: UserMessageDraft; readonly branchId: string; readonly attachments: readonly Attachment[]; readonly override: Pick<TurnOverride, 'providerId' | 'modelId'> }> {
     const branchId = input.branchId ?? ROOT_BRANCH_ID
     this.requireLive()
     this.requireBranch(branchId)
@@ -394,9 +413,8 @@ export class Session {
     const attachments = await prepareAttachments(input.attachments ?? [], path.join(this.ledger.dir, SESSION_FILES_DIR))
     this.requireModelSees(attachments, override)
     const id = input.messageId ?? randomUUID()
-    const message: UserMessageDraft = { id, content: await this.clipped(id, input), source: input.source ?? 'user', origin: input.origin ?? { sessionId: this.id, messageId: id } }
-    const placed = await this.delivery.startOrJoin(message, branchId, attachments, input.runId)
-    return 'start' in placed ? this.startTurn(placed.start, message, override) : placed.joined
+    const message: UserMessageDraft = { id, content: await this.clipped(id, input), source: input.source ?? 'user', origin: input.origin ?? { sessionId: this.id, messageId: id }, ...(input.hops === undefined ? {} : { hops: input.hops }) }
+    return { message, branchId, attachments, override }
   }
 
   private async clipped(messageId: string, { text, clipAs }: SendInput): Promise<Inline> {
@@ -455,8 +473,8 @@ export class Session {
     this.requireBranch(branchId)
     const fold = this.state
     const task = this.task()
-    const inputs = attachmentInputsOf(this.deps.models.info(task.identity.spaceId, task.settings.providerId, task.settings.modelId))
-    return { messages: await resolveAttachments(modelHistoryOf(fold, branchId, this.deps.texts), resolveIoOf(task, this.ledger.blobs, inputs, this.deps.texts)), seq: fold.lastSeq }
+    const model = this.deps.models.info(task.identity.spaceId, task.settings.providerId, task.settings.modelId)
+    return { messages: await resolveAttachments(modelHistoryOf(fold, branchId, this.deps.texts), resolveIoOf(task, this.ledger.blobs, model, this.deps.texts)), seq: fold.lastSeq }
   }
 
   compact(input: CompactionInput): Promise<void> {

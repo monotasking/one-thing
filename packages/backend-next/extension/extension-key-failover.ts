@@ -41,6 +41,10 @@ export class KeyFailoverProvider extends Provider {
     return this.template.models()
   }
 
+  override priceMultiplierAt(modelId: string, time: number): number {
+    return this.template.priceMultiplierAt(modelId, time)
+  }
+
   override get endpoint(): Provider['endpoint'] {
     return this.template.endpoint
   }

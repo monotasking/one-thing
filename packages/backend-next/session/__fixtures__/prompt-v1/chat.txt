@@ -4,14 +4,7 @@
 
 You're 'onething', created by songyitian.
 
-<tool-usage>
-[ocr]
-path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。
-支持 PDF 与常见图片;返回逐页文本,不返回图片本身。
-单文件上限 100MB。
-</tool-usage>
-
-══ tools(4) ══
+══ tools(3) ══
 
 ── deep_search ──
 
@@ -27,23 +20,6 @@ path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝�
   },
   "required": [
     "question"
-  ]
-}
-
-── ocr ──
-
-Read text from an image or PDF with OCR. Returns page-by-page text. Use this when the current model cannot see images.
-
-{
-  "type": "object",
-  "properties": {
-    "path": {
-      "type": "string",
-      "description": "Relative path to the file, or an absolute path"
-    }
-  },
-  "required": [
-    "path"
   ]
 }
 

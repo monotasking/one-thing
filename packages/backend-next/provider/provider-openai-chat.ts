@@ -1,6 +1,6 @@
 import OpenAI from 'openai'
 import type { Usage } from '@onething/contract/session-records'
-import type { ModelContentPart, ModelMessage, ThinkingLevel } from '@onething/contract/stages'
+import type { ModelContentPart, ModelMedia, ModelMessage, ThinkingLevel } from '@onething/contract/stages'
 import { Provider, ProviderHttpError, abortError, apiKeyForRequest, clientApiKey, endpointOf, listingFailure, listingKeyOf, noteRejectedApiKey, type ApiKeySource, type ListedModel, type ProviderCapabilities, type ProviderEndpoint, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
 import { ToolCallAssembler, type OpenAIToolCallDelta } from './provider-openai-chunk.js'
 
@@ -69,6 +69,7 @@ export abstract class OpenAIChatProvider extends Provider {
   }
 
   protected override thinkingBody(level: ThinkingLevel, _modelId?: string): Record<string, unknown> {
+    if (level === 'on') return {}
     return { reasoning_effort: level === 'off' ? 'none' : level }
   }
 
@@ -91,8 +92,15 @@ export abstract class OpenAIChatProvider extends Provider {
     let pendingText = ''
     let pendingReasoning = ''
     let pendingCalls: unknown[] = []
+    let toolMedia: ModelMedia[] = []
+    const showToolMedia = (): void => {
+      if (toolMedia.length === 0) return
+      out.push({ role: 'user', content: [{ type: 'text', text: `上面工具结果里的文件:${toolMedia.map(({ name }) => name).join('、')}` }, ...toolMedia.flatMap(userBlock)] })
+      toolMedia = []
+    }
     const flush = (): void => {
       if (pendingText.length === 0 && pendingCalls.length === 0 && pendingReasoning.length === 0) return
+      showToolMedia()
       const assistant: Record<string, unknown> = { role: 'assistant', content: pendingText.length > 0 ? pendingText : null }
       if (pendingReasoning.length > 0) assistant.reasoning_content = pendingReasoning
       if (pendingCalls.length > 0) assistant.tool_calls = pendingCalls
@@ -108,9 +116,11 @@ export abstract class OpenAIChatProvider extends Provider {
       else if (part.kind === 'tool_result') {
         flush()
         out.push({ role: 'tool', tool_call_id: part.toolUseId, content: part.content })
+        toolMedia.push(...(part.media ?? []))
       }
     }
     flush()
+    showToolMedia()
     return out
   }
 
@@ -119,8 +129,9 @@ export abstract class OpenAIChatProvider extends Provider {
       inputTokens: Number(raw?.prompt_tokens ?? 0),
       outputTokens: Number(raw?.completion_tokens ?? 0),
     }
-    const details = raw?.prompt_tokens_details as { cached_tokens?: number } | undefined
+    const details = raw?.prompt_tokens_details as { cached_tokens?: number; cache_write_tokens?: number } | undefined
     if (details?.cached_tokens !== undefined) usage.cachedInputTokens = Number(details.cached_tokens)
+    if (details?.cache_write_tokens !== undefined) usage.cacheWriteInputTokens = Number(details.cache_write_tokens)
     const completion = raw?.completion_tokens_details as { reasoning_tokens?: number } | undefined
     if (completion?.reasoning_tokens !== undefined) usage.reasoningTokens = Number(completion.reasoning_tokens)
     return usage

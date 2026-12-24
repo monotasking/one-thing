@@ -55,7 +55,7 @@ describe('用量(新后端)', () => {
     expect(view.byProvider.map((one) => one.label)).toEqual(['DeepSeek', 'fake'])
     expect(view.byModel[0]!.label).toBe('DeepSeek · deepseek-chat')
     expect(view.total.unpriced).toBe(1)
-    feed.signal('cost.updated', { sessionId: 's', runId: 'r', purpose: 'turn', usd: 0.01, totalUsd: 0.01 })
+    feed.signal('cost.updated', { sessionId: 's', runId: 'r', purpose: 'turn', usd: 0.01, totalUsd: 0.01, totalInputTokens: 0, totalCachedInputTokens: 0 })
     await tick()
     await tick()
     expect(fake.calls).toHaveLength(6)

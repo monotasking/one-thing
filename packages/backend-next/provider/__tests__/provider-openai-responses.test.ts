@@ -219,6 +219,17 @@ describe('OpenAIResponsesProvider', () => {
     ])
   })
 
+  it('编码:工具结果带图或 PDF 时 output 是 input_text 加 input_image、input_file', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k' })
+    const messages: ModelMessage[] = [{ id: 'a', role: 'assistant', content: [
+      { kind: 'tool_use', id: 'c1', name: 'read', input: { path: 'a.png' } }, { kind: 'tool_result', toolUseId: 'c1', content: '图片 a.png', isError: false, media: [{ kind: 'image', mime: 'image/png', name: 'a.png', data: PNG_BASE64 }, { kind: 'document', mime: 'application/pdf', name: 'b.pdf', data: 'UERG' }] },
+    ] }]
+    expect((provider.encode(request({ messages })).input as unknown[]).at(-1)).toEqual({ type: 'function_call_output', call_id: 'c1', output: [
+      { type: 'input_text', text: '图片 a.png' }, { type: 'input_image', image_url: `data:image/png;base64,${PNG_BASE64}`, detail: 'auto' },
+      { type: 'input_file', filename: 'b.pdf', file_data: 'data:application/pdf;base64,UERG' },
+    ] })
+  })
+
   it('编码:一条助手消息拆成 reasoning / message / function_call / function_call_output 项,照段的顺序;带 encryptedContent 的推理段回传成 reasoning 项,只有 signature 或什么都没有的不出现;助手的图片段不发', () => {
     const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k' })
     const messages: ModelMessage[] = [

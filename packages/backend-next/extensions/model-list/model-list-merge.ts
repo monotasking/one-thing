@@ -1,35 +1,34 @@
-import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
-import { NO_THINKING, thinkingByRule, type ListedModel, type ListedThinking, type ModelInfo, type Provider } from '@onething/backend-next/extension'
+import { THINKING_LEVELS, type ModelThinking, type ThinkingLevel } from '@onething/contract/stages'
+import { NO_THINKING, isThinkingEffort, thinkingByRule, type ListedModel, type ListedThinking, type ModelInfo, type Provider } from '@onething/backend-next/extension'
 
 export const UNLISTED_MODEL_DEFAULTS = { contextWindow: 128_000, maxOutputTokens: 8_192, price: { input: 0, output: 0 }, inputs: { image: false, document: false } } as const
 
 export type ReferenceLookup = (modelId: string) => ListedModel | undefined
 
 type EstimatedFact = NonNullable<ModelInfo['estimated']>[number]
-type GradedLevel = Exclude<ThinkingLevel, 'off'>
 
-const GRADED_ORDER: readonly GradedLevel[] = ['low', 'medium', 'high']
-const SINGLE_LEVEL: readonly GradedLevel[] = ['high']
+const ONLY_ON: readonly ThinkingLevel[] = ['on']
+const FALLBACK_DEFAULTS: readonly ThinkingLevel[] = ['medium', 'high', 'on']
 
 export function chatModelsOf(provider: Provider, listed: readonly ListedModel[]): ListedModel[] {
   return listed.filter((entry) => !provider.notForChat.some((pattern) => pattern.test(entry.id)))
 }
 
 export function thinkingFactsOf(thinking: ModelThinking): ListedThinking {
-  const graded = GRADED_ORDER.filter((level) => thinking.levels.includes(level))
-  if (graded.length === 0) return { thinks: false }
-  return { thinks: true, graded, switchable: thinking.levels.includes('off'), default: thinking.default }
+  if (thinking.levels.every((level) => level === 'off')) return { thinks: false }
+  const graded = thinking.levels.filter(isThinkingEffort)
+  return { thinks: true, ...(graded.length === 0 ? {} : { graded }), switchable: thinking.levels.includes('off'), default: thinking.default }
 }
 
 export function resolvedThinking(layers: readonly (ListedThinking | undefined)[]): ModelThinking {
   const said = layers.filter((layer): layer is ListedThinking => layer !== undefined)
   if (said.find((layer) => layer.thinks !== undefined)?.thinks !== true) return NO_THINKING
   const speaking = said.filter((layer) => layer.thinks !== false)
-  const graded = speaking.find((layer) => layer.graded !== undefined && layer.graded.length > 0)?.graded ?? SINGLE_LEVEL
+  const graded = speaking.find((layer) => layer.graded !== undefined && layer.graded.length > 0)?.graded ?? ONLY_ON
   const switchable = speaking.find((layer) => layer.switchable !== undefined)?.switchable ?? false
-  const levels: ThinkingLevel[] = [...(switchable ? ['off' as const] : []), ...GRADED_ORDER.filter((level) => graded.includes(level))]
-  const wanted = speaking.map((layer) => layer.default).find((level) => level !== undefined && levels.includes(level))
-  return { levels, default: wanted ?? (levels.includes('medium') ? 'medium' : levels[levels.length - 1]) }
+  const levels = THINKING_LEVELS.filter((level) => (level === 'off' ? switchable : graded.includes(level)))
+  const wanted = speaking.map((layer) => (layer.default === 'on' && !levels.includes('on') ? 'high' : layer.default)).find((level) => level !== undefined && levels.includes(level))
+  return { levels, default: wanted ?? FALLBACK_DEFAULTS.find((level) => levels.includes(level)) ?? levels[levels.length - 1] }
 }
 
 export function mergedModels(catalog: readonly ModelInfo[], listed: readonly ListedModel[], rules: Provider['thinkingRules'] = [], reference?: ReferenceLookup): ModelInfo[] {

@@ -97,9 +97,10 @@ export function catalogOf(user: ScopeScan, project: ScopeScan | null): SkillCata
   }
 }
 
-export function listingOf(catalog: SkillCatalog): SkillsListing {
+export function listingOf(catalog: SkillCatalog, disabled: ReadonlySet<string>): SkillsListing {
   const card = (skill: Skill, shadowed: boolean): SkillCard => ({
     name: skill.name, description: skill.description, location: skill.location, scope: skill.scope, shadowed,
+    disabled: skill.scope === 'user' && disabled.has(skill.name),
     license: skill.license, compatibility: skill.compatibility, metadata: { ...skill.metadata }, allowedTools: skill.allowedTools,
   })
   return {

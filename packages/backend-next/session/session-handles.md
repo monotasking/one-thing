@@ -25,6 +25,9 @@
 # session-queued
 已写给 #{{name}};它手上有别的活,排在那之后处理
 
+# session-held
+已放进 #{{name}},但没有叫醒它:会话之间已经连续互相叫醒 {{limit}} 轮,要等用户说话。不要再写给它;把做到哪、还差什么告诉用户,用户说继续之后再 write #{{name}} 一句,它就接着做
+
 # session-started
 已写给 #{{name}},它开始新的一轮
 

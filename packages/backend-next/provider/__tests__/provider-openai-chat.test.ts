@@ -96,6 +96,24 @@ describe('OpenAIChatProvider', () => {
     ])
   })
 
+  it('编码:tool 消息只放文字,图片与 PDF 在同一批 tool 消息之后、下一条助手消息之前补一条 user 消息', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k' })
+    const image = (name: string) => ({ kind: 'image' as const, mime: 'image/png', name, data: 'QUJD' })
+    const body = provider.encode({ modelId: 'plain', system: '', tools: [], params: {}, signal: new AbortController().signal, messages: [
+      { id: 'a', role: 'assistant', content: [
+        { kind: 'tool_use', id: 'c1', name: 'read', input: {} }, { kind: 'tool_use', id: 'c2', name: 'read', input: {} },
+        { kind: 'tool_result', toolUseId: 'c1', content: 'A', isError: false, media: [image('a.png')] }, { kind: 'tool_result', toolUseId: 'c2', content: 'B', isError: false, media: [image('b.png')] },
+        { kind: 'tool_use', id: 'c3', name: 'read', input: {} }, { kind: 'tool_result', toolUseId: 'c3', content: 'C', isError: false, media: [{ kind: 'document', mime: 'application/pdf', name: 'b.pdf', data: 'UERG' }] },
+      ] },
+    ] })
+    const shown = { type: 'image_url', image_url: { url: 'data:image/png;base64,QUJD' } }
+    const messages = body.messages as { role: string; content: unknown }[]
+    expect(messages.map(({ role }) => role)).toEqual(['assistant', 'tool', 'tool', 'user', 'assistant', 'tool', 'user'])
+    expect(messages[1].content).toBe('A')
+    expect(messages[3].content).toEqual([{ type: 'text', text: '上面工具结果里的文件:a.png、b.png' }, shown, shown])
+    expect(messages[6].content).toEqual([{ type: 'text', text: '上面工具结果里的文件:b.pdf' }, { type: 'file', file: { filename: 'b.pdf', file_data: 'data:application/pdf;base64,UERG' } }])
+  })
+
   it('编码:工具面为空时请求体不带 tools 字段;有工具才带', () => {
     const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k' })
     const base = { modelId: 'plain', system: '', params: {}, signal: new AbortController().signal, messages: [{ id: 'u', role: 'user' as const, content: [{ kind: 'text' as const, text: 'x' }] }] }

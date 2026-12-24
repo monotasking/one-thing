@@ -24,6 +24,15 @@ interface OpenBlock {
   signature: string | null
 }
 
+const USAGE_COUNTS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'] as const
+
+type AnthropicUsageCounts = Partial<Readonly<Record<(typeof USAGE_COUNTS)[number], number>>>
+
+function usageCountsOf(raw: unknown): AnthropicUsageCounts {
+  const reported = (raw ?? {}) as Readonly<Record<string, unknown>>
+  return Object.fromEntries(USAGE_COUNTS.flatMap((key) => (typeof reported[key] === 'number' ? [[key, reported[key]]] : [])))
+}
+
 type EncodedMessage = { role: 'user' | 'assistant'; content: unknown[] }
 
 export abstract class AnthropicMessagesProvider extends Provider {
@@ -85,6 +94,7 @@ export abstract class AnthropicMessagesProvider extends Provider {
 
   protected override thinkingBody(level: ThinkingLevel, _modelId: string): Record<string, unknown> {
     if (level === 'off') return { thinking: { type: 'disabled' } }
+    if (level === 'on') return this.thinkingShownBody()
     return { thinking: SUMMARIZED_ADAPTIVE_THINKING, output_config: { effort: level } }
   }
 
@@ -114,19 +124,21 @@ export abstract class AnthropicMessagesProvider extends Provider {
       else if (part.kind === 'tool_use') pending.push({ type: 'tool_use', id: part.id, name: part.name, input: part.input ?? {} })
       else if (part.kind === 'tool_result') {
         flush()
-        out.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: part.toolUseId, content: part.content, is_error: part.isError }] })
+        out.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: part.toolUseId, content: toolResultContent(part), is_error: part.isError }] })
       }
     }
     flush()
     return out
   }
 
-  protected parseUsage(raw: Record<string, unknown> | null | undefined, previous: Usage): Usage {
-    const usage: { -readonly [K in keyof Usage]: Usage[K] } = { ...previous }
-    if (typeof raw?.input_tokens === 'number') usage.inputTokens = raw.input_tokens
-    if (typeof raw?.output_tokens === 'number') usage.outputTokens = raw.output_tokens
-    if (typeof raw?.cache_read_input_tokens === 'number') usage.cachedInputTokens = raw.cache_read_input_tokens
-    return usage
+  protected parseUsage(raw: AnthropicUsageCounts): Usage {
+    const { input_tokens: uncached = 0, output_tokens: outputTokens = 0, cache_read_input_tokens: read, cache_creation_input_tokens: written } = raw
+    return {
+      inputTokens: uncached + (read ?? 0) + (written ?? 0),
+      outputTokens,
+      ...(read === undefined ? {} : { cachedInputTokens: read }),
+      ...(written === undefined ? {} : { cacheWriteInputTokens: written }),
+    }
   }
 
   private translate(err: unknown): unknown {
@@ -136,13 +148,13 @@ export abstract class AnthropicMessagesProvider extends Provider {
   }
 
   private async readStream(stream: AsyncIterable<Anthropic.RawMessageStreamEvent>, sink: ProviderSink, signal: AbortSignal): Promise<ProviderStreamResult> {
-    let usage: Usage = { inputTokens: 0, outputTokens: 0 }
+    let counts: AnthropicUsageCounts = {}
     let finish: ProviderStreamResult['finish'] = 'stop'
     let nextPartIndex = 0
     const open = new Map<number, OpenBlock>()
     const toolCalls: ProviderToolCall[] = []
     for await (const event of stream) {
-      if (event.type === 'message_start') usage = this.parseUsage(event.message.usage as unknown as Record<string, unknown>, usage)
+      if (event.type === 'message_start') counts = { ...counts, ...usageCountsOf(event.message.usage) }
       else if (event.type === 'content_block_start') {
         const block = event.content_block as { type: string; text?: string; id?: string; name?: string }
         const kind = blockKind(block.type)
@@ -167,14 +179,14 @@ export abstract class AnthropicMessagesProvider extends Provider {
         sink.partEnd(block.partIndex, block.text, block.kind === 'reasoning' && block.signature !== null ? { signature: block.signature } : undefined)
         if (block.kind === 'tool_input') toolCalls.push({ id: block.id, name: block.name, args: parseToolArgs(block.text) })
       } else if (event.type === 'message_delta') {
-        usage = this.parseUsage(event.usage as unknown as Record<string, unknown>, usage)
+        counts = { ...counts, ...usageCountsOf(event.usage) }
         if (event.delta.stop_reason === 'max_tokens') finish = 'length'
       }
     }
     if (signal.aborted) throw abortError()
     for (const block of open.values()) sink.partEnd(block.partIndex, block.text)
     if (toolCalls.length > 0) finish = 'tool_calls'
-    return { finish, usage, toolCalls }
+    return { finish, usage: this.parseUsage(counts), toolCalls }
   }
 }
 
@@ -186,6 +198,10 @@ function userBlock(part: ModelContentPart): unknown[] {
   if (part.kind === 'image') return [{ type: 'image', source: { type: 'base64', media_type: part.mime, data: part.data } }]
   if (part.kind === 'document') return [{ type: 'document', source: { type: 'base64', media_type: part.mime, data: part.data }, title: part.name }]
   return textBlock(part)
+}
+
+function toolResultContent(part: Extract<ModelContentPart, { readonly kind: 'tool_result' }>): string | unknown[] {
+  return part.media === undefined ? part.content : [{ type: 'text', text: part.content }, ...part.media.flatMap(userBlock)]
 }
 
 function blockKind(type: string): OpenBlock['kind'] | null {

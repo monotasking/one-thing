@@ -18,7 +18,7 @@ const systemBudget = async (records: Promise<readonly { type: string; data: unkn
   ((await records).find((r) => r.type === 'request/recipe')?.data as { budget: RequestBudget }).budget.segments.filter((s) => s.group === 'system').map((s) => s.name)
 
 describe('系统提示里的工具用法段', () => {
-  it('coding 会话:请求的系统提示带 <tool-usage>,三只核心工具各一小节、按 id 排;请求配方的 system 组多一段 tools', async () => {
+  it('coding 会话:请求的系统提示带 <tool-usage>,四只核心工具各一小节、按 id 排;请求配方的 system 组多一段 tools', async () => {
     world = await buildWorld()
     world.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
     const session = await world.sessions.create({ workdir: world.workdir })
@@ -27,9 +27,9 @@ describe('系统提示里的工具用法段', () => {
     const request = world.fake.requests[0]
     expect(request.system.startsWith('<tool-usage>\n[bash]\n')).toBe(true)
     expect(request.system.endsWith('\n</tool-usage>')).toBe(true)
-    expect(sectionsOf(request.system)).toEqual(['bash', 'read', 'write'])
-    expect(request.tools.map((t) => t.name)).toEqual(['bash', 'read', 'stop', 'write'])
-    expect(request.tools.map((t) => Object.keys(t).sort())).toEqual(Array(4).fill(['description', 'inputSchema', 'name', 'origin']))
+    expect(sectionsOf(request.system)).toEqual(['bash', 'edit', 'read', 'write'])
+    expect(request.tools.map((t) => t.name)).toEqual(['bash', 'edit', 'read', 'stop', 'write'])
+    expect(request.tools.map((t) => Object.keys(t).sort())).toEqual(Array(5).fill(['description', 'inputSchema', 'name', 'origin']))
     expect(await systemBudget(session.records())).toEqual(['tools'])
   })
 
@@ -40,7 +40,7 @@ describe('系统提示里的工具用法段', () => {
     expect(session.task().identity.kind).toBe('chat')
     await session.send({ text: '你好' })
     await session.idle()
-    expect(sectionsOf(world.fake.requests[0].system)).toEqual(['bash', 'read', 'write'])
+    expect(sectionsOf(world.fake.requests[0].system)).toEqual(['bash', 'edit', 'read', 'write'])
   })
 
   it('agent 把工具面裁成只有 read:用法段只剩 [read] 一小节,排在 agent 段之后;没被挑中的工具,用法不在段里', async () => {
