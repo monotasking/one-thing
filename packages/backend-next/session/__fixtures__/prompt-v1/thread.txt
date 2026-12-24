@@ -261,6 +261,7 @@ Search the web and return candidate sources (title, URL, snippet). Use web_fetch
 
 <system-reminder>
 cwd: /golden/work/app (<平台>, sh)
+host: this session runs inside the onething backend, pid <pid>, store /golden/store, started by a direct command
 names: #项目 project "发版" (write)
 date: 2026-01-15
 </system-reminder>

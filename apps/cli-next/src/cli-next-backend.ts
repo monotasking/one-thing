@@ -79,7 +79,7 @@ async function start(args: ParsedArgs): Promise<void> {
   await fs.mkdir(path.join(args.storeRoot, 'log'), { recursive: true })
   const logFile = openSync(path.join(args.storeRoot, 'log', 'backend.log'), 'a')
   const foreground = args.flags.foreground === true
-  const child = spawn(runtime.execPath, [ENV_PROXY_FLAG, '--import', import.meta.resolve('tsx'), BACKEND_ENTRY, '--store', args.storeRoot], {
+  const child = spawn(runtime.execPath, [ENV_PROXY_FLAG, '--import', import.meta.resolve('tsx'), BACKEND_ENTRY, '--store', args.storeRoot, '--launched-by', 'cli'], {
     cwd: REPO_ROOT,
     detached: !foreground,
     stdio: foreground ? 'inherit' : ['ignore', logFile, logFile],

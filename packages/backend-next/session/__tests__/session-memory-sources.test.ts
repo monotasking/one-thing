@@ -107,6 +107,7 @@ describe('session.memorySources:说明原文与来源', () => {
     expect([...sources.turn].sort((a, b) => a.key.localeCompare(b.key))).toEqual([
       { key: 'cwd', by: 'ext:workspace' },
       { key: 'date', by: 'ext:workspace' },
+      { key: 'host', by: 'ext:workspace' },
       { key: 'late', by: 'ext:late-system' },
     ])
     const { memory } = await tasks.queries.describe({ id })
@@ -122,7 +123,7 @@ describe('session.memorySources:说明原文与来源', () => {
     const rows = await extensions.queries.list({})
     const declared = new Map(rows.map((row) => [`ext:${row.id}`, row.memory]))
     expect(declared.get('ext:probe-tools')).toBeUndefined()
-    expect(declared.get('ext:workspace')).toEqual({ turn: { cwd: '当前目录', names: '能写的名字', background: '后台调用', date: '日期' } })
+    expect(declared.get('ext:workspace')).toEqual({ turn: { cwd: '当前目录', host: '后端进程', names: '能写的名字', background: '后台调用', date: '日期' } })
     const seen: string[] = []
     for (const sessionId of [coding, project]) {
       await waitFor(async () => (await sessions.queries.memorySources({ sessionId })).system.some((segment) => segment.id === 'project'))
@@ -136,7 +137,7 @@ describe('session.memorySources:说明原文与来源', () => {
         seen.push(block.key)
       }
     }
-    expect([...new Set(seen)].sort()).toEqual(['agent', 'cwd', 'date', 'names', 'project'])
+    expect([...new Set(seen)].sort()).toEqual(['agent', 'cwd', 'date', 'host', 'names', 'project'])
   })
 })
 

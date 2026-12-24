@@ -146,7 +146,7 @@ describe('NEXT_BACKEND_PROFILE', () => {
     const result = await backend.start()
     expect(result).toMatchObject({ ok: true, adopted: false, connection: { baseUrl: `http://127.0.0.1:${ports[0]}`, token: 'minted-by-backend-1' } })
     const launch = launches[0]!
-    expect(launch.args).toEqual(['--use-env-proxy', '/fake/backend-next.cjs', '--store', store, '--exit-with-parent'])
+    expect(launch.args).toEqual(['--use-env-proxy', '/fake/backend-next.cjs', '--store', store, '--launched-by', 'desktop', '--exit-with-parent'])
     expect(launch.options.env).toMatchObject({ ELECTRON_RUN_AS_NODE: '1', ONETHING_NEXT_STORE_PATH: store, PATH: '/usr/bin' })
     expect(launch.options.env?.ONETHING_SERVER_TOKEN).toBeUndefined()
     expect(launch.options.detached).toBe(true)
@@ -169,7 +169,7 @@ describe('NEXT_BACKEND_PROFILE', () => {
   it('「退出后继续运行」在拉起那一刻开着:不接管道、不带 --exit-with-parent', async () => {
     const { launches, backend } = harness({ keepRunningAfterQuit: () => true })
     await backend.start()
-    expect(launches[0]!.args).toEqual(['--use-env-proxy', '/fake/backend-next.cjs', '--store', store])
+    expect(launches[0]!.args).toEqual(['--use-env-proxy', '/fake/backend-next.cjs', '--store', store, '--launched-by', 'desktop'])
     expect(launches[0]!.options.stdio as unknown[]).toHaveLength(3)
     backend.leave()
     expect(launches[0]!.child.signals).toEqual([])

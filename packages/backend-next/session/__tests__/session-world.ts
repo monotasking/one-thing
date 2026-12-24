@@ -54,6 +54,7 @@ export interface WorldOptions {
   readonly http?: boolean
   readonly log?: Logger
   readonly textsRoot?: string
+  readonly launchedBy?: string
 }
 
 export async function buildWorld(options: WorldOptions = {}): Promise<World> {
@@ -64,7 +65,7 @@ export async function buildWorld(options: WorldOptions = {}): Promise<World> {
   const backend = await assembleBackend({
     storeRoot: path.join(root, 'store'), extensions: [fakeProviderExtension, ...(options.extensions ?? [])],
     defaults: { providerId: 'fake', modelId: 'fake-1' }, clock, http: options.http === true ? {} : false, ...(options.log === undefined ? {} : { log: options.log }),
-    ...(options.textsRoot === undefined ? {} : { textsRoot: options.textsRoot }),
+    ...(options.textsRoot === undefined ? {} : { textsRoot: options.textsRoot }), launchedBy: options.launchedBy,
   })
   for (const executor of options.executors ?? []) backend.executors.register(executor)
   const fake = backend.host.exportsOf('fake-provider') as FakeProviderExports

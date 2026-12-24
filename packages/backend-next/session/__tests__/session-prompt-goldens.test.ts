@@ -121,7 +121,7 @@ async function settledPreview(session: Session, settledWhen: readonly string[]):
 
 function pinMachine(text: string, root: string): string {
   const pinnedPaths = [...new Set([realpathSync(root), root])].reduce((pinned, real) => pinned.split(real).join(PINNED_ROOT), text)
-  return pinnedPaths.replace(/^(cwd: .*) \([^,()]+, sh\)$/gm, '$1 (<平台>, sh)')
+  return pinnedPaths.replace(/^(cwd: .*) \([^,()]+, sh\)$/gm, '$1 (<平台>, sh)').replace(/^(host: .*, pid )\d+/gm, '$1<pid>')
 }
 
 async function productOf(scenario: Scenario): Promise<string> {

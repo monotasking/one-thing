@@ -378,6 +378,12 @@ export interface ExtensionJobsApi {
   observe(listener: (info: JobRecordAppended) => void | Promise<void>): () => void
 }
 
+export interface BackendFacts {
+  readonly pid: number
+  readonly storeRoot: string
+  readonly launchedBy: string | null
+}
+
 export interface PermissionTables {
   tableFor(workdir: string | null): Promise<PermissionTable>
 }
@@ -406,6 +412,7 @@ export interface StorageSpaces {
 }
 
 export interface ExtensionCollections {
+  readonly backend: BackendFacts
   readonly spaces: SpaceScopesCollection
   readonly providers: ProviderCollection
   readonly providerHooks: ProviderHooks
@@ -432,6 +439,7 @@ export interface ExtensionCollections {
 export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly id: string
   readonly log: Logger
+  readonly backend: BackendFacts
   readonly stages: ExtensionStagesApi<T>
   readonly spaces: { each(visit: (space: ExtensionSpace) => void | Promise<void>): Promise<() => void> }
   readonly providers: ProviderRegistration
@@ -924,6 +932,9 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         return unregister
       },
       match: (query, texts, options) => wiring.collections().pick.match(query, texts, options),
+    },
+    get backend(): BackendFacts {
+      return wiring.collections().backend
     },
     permissions: {
       sensitiveAreas: async () => {

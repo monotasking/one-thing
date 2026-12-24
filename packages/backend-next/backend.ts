@@ -39,6 +39,7 @@ export interface AssembleOptions {
   readonly clock?: Clock
   readonly log?: Logger
   readonly http?: { readonly host?: string; readonly port?: number; readonly token?: string } | false
+  readonly launchedBy?: string
   readonly onShutdownRequested?: () => void
   readonly textsRoot?: string
 }
@@ -168,6 +169,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
+    backend: { pid: process.pid, storeRoot: storage.root, launchedBy: options.launchedBy ?? null },
     spaces: extensionScopes, providers, providerHooks, credentials, balances, logins, http, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker, permissions, handles: handleSources, channels,
     jobs: {
       start: (workflow, input, startOptions) => jobs.commands.start(workflow, input, startOptions),

@@ -112,7 +112,7 @@ export const NEXT_BACKEND_PROFILE: BackendProfile = {
   parentLifeline: true,
   incompatibility: protocolMismatchOf,
   launch: ({ entry, storeRoot, env, exitWithParent }) => ({
-    args: [ENV_PROXY_FLAG, entry, '--store', storeRoot, ...(exitWithParent ? [EXIT_WITH_PARENT_FLAG] : [])],
+    args: [ENV_PROXY_FLAG, entry, '--store', storeRoot, '--launched-by', 'desktop', ...(exitWithParent ? [EXIT_WITH_PARENT_FLAG] : [])],
     env: { ...env, ELECTRON_RUN_AS_NODE: '1', ONETHING_NEXT_STORE_PATH: storeRoot },
   }),
 }

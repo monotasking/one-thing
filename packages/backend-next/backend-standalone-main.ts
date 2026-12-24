@@ -55,7 +55,7 @@ async function shutdown(reason: string): Promise<void> {
 
 const lifeline = process.argv.includes(EXIT_WITH_PARENT_FLAG) ? openParentLifeline() : null
 const assembling: Promise<Backend> = assembleBackend({
-  storeRoot, extensions, defaults, log, http: { host, port },
+  storeRoot, extensions, defaults, log, http: { host, port }, launchedBy: argValue('--launched-by'),
   onShutdownRequested: () => { void shutdown('backend.shutdown') },
 })
 if (lifeline !== null) watchParentLifeline(lifeline)

@@ -138,7 +138,7 @@ describe('task.describe', () => {
     expect(described.row).toMatchObject({ id: session.id, program: 'session', label: '编程' })
     expect([described.settings?.modelId, described.settings?.workdir, described.settings?.yolo]).toEqual(['fake-1', world.workdir, false])
     expect(described.open?.calls.map((call) => call.label)).toEqual(['sleep 30'])
-    expect([described.memory?.system.map((segment) => segment.id), described.memory?.turn.map((block) => block.key)]).toEqual([['agent'], ['cwd', 'background', 'date']])
+    expect([described.memory?.system.map((segment) => segment.id), described.memory?.turn.map((block) => block.key)]).toEqual([['agent'], ['cwd', 'host', 'background', 'date']])
     expect(await tasks().describe({ id: `${session.id}#1` })).toMatchObject({ row: { program: 'call', state: 'running' }, settings: null, settingRows: null, open: null, memory: null })
     for (const id of ['ghost', `${session.id}/ghost`, `${session.id}#9`]) await expect(tasks().describe({ id })).rejects.toMatchObject({ code: 'TASK_NOT_FOUND' })
   })

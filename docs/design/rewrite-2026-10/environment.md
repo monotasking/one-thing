@@ -41,7 +41,7 @@
 
 环境块 = 一轮开始时环境里的轮级块(`promptTurn`)加本轮一次性块(`promptEphemeral`),渲染成**一条独立的 `system` 消息**,放在**那一轮用户消息之前**。只放小而一轮一变的东西(`workdir`、`date`、一次性块),几十 token;项目说明这类大而稳的内容在**系统提示**里(§3b),不在环境块。
 
-**只在变化时发**(12-04 U64,推翻 10-17 U26 的「每轮全量」):轮级块按 key 和这条分支上一次发过的相比,只发变了的格:新出现的、文字变了的照发,消失了的发一行 `<key>: (removed)`;一次性块(`promptEphemeral`)每次都发。什么都没变、也没有一次性块,这一轮就没有环境块。会话第一轮、压缩之后的第一轮没有「上一次」,全发。所以 `date` 一天发一次,`cwd` 只在换目录时发。
+**只在变化时发**(12-04 U64,推翻 10-17 U26 的「每轮全量」):轮级块按 key 和这条分支上一次发过的相比,只发变了的格:新出现的、文字变了的照发,消失了的发一行 `<key>: (removed)`;一次性块(`promptEphemeral`)每次都发。什么都没变、也没有一次性块,这一轮就没有环境块。会话第一轮、压缩之后的第一轮没有「上一次」,全发。所以 `date` 一天发一次,`cwd` 只在换目录时发,`host` 只在后端重启后发。
 
 **发过的留在历史里**:每一轮的块原样留在它那一轮的位置,永不改写、不删除(压缩切掉整段除外)。这是缓存的要求:历史只追加,前缀逐字稳定。一轮里的多次请求块的位置与字节不变。差分在轮开始时算一次、记进账本就定了,不回放、不重算 —— 块就在列表里,模型从历史里看得到每一格最近一次的值。
 
@@ -59,6 +59,7 @@
 [system]   系统提示(agent 规矩、用户全局 skill 清单、<project-instructions> 项目说明 </project-instructions>、项目 skill 清单)
 [system]   <system-reminder>
            cwd: /Users/you/code/start-electron (macOS, zsh)
+           host: this session runs inside the onething backend, pid 4242, store /Users/you/.onething-next, started by the onething desktop app
            date: 2026-10-17
            </system-reminder>
 [user]     第 1 轮的话
@@ -93,9 +94,18 @@
 | MCP 连上 / 掉线 / `list_changed` | mcp 扩展 `invalidate()` | `mcp` |
 | `tools_load` | 账本 `tools/loaded` | 工具定义本身;`mcp` 那行的「未加载」字样 |
 | 跨天 | date 扩展 | `date` |
+| 后端重启(pid 变了) | 装配时交给 `api.backend` 的事实(pid、store、由谁拉起) | `host`(只给工具面上有 bash 的会话) |
 | 设置、agent 定义 | 文件 | 视内容 |
 
 环境变换(`environment` 相位)是**同步纯读,50ms**:扩展在后台扫目录、连服务器、收通知,把结果放进自己的缓存,然后 `invalidate()`;变换只读缓存。重算后结果不同就发 `session.environment-changed`,界面和下一次请求读的是同一个对象。
+
+### 2.6 `host`:会话跑在哪个进程里(12-24)
+
+起因:编程会话为了验证「重启后数据还在不在」,调了自己所在后端的 `backend.shutdown`,那一轮当场断掉。它读得到 `run/http.json` 里的 pid,却没有任何地方告诉它那就是自己。
+
+- `host` 一行写三件事实:后端 pid、store、由谁拉起。提示词(`agent-coding.md`)写不随机器变的那一半:命令是后端的子进程,后端一退出这一轮就断、不会自动接着跑。两处都只写事实,不写「不许重启」。
+- 由谁拉起走进程参数 `--launched-by <desktop|cli>`,不走环境变量:bash 继承后端的环境变量,会话里另起的后端会把自己误报成桌面拉起的。没带这个参数就写 `a direct command`。
+- 断了的轮次不接着跑,这次没有做。
 
 ## 3. skills(以 Agent Skills 开放规范为准,12-04 U63)
 
