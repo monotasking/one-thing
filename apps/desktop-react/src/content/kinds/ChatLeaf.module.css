@@ -12,8 +12,8 @@
   inset-inline: 0 var(--scrollbar-hit);
   bottom: 0;
   z-index: 1;
-  height: calc(var(--composer-h) + var(--composer-fade));
-  background: linear-gradient(to top, var(--pane-face) var(--composer-h), transparent);
+  height: max(0px, var(--composer-h) - var(--composer-capsule-r));
+  background: var(--pane-face);
   pointer-events: none;
 }
 .chatArea:has(> [data-composer-empty])::after {

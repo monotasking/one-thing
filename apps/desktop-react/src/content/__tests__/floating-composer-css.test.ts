@@ -89,11 +89,12 @@ describe('③ 胶囊与下方一行', () => {
     expect(capsule).not.toMatch(/backdrop-filter/)
   })
 
-  it('正文在胶囊上缘之前淡完,下方一行没有正文叠着;新会话那一形不铺', () => {
-    const fade = block(leaf, '.chatArea::after')
-    expect(fade).toMatch(/height:\s*calc\(var\(--composer-h\) \+ var\(--composer-fade\)\)/)
-    expect(fade).toMatch(/linear-gradient\(to top, var\(--pane-face\) var\(--composer-h\), transparent\)/)
-    expect(fade).toMatch(/pointer-events:\s*none/)
+  it('正文清晰地滚到胶囊边、从背后钻过去:遮罩是纯色、上缘藏在胶囊直边后;新会话那一形不铺', () => {
+    const cover = block(leaf, '.chatArea::after')
+    expect(cover).toMatch(/height:\s*max\(0px, var\(--composer-h\) - var\(--composer-capsule-r\)\)/)
+    expect(cover).toMatch(/background:\s*var\(--pane-face\)/)
+    expect(cover).not.toMatch(/gradient|mask|filter/)
+    expect(cover).toMatch(/pointer-events:\s*none/)
     expect(block(leaf, '.chatArea:has(> [data-composer-empty])::after')).toMatch(/display:\s*none/)
   })
 

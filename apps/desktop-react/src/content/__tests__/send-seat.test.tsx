@@ -115,8 +115,7 @@ describe('座位的寿命', () => {
     expect(seat).toBeTruthy()
     expect(seat!.hasAttribute('data-message-id')).toBe(false)
     expect(seat!.getAttribute('aria-hidden')).toBe('true')
-    expect(seat!.nextElementSibling?.hasAttribute('data-tail-spacer')).toBe(true)
-    expect(seat!.nextElementSibling?.nextElementSibling).toBeNull()
+    expect(seat!.nextElementSibling).toBeNull()
     expect((seat as HTMLElement).style.height === '' || (seat as HTMLElement).style.height === '0px').toBe(true)
   })
 

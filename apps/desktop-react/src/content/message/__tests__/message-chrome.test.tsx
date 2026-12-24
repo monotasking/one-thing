@@ -3,8 +3,6 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { ChatStream } from '../../ChatStream'
-import { elapsedMs, readoutTone } from '../TailSlot'
-import { STALL_HARD_MS, STALL_SOFT_MS } from '../../../components/motion'
 import { configureChatPort, type ChatPort } from '../../../data/chat-port'
 import { useChatSource } from '../../../data/chat-source'
 import { configureComposerSink } from '../../../composer/sink'
@@ -230,26 +228,5 @@ describe('重试钮:引擎在跑时禁灰', () => {
     ).replace(/\/\*[\s\S]*?\*\//g, '')
     expect(rules).toMatch(/\.ghost:disabled\s*\{[^}]*opacity:\s*var\(--btn-disabled-o\)/)
     expect(rules).toMatch(/\.ghost:hover:not\(:disabled\)/)
-  })
-})
-
-describe('⑦ 耗时的口径', () => {
-  it('从给定起点算', () => {
-    expect(elapsedMs(T0, T0 + 2_345)).toBe(2_345)
-    expect(elapsedMs(T0, T0)).toBe(0)
-  })
-
-  it('时钟回拨 / 未来时刻按 0 算,不显示负数', () => {
-    expect(elapsedMs(T0, T0 - 5_000)).toBe(0)
-  })
-})
-
-describe('§6.6 活性读数:三档', () => {
-  it('阈值以内 = 在流;软阈值起 = 静默;硬阈值起 = 可能卡住', () => {
-    expect(readoutTone(0)).toBe('live')
-    expect(readoutTone(STALL_SOFT_MS)).toBe('live')
-    expect(readoutTone(STALL_SOFT_MS + 1)).toBe('stalled')
-    expect(readoutTone(STALL_HARD_MS)).toBe('stalled')
-    expect(readoutTone(STALL_HARD_MS + 1)).toBe('stuck')
   })
 })

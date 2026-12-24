@@ -51,9 +51,7 @@ export interface ResizeBatch {
 
 const SEAT_ATTR = 'data-seat'
 
-const TAIL_ATTR = 'data-tail-spacer'
-
-const SEAT_SCAN = 7
+const SEAT_SCAN = 6
 
 const FOLD_ANCHOR_DEPTH = 4
 
@@ -71,7 +69,7 @@ function firstVisibleChild(node: Element, top: number): HTMLElement | undefined 
       hi = mid - 1
     } else lo = mid + 1
   }
-  if (!found || found.hasAttribute(SEAT_ATTR) || found.hasAttribute(TAIL_ATTR)) return undefined
+  if (!found || found.hasAttribute(SEAT_ATTR)) return undefined
   return found
 }
 
@@ -192,18 +190,9 @@ export class DomScrollPort implements ScrollPort {
     const kids = column.children
     let user: HTMLElement | undefined
     let last: Element | undefined
-    let seat: Element | undefined
-    let tail: Element | undefined
     for (let i = kids.length - 1; i >= 0 && i >= kids.length - SEAT_SCAN; i -= 1) {
       const node = kids[i]
-      if (node.hasAttribute(TAIL_ATTR)) {
-        tail = node
-        continue
-      }
-      if (node.hasAttribute(SEAT_ATTR)) {
-        seat = node
-        continue
-      }
+      if (node.hasAttribute(SEAT_ATTR)) continue
       if (!last) last = node
       if (node.getAttribute('data-role') === 'user' && node instanceof HTMLElement) {
         user = node
@@ -215,18 +204,10 @@ export class DomScrollPort implements ScrollPort {
     const px = (value: string) => Number.parseFloat(value)
     const userRect = user.getBoundingClientRect()
     const lastBottom = last.getBoundingClientRect().bottom
-    const belowSeat = tail
-      ? Math.max(
-          0,
-          tail.getBoundingClientRect().bottom
-            - lastBottom
-            - (seat ? seat.getBoundingClientRect().height : 0),
-        )
-      : 0
     return {
       viewportHeight: el.clientHeight,
       sendLine: px(style.getPropertyValue('--send-line')),
-      reserveBelow: px(style.paddingBlockEnd) + belowSeat,
+      reserveBelow: px(style.paddingBlockEnd),
       lineHeight: px(style.getPropertyValue('--pr-fs')) * px(style.getPropertyValue('--pr-lh')),
       userHeight: userRect.height,
       tailHeight: lastBottom - userRect.top,

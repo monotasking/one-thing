@@ -575,7 +575,6 @@
   --composer-capsule-r: calc(var(--btn-sm) / 2 + var(--composer-capsule-pad) + var(--bw-1));
   --composer-tools-start: calc(var(--composer-capsule-lead) + var(--bw-1) - (var(--composer-tool-h) - var(--icon-sm)) / 2);
   --composer-tools-end: calc(var(--composer-capsule-r) - var(--composer-ring) / 2);
-  --composer-fade: var(--composer-gap);
   --composer-drawer-max: 320px;
   --composer-drawer-h: 320px;
   --composer-pick-card-w: 208px;
@@ -593,7 +592,6 @@
   --send-line: 24px;
   --follow-edge-lines: 2;
   --follow-edge-rest: 0;
-  --tail-slot-h: 20px;
   --model-chevron: 10px;
   --composer-send-icon: var(--icon-xs);
   --composer-mode-max: 120px;

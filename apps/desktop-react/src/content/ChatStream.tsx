@@ -59,7 +59,6 @@ import { CompareCard } from './message/CompareCard'
 import turn from './message/UserTurn.module.css'
 import { AgentNoticeLine, LedgerNoticeLine } from './message/AgentNoticeRow'
 import { useSessionAgentNotices, type AgentNotice } from '../data/agent-notices-source'
-import { TailSpacer } from './message/TailSlot'
 import { MessageSourceFoot } from './research/SourceFoot'
 import { TurnReply } from './message/TurnReply'
 import { ToolStatusHead } from './tools/ToolCard'
@@ -153,7 +152,6 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
   const foldedSessionId = useChatSourceOf(sessionId, (st) => st.sessionId)
   const sentTick = useChatSourceOf(sessionId, (st) => st.sentTick)
   const lastDeltaAt = useChatSourceOf(sessionId, (st) => st.lastDeltaAt)
-  const lastActivityAt = useChatSourceOf(sessionId, (st) => st.lastActivityAt)
 
   const retryingId = useChatSourceOf(sessionId, (st) => st.retryPending?.messageId)
 
@@ -179,10 +177,6 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
     tailMessageId: tailMessage?.id,
     onScroll: expandOnScroll,
   })
-  const activeMessage = tailMessage !== undefined && tailMessage.id === activeMessageId
-    ? tailMessage
-    : undefined
-  const tailRunning = activeMessageId !== undefined || retryingId !== undefined
 
   const rowBooksRef = useRef<{
     sid: string
@@ -407,7 +401,6 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
                 : []),
               ...(sessionId ? [<OrphanPermissions key="orphan-permissions" sessionId={sessionId} messages={messages} />] : []),
               <div key="seat" ref={seatRef} className={s.seat} data-seat="" aria-hidden="true" />,
-              ...(sessionId && status === 'ready' ? [<TailSpacer key="tail" />] : []),
             ]}
           </div>
         </div>

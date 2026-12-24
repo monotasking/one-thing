@@ -17,13 +17,6 @@
   color: var(--text-4);
   font-variant-numeric: tabular-nums;
 }
-.readout[data-tone='stalled'],
-.readout[data-tone='stuck'] {
-  color: var(--text-3);
-}
-.stuck {
-  color: var(--warn);
-}
 .actions {
   --icon-btn-xs: var(--icon-btn-sm);
   display: flex;
@@ -47,10 +40,6 @@
   font-size: var(--fs-meta);
   color: var(--text-3);
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
-}
-.readout .ghost {
-  font-size: var(--fs-micro);
-  padding: 0 var(--sp-1);
 }
 
 .ghost:hover:not(:disabled) {

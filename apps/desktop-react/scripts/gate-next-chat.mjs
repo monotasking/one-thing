@@ -126,6 +126,18 @@ function check(ok, label, detail = '') {
 
 const DRAIN_LIMIT_MS = 600
 
+function readTailRoom(page) {
+  return page.evaluate(() => {
+    const scroll = document.querySelector('[data-pane-on] [data-testid="chat-stream"]') ?? document.querySelector('[data-testid="chat-stream"]')
+    const rows = scroll.querySelectorAll('[data-message-id]')
+    const style = getComputedStyle(scroll)
+    const belowRow = scroll.firstElementChild.getBoundingClientRect().bottom - rows[rows.length - 1].getBoundingClientRect().bottom
+    const inset = Number.parseFloat(style.paddingBlockEnd)
+    const composer = Number.parseFloat(style.getPropertyValue('--composer-h'))
+    return { roomPx: Math.round((belowRow + inset - composer) * 10) / 10, gapPx: Number.parseFloat(style.getPropertyValue('--composer-gap')) }
+  })
+}
+
 async function drained(page, expected) {
   const deadline = Date.now() + DRAIN_LIMIT_MS
   while (Date.now() < deadline && (await lastReplyProse(page))?.text !== expected) await delay(16)
@@ -422,6 +434,9 @@ async function main() {
     })
     readings.openHistoryMs = Date.now() - clickedAt
     check(history.length === 2, `历史两条(用户 seed-a + 回答 echo(1): seed-a),点开 → 上屏 ${readings.openHistoryMs}ms`)
+    const tailRoom = await readTailRoom(page)
+    readings.tailRoom = tailRoom
+    check(Math.abs(tailRoom.roomPx - tailRoom.gapPx) <= 1, `滚到底时最后一条消息离输入框 ${tailRoom.roomPx}px,等于 --composer-gap(${tailRoom.gapPx}px)`)
     check((await composerMode(page)) === 'send', '闲时发送键是「发送」')
 
     await typeIntoComposer(page, `!stream ${STREAM_CHARS} ${STREAM_PACE_MS}`)
