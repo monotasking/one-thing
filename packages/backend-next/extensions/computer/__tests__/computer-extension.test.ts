@@ -18,9 +18,10 @@ const STATE: ComputerAppState = { elements: [
 
 class FakeDriver implements ComputerDriver {
   readonly acted: ComputerAction[] = []
+  constructor(private readonly state: ComputerAppState = STATE) {}
   listApps() { return Promise.resolve([{ name: 'Notes', bundleId: 'com.apple.Notes', running: true }]) }
-  look() { return Promise.resolve(STATE) }
-  act(_call: unknown, action: ComputerAction) { this.acted.push(action); return Promise.resolve(STATE) }
+  look() { return Promise.resolve(this.state) }
+  act(_call: unknown, action: ComputerAction) { this.acted.push(action); return Promise.resolve(this.state) }
   close() { return Promise.resolve() }
 }
 
@@ -125,5 +126,28 @@ describe('computer 扩展:bash 里的 computer 命令', () => {
     expect((await session.idle())?.outcome).toBe('completed')
     expect(lastTool(session)).toContain('定时任务里没人答卡,2 分钟后按拒绝处理;这一步没有做:computer click Notes')
     expect(driver.acted).toEqual([])
+  })
+
+  it('操控 onething 自己:自己的卡答完了照常动手;每一步的截图挂在结果上只给卡看,不交给模型', async () => {
+    const shot = { bytes: new Uint8Array([137, 80, 78, 71]), mime: 'image/png', width: 10, height: 10, pointsPerPixel: 1, origin: { x: 0, y: 0 } }
+    const seeing = new FakeDriver({ ...STATE, screenshot: shot })
+    const w = world = await buildWorld({ extensions: [createComputerExtension(() => [{ ...provider, id: 'seeing', create: () => seeing }]), agentExtension] })
+    const session = await w.sessions.create({ workdir: w.workdir })
+    script(w, 'computer look onething && computer click onething 3')
+    await session.send({ text: '点一下表情' })
+    for (const effect of [COMPUTER_VIEW_EFFECT, COMPUTER_ACT_EFFECT]) {
+      await waitFor(() => w.permissions.pending(session.id).length === 1)
+      const [card] = w.permissions.pending(session.id)
+      expect(card?.effects).toEqual([effect])
+      w.permissions.respond(session.id, card?.requestId ?? '', 'allow')
+    }
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(seeing.acted).toHaveLength(1)
+    const reply = session.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant')
+    const part = reply?.parts.find((p) => p.kind === 'tool')
+    const result = part?.kind === 'tool' ? part.result : undefined
+    expect(result !== undefined && 'text' in result ? result.media?.map((m) => [m.name, m.cardOnly]) : null).toEqual([['电脑操控截图', true], ['电脑操控截图', true]])
+    const sent = w.fake.requests.at(-1)!.messages.flatMap((m) => m.content).find((p) => p.kind === 'tool_result')
+    expect(sent?.kind === 'tool_result' ? sent.media : 'none').toBeUndefined()
   })
 })

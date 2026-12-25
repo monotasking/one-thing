@@ -35,6 +35,8 @@ export interface ToolMedia {
   readonly name: string
   readonly ref: Ref
   readonly pages?: number
+  /** 只画在桌面的工具卡上、不交给模型(比如电脑操控每一步之后的截图,省 token)。 */
+  readonly cardOnly?: true
 }
 
 export type ToolResult = { readonly text: Inline; readonly fullBytes?: number; readonly read?: HandleRead; readonly media?: readonly ToolMedia[] } | { readonly ref: Ref }

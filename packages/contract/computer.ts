@@ -24,7 +24,7 @@ export const computerStatusSchema = z.object({
 
 export type ComputerStatus = z.infer<typeof computerStatusSchema>
 
-export const computerContract = defineContract('computer', '电脑操控(扩展 computer 的):模型经 onething 自己的一套操作看、点、输入用户 Mac 上的 app,背后的驱动可换(今天只有 Codex 电脑操控)。按 app 授权,发送、付款、删除这类敏感动作每次都问,YOLO 下也问;一次只许一个会话操控。', {
+export const computerContract = defineContract('computer', '电脑操控(扩展 computer 的):模型经 onething 自己的一套操作看、点、输入用户 Mac 上的 app,背后的驱动可换(今天有 Cua Driver 与 Codex 电脑操控)。按 app 授权,发送、付款、删除这类敏感动作每次都问,YOLO 下也问;一次只许一个会话操控。', {
   commands: {
     revoke: {
       description: '撤销一个 app 的「以后不再问」(查看与操作两张表都撤),也撤掉各会话里点过的「允许」;下次用到时重新出卡。答撤销之后的状态',
@@ -41,8 +41,8 @@ export const computerContract = defineContract('computer', '电脑操控(扩展 
   },
   signals: {
     'computer.status': {
-      description: '谁占着电脑变了,或授权、驱动变了',
-      payload: z.object({ holder: z.string().nullable() }),
+      description: '谁占着电脑变了(占着的会话 id 与正在操控的 app),或授权、驱动变了;桌面据此画「正在操控 某 app」与停止',
+      payload: z.object({ holder: z.string().nullable(), app: z.string().nullable() }),
       recover: 'status',
     },
   },

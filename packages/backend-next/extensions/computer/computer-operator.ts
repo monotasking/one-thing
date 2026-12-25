@@ -33,7 +33,10 @@ export interface ComputerCaller {
 
 export interface ComputerOutcome {
   readonly text: string
+  /** 交给模型的截图;模型没要、元素也不稀时为 null。 */
   readonly screenshot: ComputerScreenshot | null
+  /** 这一步之后的最新截图,只画在桌面的工具卡上、不交给模型;驱动没交截图时为 null。 */
+  readonly frame: ComputerScreenshot | null
 }
 
 export interface ComputerOperatorDeps {
@@ -43,6 +46,8 @@ export interface ComputerOperatorDeps {
   readonly lease: ComputerLease
   readonly memory: ElementMemory
   readonly log: ExtensionApi['log']
+  /** 此刻有没有授权卡在等人答(任何会话)。操控 onething 自己时,有卡在等就不动手。 */
+  asksWaiting(): boolean
   say(key: string, values?: Readonly<Record<string, string | number>>): string
 }
 
@@ -63,7 +68,7 @@ export class ComputerOperator {
   async listApps(caller: ComputerCaller): Promise<ComputerOutcome> {
     const driver = await this.deps.driver()
     const apps = await driver.listApps(this.facts(caller, '', true))
-    return { text: renderApps(apps), screenshot: null }
+    return { text: renderApps(apps), screenshot: null, frame: null }
   }
 
   async look(caller: ComputerCaller, app: string, wantScreenshot: boolean | undefined): Promise<ComputerOutcome> {
@@ -80,6 +85,7 @@ export class ComputerOperator {
     const rule = appRuleOf(app)
     this.refuseIfBarred(app, rule)
     this.refuseByClass(app, rule, action)
+    this.refuseSelfWhileAsking(app, rule)
     const driver = await this.deps.driver()
     this.deps.lease.take(caller.sessionId, app)
     const element = this.elementOf(caller.sessionId, app, action)
@@ -92,6 +98,7 @@ export class ComputerOperator {
       await caller.ask({ kind: COMPUTER_CONSEQUENTIAL_EFFECT, title: `在 ${app} 里${describe(action, element)}(${verdict.why ?? '敏感动作'})`, waivable: false })
     }
     this.deps.log.info('computer action', { sessionId: caller.sessionId, app, action: action.kind, element: element?.label.slice(0, 80) ?? null, sensitive: verdict.sensitive })
+    this.refuseSelfWhileAsking(app, rule)
     const facts = this.facts(caller, app, true)
     const after = await driver.act(facts, resolved, lookOptions()) ?? await driver.look(facts, lookOptions())
     if (element !== null && (action.kind === 'click' || action.kind === 'set_value')) this.focused.set(keyOf(caller.sessionId, app), element)
@@ -113,6 +120,11 @@ export class ComputerOperator {
     const verdict = appVerdictOf(rule, this.deps.settings().allowSystemSettings)
     if (verdict.kind === 'view-only') throw new ComputerRefusedError(this.deps.say('app-refused', { app, reason: verdict.reason }))
     if (verdict.kind === 'no-typing' && (action.kind === 'type' || action.kind === 'key' || action.kind === 'set_value')) throw new ComputerRefusedError(this.deps.say('app-refused', { app, reason: verdict.reason }))
+  }
+
+  /** 操控 onething 自己时,有授权卡在等就不动手:出卡前查一次,动作发出前紧挨着再查一次。 */
+  private refuseSelfWhileAsking(app: string, rule: ComputerAppRule): void {
+    if (rule.class === 'self' && this.deps.asksWaiting()) throw new ComputerRefusedError(this.deps.say('self-ask-waiting', { app }))
   }
 
   private async permit(caller: ComputerCaller, app: string, rule: ComputerAppRule, level: ComputerGrantLevel): Promise<void> {
@@ -167,7 +179,7 @@ export class ComputerOperator {
       untrustedText(app, tree === '' ? this.deps.say('empty-tree') : tree, this.deps.say('untrusted', { app })),
       ...(screenshot === null ? [] : [this.deps.say('screenshot', { app, width: screenshot.width, height: screenshot.height })]),
     ]
-    return { text: lines.join('\n\n'), screenshot }
+    return { text: lines.join('\n\n'), screenshot, frame: state.screenshot ?? null }
   }
 
   private facts(caller: ComputerCaller, app: string, approved: boolean): ComputerCallFacts {

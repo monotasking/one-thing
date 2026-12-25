@@ -32,7 +32,7 @@ const BOOL_FLAGS = new Set(['--screenshot', '--no-screenshot', '--consequential'
 
 /**
  * bash 里的 computer 命令:模型面只有这一个名字,子命令对应看、点、输入……
- * 业务都在 ComputerOperator 里;这里只解析参数、把截图挂到这次 bash 的结果上、把错误写成退出码 1。
+ * 业务都在 ComputerOperator 里;这里只解析参数、把截图挂到这次 bash 的结果上(模型没要的只给卡看)、把错误写成退出码 1。
  */
 export class ComputerCommand implements AnsweringCommand {
   readonly name = COMPUTER_COMMAND
@@ -73,10 +73,12 @@ export class ComputerCommand implements AnsweringCommand {
     return operator.act(caller, parsed.app, action, { consequential: parsed.flags.has('--consequential'), ...(wantScreenshot === undefined ? {} : { wantScreenshot }) })
   }
 
+  /** 模型要的截图随结果交给模型;没要的那张最新截图只画在桌面的工具卡上,让人看得到每一步做了什么。 */
   private async withScreenshot(outcome: ComputerOutcome, ctx: ShellCommandContext): Promise<string> {
-    if (outcome.screenshot === null) return outcome.text
-    const ref = await ctx.keepMedia(outcome.screenshot.bytes, outcome.screenshot.mime)
-    ctx.attachMedia({ name: '电脑操控截图', ref })
+    const shot = outcome.screenshot ?? outcome.frame
+    if (shot === null) return outcome.text
+    const ref = await ctx.keepMedia(shot.bytes, shot.mime)
+    ctx.attachMedia(outcome.screenshot === null ? { name: '电脑操控截图', ref, cardOnly: true } : { name: '电脑操控截图', ref })
     return outcome.text
   }
 }

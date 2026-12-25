@@ -939,8 +939,9 @@ function resultTextOf(id: string, result: ToolResult, extras: ViewExtras): strin
   return typeof result.text === 'string' ? result.text : undefined
 }
 
+/** 卡上画的那张图:结果本身是图就画它,否则画附图里的最后一张(电脑操控一次 bash 里走了几步时,最后一张是最新的界面)。 */
 export function shownRefOf(result: ToolResult): Ref | undefined {
-  return resultRefOf(result) ?? ('text' in result ? result.media?.find(({ ref }) => ref.mime?.startsWith('image/'))?.ref : undefined)
+  return resultRefOf(result) ?? ('text' in result ? result.media?.findLast(({ ref }) => ref.mime?.startsWith('image/'))?.ref : undefined)
 }
 
 function resultRefOf(result: ToolResult): Ref | undefined {
