@@ -1,0 +1,129 @@
+import { promises as fs } from 'node:fs'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
+import { defineExtension, type ExtensionApi } from '@onething/backend-next/extension'
+import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
+import { agentExtension } from '../../agent/agent-extension.js'
+import type { ComputerAction, ComputerAppState, ComputerDriver, ComputerDriverProvider } from '../computer-driver.js'
+import { createComputerExtension } from '../computer-extension.js'
+import { COMPUTER_ACT_EFFECT, COMPUTER_CONSEQUENTIAL_EFFECT, COMPUTER_VIEW_EFFECT } from '../computer-operator.js'
+
+const STATE: ComputerAppState = { elements: [
+  { index: 1, role: 'AXTextArea', label: '输入框', secure: false, depth: 0 },
+  { index: 2, role: 'AXButton', label: '发送', secure: false, depth: 0 },
+  { index: 3, role: 'AXButton', label: '表情', secure: false, depth: 0 },
+  { index: 4, role: 'AXButton', label: '图片', secure: false, depth: 0 },
+  { index: 5, role: 'AXButton', label: '文件', secure: false, depth: 0 },
+] }
+
+class FakeDriver implements ComputerDriver {
+  readonly acted: ComputerAction[] = []
+  listApps() { return Promise.resolve([{ name: 'Notes', bundleId: 'com.apple.Notes', running: true }]) }
+  look() { return Promise.resolve(STATE) }
+  act(_call: unknown, action: ComputerAction) { this.acted.push(action); return Promise.resolve(STATE) }
+  close() { return Promise.resolve() }
+}
+
+const driver = new FakeDriver()
+const provider: ComputerDriverProvider = { id: 'fake', name: '假驱动', priority: 1, detect: () => Promise.resolve({ available: true, reason: null }), create: () => driver }
+
+interface TimerProbe extends Record<string, unknown> { send(sessionId: string, text: string): Promise<unknown> }
+const fakeTimer = defineExtension({
+  manifest: { id: 'timer', name: '假定时任务', version: '0', description: '测试用:以 ext:timer 的身份往会话里发一条消息' },
+  activate(api: ExtensionApi): TimerProbe { return { send: (sessionId, text) => api.sessions.send(sessionId, text) } },
+})
+
+let world: World | null = null
+afterEach(async () => {
+  await world?.dispose()
+  world = null
+  driver.acted.length = 0
+})
+
+type Session = Awaited<ReturnType<World['sessions']['create']>>
+
+async function open(): Promise<World> {
+  world = await buildWorld({ extensions: [createComputerExtension(() => [provider]), fakeTimer, agentExtension] })
+  return world
+}
+
+function script(w: World, command: string): void {
+  w.fake.script([{ toolCalls: [{ id: `c${w.fake.requests.length}`, name: 'bash', args: { desc: '操控电脑', command } }] }, { parts: [{ kind: 'text', text: '好了' }] }])
+}
+
+function lastTool(session: Session): string {
+  const replies = session.fold().messages.filter((m): m is FoldedAssistantMessage => m.role === 'assistant')
+  const parts = replies.flatMap((reply) => reply.parts).flatMap((p) => (p.kind === 'tool' ? [p.result !== undefined && 'text' in p.result ? String(p.result.text) : ''] : []))
+  return parts.at(-1) ?? ''
+}
+
+async function waitFor(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 400 && !condition(); i++) await new Promise((resolve) => setTimeout(resolve, 5))
+  expect(condition()).toBe(true)
+}
+
+describe('computer 扩展:bash 里的 computer 命令', () => {
+  it('有 bash 的会话带环境块指着 SKILL.md;第一次看出卡,放行后结果是包成外部内容的元素表', async () => {
+    const w = await open()
+    const session = await w.sessions.create({ workdir: w.workdir })
+    const block = session.task().memory.turn.find((one) => one.key === 'computer')?.text ?? ''
+    const location = /<location>(.+)<\/location>/.exec(String(block))?.[1] ?? ''
+    expect(await fs.readFile(location, 'utf8')).toContain('computer look Calculator')
+    const chat = await w.sessions.create({})
+    expect(chat.task().memory.turn.some((one) => one.key === 'computer')).toBe(false)
+
+    script(w, 'computer look Notes')
+    await session.send({ text: '看看备忘录' })
+    await waitFor(() => w.permissions.pending(session.id).length === 1)
+    const [card] = w.permissions.pending(session.id)
+    expect([card?.effects, card?.title, card?.alwaysLabel]).toEqual([[COMPUTER_VIEW_EFFECT], '让模型查看 Notes', '以后不再问 Notes'])
+    w.permissions.respond(session.id, card?.requestId ?? '', 'allow')
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(lastTool(session)).toContain('<untrusted-content source="app:Notes">')
+    expect(lastTool(session)).toContain('[2] AXButton "发送"')
+  })
+
+  it('没有可用驱动时(比如不在 Mac 上)不挂环境块,命令答用不了的原因', async () => {
+    const off: ComputerDriverProvider = { ...provider, id: 'off', detect: () => Promise.resolve({ available: false, reason: '只在 macOS 上有' }) }
+    const w = world = await buildWorld({ extensions: [createComputerExtension(() => [off]), agentExtension] })
+    const session = await w.sessions.create({ workdir: w.workdir })
+    expect(session.task().memory.turn.some((one) => one.key === 'computer')).toBe(false)
+    script(w, 'computer look Notes')
+    await session.send({ text: '看看' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(lastTool(session)).toContain('电脑操控现在用不了:没有可用的电脑操控驱动(假驱动:只在 macOS 上有)')
+  })
+
+  it('YOLO 下看与普通操作不问,按「发送」照样出卡且没有「以后不再问」;拒了驱动不动', async () => {
+    const w = await open()
+    const session = await w.sessions.create({ workdir: w.workdir, settings: { yolo: true } })
+    script(w, 'computer look Notes && computer click Notes 3 && computer click Notes 2')
+    await session.send({ text: '发出去' })
+    await waitFor(() => w.permissions.pending(session.id).length === 1)
+    const [card] = w.permissions.pending(session.id)
+    expect([card?.effects, card?.alwaysLabel]).toEqual([[COMPUTER_CONSEQUENTIAL_EFFECT], null])
+    expect(card?.title).toContain('点「发送」')
+    expect(driver.acted).toHaveLength(1)
+    w.permissions.respond(session.id, card?.requestId ?? '', 'deny')
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(driver.acted).toHaveLength(1)
+    expect(lastTool(session)).toContain('用户没有放行')
+  })
+
+  it('定时任务发来的那一轮:卡等 2 分钟没人答按拒绝,结果写明哪一步没做;租约在这一轮结束时还', async () => {
+    const w = await open()
+    const session = await w.sessions.create({ workdir: w.workdir })
+    script(w, 'computer click Notes 3')
+    await (w.host.exportsOf('timer') as TimerProbe).send(session.id, '每天九点整理备忘录')
+    await waitFor(() => w.permissions.pending(session.id).length === 1)
+    expect(w.permissions.pending(session.id)[0]?.effects).toEqual([COMPUTER_ACT_EFFECT])
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    w.clock.advance(119_000)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(w.permissions.pending(session.id)).toHaveLength(1)
+    w.clock.advance(1_000)
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(lastTool(session)).toContain('定时任务里没人答卡,2 分钟后按拒绝处理;这一步没有做:computer click Notes')
+    expect(driver.acted).toEqual([])
+  })
+})

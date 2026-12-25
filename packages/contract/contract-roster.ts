@@ -10,6 +10,7 @@ import type { Contract } from './contract-define.js'
 import { inboxContract } from './inbox.js'
 import { jobContract } from './job.js'
 import { mcpContract } from './mcp.js'
+import { computerContract } from './computer.js'
 import { modelCompareContract } from './model-compare.js'
 import { navigateContract } from './navigate.js'
 import { modelListContract } from './model-list.js'
@@ -33,6 +34,6 @@ import { workspaceContract } from './workspace.js'
 
 export const CORE_CONTRACTS: readonly Contract[] = [backendContract, spacesContract, sessionContract, settingsContract, modelsContract, inboxContract, jobContract, credentialsContract, extensionsContract, taskContract]
 
-export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, timerContract, translateReviewContract, modelCompareContract, mcpContract, openaiCompatibleContract, wechatContract, historyCompactContract, workspaceContract, gitContract, terminalContract, proxyContract, providerOptionsContract, modelListContract, toolCallContract, themeContract, iconsContract, navigateContract, skillsContract]
+export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, timerContract, translateReviewContract, modelCompareContract, mcpContract, computerContract, openaiCompatibleContract, wechatContract, historyCompactContract, workspaceContract, gitContract, terminalContract, proxyContract, providerOptionsContract, modelListContract, toolCallContract, themeContract, iconsContract, navigateContract, skillsContract]
 
 export const ALL_CONTRACTS: readonly Contract[] = [...CORE_CONTRACTS, ...EXTENSION_CONTRACTS]

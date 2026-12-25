@@ -29,6 +29,8 @@ export interface ToolQuestion {
   readonly kind: string
   readonly title: string
   readonly always?: AlwaysOption
+  /** false = YOLO 下也要问(工具自己声明,核心不认识是哪种动作);这种问题不带 always。 */
+  readonly waivable?: false
 }
 
 export interface ToolSystem {
@@ -120,7 +122,7 @@ export class ToolGate implements ToolSystem {
   }
 
   ask(question: ToolQuestion): Promise<void> {
-    return this.options.life.held(() => this.pass({ ...question, allowed: !this.options.desk.needsAsking([question.kind]) }))
+    return this.options.life.held(() => this.pass({ ...question, allowed: question.waivable !== false && !this.options.desk.needsAsking([question.kind]) }))
   }
 
   private async permitCommand(command: string): Promise<string> {
@@ -155,7 +157,8 @@ export class ToolGate implements ToolSystem {
     throw new ToolRefusedError(`工具 ${toolId} 没有声明会${access === 'write' ? '写' : '读'} ${shown},这一步没有做`)
   }
 
-  private async pass({ kind, title, allowed, always }: GateAction): Promise<void> {
+  private async pass({ kind, title, allowed, always: offered, waivable }: GateAction): Promise<void> {
+    const always = waivable === false ? undefined : offered
     const { desk, sessionId, runId, callId, toolId, askPolicy, recorder, life, yolo, log } = this.options
     if (!allowed) {
       if (life.detached) throw new ToolDeniedError('policy')
@@ -163,7 +166,7 @@ export class ToolGate implements ToolSystem {
       const requestId = `perm-${runId}-${callId}${this.questions === 1 ? '' : `-${this.questions}`}`
       const outcome = await outsideToolCall(() => desk.decide(
         { sessionId, runId, requestId, toolCallId: callId, title, effects: [kind], alwaysLabel: always?.label ?? null },
-        { insideTable: false, yolo: yolo() }, askPolicy, recorder, life.signal,
+        { insideTable: false, yolo: waivable !== false && yolo() }, askPolicy, recorder, life.signal,
       ))
       if (outcome.decision === 'deny') throw new ToolDeniedError(outcome.by)
       if (outcome.always === true) await always?.remember().catch((err: unknown) => { log.warn('tool could not remember the always answer, this call still runs', { toolId, callId, err }) })

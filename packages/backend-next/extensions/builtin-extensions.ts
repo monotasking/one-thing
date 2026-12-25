@@ -6,6 +6,7 @@ import { capabilityExtension } from './capability/capability-extension.js'
 import { deepSearchExtension } from './deep-search/deep-search-extension.js'
 import { chatgptExtension } from './chatgpt/chatgpt-extension.js'
 import { claudeExtension } from './claude/claude-extension.js'
+import { computerExtension } from './computer/computer-extension.js'
 import { costExtension } from './cost/cost-extension.js'
 import { deepseekExtension } from './deepseek/deepseek-extension.js'
 import { fakeKeyedExtension } from './fake-keyed/fake-keyed-extension.js'
@@ -119,6 +120,7 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   translateReviewExtension,
   modelCompareExtension,
   mcpExtension,
+  computerExtension,
   navigateExtension,
   openaiCompatibleExtension,
   wechatExtension,
