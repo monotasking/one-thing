@@ -29,19 +29,19 @@ function layOut(el: HTMLElement) {
 }
 
 describe('外观页的阅读一节', () => {
-  it('五根滑杆与四格字体下拉都在,缺省落在改版前的那个数', () => {
+  it('五根滑杆与四格字体下拉都在,缺省落在出厂的那个数', () => {
     renderAdvanced()
-    expect(slider('settings.readingFs').getAttribute('aria-valuenow')).toBe('15')
+    expect(slider('settings.readingFs').getAttribute('aria-valuenow')).toBe('17')
     expect(slider('settings.readingLeading').getAttribute('aria-valuenow')).toBe('1.75')
     expect(slider('settings.readingFlow').getAttribute('aria-valuenow')).toBe('1.25')
     expect(slider('settings.readingHeadingGap').getAttribute('aria-valuenow')).toBe('1')
     expect(slider('settings.readingMeasure').getAttribute('aria-valuenow')).toBe('87')
-    expect(slider('settings.readingFs').getAttribute('aria-valuetext')).toBe(t('settings.readingPx', { n: 15 }))
+    expect(slider('settings.readingFs').getAttribute('aria-valuetext')).toBe(t('settings.readingPx', { n: 17 }))
     expect(slider('settings.readingFs').getAttribute('data-knob')).toBe('always')
-    expect(combo('settings.readingBodyFont').textContent).toContain('Schibsted Grotesk')
-    expect(combo('settings.readingCjkFont').textContent).toContain(t('settings.readingCjkNotoSans'))
-    expect(combo('settings.readingHeadingFont').textContent).toContain(t('settings.readingHeadingSameAsBody'))
-    expect(combo('settings.readingMonoFont').textContent).toContain('JetBrains Mono')
+    expect(combo('settings.readingBodyFont').textContent).toContain('DM Sans')
+    expect(combo('settings.readingCjkFont').textContent).toContain(t('settings.readingCjkSongti'))
+    expect(combo('settings.readingHeadingFont').textContent).toContain('Lora')
+    expect(combo('settings.readingMonoFont').textContent).toContain('IBM Plex Mono')
   })
 
   it('方向键走一格当场写进阅读设置,数里没有浮点尾巴', () => {
@@ -97,13 +97,13 @@ describe('外观页的阅读一节', () => {
     layOut(bar)
     fireEvent(bar, pointer('pointerdown', 50))
     expect(previewVar('--pr-fs')).toBe('17px')
-    expect(useReadingStore.getState().fontSize).toBe(15)
+    expect(useReadingStore.getState().fontSize).toBe(17)
     act(() => {
       window.dispatchEvent(pointer('pointermove', 100))
     })
     expect(previewVar('--pr-fs')).toBe('22px')
     expect(screen.getByText(t('settings.readingPx', { n: 22 }))).toBeTruthy()
-    expect(useReadingStore.getState().fontSize).toBe(15)
+    expect(useReadingStore.getState().fontSize).toBe(17)
     act(() => {
       bar.dispatchEvent(pointer('pointerup', 100))
     })

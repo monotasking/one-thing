@@ -62,7 +62,7 @@ describe('字体与动效档在 CSS 里都真有一条规则', () => {
     expect(MOTION_TIERS).toEqual(['standard', 'calm', 'none'])
   })
 
-  it('标题字体缺省跟着正文走,中文部分始终跟着中文字体', () => {
+  it('标题字体选「同正文」就跟着正文走,中文部分始终跟着中文字体', () => {
     expect(ruleFor(":root[data-reading-heading-font='body']")).toContain('--pr-font-heading: var(--pr-font-body);')
     expect(ruleFor(":root[data-reading-heading-font='geist']")).toContain('var(--pr-font-cjk)')
   })
@@ -71,9 +71,16 @@ describe('字体与动效档在 CSS 里都真有一条规则', () => {
 describe('数字轴落到变量', () => {
   it('缺省值与 tokens.css 的出厂值逐个相等', () => {
     const vars = readingVars(DEFAULT_READING_AXES)
-    expect(vars).toEqual({ '--pr-fs': '15px', '--pr-lh': '1.75', '--pr-flow-k': '1.25', '--pr-heading-gap-k': '1', '--pr-measure': '87%' })
+    expect(vars).toEqual({ '--pr-fs': '17px', '--pr-lh': '1.75', '--pr-flow-k': '1.25', '--pr-heading-gap-k': '1', '--pr-measure': '87%' })
     const factory = tokensCss.slice(tokensCss.indexOf(':root {\n  --pr-fs:'), tokensCss.indexOf(':root,\n[data-reading-preview]'))
     for (const [name, value] of Object.entries(vars)) expect(factory).toContain(`${name}: ${value};`)
+    const chosen = [
+      ruleFor(`:root[data-reading-body-font='${DEFAULT_READING_AXES.bodyFont}']`),
+      ruleFor(`:root[data-reading-cjk-font='${DEFAULT_READING_AXES.cjkFont}']`),
+      ruleFor(`:root[data-reading-heading-font='${DEFAULT_READING_AXES.headingFont}']`),
+      ruleFor(`:root[data-reading-mono-font='${DEFAULT_READING_AXES.monoFont}']`),
+    ]
+    for (const rule of chosen) expect(factory).toContain(rule.slice(rule.indexOf('--pr-font-')).trim())
   })
 
   it('行宽是聊天栏宽度的百分比', () => {
@@ -113,14 +120,14 @@ describe('数字轴落到变量', () => {
 })
 
 describe('贴到 documentElement', () => {
-  it('缺省就是改版前的样子:数字进样式表,字体与动效各一个属性', () => {
+  it('缺省就是出厂的样子:数字进样式表,字体与动效各一个属性', () => {
     applyReadingAxes(DEFAULT_READING_AXES, false)
     const root = document.documentElement
-    expect(metricsStyle()).toBe(':root:root { --pr-fs: 15px; --pr-lh: 1.75; --pr-flow-k: 1.25; --pr-heading-gap-k: 1; --pr-measure: 87%; }')
-    expect(root.getAttribute('data-reading-body-font')).toBe('schibsted')
-    expect(root.getAttribute('data-reading-cjk-font')).toBe('noto-sans-sc')
-    expect(root.getAttribute('data-reading-heading-font')).toBe('body')
-    expect(root.getAttribute('data-reading-mono-font')).toBe('jetbrains-mono')
+    expect(metricsStyle()).toBe(':root:root { --pr-fs: 17px; --pr-lh: 1.75; --pr-flow-k: 1.25; --pr-heading-gap-k: 1; --pr-measure: 87%; }')
+    expect(root.getAttribute('data-reading-body-font')).toBe('dm-sans')
+    expect(root.getAttribute('data-reading-cjk-font')).toBe('songti')
+    expect(root.getAttribute('data-reading-heading-font')).toBe('lora')
+    expect(root.getAttribute('data-reading-mono-font')).toBe('ibm-plex-mono')
     expect(root.getAttribute('data-motion-tier')).toBe('standard')
     expect(root.getAttribute('style')).toBe(null)
   })
@@ -140,8 +147,8 @@ describe('贴到 documentElement', () => {
     const probe = applyReadingAxes({ ...DEFAULT_READING_AXES, motion: 'calm', motionChosen: true }, true)
     expect(probe.applied).toBe(true)
     expect(probe.motion).toBe('calm')
-    expect(window.__reading?.typography?.['--pr-fs']).toBe('15px')
-    expect(window.__reading?.typography?.['data-reading-body-font']).toBe('schibsted')
+    expect(window.__reading?.typography?.['--pr-fs']).toBe('17px')
+    expect(window.__reading?.typography?.['data-reading-body-font']).toBe('dm-sans')
   })
 })
 
@@ -260,7 +267,7 @@ describe('开工:贴一次,然后跟着 store 与系统偏好走', () => {
   it('改一个数时留到下一帧开头才贴,点击处理与 React 提交里不逼整页重排', async () => {
     startReadingAxes()
     useReadingStore.getState().setFontSize(18)
-    expect(metricsStyle()).toContain('--pr-fs: 15px;')
+    expect(metricsStyle()).toContain('--pr-fs: 17px;')
     await nextFrame()
     expect(metricsStyle()).toContain('--pr-fs: 18px;')
   })

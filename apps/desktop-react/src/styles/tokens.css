@@ -1182,17 +1182,17 @@
 }
 
 :root {
-  --pr-fs: 15px;
+  --pr-fs: 17px;
   --pr-lh: 1.75;
   --pr-flow-k: 1.25;
   --pr-heading-gap-k: 1;
   --pr-measure: 87%;
-  --pr-font-latin: 'Schibsted Grotesk';
-  --pr-font-cjk: 'Noto Sans SC';
+  --pr-font-latin: 'DM Sans';
+  --pr-font-cjk: 'Songti SC', 'Noto Sans SC';
   --pr-font-fallback: system-ui, -apple-system, sans-serif;
   --pr-font-body: var(--pr-font-latin), var(--pr-font-cjk), var(--pr-font-fallback);
-  --pr-font-heading: var(--pr-font-body);
-  --pr-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --pr-font-heading: 'Lora', var(--pr-font-cjk), var(--pr-font-fallback);
+  --pr-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --pr-li: 0.5em;
 }
 
