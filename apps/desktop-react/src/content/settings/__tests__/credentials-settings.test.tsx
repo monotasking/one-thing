@@ -41,8 +41,8 @@ describe('凭证一节', () => {
   it('① 文案逐字;档位说明按档位选,钥匙串档不画', () => {
     act(() => receiveCredentialsStatus(status({ tier: 'file' })))
     const { rerender } = render(<CredentialsSettings />)
-    expect(screen.getByRole('button', { name: '导出凭证' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '导入凭证' })).toBeTruthy()
+    expect(screen.getByTestId('credentials-export')).toBeTruthy()
+    expect(screen.getByTestId('credentials-import')).toBeTruthy()
     expect(screen.getByText('这台电脑上凭证密钥存在本地文件里。')).toBeTruthy()
 
     act(() => receiveCredentialsStatus(status({ tier: 'none', encryption: 'none' })))
@@ -63,7 +63,7 @@ describe('凭证一节', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
     render(<CredentialsSettings />)
 
-    fireEvent.click(screen.getByRole('button', { name: '导出凭证' }))
+    fireEvent.click(screen.getByTestId('credentials-export'))
     expect(screen.getByText('导出文件用这个口令加密,导入时要输入同一个口令。')).toBeTruthy()
     const confirm = screen.getByTestId('credentials-confirm') as HTMLButtonElement
     expect(confirm.disabled).toBe(true)
@@ -100,7 +100,7 @@ describe('凭证一节', () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
     const { rerender } = render(<CredentialsSettings />)
 
-    fireEvent.click(screen.getByRole('button', { name: '导出凭证' }))
+    fireEvent.click(screen.getByTestId('credentials-export'))
     fireEvent.change(screen.getByTestId('credentials-passphrase'), { target: { value: 'pw' } })
     fireEvent.click(screen.getByTestId('credentials-confirm'))
     await waitFor(() => expect(useNotifyStore.getState().items.map((x) => [x.level, x.title])).toContainEqual(['success', '凭证已导出。']))
@@ -123,7 +123,7 @@ describe('凭证一节', () => {
   it('④ 锁着:导出不可用,导入照旧可用', () => {
     act(() => receiveCredentialsStatus(status({ state: 'locked', reason: 'key-missing' })))
     render(<CredentialsSettings />)
-    expect((screen.getByRole('button', { name: '导出凭证' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: '导入凭证' }) as HTMLButtonElement).disabled).toBe(false)
+    expect((screen.getByTestId('credentials-export') as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByTestId('credentials-import') as HTMLButtonElement).disabled).toBe(false)
   })
 })

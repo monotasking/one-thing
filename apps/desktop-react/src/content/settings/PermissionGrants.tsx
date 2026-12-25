@@ -1,11 +1,13 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
+import { X } from '../../components/icons'
 import { useStageStore } from '../../stage/store'
 import { AsyncButton } from '../../ui/AsyncButton'
-import { HelpTip } from '../../ui/HelpTip'
+import { IconButton } from '../../ui/IconButton'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '../../ui/Item'
-import { Switch } from '../../ui/Switch'
-import { Tooltip } from '../../ui/Tooltip'
-import { splitPath } from '../../ui/PathText'
+import { Segmented } from '../../ui/Segmented'
+import { PathText } from '../../ui/PathText'
+import { Row, RowEmpty, RowGroup } from '../../ui/RowGroup'
+import { useHomeDir } from '../../data/home-dir'
 import { useAsyncPending, useQuery } from '../../data/kernel'
 import {
   commandRuleKey,
@@ -27,18 +29,20 @@ import { effectLabel, resourceLine } from '../permission/effect-label'
 import { resolveLang, useT, type TFn } from '../../i18n'
 import type { PermissionGrantProjection } from '@shared/ipc/permission-grants'
 import { Section } from './Section'
-import shared from './Settings.module.css'
+import { LoadFailed } from './LoadFailed'
+import { SettingsBlock, SettingsPage } from './SettingsPage'
+import shared from './SettingsLayout.module.css'
 import s from './PermissionGrants.module.css'
 
 export function PermissionGrants() {
   const backend = permissionGrantsBackend()
   return (
-    <>
+    <SettingsPage titleKey="settings.pagePermissions">
       {backend.appGrants ? <AppGrantsSection /> : null}
+      {backend.rules ? <NewSessionsSection slot={backend.rules} /> : null}
       {backend.rules ? <CommandRulesSection slot={backend.rules} /> : null}
       {backend.autoConnectors ? <AutoConnectorsSection slot={backend.autoConnectors} /> : null}
-      {backend.rules ? <NewSessionsSection slot={backend.rules} /> : null}
-    </>
+    </SettingsPage>
   )
 }
 
@@ -169,125 +173,105 @@ function GrantRow({
 }
 
 
-function CommandRulesSection({ slot }: { slot: PermissionRulesSlot }) {
-  const t = useT()
-  const { data, error, phase } = useQuery(slot.query)
-  useEffect(() => {
-    void slot.query.ensure()
-  }, [slot])
-  const groups = data?.commandRules ?? []
-  return (
-    <Section titleKey="permissions.commandsTitle" help={t('permissions.commandsHelp')}>
-      {error ? <div className={s.empty}>{`${t('permissions.rulesLoadFailed')} · ${error}`}</div> : null}
-      {groups.length === 0 ? (
-        phase === 'initial' ? null : <div className={s.empty}>{t('permissions.commandsEmpty')}</div>
-      ) : (
-        <div className={s.groups} data-testid="command-rules">
-          {groups.map((group) => (
-            <CommandRuleGroupView key={group.workdir} t={t} group={group} slot={slot} />
-          ))}
-        </div>
-      )}
-    </Section>
-  )
-}
-
-function CommandRuleGroupView({ t, group, slot }: { t: TFn; group: CommandRuleGroup; slot: PermissionRulesSlot }) {
-  const dirName = splitPath(group.workdir).name || group.workdir
-  return (
-    <GroupFrame
-      name={
-        <Tooltip content={group.workdir}>
-          <div className={s.groupName} data-testid="command-rule-group" data-workdir={group.workdir}>
-            {dirName}
-          </div>
-        </Tooltip>
-      }
-    >
-      {group.classes.map((cls) => (
-        <Item key={cls} variant="outline" size="sm" data-command-rule={cls}>
-          <ItemContent>
-            <ItemTitle className={s.command}>{cls}</ItemTitle>
-          </ItemContent>
-          <ItemActions>
-            <AsyncButton
-              action={slot.removeRule}
-              pendingKey={commandRuleKey(group.workdir, cls)}
-              pendingLabel={t('permissions.revoking')}
-              aria-label={t('permissions.ruleRemoveOf', { what: cls, dir: group.workdir })}
-              data-testid="command-rule-remove"
-              onClick={() => void slot.removeRule.run({ workdir: group.workdir, cls })}
-            >
-              {t('permissions.ruleRemove')}
-            </AsyncButton>
-          </ItemActions>
-        </Item>
-      ))}
-    </GroupFrame>
-  )
-}
-
-
-function AutoConnectorsSection({ slot }: { slot: AutoConnectorsSlot }) {
-  const t = useT()
-  const { data, error, phase } = useQuery(slot.query)
-  useEffect(() => {
-    void slot.query.ensure()
-  }, [slot])
-  const rows = data ?? []
-  return (
-    <Section titleKey="permissions.connectorsTitle">
-      {error ? <div className={s.empty}>{`${t('permissions.rulesLoadFailed')} · ${error}`}</div> : null}
-      {rows.length === 0 ? (
-        phase === 'initial' ? null : <div className={s.empty}>{t('permissions.connectorsEmpty')}</div>
-      ) : (
-        <ItemGroup>
-          {rows.map((row) => (
-            <Item key={row.id} variant="outline" size="sm" data-testid="auto-connector" data-connector-id={row.id}>
-              <ItemContent>
-                <ItemTitle>{row.name}</ItemTitle>
-              </ItemContent>
-              <ItemActions>
-                <AsyncButton
-                  action={slot.askAgain}
-                  pendingKey={row.id}
-                  pendingLabel={t('permissions.saving')}
-                  aria-label={t('permissions.askAgainOf', { name: row.name })}
-                  data-testid="auto-connector-ask"
-                  onClick={() => void slot.askAgain.run(row.id)}
-                >
-                  {t('permissions.askAgain')}
-                </AsyncButton>
-              </ItemActions>
-            </Item>
-          ))}
-        </ItemGroup>
-      )}
-    </Section>
-  )
-}
-
-
 function NewSessionsSection({ slot }: { slot: PermissionRulesSlot }) {
   const t = useT()
   const { data } = useQuery(slot.query)
   const saving = useAsyncPending(slot.setDefaultYolo, 'defaultYolo')
   return (
-    <Section titleKey="permissions.newSessionsTitle">
-      <div className={shared.settingRow}>
-        <div className={s.text}>
-          <div className={`${shared.settingRowLabel} ${shared.withHelp}`}>
-            {t('permissions.defaultYolo')}
-            <HelpTip content={t('permissions.defaultYoloHelp')} />
-          </div>
-        </div>
-        <Switch
-          label={t('permissions.defaultYolo')}
-          checked={data?.defaultYolo ?? false}
+    <RowGroup>
+      <Row label={t('permissions.newSessions')} help={t('permissions.newSessionsHelp')}>
+        <Segmented<'ask' | 'act'>
+          label={t('permissions.newSessions')}
+          value={data?.defaultYolo ? 'act' : 'ask'}
           disabled={!data || saving}
-          onChange={(on) => void slot.setDefaultYolo.run(on)}
+          options={[
+            { value: 'ask', label: t('permissions.askFirst') },
+            { value: 'act', label: t('permissions.actDirectly') },
+          ]}
+          onChange={(way) => void slot.setDefaultYolo.run(way === 'act')}
         />
+      </Row>
+    </RowGroup>
+  )
+}
+
+function CommandRulesSection({ slot }: { slot: PermissionRulesSlot }) {
+  const t = useT()
+  const { data, error, inflight } = useQuery(slot.query)
+  const home = useHomeDir()
+  useEffect(() => {
+    void slot.query.ensure()
+  }, [slot])
+  const groups = data?.commandRules ?? []
+  return (
+    <SettingsBlock title={t('permissions.commandsTitle')} help={t('permissions.commandsHelp')}>
+      {error ? <LoadFailed title={t('permissions.rulesLoadFailed')} error={error} retryLabel={t('extensions.retry')} busy={inflight} onRetry={() => void slot.query.refetch()} /> : null}
+      {data ? (
+        <RowGroup data-testid="command-rules">
+          {groups.length === 0 ? <RowEmpty>{t('permissions.commandsEmpty')}</RowEmpty> : null}
+          {groups.map((group) => <CommandRuleGroupView key={group.workdir} t={t} group={group} slot={slot} home={home} />)}
+        </RowGroup>
+      ) : null}
+    </SettingsBlock>
+  )
+}
+
+function CommandRuleGroupView({ t, group, slot, home }: { t: TFn; group: CommandRuleGroup; slot: PermissionRulesSlot; home: ReturnType<typeof useHomeDir> }) {
+  return (
+    <div className={`${shared.tokensBox} ${shared.form}`} data-testid="command-rule-group" data-workdir={group.workdir}>
+      <PathText path={group.workdir} home={home} />
+      <div className={shared.tokens}>
+        {group.classes.map((cls) => <CommandRule key={cls} t={t} slot={slot} workdir={group.workdir} cls={cls} />)}
       </div>
-    </Section>
+    </div>
+  )
+}
+
+function CommandRule({ t, slot, workdir, cls }: { t: TFn; slot: PermissionRulesSlot; workdir: string; cls: string }) {
+  const removing = useAsyncPending(slot.removeRule, commandRuleKey(workdir, cls))
+  return (
+    <span className={shared.token} data-command-rule={cls}>
+      {cls}
+      <IconButton
+        icon={X}
+        size="xs"
+        label={t('permissions.ruleRemoveOf', { what: cls })}
+        disabled={removing}
+        testId="command-rule-remove"
+        onClick={() => void slot.removeRule.run({ workdir, cls })}
+      />
+    </span>
+  )
+}
+
+function AutoConnectorsSection({ slot }: { slot: AutoConnectorsSlot }) {
+  const t = useT()
+  const { data, error, inflight } = useQuery(slot.query)
+  useEffect(() => {
+    void slot.query.ensure()
+  }, [slot])
+  return (
+    <SettingsBlock title={t('permissions.connectorsTitle')}>
+      {error ? <LoadFailed title={t('permissions.rulesLoadFailed')} error={error} retryLabel={t('extensions.retry')} busy={inflight} onRetry={() => void slot.query.refetch()} /> : null}
+      {data ? (
+        <RowGroup>
+          {data.length === 0 ? <RowEmpty>{t('permissions.connectorsEmpty')}</RowEmpty> : null}
+          {data.map((row) => (
+            <Row key={row.id} label={row.name} data-testid="auto-connector" data-connector-id={row.id}>
+              <AsyncButton
+                action={slot.askAgain}
+                pendingKey={row.id}
+                pendingLabel={t('permissions.saving')}
+                aria-label={t('permissions.askAgainOf', { name: row.name })}
+                data-testid="auto-connector-ask"
+                onClick={() => void slot.askAgain.run(row.id)}
+              >
+                {t('permissions.askAgain')}
+              </AsyncButton>
+            </Row>
+          ))}
+        </RowGroup>
+      ) : null}
+    </SettingsBlock>
   )
 }

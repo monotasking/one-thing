@@ -7,7 +7,7 @@ import { useStageStore } from '../../stage/store'
 import { configureBackendHostPort, type BackendHostPort } from '../backend-host-port'
 import {
   backendKeepRunningQuery,
-  backendStatusLine,
+  backendStateText,
   backendStoppedNotice,
   canRestartBackend,
   receiveBackendHostState,
@@ -55,19 +55,19 @@ afterEach(() => {
 })
 
 describe('状态行', () => {
-  it('运行中:端口与已运行时长;startedAt 缺席不编时长', () => {
-    expect(backendStatusLine(RUNNING, 1_000 + 3 * 3600_000 + 5 * 60_000)).toBe('后端:运行中 · 端口 8787 · 已运行 3h 05m')
-    expect(backendStatusLine({ ...RUNNING, startedAt: undefined }, 0)).toBe('后端:运行中 · 端口 8787')
-    expect(backendStatusLine({ ...RUNNING, startedAt: 1_000 }, 1_000 + 2 * 86_400_000 + 3_600_000)).toBe('后端:运行中 · 端口 8787 · 已运行 2d 1h')
+  it('运行中:已运行时长;startedAt 缺席不编时长', () => {
+    expect(backendStateText(RUNNING, 1_000 + 3 * 3600_000 + 5 * 60_000)).toBe('已运行 3h 05m')
+    expect(backendStateText({ ...RUNNING, startedAt: undefined }, 0)).toBe('运行中')
+    expect(backendStateText({ ...RUNNING, startedAt: 1_000 }, 1_000 + 2 * 86_400_000 + 3_600_000)).toBe('已运行 2d 1h')
   })
 
   it('别的相位各一句;收尾中 / 没有后端 / 还没问到不画', () => {
-    expect(backendStatusLine({ phase: 'starting' })).toBe('后端:正在启动')
-    expect(backendStatusLine({ phase: 'restarting' })).toBe('正在重新连接后端。')
-    expect(backendStatusLine({ phase: 'stopped' })).toBe('后端已停止。')
-    expect(backendStatusLine({ phase: 'stopping' })).toBeNull()
-    expect(backendStatusLine({ phase: 'idle' })).toBeNull()
-    expect(backendStatusLine(null)).toBeNull()
+    expect(backendStateText({ phase: 'starting' })).toBe('正在启动')
+    expect(backendStateText({ phase: 'restarting' })).toBe('正在重新连接')
+    expect(backendStateText({ phase: 'stopped' })).toBe('已停止')
+    expect(backendStateText({ phase: 'stopping' })).toBeNull()
+    expect(backendStateText({ phase: 'idle' })).toBeNull()
+    expect(backendStateText(null)).toBeNull()
   })
 
   it('别处起的后端不许重启;正在起 / 正在收尾时也不许', () => {

@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { useAsyncPending, type AsyncSource } from '../../data/kernel'
-import { HelpTip } from '../../ui/HelpTip'
 import { Input } from '../../ui/Input'
+import { Row, RowGroup } from '../../ui/RowGroup'
 import { Segmented } from '../../ui/Segmented'
 import { Select } from '../../ui/Select'
 import { Switch } from '../../ui/Switch'
 import { useT } from '../../i18n'
 import { parseFieldNumber, type SettingsFieldSpec } from './settings-schema-fields'
-import shared from './Settings.module.css'
-import s from './SettingsSchemaForm.module.css'
+import s from './SettingsLayout.module.css'
 
 export interface SettingsSchemaFormProps {
   readonly fields: readonly SettingsFieldSpec[]
@@ -20,11 +19,11 @@ export interface SettingsSchemaFormProps {
 
 export function SettingsSchemaForm({ fields, value, source, pendingKeyOf, commit }: SettingsSchemaFormProps) {
   return (
-    <div className={s.form} data-testid="settings-schema-form">
+    <RowGroup data-testid="settings-schema-form">
       {fields.map((field) => (
         <FieldRow key={field.key} field={field} value={value[field.key]} source={source} pendingKey={pendingKeyOf(field.key)} commit={commit} />
       ))}
-    </div>
+    </RowGroup>
   )
 }
 
@@ -91,8 +90,7 @@ function FieldRow({
       case 'text':
         return (
           <Input
-            className={field.kind === 'number' ? s.number : s.text}
-            size="sm"
+            className={field.kind === 'number' ? s.numberInput : s.input}
             value={shownText}
             invalid={invalid || undefined}
             inputMode={field.kind === 'number' ? (field.integer ? 'numeric' : 'decimal') : undefined}
@@ -126,26 +124,18 @@ function FieldRow({
         : undefined
 
   return (
-    <div className={s.entry} data-testid="settings-field" data-setting-key={field.key}>
-      <div className={shared.settingRow}>
-        <div className={s.words}>
-          {field.help ? (
-            <div className={`${shared.settingRowLabel} ${shared.withHelp}`}>
-              {field.label}
-              <HelpTip content={field.help} />
-            </div>
-          ) : (
-            <div className={shared.settingRowLabel}>{field.label}</div>
-          )}
-        </div>
-        {control}
-      </div>
-      {note ? (
-        <div className={s.note} role={invalid || error ? 'alert' : 'status'}>
-          {note}
-        </div>
-      ) : null}
-    </div>
+    <Row
+      label={field.label}
+      {...(field.help ? { help: field.help } : {})}
+      note={note}
+      {...(invalid || error ? { noteTone: 'danger' as const } : {})}
+      wrap={field.kind === 'text' || field.kind === 'choice'}
+      data-testid="settings-field"
+      data-setting-key={field.key}
+    >
+      {control}
+      {field.unit ? <span className={s.value}>{field.unit}</span> : null}
+    </Row>
   )
 }
 

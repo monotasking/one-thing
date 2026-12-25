@@ -42,6 +42,12 @@ describe('设置页主题一节(新后端)', () => {
     expect(themeMetaOf(SUMMARY)).toEqual({ id: 'flexoki', name: 'Flexoki', type: 'full', source: 'builtin', colorScheme: 'both', previewColors: { bg: '#1', sidebar: '#2', accent: '#3', text: '#4' } })
   })
 
+  it('主题给了浅色那一面的预览就一起带上', () => {
+    const light = { background: '#5', sidebar: '#6', accent: '#7', text: '#8' }
+    expect(themeMetaOf({ ...SUMMARY, lightPreview: light }).lightPreviewColors).toEqual({ bg: '#5', sidebar: '#6', accent: '#7', text: '#8' })
+    expect(themeMetaOf(SUMMARY).lightPreviewColors).toBeUndefined()
+  })
+
   it('四条写路各只改自己那一格', async () => {
     const fake = fakeTheme()
     const backend = new NextThemeSettings({ theme: async () => fake.theme, stream: () => fakeFeed().feed })

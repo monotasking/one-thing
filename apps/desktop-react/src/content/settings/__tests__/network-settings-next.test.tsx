@@ -62,11 +62,11 @@ describe('network proxy settings · 新后端', () => {
     expect(screen.getByText(t('network.testSuccess'))).toBeTruthy()
   })
 
-  it('关掉开关:当场存进设置(proxy.set),之后以设置为准、状态行回到「已保存」那一句', async () => {
+  it('关掉开关:当场存进设置(proxy.set),之后以设置为准、地址那几行收起', async () => {
     await mount()
     await act(async () => { fireEvent.click(screen.getByRole('switch')) })
     expect(backend.sets).toEqual([{ enabled: false, url: 'http://127.0.0.1:7890', bypass: 'localhost' }])
-    expect(screen.getByText(t('network.disabledStatus'))).toBeTruthy()
+    expect(screen.queryByLabelText(t('network.url'))).toBeNull()
     expect(screen.queryByText(t('network.environmentStatus'))).toBeNull()
   })
 

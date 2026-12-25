@@ -73,14 +73,16 @@ afterEach(() => {
 })
 
 async function pick(rowTestId: string, label: string): Promise<void> {
-  const trigger = within(screen.getByTestId(rowTestId)).getByRole('combobox')
-  await act(async () => void fireEvent.click(trigger))
-  const option = await screen.findByRole('option', { name: label })
-  await act(async () => void fireEvent.click(option))
+  const tile = within(screen.getByTestId(rowTestId)).getByRole('radio', { name: label })
+  await act(async () => void fireEvent.click(tile))
 }
 
+const namesIn = (rowTestId: string) => within(screen.getByTestId(rowTestId)).getAllByRole('radio').map((el) => el.textContent)
+const chosenIn = (rowTestId: string) =>
+  within(screen.getByTestId(rowTestId)).getAllByRole('radio').find((el) => el.getAttribute('aria-checked') === 'true')
+
 describe('主题这一节', () => {
-  it('三行都画出来了', async () => {
+  it('跟随系统时明暗两档主题都画出来', async () => {
     render(<ThemeSettings />)
     await waitFor(() => expect(themeSettingsQuery.get().data).toBeTruthy())
     expect(screen.getByTestId('theme-mode-row')).toBeTruthy()
@@ -93,10 +95,7 @@ describe('主题这一节', () => {
     render(<ThemeSettings />)
     const mode = within(screen.getByTestId('theme-mode-row')).getAllByRole('radio')
     expect(mode.every((el) => (el as HTMLButtonElement).disabled)).toBe(true)
-    expect(
-      (within(screen.getByTestId('theme-light-row')).getByRole('combobox') as HTMLButtonElement)
-        .disabled,
-    ).toBe(true)
+    expect(screen.queryByTestId('theme-light-row')).toBeNull()
   })
 
   it('点「深色」发**一次**写,写回去的整份里只有 `theme` 变了', async () => {
@@ -114,13 +113,8 @@ describe('主题这一节', () => {
     render(<ThemeSettings />)
     await waitFor(() => expect(themeSettingsQuery.get().data).toBeTruthy())
 
-    const trigger = within(screen.getByTestId('theme-light-row')).getByRole('combobox')
-    await act(async () => void fireEvent.click(trigger))
-    expect(screen.getAllByRole('option').map((el) => el.textContent)).toEqual([
-      'Flexoki',
-      'Daylight',
-    ])
-    await act(async () => void fireEvent.click(screen.getByRole('option', { name: 'Flexoki' })))
+    expect(namesIn('theme-light-row')).toEqual(['Flexoki', 'Daylight'])
+    await pick('theme-light-row', 'Flexoki')
 
     await waitFor(() => expect(saved).toHaveLength(1))
     expect(saved[0]?.general.lightThemeId).toBe('flexoki')
@@ -142,14 +136,8 @@ describe('主题这一节', () => {
     render(<ThemeSettings />)
     await waitFor(() => expect(themeSettingsQuery.get().data).toBeTruthy())
 
-    const trigger = within(screen.getByTestId('theme-light-row')).getByRole('combobox')
-    expect(trigger.textContent).toContain('gone')
-    await act(async () => void fireEvent.click(trigger))
-    expect(screen.getAllByRole('option').map((el) => el.textContent)).toEqual([
-      'Flexoki',
-      'Daylight',
-      'gone',
-    ])
+    expect(chosenIn('theme-light-row')?.textContent).toBe('gone')
+    expect(namesIn('theme-light-row')).toEqual(['Flexoki', 'Daylight', 'gone'])
   })
 
   it('读失败:错话与旧值**并陈**,三行不抹掉', async () => {
@@ -160,9 +148,7 @@ describe('主题这一节', () => {
 
     expect(screen.getByText(/后端说不行/)).toBeTruthy()
     expect(screen.getByTestId('theme-mode-row')).toBeTruthy()
-    expect(
-      within(screen.getByTestId('theme-light-row')).getByRole('combobox').textContent,
-    ).toContain('Daylight')
+    expect(chosenIn('theme-light-row')?.textContent).toBe('Daylight')
   })
 })
 
@@ -196,12 +182,10 @@ describe('强调色这一行', () => {
     accentBackend()
     render(<ThemeSettings />)
     const row = await screen.findByTestId('theme-accent-row')
-    expect(within(row).getByRole('combobox').textContent).toContain(t('settings.themeAccentTheme'))
-    await act(async () => void fireEvent.click(within(row).getByRole('combobox')))
-    const options = await screen.findAllByRole('option')
-    expect(options.map((option) => option.textContent)).toEqual([t('settings.themeAccentTheme'), t('settings.themeAccentPurple'), t('settings.themeAccentGreen')])
-    const swatches = options.map((option) => (option.querySelector('[aria-hidden="true"][style]') as HTMLElement | null)?.style.background)
-    expect(swatches).toEqual(['rgb(32, 94, 166)', 'rgb(94, 64, 157)', 'rgb(102, 128, 11)'])
+    const options = within(row).getAllByRole('radio')
+    expect(options.find((option) => option.getAttribute('aria-checked') === 'true')?.getAttribute('data-accent')).toBe('theme')
+    expect(options.map((option) => option.getAttribute('aria-label'))).toEqual([t('settings.themeAccentTheme'), t('settings.themeAccentPurple'), t('settings.themeAccentGreen')])
+    expect(options.slice(1).map((option) => option.style.getPropertyValue('--dot'))).toEqual(['#5E409D', '#66800B'])
   })
 
   it('选一种预设就发一次写,行上当场显示新的那一种', async () => {
@@ -210,7 +194,7 @@ describe('强调色这一行', () => {
     await screen.findByTestId('theme-accent-row')
     await pick('theme-accent-row', t('settings.themeAccentPurple'))
     expect(accents).toEqual(['purple'])
-    expect(within(screen.getByTestId('theme-accent-row')).getByRole('combobox').textContent).toContain(t('settings.themeAccentPurple'))
+    expect(chosenIn('theme-accent-row')?.getAttribute('aria-label')).toBe(t('settings.themeAccentPurple'))
   })
 
   it('旧后端说不出强调色,这一行不画', async () => {

@@ -234,12 +234,8 @@ describe('设置页里的录制', () => {
     // 撞了检索那条,所以既没绑上,也没有人替它开面板。
     expect(useKeymapStore.getState().overrides['toggle:files']).toBeUndefined()
     expect(useStageStore.getState().placements.search).toBeUndefined()
-    /*
-      * K0:撞车那一句要**说清是哪一条规则**(这里是「一个键上只能有一条全局
-      * 命令」)。两条命令都是 `app: true`,所以规则是 `app`。
-      */
-     expect(screen.getByText(/与「检索」冲突/)).toBeTruthy()
-     expect(screen.getByText(/同一个键上只能有一条全局命令/)).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toMatch(/已用于「检索」/)
+    expect(screen.getByRole('button', { name: '换过来' })).toBeTruthy()
   })
 
   it('按一个没人占的组合就绑上,行上随即出现「恢复默认」', () => {
@@ -254,6 +250,6 @@ describe('设置页里的录制', () => {
     expect(useKeymapStore.getState().overrides['toggle:files']).toEqual([
       { key: 'y', meta: true, alt: true },
     ])
-    expect(screen.getByLabelText('恢复「目录」的默认组合')).toBeTruthy()
+    expect(screen.getByLabelText('恢复「目录」的默认')).toBeTruthy()
   })
 })

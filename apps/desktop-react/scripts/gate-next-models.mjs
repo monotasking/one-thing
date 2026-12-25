@@ -141,6 +141,11 @@ async function typeInto(page, selector, value) {
   if (!ok) throw new Error(`没有输入框:${selector}`)
 }
 
+async function confirmRemoval(page) {
+  await waitFor('确认框开出来', () => page.evaluate(() => Boolean(document.querySelector('[role="alertdialog"][aria-modal="true"]'))), 5_000, 20)
+  await clickButtonText(page, '[role="alertdialog"][aria-modal="true"]', msg('providers.keyDelete'))
+}
+
 const menuOpen = (page) => page.evaluate(() => document.querySelectorAll('[role="menuitem"]').length > 0)
 
 /** 当前空间(新后端的缺省空间)那一池的凭证卡。 */
@@ -256,10 +261,10 @@ async function main() {
     await selectFamily(page, 'deepseek')
     await waitFor('预建那把钥匙在列表里、标「正在用」', () => page.evaluate((id) => document.querySelector(`[data-testid="pool-row-${id}"]`)?.getAttribute('data-in-use') === 'true', seededKey.id), 10_000)
     check(true, `预建那把(${seededKey.id},尾号 ${seededKey.last4})列着、标「正在用」`)
-    await clickButtonText(page, '[data-testid="providers-panel"]', msg('providers.keyAdd'))
-    await waitFor('添加那一条长出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="providers-panel"] input[type="password"]'))), 5_000, 20)
-    await typeInto(page, '[data-testid="providers-panel"] input[type="password"]', 'sk-gate-added-0002')
-    await clickButtonText(page, '[data-testid="providers-panel"]', msg('providers.keyAddSubmit'))
+    await clickTestId(page, 'service-key-add')
+    await waitFor('添加密钥的对话框开了', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="service-key-form"] input[type="password"]'))), 5_000, 20)
+    await typeInto(page, '[data-testid="service-key-form"] input[type="password"]', 'sk-gate-added-0002')
+    await clickTestId(page, 'service-key-save')
     const added = await waitFor('后端列表里多了一把', async () => (await poolCards(record)).find((card) => card.kind === 'apiKey' && card.providerId === 'deepseek' && card.last4 === '0002'), 10_000)
     await waitFor('界面上多了那一行', () => hasTestId(page, `pool-row-${added.id}`), 10_000)
     check((await page.evaluate((id) => document.querySelector(`[data-testid="pool-row-${id}"]`)?.getAttribute('data-in-use'), added.id)) === null, '加的那一把排在后面、不是「正在用」')
@@ -269,19 +274,15 @@ async function main() {
     await waitFor('第一把停用:那一行标停用、「正在用」挪到第二把', () => page.evaluate(({ first, second }) =>
       document.querySelector(`[data-testid="pool-row-${first}"]`)?.getAttribute('data-disabled') === 'true'
       && document.querySelector(`[data-testid="pool-row-${second}"]`)?.getAttribute('data-in-use') === 'true', { first: seededKey.id, second: added.id }), 10_000)
-    const dim = await page.evaluate((id) => {
-      const row = document.querySelector(`[data-testid="pool-row-${id}"]`)
-      const identity = row?.children[1]
-      return identity ? Number(getComputedStyle(identity).opacity) : null
-    }, seededKey.id)
-    check(dim !== null && dim < 1, `停用的那一行变淡(身份那一格透明度 ${dim})`)
+    const disabledText = await page.evaluate((id) => document.querySelector(`[data-testid="pool-row-${id}"]`)?.textContent ?? '', seededKey.id)
+    check(msg('modelServices.keyDisabled').some((text) => disabledText.includes(text)), '停用的那一行写着「已停用」', disabledText)
     await waitFor('后端那边这一把停用了', async () => (await poolCards(record)).find((card) => card.id === seededKey.id)?.disabled === true, 10_000)
     check(true, '后端那边这一把是停用的')
     await shot(page, '03-keys-disabled')
     await clickTestId(page, `pool-row-menu-${added.id}`)
     await waitFor('第二把的 ⋯ 菜单开了', () => menuOpen(page), 5_000, 20)
     await clickTestId(page, `pool-row-delete-${added.id}`)
-    await clickButtonText(page, `[data-testid="pool-row-${added.id}"]`, msg('providers.keyDelete'))
+    await confirmRemoval(page)
     await waitFor('删掉的那一行没了', async () => !(await hasTestId(page, `pool-row-${added.id}`)), 10_000)
     check(!(await poolCards(record)).some((card) => card.id === added.id), '删掉的那一把后端列表里也没了')
     await clickTestId(page, `pool-row-menu-${seededKey.id}`)
@@ -292,7 +293,7 @@ async function main() {
 
     process.stdout.write('\n[7/10] ② 订阅登录(假 OAuth):浏览器回调一遍、退出登录、贴回调地址重新登录、删除这个账号\n')
     await selectFamily(page, 'fake-oauth')
-    await clickButtonText(page, '[data-testid="providers-panel"]', msg('providers.subSignIn'))
+    await clickTestId(page, 'service-account-sign-in')
     const authorizeUrl = await waitFor('主进程收到「打开授权页」(门截住)', async () => (await opened()).find((url) => url.startsWith(`${issuer.url}/authorize?`)), 15_000, 50)
     check(await hasTestId(page, 'auth-flow-callback-input'), '登录那一屏有「贴回调地址」那一格')
     await shot(page, '04-signin-flow')
@@ -327,7 +328,7 @@ async function main() {
     await page.evaluate((id) => document.querySelector(`[data-testid="oauth-account-${id}"] button[aria-haspopup="menu"]`)?.click(), account.id)
     await waitFor('账号的 ⋯ 菜单开了', () => menuOpen(page), 5_000, 20)
     await clickTestId(page, `oauth-account-remove-${account.id}`)
-    await clickButtonText(page, `[data-testid="oauth-account-${account.id}"]`, msg('modelServices.accountRemove'))
+    await confirmRemoval(page)
     await waitFor('删除这个账号:那一行没了', async () => !(await hasTestId(page, `oauth-account-${account.id}`)), 10_000)
     check(!(await poolCards(record)).some((one) => one.id === account.id), '后端列表里这一条也没了')
 
@@ -342,7 +343,7 @@ async function main() {
       if (!(option instanceof HTMLElement)) return false
       option.click()
       return true
-    }, msg('composer.thinkHigh'))
+    }, msg('modelServices.thinkingAt').map((template, at) => template.replace('{level}', msg('composer.thinkHigh')[at])))
     check(picked, '点了「高」')
     const configured = await waitFor('models.list 里 fake-counted 配成了 high', async () => {
       const list = await nextCall(record, 'models', 'list', {})
@@ -404,8 +405,8 @@ async function main() {
     const createdRecord = createdRecords[createdRecords.findIndex((one) => one.type === 'session/created') + 1]
     check(createdRecord?.type === 'session/configured' && createdRecord.data.set?.model?.providerId === 'fake' && createdRecord.data.set.model.modelId === 'fake-counted', '建会话那一刻就带上了(紧跟着 session/created 的 session/configured 记着 fake/fake-counted)', JSON.stringify(createdRecord?.data ?? null))
 
-    process.stdout.write('\n[10/10] ⑥「工作区」页导出 → 删掉那把钥匙 → 导入 → 回来\n')
-    await openSettingsPage(page, 'workspace')
+    process.stdout.write('\n[10/10] ⑥「通用」页导出 → 删掉那把钥匙 → 导入 → 回来\n')
+    await openSettingsPage(page, 'general')
     await clickTestId(page, 'credentials-export')
     await waitFor('导出对话框开了', () => hasTestId(page, 'credentials-passphrase'), 5_000, 20)
     check(await page.evaluate((texts) => texts.some((text) => (document.querySelector('[data-testid="credentials-export-note"]')?.textContent ?? '').includes(text)), msg('credentials.exportOmitsLogins')), '导出对话框里说了「订阅登录不在里面,换电脑后要重新登录」')

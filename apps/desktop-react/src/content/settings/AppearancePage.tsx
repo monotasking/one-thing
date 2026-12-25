@@ -1,10 +1,10 @@
 import { memo, useCallback, useState } from 'react'
-import { Section } from './Section'
+import { SettingsBlock, SettingsPage } from './SettingsPage'
 import { ThemeSettings } from './ThemeSettings'
 import { ReadingSample } from './ReadingSample'
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../../ui/Accordion'
 import { Button } from '../../ui/Button'
-import { HelpTip } from '../../ui/HelpTip'
+import { ButtonBase } from '../../ui/ButtonBase'
+import { Row, RowGroup } from '../../ui/RowGroup'
 import { Segmented } from '../../ui/Segmented'
 import { Select, type SelectOption } from '../../ui/Select'
 import { Slider } from '../../ui/Slider'
@@ -29,7 +29,8 @@ import {
 } from '../../reading/types'
 import { useT } from '../../i18n'
 import type { MessageKey } from '../../i18n'
-import s from './Settings.module.css'
+import { ChevronRight } from '../../components/icons'
+import s from './AppearancePage.module.css'
 
 type Labelled<T extends string> = Array<{ value: T; labelKey: MessageKey }>
 
@@ -68,15 +69,11 @@ const TYPOGRAPHY_KEYS = Object.keys(TYPOGRAPHY_DEFAULTS) as Array<keyof typeof T
 
 export function AppearancePage() {
   return (
-    <>
-      <Section titleKey="settings.sectionTheme">
-        <ThemeSettings />
-      </Section>
-
-      <Section titleKey="settings.sectionReading">
-        <ReadingSettings />
-      </Section>
-    </>
+    <SettingsPage titleKey="settings.pageAppearance">
+      <ThemeSettings />
+      <ReadingSettings />
+      <MotionSettings />
+    </SettingsPage>
   )
 }
 
@@ -103,16 +100,8 @@ function MetricRow({
 }) {
   const t = useT()
   return (
-    <div className={s.settingRow}>
-      {helpKey ? (
-        <div className={`${s.settingRowLabel} ${s.readingAxisLabel} ${s.withHelp}`}>
-          {t(labelKey)}
-          <HelpTip content={t(helpKey)} />
-        </div>
-      ) : (
-        <div className={`${s.settingRowLabel} ${s.readingAxisLabel}`}>{t(labelKey)}</div>
-      )}
-      <div className={s.readingAxis}>
+    <Row label={t(labelKey)} help={helpKey ? t(helpKey) : undefined} dense className={s.axisRow}>
+      <div className={s.axis}>
         <Slider
           value={value}
           min={range.min}
@@ -126,9 +115,9 @@ function MetricRow({
           onSlideCancel={onSlideCancel}
           onCommit={onCommit}
         />
-        <span className={s.readingAxisValue}>{format(value)}</span>
+        <span className={s.axisValue}>{format(value)}</span>
       </div>
-    </div>
+    </Row>
   )
 }
 
@@ -150,29 +139,33 @@ function ReadingSettings() {
   }
   const times = (value: number) => t('settings.readingTimes', { n: value.toFixed(2) })
   const preset = readingPresetOf(metrics)
-  const [advanced, setAdvanced] = useState(() => (preset === undefined ? 'advanced' : ''))
+  const [fine, setFine] = useState(() => preset === undefined)
 
   return (
-    <>
-      <ReadingSample metrics={metrics} />
-
-      <div className={s.settingRow}>
-        <div className={s.settingRowLabel}>{t('settings.readingPreset')}</div>
-        <Segmented
-          options={PRESET_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-          value={preset ?? ('' as ReadingPresetId)}
-          onChange={store.setPreset}
-          label={t('settings.readingPreset')}
-          data-testid="reading-preset"
-        />
-      </div>
-
-      <ReadingFontRows />
-
-      <Accordion type="single" collapsible value={advanced} onValueChange={setAdvanced} className={s.readingAdvanced}>
-        <AccordionItem value="advanced">
-          <AccordionTrigger data-testid="reading-advanced">{t('settings.readingAdvanced')}</AccordionTrigger>
-          <AccordionContent className={s.readingAdvancedBody}>
+    <SettingsBlock title={t('settings.sectionReading')} actions={<ReadingReset />}>
+      <RowGroup className={s.reading}>
+        <ReadingSample metrics={metrics} />
+        <div className={s.controls}>
+          <Row label={t('settings.readingPreset')} wrap>
+            <Segmented
+              options={PRESET_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              value={preset ?? ('' as ReadingPresetId)}
+              onChange={store.setPreset}
+              label={t('settings.readingPreset')}
+              data-testid="reading-preset"
+            />
+          </Row>
+          <ReadingFontRows />
+          <Row
+            label={
+              <ButtonBase className={s.fineTrigger} aria-expanded={fine} data-testid="reading-advanced" onClick={() => setFine(!fine)}>
+                <ChevronRight strokeWidth={1.75} aria-hidden="true" />
+                {t('settings.readingAdvanced')}
+              </ButtonBase>
+            }
+          />
+          {fine ? (
+            <>
             <MetricRow
               testId="reading-font-size"
               labelKey="settings.readingFs"
@@ -230,12 +223,11 @@ function ReadingSettings() {
               onSlideCancel={clearDraft}
               onCommit={(value) => commit(store.setMeasure, value)}
             />
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
-
-      <ReadingFooter />
-    </>
+            </>
+          ) : null}
+        </div>
+      </RowGroup>
+    </SettingsBlock>
   )
 }
 
@@ -261,8 +253,7 @@ const ReadingFontRows = memo(function ReadingFontRows() {
 
   return (
     <>
-      <div className={s.settingRow}>
-        <div className={s.settingRowLabel}>{t('settings.readingBodyFont')}</div>
+      <Row label={t('settings.readingBodyFont')}>
         <Select
           size="sm"
           className={s.fontSelect}
@@ -271,10 +262,9 @@ const ReadingFontRows = memo(function ReadingFontRows() {
           options={BODY_FONT_OPTIONS}
           onChange={(next) => store.setBodyFont(next as typeof bodyFont)}
         />
-      </div>
+      </Row>
 
-      <div className={s.settingRow}>
-        <div className={s.settingRowLabel}>{t('settings.readingCjkFont')}</div>
+      <Row label={t('settings.readingCjkFont')}>
         <Select
           size="sm"
           className={s.fontSelect}
@@ -283,10 +273,9 @@ const ReadingFontRows = memo(function ReadingFontRows() {
           options={cjkOptions}
           onChange={(next) => store.setCjkFont(next as typeof cjkFont)}
         />
-      </div>
+      </Row>
 
-      <div className={s.settingRow}>
-        <div className={s.settingRowLabel}>{t('settings.readingHeadingFont')}</div>
+      <Row label={t('settings.readingHeadingFont')}>
         <Select
           size="sm"
           className={s.fontSelect}
@@ -295,10 +284,9 @@ const ReadingFontRows = memo(function ReadingFontRows() {
           options={headingOptions}
           onChange={(next) => store.setHeadingFont(next as typeof headingFont)}
         />
-      </div>
+      </Row>
 
-      <div className={s.settingRow}>
-        <div className={s.settingRowLabel}>{t('settings.readingMonoFont')}</div>
+      <Row label={t('settings.readingMonoFont')}>
         <Select
           size="sm"
           className={s.fontSelect}
@@ -307,38 +295,38 @@ const ReadingFontRows = memo(function ReadingFontRows() {
           options={monoOptions}
           onChange={(next) => store.setMonoFont(next as typeof monoFont)}
         />
-      </div>
+      </Row>
     </>
   )
 })
 
-const ReadingFooter = memo(function ReadingFooter() {
+const ReadingReset = memo(function ReadingReset() {
   const t = useT()
   const st = useReadingStore()
-  const systemReduced = useSystemReducedMotion()
-  const motion = effectiveMotionTier(st, systemReduced)
-  const atDefaults = TYPOGRAPHY_KEYS.every((key) => st[key] === TYPOGRAPHY_DEFAULTS[key])
-
+  if (TYPOGRAPHY_KEYS.every((key) => st[key] === TYPOGRAPHY_DEFAULTS[key])) return null
   return (
-    <>
-      <div className={s.readingReset}>
-        <Button variant="ghost" size="sm" disabled={atDefaults} onClick={st.resetTypography}>
-          {t('settings.readingReset')}
-        </Button>
-      </div>
+    <Button variant="ghost" onClick={st.resetTypography}>
+      {t('settings.readingReset')}
+    </Button>
+  )
+})
 
-      <div className={s.settingRow}>
-        <div>
-          <div className={s.settingRowLabel}>{t('settings.motion')}</div>
-          <div className={s.settingRowHint}>{t('settings.motionHint')}</div>
-        </div>
-        <Segmented
-          options={MOTION_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-          value={motion}
-          onChange={st.setMotion}
-          label={t('settings.motion')}
-        />
-      </div>
-    </>
+const MotionSettings = memo(function MotionSettings() {
+  const t = useT()
+  const st = useReadingStore()
+  const motion = effectiveMotionTier(st, useSystemReducedMotion())
+  return (
+    <SettingsBlock>
+      <RowGroup>
+        <Row label={t('settings.motion')} help={t('settings.motionHint')} wrap>
+          <Segmented
+            options={MOTION_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+            value={motion}
+            onChange={st.setMotion}
+            label={t('settings.motion')}
+          />
+        </Row>
+      </RowGroup>
+    </SettingsBlock>
   )
 })

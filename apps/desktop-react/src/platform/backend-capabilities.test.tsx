@@ -151,10 +151,8 @@ describe('新后端下 B 组不画、不响', () => {
       models: 'models',
       extensions: 'extensions',
       connectors: 'mcp',
-      network: 'proxy',
       permissions: 'settings',
       usage: 'cost',
-      workspace: 'credentials',
     })
     expect(COMPOSER_STRIPS.filter((strip) => real(strip.requires)).map((strip) => strip.id)).toEqual(['background'])
   })

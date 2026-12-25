@@ -2,7 +2,6 @@ import { GeneralPage } from './GeneralPage'
 import { AppearancePage } from './AppearancePage'
 import { OpenPage } from './OpenPage'
 import { BrowserSettings } from './BrowserSettings'
-import { NetworkSettings } from './NetworkSettings'
 import { SearchSettings } from './SearchSettings'
 import { SearchStorage } from './SearchStorage'
 import { NotesSettings } from './NotesSettings'
@@ -10,13 +9,13 @@ import { PermissionGrants } from './PermissionGrants'
 import { PetSettings } from './PetSettings'
 import { AgentsSettings } from './AgentsSettings'
 import { ConnectorsSettings } from './ConnectorsSettings'
-import { CredentialsSettings } from './CredentialsSettings'
 import { ExtensionsPage } from './ExtensionsPage'
 import { UsagePage } from './UsagePage'
 import { Section } from './Section'
 import { KeymapSettings } from '../KeymapSettings'
 import { ModelServicesPage } from '../../providers/components/ModelServicesPanel'
 import type { ReactNode } from 'react'
+import { Blocks, Boxes, ChartColumn, FileText, Globe, Keyboard, Palette, PanelsTopLeft, Plug, Search, ShieldCheck, Settings, Smile, Users, type LucideIcon } from '../../components/icons'
 import { LEGACY_RPC, type BackendHas } from '../../platform/backend-capabilities'
 import type { MessageKey } from '../../i18n'
 
@@ -32,33 +31,41 @@ export type SettingsPageId =
   | 'search'
   | 'notes'
   | 'browser'
-  | 'network'
   | 'permissions'
   | 'usage'
-  | 'workspace'
   | 'keymap'
+
+export const SETTINGS_PAGE_GROUPS = ['app', 'ai', 'records', 'legacy'] as const
+export type SettingsPageGroup = (typeof SETTINGS_PAGE_GROUPS)[number]
 
 export interface SettingsPageSpec {
   id: SettingsPageId
   titleKey: MessageKey
-  layout: 'form' | 'fill'
+  group: SettingsPageGroup
+  icon: LucideIcon
+  layout: 'column' | 'fill' | 'form'
   render: () => ReactNode
   requires?: string
   nextOnly?: true
 }
 
 export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
-  { id: 'general', titleKey: 'settings.sectionGeneral', layout: 'form', render: () => <GeneralPage /> },
-  { id: 'pet', titleKey: 'settings.pagePet', layout: 'form', render: () => <PetSettings />, requires: LEGACY_RPC },
-  { id: 'models', titleKey: 'item.providers', layout: 'fill', render: () => <ModelServicesPage />, requires: 'models' },
-  { id: 'extensions', titleKey: 'settings.pageExtensions', layout: 'form', render: () => <ExtensionsPage />, requires: 'extensions', nextOnly: true },
-  { id: 'agents', titleKey: 'settings.pageAgents', layout: 'fill', render: () => <AgentsSettings />, requires: LEGACY_RPC },
-  { id: 'connectors', titleKey: 'settings.pageConnectors', layout: 'form', render: () => <ConnectorsSettings />, requires: 'mcp' },
-  { id: 'appearance', titleKey: 'settings.pageAppearance', layout: 'form', render: () => <AppearancePage /> },
-  { id: 'open', titleKey: 'place.title', layout: 'form', render: () => <OpenPage /> },
+  { id: 'general', titleKey: 'settings.sectionGeneral', group: 'app', icon: Settings, layout: 'column', render: () => <GeneralPage /> },
+  { id: 'appearance', titleKey: 'settings.pageAppearance', group: 'app', icon: Palette, layout: 'column', render: () => <AppearancePage /> },
+  { id: 'open', titleKey: 'settings.pageLayout', group: 'app', icon: PanelsTopLeft, layout: 'column', render: () => <OpenPage /> },
+  { id: 'keymap', titleKey: 'settings.sectionKeymap', group: 'app', icon: Keyboard, layout: 'column', render: () => <KeymapSettings /> },
+  { id: 'models', titleKey: 'item.providers', group: 'ai', icon: Boxes, layout: 'fill', render: () => <ModelServicesPage />, requires: 'models' },
+  { id: 'connectors', titleKey: 'settings.pageConnectors', group: 'ai', icon: Plug, layout: 'fill', render: () => <ConnectorsSettings />, requires: 'mcp' },
+  { id: 'extensions', titleKey: 'settings.pageExtensions', group: 'ai', icon: Blocks, layout: 'fill', render: () => <ExtensionsPage />, requires: 'extensions', nextOnly: true },
+  { id: 'permissions', titleKey: 'settings.pagePermissions', group: 'records', icon: ShieldCheck, layout: 'column', render: () => <PermissionGrants />, requires: 'settings' },
+  { id: 'usage', titleKey: 'settings.pageUsage', group: 'records', icon: ChartColumn, layout: 'column', render: () => <UsagePage />, requires: 'cost', nextOnly: true },
+  { id: 'pet', titleKey: 'settings.pagePet', group: 'legacy', icon: Smile, layout: 'form', render: () => <PetSettings />, requires: LEGACY_RPC },
+  { id: 'agents', titleKey: 'settings.pageAgents', group: 'legacy', icon: Users, layout: 'fill', render: () => <AgentsSettings />, requires: LEGACY_RPC },
   {
     id: 'search',
     titleKey: 'settings.sectionSearch',
+    group: 'legacy',
+    icon: Search,
     layout: 'form',
     requires: LEGACY_RPC,
     render: () => (
@@ -72,10 +79,12 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
       </>
     ),
   },
-  { id: 'notes', titleKey: 'settings.pageNotes', layout: 'form', render: () => <NotesSettings />, requires: LEGACY_RPC },
+  { id: 'notes', titleKey: 'settings.pageNotes', group: 'legacy', icon: FileText, layout: 'form', render: () => <NotesSettings />, requires: LEGACY_RPC },
   {
     id: 'browser',
     titleKey: 'settings.sectionBrowser',
+    group: 'legacy',
+    icon: Globe,
     layout: 'form',
     requires: LEGACY_RPC,
     render: () => (
@@ -84,46 +93,19 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
       </Section>
     ),
   },
-  {
-    id: 'network',
-    titleKey: 'settings.sectionNetwork',
-    layout: 'form',
-    requires: 'proxy',
-    render: () => (
-      <Section titleKey="settings.sectionNetwork">
-        <NetworkSettings />
-      </Section>
-    ),
-  },
-  { id: 'permissions', titleKey: 'settings.sectionPermissions', layout: 'form', render: () => <PermissionGrants />, requires: 'settings' },
-  { id: 'usage', titleKey: 'settings.pageUsage', layout: 'form', render: () => <UsagePage />, requires: 'cost', nextOnly: true },
-  {
-    id: 'workspace',
-    titleKey: 'item.workspace',
-    layout: 'form',
-    requires: 'credentials',
-    render: () => (
-      <Section titleKey="item.workspace">
-        <CredentialsSettings />
-      </Section>
-    ),
-  },
-  {
-    id: 'keymap',
-    titleKey: 'settings.sectionKeymap',
-    layout: 'form',
-    render: () => (
-      <Section titleKey="settings.sectionKeymap">
-        <KeymapSettings />
-      </Section>
-    ),
-  },
 ]
+
+const MERGED_INTO_GENERAL: ReadonlySet<unknown> = new Set(['network', 'workspace'])
 
 export const DEFAULT_SETTINGS_PAGE: SettingsPageId = 'general'
 
 export function isSettingsPageId(value: unknown): value is SettingsPageId {
   return typeof value === 'string' && SETTINGS_PAGES.some((page) => page.id === value)
+}
+
+export function settingsPageIdFrom(value: unknown): SettingsPageId {
+  if (MERGED_INTO_GENERAL.has(value)) return 'general'
+  return isSettingsPageId(value) ? value : DEFAULT_SETTINGS_PAGE
 }
 
 export function settingsPageOf(id: SettingsPageId, has: BackendHas = () => true): SettingsPageSpec {

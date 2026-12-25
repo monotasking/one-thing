@@ -69,13 +69,19 @@ export function themeHasMode(theme: Theme, mode: ThemeMode): boolean {
   return scheme === 'both' || scheme === mode
 }
 
+function themePreviewOf(theme: Theme, mode: ThemeMode): ThemeSummary['preview'] {
+  const colors = extractPreviewColors(theme, mode)
+  return { background: colors.bg, sidebar: colors.sidebar, accent: colors.accent, text: colors.text }
+}
+
 export function themeSummaryOf(theme: Theme): ThemeSummary {
-  const preview = extractPreviewColors(theme)
+  const colorScheme = colorSchemeOf(theme)
   return {
     id: theme.id,
     name: theme.name,
-    colorScheme: colorSchemeOf(theme),
-    preview: { background: preview.bg, sidebar: preview.sidebar, accent: preview.accent, text: preview.text },
+    colorScheme,
+    preview: themePreviewOf(theme, colorScheme === 'light' ? 'light' : 'dark'),
+    ...(colorScheme === 'both' ? { lightPreview: themePreviewOf(theme, 'light') } : {}),
   }
 }
 

@@ -9,7 +9,8 @@ import { credentialsPort } from '../../data/credentials-port'
 import { useCredentialsLoading, useCredentialsLocked, useCredentialsTier } from '../../data/credentials-lock-source'
 import { notify } from '../../services/notify'
 import { downloadJsonFile } from '../../keymap/profile-file'
-import s from './Settings.module.css'
+import { Row, RowGroup } from '../../ui/RowGroup'
+import s from './SettingsLayout.module.css'
 
 type Mode = { kind: 'export' } | { kind: 'import'; data: string }
 
@@ -94,13 +95,17 @@ export function CredentialsSettings() {
 
   return (
     <>
-      <div className={s.settingRow}>
-        <div className={s.keyRight}>
-          <Button disabled={locked} onClick={() => setMode({ kind: 'export' })} data-testid="credentials-export">
-            {t('credentials.export')}
-          </Button>
+      <RowGroup>
+        <Row
+          label={t('credentials.keys')}
+          help={[t('credentials.keysHelp'), omitsLogins ? t('credentials.exportOmitsLogins') : ''].filter(Boolean).join(' ')}
+          note={tierNote}
+        >
           <Button onClick={() => fileRef.current?.click()} data-testid="credentials-import">
-            {t('credentials.import')}
+            {t('credentials.importShort')}
+          </Button>
+          <Button disabled={locked} onClick={() => setMode({ kind: 'export' })} data-testid="credentials-export">
+            {t('credentials.exportShort')}
           </Button>
           <input
             ref={fileRef}
@@ -116,9 +121,8 @@ export function CredentialsSettings() {
               if (file) void onFile(file)
             }}
           />
-        </div>
-      </div>
-      {tierNote ? <div className={s.settingRowNote}>{tierNote}</div> : null}
+        </Row>
+      </RowGroup>
 
       <Dialog
         open={mode !== null}

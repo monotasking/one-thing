@@ -1,24 +1,26 @@
 import { useEffect, useState } from 'react'
-import { Section } from './Section'
+import { AsyncButton } from '../../ui/AsyncButton'
+import { Row, RowGroup } from '../../ui/RowGroup'
 import { Segmented } from '../../ui/Segmented'
 import { Switch } from '../../ui/Switch'
-import { AsyncButton } from '../../ui/AsyncButton'
-import { HelpTip } from '../../ui/HelpTip'
 import { useMutation, useQuery } from '../../data/kernel'
 import {
   BACKEND_UPTIME_TICK_MS,
   backendKeepRunningQuery,
-  backendStatusLine,
+  backendStateText,
   canRestartBackend,
   restartBackendMutation,
   saveKeepRunningMutation,
   useBackendHostState,
 } from '../../data/backend-host-source'
+import { LEGACY_RPC, useBackendHas } from '../../platform/backend-capabilities'
 import { canSeeBackendProcess } from '../../platform/host'
 import { useStageStore } from '../../stage/store'
 import { useT } from '../../i18n'
 import type { Locale, MessageKey } from '../../i18n'
-import s from './Settings.module.css'
+import { CredentialsSettings } from './CredentialsSettings'
+import { NetworkSettings } from './NetworkSettings'
+import { SettingsBlock, SettingsPage } from './SettingsPage'
 
 const LOCALE_OPTIONS: Array<{ value: Locale; labelKey: MessageKey }> = [
   { value: 'system', labelKey: 'settings.localeSystem' },
@@ -28,85 +30,95 @@ const LOCALE_OPTIONS: Array<{ value: Locale; labelKey: MessageKey }> = [
 
 export function GeneralPage() {
   const t = useT()
+  const has = useBackendHas()
   const locale = useStageStore((st) => st.locale)
   const setLocale = useStageStore((st) => st.setLocale)
 
   return (
-    <Section titleKey="settings.sectionGeneral">
-      <div className={s.settingRow}>
-        <div className={s.settingRowLabel}>{t('settings.language')}</div>
-        <Segmented
-          options={LOCALE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-          value={locale}
-          onChange={setLocale}
-          label={t('settings.language')}
-        />
-      </div>
-
-      <div className={s.settingRow}>
-        <div className={s.settingRowLabel}>{t('settings.workdir')}</div>
-        <div className={s.stub} />
-      </div>
-
-      {canSeeBackendProcess() ? <BackendRows /> : null}
-    </Section>
+    <SettingsPage titleKey="settings.sectionGeneral">
+      <SettingsBlock>
+        <RowGroup>
+          <Row label={t('settings.language')} wrap>
+            <Segmented
+              options={LOCALE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              value={locale}
+              onChange={setLocale}
+              label={t('settings.language')}
+            />
+          </Row>
+        </RowGroup>
+      </SettingsBlock>
+      {canSeeBackendProcess() ? (
+        <SettingsBlock title={t('settings.sectionBackground')}>
+          <BackendRows />
+        </SettingsBlock>
+      ) : null}
+      {has('proxy') ? (
+        <SettingsBlock title={t('settings.sectionNetwork')}>
+          <NetworkSettings />
+        </SettingsBlock>
+      ) : null}
+      {has('credentials') ? (
+        <SettingsBlock title={t('settings.sectionKeyBackup')}>
+          <CredentialsSettings />
+        </SettingsBlock>
+      ) : null}
+    </SettingsPage>
   )
 }
 
 function BackendRows() {
   const t = useT()
+  const canKeepRunning = useBackendHas()(LEGACY_RPC)
   const state = useBackendHostState()
   const keepRunning = useQuery(backendKeepRunningQuery)
   const saving = useMutation(saveKeepRunningMutation)
   const [now, setNow] = useState(() => Date.now())
 
-  useEffect(() => { void backendKeepRunningQuery.ensure() }, [])
+  useEffect(() => { if (canKeepRunning) void backendKeepRunningQuery.ensure() }, [canKeepRunning])
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), BACKEND_UPTIME_TICK_MS)
     return () => clearInterval(timer)
   }, [])
 
-  const line = backendStatusLine(state, now)
-  const notOwned = state?.ownedByDesktop === false
+  const text = backendStateText(state, now)
   const keepRunningProblem = saving.error
     ? t('backend.keepRunningSaveFailed')
     : keepRunning.error && keepRunning.data === undefined ? t('backend.keepRunningLoadFailed') : null
 
   return (
-    <>
-      <div className={s.settingRow} data-testid="backend-keep-running">
-        <div>
-          <div className={`${s.settingRowLabel} ${s.withHelp}`}>
-            {t('backend.keepRunning')}
-            <HelpTip content={t('backend.keepRunningHelp')} />
-          </div>
-          {keepRunningProblem ? <div className={s.settingRowHint}>{keepRunningProblem}</div> : null}
-        </div>
+    <RowGroup>
+      {canKeepRunning ? <Row
+        label={t('backend.keepRunning')}
+        help={t('backend.keepRunningHelp')}
+        note={keepRunningProblem}
+        noteTone="danger"
+        data-testid="backend-keep-running"
+      >
         <Switch
           label={t('backend.keepRunning')}
           checked={keepRunning.data ?? false}
           disabled={keepRunning.data === undefined || saving.pending}
           onChange={(on) => { void saveKeepRunningMutation.run(on) }}
         />
-      </div>
-
-      {line ? (
-        <div className={s.settingRow} data-testid="backend-status">
-          <div>
-            <div className={s.settingRowLabel}>{line}</div>
-            {notOwned ? <div className={s.settingRowHint}>{t('backend.notOwnedHint')}</div> : null}
-          </div>
+      </Row> : null}
+      {text ? (
+        <Row
+          label={t('backend.service')}
+          note={state?.ownedByDesktop === false ? t('backend.notOwnedHint') : null}
+          data-testid="backend-status"
+        >
+          <span>{text}</span>
           <AsyncButton
             action={restartBackendMutation}
             pendingLabel={t('backend.restarting')}
             disabled={!canRestartBackend(state)}
-            size="sm"
             onClick={() => { void restartBackendMutation.run() }}
           >
-            {t('backend.restart')}
+            {t('backend.restartShort')}
           </AsyncButton>
-        </div>
+        </Row>
       ) : null}
-    </>
+    </RowGroup>
   )
 }

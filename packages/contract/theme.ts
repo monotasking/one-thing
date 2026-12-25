@@ -21,11 +21,14 @@ export const themeAccentSchema = z.enum(['theme', ...THEME_ACCENT_PRESETS])
 
 export type ThemeAccent = z.infer<typeof themeAccentSchema>
 
+const themePreviewSchema = z.object({ background: z.string(), sidebar: z.string(), accent: z.string(), text: z.string() })
+
 export const themeSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   colorScheme: z.enum(['light', 'dark', 'both']),
-  preview: z.object({ background: z.string(), sidebar: z.string(), accent: z.string(), text: z.string() }),
+  preview: themePreviewSchema,
+  lightPreview: themePreviewSchema.optional(),
 })
 
 export type ThemeSummary = z.infer<typeof themeSummarySchema>
@@ -72,7 +75,7 @@ export const themeContract = defineContract('theme', '界面配色(扩展 theme 
   },
   queries: {
     list: {
-      description: '能选的主题,按内置顺序。colorScheme 说它有哪几档(light / dark / both);preview 是画选择卡用的四个颜色。accents 是七种强调色预设在浅色、深色两档各换成什么颜色,按 blue、purple、green、orange、pink、cyan、red 的顺序',
+      description: '能选的主题,按内置顺序。colorScheme 说它有哪几档(light / dark / both);preview 是画选择卡用的四个颜色,both 的主题里它是深色那一档,浅色那一档在 lightPreview。accents 是七种强调色预设在浅色、深色两档各换成什么颜色,按 blue、purple、green、orange、pink、cyan、red 的顺序',
       input: z.object({}),
       output: z.object({ themes: z.array(themeSummarySchema), accents: z.array(themeAccentSwatchSchema) }),
     },

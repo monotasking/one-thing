@@ -64,6 +64,11 @@ export function configOf(server: NextMcpServer): MCPServerConfig {
   return { ...base, ...(server.url ? { url: server.url } : {}), ...(server.headers ? { headers: { ...server.headers } } : {}) }
 }
 
+const plainToolName = (name: string, serverId: string): string => {
+  const prefix = `mcp__${serverId}__`
+  return name.startsWith(prefix) ? name.slice(prefix.length) : name
+}
+
 export function connectorRowOf(server: NextMcpServer, card: McpServerCard | undefined): ConnectorRow {
   const status = !server.enabled
     ? 'disconnected'
@@ -84,6 +89,7 @@ export function connectorRowOf(server: NextMcpServer, card: McpServerCard | unde
     status,
     ...(server.enabled && card?.error ? { error: card.error } : {}),
     toolCount: card?.status === 'connected' ? card.tools.length : 0,
+    tools: card?.status === 'connected' ? card.tools.map((name) => plainToolName(name, server.id)) : [],
     ...(server.transport === 'http' && server.url ? { url: server.url } : {}),
     ask: server.approval !== 'auto',
     config: configOf(server),

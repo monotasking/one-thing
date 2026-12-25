@@ -130,6 +130,10 @@ async function typeInto(page, selector, value) {
   if (!ok) throw new Error(`没有输入框:${selector}`)
 }
 
+async function commitInput(page, selector) {
+  await page.evaluate((target) => document.querySelector(target)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })), selector)
+}
+
 async function clickAria(page, labels) {
   const ok = await page.evaluate((names) => {
     const target = [...document.querySelectorAll('[aria-label]')].find((el) => names.includes(el.getAttribute('aria-label') ?? '') && !el.disabled)
@@ -228,7 +232,7 @@ async function main() {
     await waitFor('「服务地址」那一格', () => hasTestId(page, 'service-address-deepseek'), 10_000)
     const relay = `${vendor.origin}/relay/v1`
     await typeInto(page, '[data-testid="service-address-deepseek"] input', `${relay}/`)
-    await clickAria(page, msg('modelServices.baseUrlSave'))
+    await commitInput(page, '[data-testid="service-address-deepseek"] input')
     const saved = await waitFor('后端记下了这个地址', async () => {
       const row = (await nextCall(record, 'providerOptions', 'list', {})).providers.find((one) => one.providerId === 'deepseek')
       return row?.baseUrl?.value === relay ? row : undefined
@@ -237,10 +241,10 @@ async function main() {
     check(vendor.seen.length === 0, '没有钥匙之前一发都没去拉')
 
     process.stdout.write('\n[4/7] ② 加钥匙 → 型号表从 /relay/v1/models 拉回来;厂商加一型 → 点「刷新」\n')
-    await clickButtonText(page, '[data-testid="providers-panel"]', msg('providers.keyAdd'))
-    await waitFor('添加那一条长出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="providers-panel"] input[type="password"]'))), 5_000, 20)
-    await typeInto(page, '[data-testid="providers-panel"] input[type="password"]', 'sk-gate-relay-0001')
-    await clickButtonText(page, '[data-testid="providers-panel"]', msg('providers.keyAddSubmit'))
+    await clickTestId(page, 'service-key-add')
+    await waitFor('添加密钥的对话框开了', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="service-key-form"] input[type="password"]'))), 5_000, 20)
+    await typeInto(page, '[data-testid="service-key-form"] input[type="password"]', 'sk-gate-relay-0001')
+    await clickTestId(page, 'service-key-save')
     await waitFor('型号表里出现资料表没有的 deepseek-v9-gate', async () => (await modelRows(page, 'deepseek')).includes('deepseek-v9-gate'), 20_000)
     const listed = vendor.seen.filter((one) => one.path === '/relay/v1/models')
     check(listed.length >= 1 && listed.every((one) => one.authorization === 'Bearer sk-gate-relay-0001'), `列表来自假厂商:GET /relay/v1/models ${listed.length} 次,带的是刚加的那把钥匙`)
@@ -263,6 +267,10 @@ async function main() {
 
     process.stdout.write('\n[5/7] ③ 新模型能选、能对话:deepseek-v10-gate 设为默认 → 发一句 → 请求打到中转站\n')
     const rowsBefore = await modelRows(page, 'deepseek')
+    const rowHeights = () => page.evaluate(() => [...document.querySelectorAll('[data-testid^="service-model-deepseek-"]')].map((el) => Math.round(el.getBoundingClientRect().height)))
+    const heightsBefore = await rowHeights()
+    await clickTestId(page, 'service-model-more-deepseek-v10-gate')
+    await waitFor('⋯ 菜单里有「设为默认」', () => hasTestId(page, 'service-model-set-default-deepseek-v10-gate'), 5_000, 20)
     await clickTestId(page, 'service-model-set-default-deepseek-v10-gate')
     await clickAria(page, msg('modelServices.showModelFor').map((template) => template.replace('{model}', 'deepseek-v9-gate')))
     const option = await waitFor('后端记下勾选与默认', async () => {
@@ -271,8 +279,8 @@ async function main() {
     }, 10_000)
     check(option.models.length === 2, `勾上的是 ${option.models.join('、')},默认 ${option.defaultModel}`)
     check(JSON.stringify(await modelRows(page, 'deepseek')) === JSON.stringify(rowsBefore), '去勾之后行没挪位', rowsBefore.join(','))
-    const heights = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="service-model-deepseek-"]')].map((el) => Math.round(el.getBoundingClientRect().height)))
-    check(new Set(heights).size === 1, '勾上的与没勾的行一样高(勾选不把下面的行顶开)', heights.join(','))
+    const heights = await rowHeights()
+    check(JSON.stringify(heights) === JSON.stringify(heightsBefore), '去勾、换默认都不改行高(不把下面的行顶开)', `${heightsBefore.join(',')} → ${heights.join(',')}`)
     await page.evaluate(() => document.querySelector('[data-testid="service-models-deepseek"]')?.scrollIntoView({ block: 'start' }))
     await shot(page, '02b-checked-and-default')
     await closeSettings(page)
@@ -345,12 +353,12 @@ async function main() {
     await clickTestId(page, 'add-provider-row-kimi')
     await waitFor('挑中的 Kimi 进左栏、选中', () => page.evaluate(() => document.querySelector('[data-testid="provider-row-kimi"]')?.getAttribute('aria-current') === 'true'), 10_000, 20)
     await waitFor('Kimi 打开了', async () => (await nextCall(record, 'providerOptions', 'list', {})).providers.find((one) => one.providerId === 'kimi')?.enabled === true, 10_000)
-    check(await page.evaluate((labels) => {
-      const add = [...document.querySelectorAll('[data-testid="providers-panel"] button')].find((el) => labels.includes(el.textContent?.trim()))
+    check(await page.evaluate(() => {
+      const add = document.querySelector('[data-testid="service-key-add"]')
       const panel = document.querySelector('[data-testid="providers-panel"]')?.getBoundingClientRect()
       const box = add?.getBoundingClientRect()
       return Boolean(box && panel && box.top >= panel.top && box.bottom <= panel.bottom)
-    }, msg('providers.keyAdd')), '「添加密钥」一进来就看得见')
+    }), '「添加密钥」一进来就看得见')
     await shot(page, '10-added-kimi')
     await clickTestId(page, 'provider-add-custom')
     await waitFor('「添加」里有 OpenCode', () => hasTestId(page, 'add-provider-row-opencode'), 10_000, 20)
@@ -374,6 +382,8 @@ async function main() {
     const kept = await nextCall(record, 'credentials', 'add', { providerId: 'kimi', secret: 'sk-gate-kimi-0004' })
     await selectFamily(page, 'kimi')
     await shot(page, '12-kimi-off')
+    await clickTestId(page, 'provider-more')
+    await waitFor('⋯ 菜单里有「从列表移除」', () => hasTestId(page, 'provider-remove'), 5_000, 20)
     await clickTestId(page, 'provider-remove')
     await waitFor('移除之后 Kimi 不在左栏', async () => !(await hasTestId(page, 'provider-row-kimi')), 10_000, 20)
     await waitFor('后端记下移除', async () => (await kimiRow())?.listed === false, 10_000)
@@ -401,7 +411,7 @@ async function main() {
     const workList = (await nextCall(record, 'models', 'list', { spaceId: 'gate-work' })).providers.map((one) => one.id)
     check(!defaultList.includes('deepseek') && workList.includes('deepseek'), 'default 的模型列表没有 DeepSeek,gate-work 的照旧有', `default: ${defaultList.join(',')} / work: ${workList.join(',')}`)
     const railText = await page.evaluate(() => document.querySelector('[data-testid="provider-row-deepseek"]')?.textContent ?? '')
-    check(msg('providers.factDisabled').some((text) => railText.includes(text)), '左栏那一行写「已停用」', railText)
+    check(msg('extensions.off').some((text) => railText.includes(text)), '左栏那一行写「已关闭」', railText)
     check(JSON.stringify(await railRows(page)) === JSON.stringify(orderAtOpen), '关掉之后左栏顺序不动')
     await shot(page, '06-deepseek-disabled')
     await closeSettings(page)

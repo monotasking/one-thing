@@ -148,6 +148,21 @@ async function closeSettings(page) {
   await waitFor('设置收起(让出聊天区)', async () => !(await hasTestId(page, 'settings-panel')), 10_000)
 }
 
+async function settledReply(page) {
+  const read = async () => (await readPaneMessages(page)).filter((one) => one.role === 'assistant').at(-1)?.text ?? ''
+  let last = await read()
+  let since = Date.now()
+  return waitFor('回答播完(半秒多没再长)', async () => {
+    const now = await read()
+    if (now !== last) {
+      last = now
+      since = Date.now()
+      return undefined
+    }
+    return Date.now() - since >= 600 ? now : undefined
+  }, 20_000, 100)
+}
+
 /** 在那条会话里打一句发出去,等助手那一条答完;答的是哪一句交回来。 */
 async function chat(page, sessionId, text) {
   await closeSettings(page)
@@ -157,11 +172,12 @@ async function chat(page, sessionId, text) {
   const before = (await readPaneMessages(page)).filter((one) => one.role === 'assistant').length
   await typeIntoComposer(page, text)
   await clickComposerSend(page)
-  return waitFor(`「${text}」那一轮答完`, async () => {
+  await waitFor(`「${text}」那一轮答完`, async () => {
     const assistants = (await readPaneMessages(page)).filter((one) => one.role === 'assistant')
     const mode = await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-send"]')?.getAttribute('data-mode') ?? null)
     return assistants.length > before && mode !== 'stop' && assistants.at(-1).text.includes('答:') ? assistants.at(-1).text : undefined
   }, 20_000)
+  return settledReply(page)
 }
 
 async function main() {
@@ -222,10 +238,10 @@ async function main() {
 
     process.stdout.write('\n[5/7] ③ 页上给第一把换一把密钥 → 后端是新值、出错记录清掉、「正在用」回到它;再发一句用的是新值\n')
     await rowMenu(page, first.id, msg('providers.keyMenuReplace'))
-    await waitFor('换密钥那一条长出来', () => page.evaluate((id) => Boolean(document.querySelector(`[data-testid="pool-row-${id}"] input[type="password"]`)), first.id), 5_000, 20)
-    await typeInto(page, `[data-testid="pool-row-${first.id}"] input[type="password"]`, 'sk-gate-ok-0003')
+    await waitFor('换密钥的对话框开了', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="service-key-form"] input[type="password"]'))), 5_000, 20)
+    await typeInto(page, '[data-testid="service-key-form"] input[type="password"]', 'sk-gate-ok-0003')
     await shot(page, '04-replace-strip')
-    await clickButtonText(page, `[data-testid="pool-row-${first.id}"]`, msg('providers.keySave'))
+    await clickTestId(page, 'service-key-save')
     const replaced = await waitFor('后端那一把换成新值', async () => {
       const keys = await backendKeys(record)
       return keys[0]?.last4 === '0003' ? keys : undefined
@@ -233,19 +249,19 @@ async function main() {
     check(replaced[0].id === first.id && replaced[0].failure === undefined && replaced[0].inUse === true, '后端:同一条、末四位 0003、出错记录清掉、「正在用」回到它', JSON.stringify(replaced))
     const afterReplace = await waitFor('页上那一行跟上', async () => {
       const rows = await poolRows(page)
-      return rows[0]?.inUse && rows[0].failure === null && !(await page.evaluate((id) => Boolean(document.querySelector(`[data-testid="pool-row-${id}"] input[type="password"]`)), first.id)) ? rows : undefined
+      return rows[0]?.inUse && rows[0].failure === null && !(await hasTestId(page, 'service-key-form')) ? rows : undefined
     }, 10_000)
-    check(afterReplace[0].inUse && !afterReplace[1].inUse, '页上:出错那一句没了、「正在用」回到第一把、输入条收起')
+    check(afterReplace[0].inUse && !afterReplace[1].inUse, '页上:出错那一句没了、「正在用」回到第一把、对话框收起')
     check(await page.evaluate((id) => (document.querySelector(`[data-testid="pool-row-${id}"]`)?.textContent ?? '').includes('0003'), first.id), '页上那一行的尾号是 0003')
     const replyNew = await chat(page, sessionId, '换了值')
     check(replyNew.includes(answerOf('0003', '换了值')), '再发一句,用的是新值', replyNew)
 
     process.stdout.write('\n[6/7] ④ 改备注名;⑤ 下移 / 上移:顺序与「正在用」跟着变\n')
     await openKeyPool(page)
-    await rowMenu(page, second.id, msg('providers.keyMenuRename'))
-    await waitFor('改备注那一条长出来', () => page.evaluate((id) => Boolean(document.querySelector(`[data-testid="pool-row-${id}"] input:not([type="password"])`)), second.id), 5_000, 20)
-    await typeInto(page, `[data-testid="pool-row-${second.id}"] input:not([type="password"])`, '备用')
-    await clickButtonText(page, `[data-testid="pool-row-${second.id}"]`, msg('providers.keySave'))
+    await rowMenu(page, second.id, msg('modelServices.keyRename'))
+    await waitFor('改备注的对话框开了', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="service-key-form"] input'))), 5_000, 20)
+    await typeInto(page, '[data-testid="service-key-form"] input', '备用')
+    await clickTestId(page, 'service-key-save')
     await waitFor('后端那一把的备注是「备用」', async () => (await backendKeys(record)).find((card) => card.id === second.id)?.label === '备用', 10_000)
     check(await waitFor('页上那一行写着「备用」', () => page.evaluate((id) => (document.querySelector(`[data-testid="pool-row-${id}"]`)?.textContent ?? '').includes('备用'), second.id), 10_000), '改备注:后端与页上都是「备用」')
 

@@ -1235,7 +1235,7 @@ async function stepHiddenBGroup({ page, record }) {
   const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser']
   const KEPT_TILES = ['terminal', 'diff', 'files', 'workspace', 'tasks', 'board', 'notifications', 'settings', 'apps']
   const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
-  const KEPT_PAGES = ['general', 'models', 'extensions', 'connectors', 'appearance', 'open', 'network', 'permissions', 'usage', 'workspace', 'keymap']
+  const KEPT_PAGES = ['general', 'appearance', 'open', 'keymap', 'models', 'connectors', 'extensions', 'permissions', 'usage']
   const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)
 
   await clickTestId(page, 'entry-workspace')

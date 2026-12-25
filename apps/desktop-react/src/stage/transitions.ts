@@ -31,6 +31,8 @@ export const FLOAT_KEEP = 40
 export const FLOAT_MARGIN = 16
 export const FLOAT_DEFAULT_W = 640
 export const FLOAT_DEFAULT_H = 480
+export type FloatSize = Pick<FloatRect, 'w' | 'h'>
+const DEFAULT_FLOAT_SIZE: FloatSize = { w: FLOAT_DEFAULT_W, h: FLOAT_DEFAULT_H }
 
 export const FALLBACK_VIEWPORT: Viewport = { w: 1280, h: 800 }
 
@@ -304,15 +306,14 @@ function floatRectAt(
   viewport: Viewport,
   center: Rect,
   cascade: number,
+  wanted: FloatSize = DEFAULT_FLOAT_SIZE,
 ): FloatRect {
   const centerW = Math.max(0, center.right - center.left)
   const centerH = Math.max(0, center.bottom - center.top)
-  const wantW = FLOAT_DEFAULT_W
-  const wantH = FLOAT_DEFAULT_H
   const roomW = centerW > 0 ? Math.min(centerW, viewport.w) : viewport.w
   const roomH = centerH > 0 ? Math.min(centerH, viewport.h) : viewport.h
   const size = clampFloatSize(
-    { x: 0, y: 0, w: Math.min(wantW, roomW), h: Math.min(wantH, roomH) },
+    { x: 0, y: 0, w: Math.min(wanted.w, roomW), h: Math.min(wanted.h, roomH) },
     viewport,
   )
   const { w, h } = size
@@ -342,9 +343,19 @@ function viewportRect(viewport: Viewport): Rect {
 export function freshFloatRect(
   state: Pick<StageState, 'shelves' | 'floatOrder'>,
   viewport: Viewport,
+  size?: FloatSize,
 ): FloatRect {
   const ctx = floatSpawnContext(state, viewport)
-  return floatRectAt(viewport, ctx.center, ctx.cascade)
+  return floatRectAt(viewport, ctx.center, ctx.cascade, size)
+}
+
+export function growUntouchedFloat(rect: FloatRect, size: FloatSize): FloatRect {
+  if (rect.w !== FLOAT_DEFAULT_W || rect.h !== FLOAT_DEFAULT_H) return rect
+  return {
+    x: rect.x - Math.round((size.w - rect.w) / 2),
+    y: rect.y - Math.round((size.h - rect.h) / 2),
+    ...size,
+  }
 }
 
 export function defaultFloatRect(viewport: Viewport): FloatRect {

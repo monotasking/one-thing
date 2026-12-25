@@ -230,24 +230,31 @@ async function main() {
     await page.evaluate(() => document.querySelector('[data-testid="settings-page-appearance"]').scrollTo(0, 0))
     await shot(page, '01-default')
 
-    process.stdout.write('\n① 预览排在控件上面,页面滚动时留在原地\n')
-    const before = await page.evaluate(() => {
+    process.stdout.write('\n① 预览与滑杆同屏:宽档并排,窄档预览贴顶\n')
+    const seen = (width) => page.evaluate(async (panelWidth) => {
+      const host = document.querySelector('[data-testid="settings-panel"]').parentElement
       const scroller = document.querySelector('[data-testid="settings-page-appearance"]')
       const sample = document.querySelector('[data-testid="reading-sample"]')
-      const slider = document.querySelector('[data-testid="reading-font-size"]')
-      scroller.scrollTop = scroller.scrollHeight
-      const scrolled = { top: scroller.getBoundingClientRect().top, bottom: scroller.getBoundingClientRect().bottom, scrollTop: scroller.scrollTop, clientHeight: scroller.clientHeight, sampleTop: sample.getBoundingClientRect().top, sampleHeight: sample.getBoundingClientRect().height }
-      const buttons = [...document.querySelectorAll('[data-testid="settings-page-appearance"] [role="radiogroup"]')]
-      const lastControl = buttons[buttons.length - 1].getBoundingClientRect()
-      return { ...scrolled, before: Boolean(sample.compareDocumentPosition(slider) & Node.DOCUMENT_POSITION_FOLLOWING), lastControlBottom: lastControl.bottom }
-    })
-    check(before.before, '预览在字号那一行之前')
-    check(before.scrollTop > 0, `外观页确实滚动了(${Math.round(before.scrollTop)}px)`)
-    check(near(before.sampleTop, before.top, 1), `滚到底时预览仍贴着滚动区顶(差 ${(before.sampleTop - before.top).toFixed(1)}px)`)
-    check(before.lastControlBottom <= before.bottom + 1, '滚到底时最后一个控件也同屏')
-    check(before.sampleHeight <= before.clientHeight * 0.45 + 1, `预览不超过滚动区的 45%(${Math.round(before.sampleHeight)} / ${before.clientHeight})`)
+      const box = (el) => {
+        const { left, top, right, bottom } = el.getBoundingClientRect()
+        return { left, top, right, bottom }
+      }
+      host.style.width = `${panelWidth}px`
+      await new Promise(requestAnimationFrame)
+      const last = document.querySelector('[data-testid="reading-measure"]')
+      last.scrollIntoView({ block: 'end' })
+      await new Promise(requestAnimationFrame)
+      const read = { scrollTop: scroller.scrollTop, scroller: box(scroller), sample: box(sample), first: box(document.querySelector('[data-testid="reading-font-size"]')), last: box(last) }
+      scroller.scrollTop = 0
+      host.style.removeProperty('width')
+      return read
+    }, width)
+    const wideView = await seen(1000)
+    check(wideView.sample.left >= wideView.last.right && wideView.sample.top <= wideView.first.top && wideView.sample.bottom >= wideView.last.bottom, '1000 宽:预览在滑杆右边,五根滑杆都与它同高同屏', JSON.stringify(wideView))
+    const narrowView = await seen(600)
+    check(narrowView.scrollTop > 0, `600 宽:外观页确实滚动了(${Math.round(narrowView.scrollTop)}px)`)
+    check(near(narrowView.sample.top, narrowView.scroller.top, 1.5) && narrowView.last.top >= narrowView.sample.bottom && narrowView.last.bottom <= narrowView.scroller.bottom + 1, '600 宽:滚到最后一根滑杆,预览仍贴在顶上、不盖住它', JSON.stringify(narrowView))
     await shot(page, '02-scrolled')
-    await page.evaluate(() => document.querySelector('[data-testid="settings-page-appearance"]').scrollTo(0, 0))
 
     await shot(page, '02-scrolled-top')
     if (shotsDir) {
@@ -274,17 +281,17 @@ async function main() {
 
     process.stdout.write('\n② 标题上下的距离\n')
     const start = await sampleGaps(page)
-    check(near(start.below, 15), `缺省时标题下方 15px(量到 ${start.below})`)
-    check(near(start.above, 32.81), `缺省时标题上方 32.81px(量到 ${start.above})`)
+    check(near(start.below, 18), `缺省时标题下方 18px(量到 ${start.below})`)
+    check(near(start.above, 26), `缺省时标题上方 26px(量到 ${start.above})`)
     await press(page, 'reading-heading-gap', 1)
     await pushed()
     const wide = await sampleGaps(page)
-    check(near(wide.below, 30) && near(wide.above, start.above), `标题下方拖到 2 倍:下方 ${wide.below}px,上方不动`)
+    check(near(wide.below, 37, 1.01) && near(wide.above, start.above), `标题下方拖到 2 倍:下方 ${wide.below}px,上方不动`)
     await release(page)
     await press(page, 'reading-flow', 1)
     await pushed()
     const airy = await sampleGaps(page)
-    check(near(airy.below, wide.below) && near(airy.above, 78.75), `段距拖到 3 倍:上方 ${airy.above}px,下方不动`)
+    check(near(airy.above, 63) && airy.below > wide.below, `段距拖到 3 倍:上方 ${airy.above}px,下方跟着放大到 ${airy.below}px`)
     await release(page)
     await page.evaluate(() => [...document.querySelectorAll('button')].find((el) => /恢复默认|Restore defaults/.test(el.textContent ?? ''))?.click())
     await pushed()
@@ -343,13 +350,12 @@ async function main() {
     check(aligned.every((box) => near(box.left, aligned[0].left) && near(box.width, aligned[0].width)), `五根滑杆左缘与宽度对齐(${aligned.map((box) => Math.round(box.width)).join(' / ')})`)
     const narrow = await page.evaluate(async () => {
       const panel = document.querySelector('[data-testid="settings-panel"]')
-      const saved = panel.style.width
-      panel.style.width = '561px'
+      panel.parentElement.style.width = '561px'
       await new Promise(requestAnimationFrame)
       await new Promise(requestAnimationFrame)
-      const rows = [...document.querySelectorAll('[role="slider"]')].map((bar) => bar.closest('[class*="settingRow"]'))
+      const rows = [...document.querySelectorAll('[role="slider"]')].map((bar) => bar.closest('[class*="axisRow"]'))
       const reading = rows.map((row) => ({ scroll: row.scrollWidth, client: row.clientWidth, bar: row.querySelector('[role="slider"]').getBoundingClientRect().width }))
-      panel.style.width = saved
+      panel.parentElement.style.removeProperty('width')
       return reading
     })
     check(narrow.every((row) => row.client > 0 && row.scroll <= row.client), `561 宽时滑杆那几行不溢出(${narrow.map((row) => `${row.scroll}/${row.client}`).join(' ')})`)

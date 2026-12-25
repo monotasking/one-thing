@@ -1,105 +1,72 @@
-import { CircleAlert } from '../../components/icons'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatUsd } from '../../composer/transitions'
 import { useQueryHeld } from '../../data/kernel'
 import { cacheHitPctOfTokens, tokensOf, USAGE_RANGES, type UsageRangeDays, type UsageRow, type UsageTotals, type UsageView } from '../../data/usage-backend'
 import { usageBackend } from '../../data/usage-source'
 import { formatQuantity } from '../../format/quantity'
-import { useT, type TFn } from '../../i18n'
-import { Button } from '../../ui/Button'
-import { HelpTip } from '../../ui/HelpTip'
+import { resolveLang, useT, type TFn } from '../../i18n'
+import { useStageStore } from '../../stage/store'
+import { useRoving } from '../../ui/a11y/roving'
+import { ButtonBase } from '../../ui/ButtonBase'
+import { RowGroup } from '../../ui/RowGroup'
 import { Segmented } from '../../ui/Segmented'
-import { Tooltip } from '../../ui/Tooltip'
-import { Section } from './Section'
-import shared from './Settings.module.css'
-import s from './UsagePage.module.css'
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '../../ui/Alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../ui/Table'
+import { Tooltip } from '../../ui/Tooltip'
+import { LoadFailed } from './LoadFailed'
+import { SettingsBlock, SettingsPage } from './SettingsPage'
+import shared from './SettingsLayout.module.css'
+import s from './UsagePage.module.css'
+
+type Metric = 'cost' | 'tokens'
 
 export function UsagePage() {
-  const t = useT()
   const backend = usageBackend()
   const [days, setDays] = useState<UsageRangeDays>(30)
-  const [metric, setMetric] = useState<'cost' | 'tokens'>('tokens')
-  const [by, setBy] = useState<'provider' | 'model'>('provider')
   const query = backend?.report(days)
-  if (!backend || !query) return null
-  return <UsageBody query={query} days={days} setDays={setDays} metric={metric} setMetric={setMetric} by={by} setBy={setBy} t={t} />
+  return query ? <UsageBody query={query} days={days} setDays={setDays} /> : null
 }
 
 function UsageBody({
   query,
   days,
   setDays,
-  metric,
-  setMetric,
-  by,
-  setBy,
-  t,
 }: {
-  query: NonNullable<ReturnType<NonNullable<ReturnType<typeof usageBackend>>['report']>>
+  query: ReturnType<NonNullable<ReturnType<typeof usageBackend>>['report']>
   days: UsageRangeDays
   setDays: (days: UsageRangeDays) => void
-  metric: 'cost' | 'tokens'
-  setMetric: (metric: 'cost' | 'tokens') => void
-  by: 'provider' | 'model'
-  setBy: (by: 'provider' | 'model') => void
-  t: TFn
 }) {
+  const t = useT()
+  const [metric, setMetric] = useState<Metric>('cost')
   const { data, phase, error, inflight } = useQueryHeld(query)
   useEffect(() => {
     void query.ensure()
   }, [query])
-  const empty = data !== undefined && data.total.requests === 0
   return (
-    <>
-      <Section titleKey="settings.pageUsage">
-        <div className={s.bar}>
-          <Segmented
-            label={t('usage.rangeLabel')}
-            value={String(days) as `${UsageRangeDays}`}
-            onChange={(value) => setDays(Number(value) as UsageRangeDays)}
-            options={USAGE_RANGES.map((value) => ({ value: String(value) as `${UsageRangeDays}`, label: t('usage.range', { days: value }) }))}
-            data-testid="usage-range"
-          />
-        </div>
-        {phase === 'initial' && !error && !data ? <div className={shared.sectionNote} role="status">{t('usage.loading')}</div> : null}
-        {error ? (
-          <Alert variant="destructive">
-            <CircleAlert aria-hidden="true" />
-            <AlertTitle>{t('usage.loadFailed')}</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
-            <AlertAction>
-              <Button size="xs" disabled={inflight} onClick={() => void query.refetch()}>{t('usage.retry')}</Button>
-            </AlertAction>
-          </Alert>
-        ) : null}
-        {empty ? <div className={shared.sectionNote} data-testid="usage-empty">{t('usage.empty')}</div> : null}
-        {data && !empty ? (
-          <>
-            <Totals view={data} t={t} />
-            <DailyChart view={data} days={days} metric={metric} setMetric={setMetric} t={t} />
-          </>
-        ) : null}
-      </Section>
-      {data && !empty ? (
-        <Section titleKey="usage.breakdown">
-          <div className={s.bar}>
-            <Segmented
-              label={t('usage.breakdown')}
-              value={by}
-              onChange={setBy}
-              options={[
-                { value: 'provider', label: t('usage.byProvider') },
-                { value: 'model', label: t('usage.byModel') },
-              ]}
-              data-testid="usage-by"
-            />
+    <SettingsPage
+      titleKey="settings.pageUsage"
+      actions={
+        <Segmented
+          label={t('usage.rangeLabel')}
+          value={String(days) as `${UsageRangeDays}`}
+          onChange={(value) => setDays(Number(value) as UsageRangeDays)}
+          options={USAGE_RANGES.map((value) => ({ value: String(value) as `${UsageRangeDays}`, label: t('usage.range', { days: value }) }))}
+          data-testid="usage-range"
+        />
+      }
+    >
+      {phase === 'initial' && !error && !data ? <p className={shared.quiet} role="status">{t('usage.loading')}</p> : null}
+      {error ? <LoadFailed title={t('usage.loadFailed')} error={error} retryLabel={t('usage.retry')} busy={inflight} onRetry={() => void query.refetch()} /> : null}
+      {data && data.total.requests === 0 ? <p className={shared.blank} data-testid="usage-empty">{t('usage.empty')}</p> : null}
+      {data && data.total.requests > 0 ? (
+        <>
+          <div className={s.overview}>
+            <Totals total={data.total} metric={metric} setMetric={setMetric} t={t} />
+            <DailyChart view={data} days={days} metric={metric} t={t} />
           </div>
-          <BreakdownTable rows={by === 'provider' ? data.byProvider : data.byModel} t={t} />
-        </Section>
+          <Breakdown view={data} t={t} />
+        </>
       ) : null}
-    </>
+    </SettingsPage>
   )
 }
 
@@ -110,39 +77,38 @@ function cacheHitText(totals: UsageTotals, t: TFn): string {
   return pct === null ? '—' : t('meter.cacheValue', { pct })
 }
 
-function Totals({ view, t }: { view: UsageView; t: TFn }) {
-  const { total } = view
+function Totals({ total, metric, setMetric, t }: { total: UsageTotals; metric: Metric; setMetric: (metric: Metric) => void; t: TFn }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useRoving(ref, { axis: 'horizontal' })
+  const choices: ReadonlyArray<{ id: Metric; label: string; value: string }> = [
+    { id: 'cost', label: t('usage.cost'), value: usd(total.usd) },
+    { id: 'tokens', label: t('usage.tokens'), value: formatQuantity(tokensOf(total)) },
+  ]
   return (
     <div className={s.totals} data-testid="usage-totals">
-      <div className={s.stat}>
-        <span className={s.statLabel}>
-          {t('usage.cost')}
-          <HelpTip content={t('usage.costHelp')} />
-        </span>
-        <span className={s.statValue} data-testid="usage-total-cost">{usd(total.usd)}</span>
-        {total.unpriced > 0 ? <span className={s.statSub}>{t('usage.unpriced', { count: total.unpriced })}</span> : null}
+      <div ref={ref} className={s.pair} role="radiogroup" aria-label={t('usage.metric')} data-testid="usage-metric">
+        {choices.map((one) => (
+          <ButtonBase key={one.id} className={s.stat} role="radio" aria-checked={metric === one.id} data-roving-item="" data-metric={one.id} onClick={() => setMetric(one.id)}>
+            <span className={s.statLabel}>{one.label}</span>
+            <span className={s.statValue} data-testid={`usage-total-${one.id}`}>{one.value}</span>
+          </ButtonBase>
+        ))}
       </div>
-      <div className={s.stat}>
-        <span className={s.statLabel}>{t('usage.tokens')}</span>
-        <span className={s.statValue} data-testid="usage-total-tokens">{formatQuantity(tokensOf(total))}</span>
-        <span className={s.statSub}>{t('usage.tokenSplit', { input: formatQuantity(total.inputTokens), output: formatQuantity(total.outputTokens) })}</span>
-      </div>
-      <div className={s.stat}>
-        <span className={s.statLabel}>
-          {t('meter.cache')}
-          <HelpTip content={t('usage.cacheHelp')} />
-        </span>
-        <span className={s.statValue} data-testid="usage-total-cache">{cacheHitText(total, t)}</span>
-      </div>
-      <div className={s.stat}>
-        <span className={s.statLabel}>{t('usage.requests')}</span>
-        <span className={s.statValue} data-testid="usage-total-requests">{total.requests}</span>
+      <div className={s.pair}>
+        <div className={s.stat}>
+          <span className={s.statLabel}>{t('meter.cache')}</span>
+          <span className={s.statValue} data-testid="usage-total-cache">{cacheHitText(total, t)}</span>
+        </div>
+        <div className={s.stat}>
+          <span className={s.statLabel}>{t('usage.requests')}</span>
+          <span className={s.statValue} data-testid="usage-total-requests">{total.requests}</span>
+        </div>
       </div>
     </div>
   )
 }
 
-function barsOf(rows: readonly UsageRow[], metric: 'cost' | 'tokens', t: TFn): { max: string | null; bars: Array<{ key: string; share: number; tip: string }> } {
+function barsOf(rows: readonly UsageRow[], metric: 'cost' | 'tokens', t: TFn, dayOf: (key: string) => string): { max: string | null; bars: Array<{ key: string; share: number; tip: string }> } {
   const valueOf = (row: UsageRow) => (metric === 'cost' ? row.usd : tokensOf(row))
   const shown = (value: number) => (metric === 'cost' ? usd(value) : formatQuantity(value))
   const max = rows.reduce((top, row) => Math.max(top, valueOf(row)), 0)
@@ -150,43 +116,26 @@ function barsOf(rows: readonly UsageRow[], metric: 'cost' | 'tokens', t: TFn): {
     max: max > 0 ? shown(max) : null,
     bars: rows.map((row) => {
       const value = valueOf(row)
-      return { key: row.key, share: max > 0 ? value / max : 0, tip: t('usage.barTip', { day: row.key, value: shown(value) }) }
+      return { key: row.key, share: max > 0 ? value / max : 0, tip: t('usage.barTip', { day: dayOf(row.key), value: shown(value) }) }
     }),
   }
 }
 
-function DailyChart({
-  view,
-  days,
-  metric,
-  setMetric,
-  t,
-}: {
-  view: UsageView
-  days: UsageRangeDays
-  metric: 'cost' | 'tokens'
-  setMetric: (metric: 'cost' | 'tokens') => void
-  t: TFn
-}) {
-  const { max, bars } = useMemo(() => barsOf(view.days, metric, t), [view.days, metric, t])
-  const metricName = t(metric === 'cost' ? 'usage.cost' : 'usage.tokens')
+function useDayText(): (key: string) => string {
+  const locale = useStageStore((st) => st.locale)
+  return useMemo(() => {
+    const format = new Intl.DateTimeFormat(resolveLang(locale), { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    return (key: string) => format.format(new Date(`${key}T00:00:00Z`))
+  }, [locale])
+}
+
+function DailyChart({ view, days, metric, t }: { view: UsageView; days: UsageRangeDays; metric: Metric; t: TFn }) {
+  const dayOf = useDayText()
+  const { max, bars } = useMemo(() => barsOf(view.days, metric, t, dayOf), [view.days, metric, t, dayOf])
   return (
-    <div className={s.chartBlock}>
-      <div className={s.chartHead}>
-        <span className={s.chartTitle}>{t('usage.daily')}</span>
-        <Segmented
-          label={t('usage.metric')}
-          value={metric}
-          onChange={setMetric}
-          options={[
-            { value: 'tokens', label: t('usage.tokens') },
-            { value: 'cost', label: t('usage.cost') },
-          ]}
-          data-testid="usage-metric"
-        />
-      </div>
-      <div className={s.axisMax} aria-hidden="true" data-testid="usage-chart-max">{max === null ? t('usage.nothing') : t('usage.peak', { value: max })}</div>
-      <div className={s.chart} role="img" aria-label={t('usage.chartLabel', { days, metric: metricName })} data-testid="usage-chart">
+    <div>
+      <div className={s.axis} aria-hidden="true" data-testid="usage-chart-max">{max ?? t('usage.nothing')}</div>
+      <div className={s.chart} role="img" aria-label={t('usage.chartLabel', { days, metric: t(metric === 'cost' ? 'usage.cost' : 'usage.tokens') })} data-testid="usage-chart">
         {bars.map((bar) => (
           <Tooltip key={bar.key} content={bar.tip}>
             <span className={s.slot} data-day={bar.key}>
@@ -196,38 +145,63 @@ function DailyChart({
         ))}
       </div>
       <div className={s.axis} aria-hidden="true">
-        <span>{view.from.slice(5)}</span>
-        <span>{view.to.slice(5)}</span>
+        <span>{dayOf(view.from)}</span>
+        <span>{dayOf(view.to)}</span>
       </div>
     </div>
   )
 }
 
-function BreakdownTable({ rows, t }: { rows: readonly UsageRow[]; t: TFn }) {
+function Breakdown({ view, t }: { view: UsageView; t: TFn }) {
+  const [by, setBy] = useState<'provider' | 'model'>('provider')
+  const rows = by === 'provider' ? view.byProvider : view.byModel
+  const top = rows.reduce((most, row) => Math.max(most, row.usd), 0)
+  const unpriced = view.total.unpriced
   return (
-    <div className={s.table} data-testid="usage-breakdown">
-      <Table aria-label={t('usage.breakdown')}>
-        <TableHeader>
-          <TableRow>
-            <TableHead className={s.first}>{t('usage.colName')}</TableHead>
-            <TableHead className={s.num}>{t('usage.cost')}</TableHead>
-            <TableHead className={s.num}>{t('usage.tokens')}</TableHead>
-            <TableHead className={s.num}>{t('meter.cache')}</TableHead>
-            <TableHead className={`${s.num} ${s.last}`}>{t('usage.requests')}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.key} data-testid="usage-row" data-usage-key={row.key}>
-              <TableCell className={`${s.first} ${s.name}`}>{row.label}</TableCell>
-              <TableCell className={s.num}>{usd(row.usd)}</TableCell>
-              <TableCell className={s.num}>{formatQuantity(tokensOf(row))}</TableCell>
-              <TableCell className={s.num}>{cacheHitText(row, t)}</TableCell>
-              <TableCell className={`${s.num} ${s.last}`}>{row.requests}</TableCell>
+    <SettingsBlock
+      title={t('usage.breakdown')}
+      help={t('usage.costHelp')}
+      actions={
+        <Segmented
+          label={t('usage.breakdown')}
+          value={by}
+          onChange={setBy}
+          options={[
+            { value: 'provider', label: t('usage.byProvider') },
+            { value: 'model', label: t('usage.byModel') },
+          ]}
+          data-testid="usage-by"
+        />
+      }
+    >
+      <RowGroup data-testid="usage-breakdown">
+        <Table aria-label={t('usage.breakdown')}>
+          <TableHeader>
+            <TableRow>
+              <TableHead className={s.first}>{t(by === 'provider' ? 'usage.byProvider' : 'usage.byModel')}</TableHead>
+              <TableHead className={s.num}>{t('usage.cost')}</TableHead>
+              <TableHead className={s.num}>{t('usage.tokens')}</TableHead>
+              <TableHead className={s.num}>{t('meter.cache')}</TableHead>
+              <TableHead className={`${s.num} ${s.last}`}>{t('usage.requests')}</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.key} data-testid="usage-row" data-usage-key={row.key}>
+                <TableCell className={s.first}>
+                  <Tooltip content={row.label}><span className={s.name}>{row.label}</span></Tooltip>
+                  {top > 0 && row.usd > 0 ? <span className={s.share} style={{ width: `${(row.usd / top) * 100}%` }} aria-hidden="true" /> : null}
+                </TableCell>
+                <TableCell className={s.num}>{usd(row.usd)}</TableCell>
+                <TableCell className={s.num}>{formatQuantity(tokensOf(row))}</TableCell>
+                <TableCell className={s.num}>{cacheHitText(row, t)}</TableCell>
+                <TableCell className={`${s.num} ${s.last}`}>{row.requests}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </RowGroup>
+      {unpriced > 0 ? <p className={s.unpriced}>{t('usage.unpriced', { count: unpriced })}</p> : null}
+    </SettingsBlock>
   )
 }

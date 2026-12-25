@@ -75,7 +75,7 @@ function rememberLanding(deps: PlacementDeps, id: string): void {
     return
   }
   if (region.startsWith('float:')) {
-    const rect = state.floats[id] ?? freshFloatRect(deps)
+    const rect = state.floats[id] ?? freshFloatRect(deps, id)
     remember(deps, id, { kind: 'float', rect })
     return
   }
@@ -108,8 +108,8 @@ function panelIndexOf(region: RegionId, id: string): number {
   return seen
 }
 
-function freshFloatRect(deps: PlacementDeps): FloatRect {
-  return T_freshFloatRect(deps.stage(), deps.viewport())
+function freshFloatRect(deps: PlacementDeps, id: string): FloatRect {
+  return T_freshFloatRect(deps.stage(), deps.viewport(), findItem(id)?.floatSize)
 }
 
 export type PlacementOutcome =
@@ -162,7 +162,7 @@ export function placeAs(
     return null
   }
 
-  const rect = clampFloatRect(deps.stage().floats[id] ?? freshFloatRect(deps), viewport)
+  const rect = clampFloatRect(deps.stage().floats[id] ?? freshFloatRect(deps, id), viewport)
   deps.patchStage({ floats: { ...deps.stage().floats, [id]: rect } })
   placeItemIn(id, floatRegion(id))
   rememberLanding(deps, id)
@@ -326,7 +326,7 @@ export function placeRefIn(
   if (floatId === null) return null
   const viewport = deps.viewport()
   const rect = clampFloatRect(
-    opts.rect ?? deps.stage().floats[floatId] ?? freshFloatRect(deps),
+    opts.rect ?? deps.stage().floats[floatId] ?? freshFloatRect(deps, floatId),
     viewport,
   )
   deps.patchStage({ floats: { ...deps.stage().floats, [floatId]: rect } })

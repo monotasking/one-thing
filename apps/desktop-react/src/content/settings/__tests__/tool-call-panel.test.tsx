@@ -48,27 +48,24 @@ beforeEach(() => { useStageStore.setState({ locale: 'zh' }) })
 afterEach(() => { cleanup() })
 
 describe('工具调用模型设置面', () => {
-  it('拉真实服务商 / 模型 / 思考档;消费者按登记表列出,点开才看它的配置', async () => {
-    await act(async () => { render(<ToolCallPanel />) })
+  const open = async (enabled = true) => {
+    await act(async () => { render(<ToolCallPanel enabled={enabled} />) })
     await waitFor(() => expect(screen.getByTestId('tool-call-panel')).toBeTruthy())
+  }
 
-    expect(screen.getByText('默认配置')).toBeTruthy()
-    expect(screen.getByText('按扩展设置')).toBeTruthy()
-    expect(screen.getByText('自动标题')).toBeTruthy()
-    expect(screen.getByText('工具前审查')).toBeTruthy()
-    expect(screen.getByText('Fake')).toBeTruthy()
-    expect(screen.getByText('fake-1')).toBeTruthy()
-
-    fireEvent.click(screen.getByTestId('tool-call-consumer-toggle-auto-title'))
-    expect(screen.getAllByText('服务商').length).toBeGreaterThan(1)
-    expect(screen.getAllByText('思考').length).toBeGreaterThan(1)
-    expect(screen.getByText('生效:Fake · fake-1')).toBeTruthy()
+  it('拉真实服务商 / 模型 / 思考档;每个用它的扩展一行,各有自己的模型与思考', async () => {
+    await open()
+    expect(screen.getByRole('combobox', { name: '服务商' }).textContent).toContain('Fake')
+    expect(screen.getByRole('combobox', { name: '模型' }).textContent).toContain('fake-1')
+    expect(screen.getByRole('combobox', { name: '自动标题的模型' }).textContent).toContain('跟默认')
+    expect(screen.getByRole('combobox', { name: '工具前审查的模型' }).textContent).toContain('fake-1')
+    expect(screen.getByRole('combobox', { name: '工具前审查的思考' }).textContent).toContain('思考 低')
   })
 
-  it('开关即改即存:点总开关会写 setDefaults', async () => {
-    await act(async () => { render(<ToolCallPanel />) })
-    await waitFor(() => expect(screen.getByTestId('tool-call-panel')).toBeTruthy())
-    fireEvent.click(screen.getByRole('switch'))
-    await waitFor(() => expect(vi.mocked(saveToolCallDefaults)).toHaveBeenCalledWith('default', expect.objectContaining({ enabled: false })))
+  it('改一格就写,带着详情头那颗开关此刻的值', async () => {
+    await open(false)
+    fireEvent.click(screen.getByRole('combobox', { name: '思考' }))
+    await act(async () => void fireEvent.click(screen.getByRole('option', { name: '高' })))
+    await waitFor(() => expect(vi.mocked(saveToolCallDefaults)).toHaveBeenCalledWith('default', expect.objectContaining({ enabled: false, thinking: 'high' })))
   })
 })

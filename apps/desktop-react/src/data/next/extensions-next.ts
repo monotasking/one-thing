@@ -58,6 +58,7 @@ export function extensionRowsOf(rows: readonly ExtensionRow[], sections: readonl
         condition: conditionOf(row),
         settings: section ? { scope: section.scope } : null,
         enabled: typeof enabled === 'boolean' ? enabled : null,
+        value: section?.value ?? null,
       }
     })
 }

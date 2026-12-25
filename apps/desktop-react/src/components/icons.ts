@@ -150,6 +150,15 @@ import {
   Smile,
   Calculator,
   Clock,
+  Palette,
+  Keyboard,
+  Plug,
+  Blocks,
+  ChartColumn,
+  Upload,
+  KeyRound,
+  Power,
+  Wallet,
   createLucideIcon,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -271,6 +280,18 @@ export function resolveIcon(name: string): LucideIcon {
 }
 
 export {
+  Palette,
+  Keyboard,
+  Plug,
+  Blocks,
+  ChartColumn,
+  Upload,
+  KeyRound,
+  Power,
+  Wallet,
+  Boxes,
+  Globe,
+  Download,
   Calendar,
   Smile,
   Calculator,

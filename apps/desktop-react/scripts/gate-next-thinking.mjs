@@ -213,6 +213,10 @@ async function typeInto(page, selector, value) {
   if (!ok) throw new Error(`没有输入框:${selector}`)
 }
 
+async function commitInput(page, selector) {
+  await page.evaluate((target) => document.querySelector(target)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })), selector)
+}
+
 async function clickAria(page, labels) {
   const ok = await page.evaluate((names) => {
     const target = [...document.querySelectorAll('[aria-label]')].find((el) => names.includes(el.getAttribute('aria-label') ?? '') && !el.disabled)
@@ -365,12 +369,12 @@ async function main() {
     await selectFamily(page, 'deepseek')
     await waitFor('「服务地址」那一格', () => hasTestId(page, 'service-address-deepseek'), 10_000)
     await typeInto(page, '[data-testid="service-address-deepseek"] input', `${vendor.origin}/ds/v1`)
-    await clickAria(page, msg('modelServices.baseUrlSave'))
+    await commitInput(page, '[data-testid="service-address-deepseek"] input')
     await waitFor('后端记下了这个地址', async () => (await nextCall(record, 'providerOptions', 'list', {})).providers.find((one) => one.providerId === 'deepseek')?.baseUrl?.value === `${vendor.origin}/ds/v1`, 10_000)
-    await clickButtonText(page, '[data-testid="providers-panel"]', msg('providers.keyAdd'))
-    await waitFor('添加那一条长出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="providers-panel"] input[type="password"]'))), 5_000, 20)
-    await typeInto(page, '[data-testid="providers-panel"] input[type="password"]', 'sk-gate-thinking-0001')
-    await clickButtonText(page, '[data-testid="providers-panel"]', msg('providers.keyAddSubmit'))
+    await clickTestId(page, 'service-key-add')
+    await waitFor('添加密钥的对话框开了', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="service-key-form"] input[type="password"]'))), 5_000, 20)
+    await typeInto(page, '[data-testid="service-key-form"] input[type="password"]', 'sk-gate-thinking-0001')
+    await clickTestId(page, 'service-key-save')
     await waitFor('型号表里出现 deepseek-v9-dev 与 deepseek-v8-rule', async () => {
       const rows = await modelRows(page, 'deepseek')
       return rows.includes('deepseek-v9-dev') && rows.includes('deepseek-v8-rule')

@@ -2,7 +2,7 @@ import type { ColorValue, Theme } from './theme-types.js'
 import { resolveTheme } from './theme-resolver.js'
 import { resolveThemeUI } from './theme-ui-styles.js'
 
-export function extractPreviewColors(theme: Theme): {
+export function extractPreviewColors(theme: Theme, mode: 'light' | 'dark'): {
   bg: string
   sidebar: string
   accent: string
@@ -10,7 +10,6 @@ export function extractPreviewColors(theme: Theme): {
   palette: string[]
 } {
   const defs = theme.defs || {}
-  const mode = theme.colorScheme === 'light' ? 'light' : 'dark'
   const resolvedTheme = resolveTheme(theme, mode)
   const resolvedUI = resolveThemeUI(theme, mode, resolvedTheme)
 
@@ -24,8 +23,8 @@ export function extractPreviewColors(theme: Theme): {
       return undefined
     }
 
-    if (typeof value === 'object' && 'dark' in value) {
-      return resolveOptional(value.dark)
+    if (typeof value === 'object' && mode in value) {
+      return resolveOptional(value[mode])
     }
 
     return undefined

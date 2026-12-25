@@ -15,11 +15,13 @@ export interface SettingsFieldSpec {
   readonly min?: number
   readonly max?: number
   readonly integer?: boolean
+  readonly unit?: string
 }
 
 export interface SettingsFieldWords {
   readonly label?: string
   readonly help?: string
+  readonly unit?: string
   readonly option?: (value: string) => string | undefined
 }
 
@@ -68,7 +70,7 @@ export function settingsFieldsOf(
     if (!kind) continue
     const said = words(key, prop)
     if (!said.label) continue
-    const base = { key, kind, label: said.label, ...(said.help ? { help: said.help } : {}) }
+    const base = { key, kind, label: said.label, ...(said.help ? { help: said.help } : {}), ...(said.unit ? { unit: said.unit } : {}) }
     if (kind === 'choice') {
       const options = enumOf(prop)!.map((one) => ({ value: one.value, label: said.option?.(one.value) ?? one.title ?? one.value }))
       fields.push({ ...base, options })

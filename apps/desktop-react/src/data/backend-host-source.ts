@@ -19,20 +19,18 @@ export function useBackendHostState(): BackendHostState | null {
 
 export const BACKEND_UPTIME_TICK_MS = 30_000
 
-export function backendStatusLine(state: BackendHostState | null, now: number = Date.now()): string | null {
+export function backendStateText(state: BackendHostState | null, now: number = Date.now()): string | null {
   if (!state) return null
   switch (state.phase) {
-    case 'running': {
-      if (state.port === undefined) return t('backend.statusStarting')
-      if (!state.startedAt) return t('backend.statusRunningNoUptime', { port: state.port })
-      return t('backend.statusRunning', { port: state.port, duration: formatUptime(now - state.startedAt) })
-    }
+    case 'running':
+      if (state.port === undefined) return t('backend.stateStarting')
+      return state.startedAt ? t('backend.stateUptime', { duration: formatUptime(now - state.startedAt) }) : t('backend.stateRunning')
     case 'starting':
-      return t('backend.statusStarting')
+      return t('backend.stateStarting')
     case 'restarting':
-      return t('backend.reconnecting')
+      return t('backend.stateReconnecting')
     case 'stopped':
-      return t('backend.stoppedBanner')
+      return t('backend.stateStopped')
     default:
       return null
   }

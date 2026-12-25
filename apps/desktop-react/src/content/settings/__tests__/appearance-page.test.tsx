@@ -157,19 +157,18 @@ describe('外观页的阅读一节', () => {
     expect(sample.compareDocumentPosition(slider('settings.readingFs')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('恢复默认在缺省时按不下去,改过之后按下去只把排版放回缺省', () => {
+  it('恢复默认在缺省时不画,改过之后按下去只把排版放回缺省', () => {
     renderAdvanced()
-    const reset = screen.getByRole('button', { name: t('settings.readingReset') })
-    expect((reset as HTMLButtonElement).disabled).toBe(true)
+    const reset = () => screen.queryByRole('button', { name: t('settings.readingReset') })
+    expect(reset()).toBeNull()
     fireEvent.keyDown(slider('settings.readingFs'), { key: 'End' })
     fireEvent.click(within(group('settings.motion')).getByRole('radio', { name: t('settings.motionNone') }))
-    expect((reset as HTMLButtonElement).disabled).toBe(false)
-    fireEvent.click(reset)
+    fireEvent.click(reset()!)
     const state = useReadingStore.getState()
     for (const key of Object.keys(TYPOGRAPHY_DEFAULTS) as Array<keyof typeof TYPOGRAPHY_DEFAULTS>) {
       expect(state[key]).toBe(TYPOGRAPHY_DEFAULTS[key])
     }
     expect(state.motion).toBe('none')
-    expect((reset as HTMLButtonElement).disabled).toBe(true)
+    expect(reset()).toBeNull()
   })
 })

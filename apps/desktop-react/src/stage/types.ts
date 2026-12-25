@@ -31,6 +31,7 @@ export interface StageItemSpec {
   entry: StageEntryGroup
   icon: string
   defaultPlacement: OpenPlacement
+  floatSize?: { w: number; h: number }
   fillsShelf?: ShelfSide
   requires?: string
   nextOnly?: true
