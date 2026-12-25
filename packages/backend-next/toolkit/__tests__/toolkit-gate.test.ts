@@ -219,3 +219,31 @@ describe('等人答的时间不算工具跑的时间', () => {
     expect(results.get('c1')?.text).toContain('记为 #1')
   })
 })
+
+describe('YOLO 下也要问的问题', () => {
+  it('waivable: false 的问题在 YOLO 下照样出卡,且不带 always;普通问题 YOLO 下不出卡', async () => {
+    const tool = new ProbeTool('strict', TOUCHES_NOTHING, async (ctx) => {
+      await ctx.sys.ask({ kind: 'probe_plain', title: '普通的' })
+      await ctx.sys.ask({ kind: 'probe_strict', title: '敏感的', waivable: false, always: { label: '以后不问', remember: () => Promise.resolve() } })
+      return '做了'
+    })
+    const { results, asked, batch } = run([tool], [['c1', 'strict']], { yolo: () => true })
+    await until(() => asked.length === 1)
+    expect(asked.map((card) => [card.title, card.effects, card.alwaysLabel])).toEqual([['敏感的', ['probe_strict'], null]])
+    desk.respond('s', asked[0]?.requestId ?? '', 'allow')
+    await batch
+    expect(results.get('c1')).toMatchObject({ ok: true, text: '做了' })
+  })
+
+  it('waivable: false 的问题即使效果在自动放行表里也要问', async () => {
+    const tool = new ProbeTool('strict-read', TOUCHES_NOTHING, async (ctx) => {
+      await ctx.sys.ask({ kind: 'fs_read', title: '读一下', waivable: false })
+      return '读了'
+    })
+    const { results, asked, batch } = run([tool], [['c1', 'strict-read']])
+    await until(() => asked.length === 1)
+    desk.respond('s', asked[0]?.requestId ?? '', 'deny')
+    await batch
+    expect(results.get('c1')).toMatchObject({ ok: false, decision: 'deny' })
+  })
+})
