@@ -106,7 +106,7 @@ export class ModelCalls {
   constructor(private readonly options: ModelCallsOptions) {}
 
   info(spaceId: string, providerId: string, modelId: string): ModelInfo | null {
-    return this.options.providers.enabled(spaceId, providerId) ? this.options.providers.info(spaceId, providerId, modelId) : null
+    return this.options.providers.refused(spaceId, providerId) ? null : this.options.providers.info(spaceId, providerId, modelId)
   }
 
   inFlight(runId: string): readonly InFlightPart[] {

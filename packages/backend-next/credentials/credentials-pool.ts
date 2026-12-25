@@ -322,7 +322,7 @@ export class CredentialsPool {
       this.lockedReason = null
       this.options.log.info('credentials unlocked', { spaceId: this.spaceId })
       this.options.signals.emit(CREDENTIALS_UNLOCKED_SIGNAL, { spaceId: this.spaceId })
-      this.notify(providerIdsOf(read.pool.entries))
+      this.notify([...this.listeners.keys()])
       return
     }
     const wasLocked = this.lockedReason !== null

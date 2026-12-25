@@ -21,6 +21,7 @@ export class ChatGPTPlanProvider extends OpenAIResponsesProvider {
   override readonly notForChat = CHATGPT_NOT_FOR_CHAT
   override readonly thinkingRules = CHATGPT_THINKING_RULES
   override readonly modelsDevProvider = 'openai'
+  override readonly billing = 'plan'
 
   constructor(access: ApiKeySource, fetchImpl?: typeof fetch) {
     super({ baseUrl: CHATGPT_API_BASE_URL, apiKey: access, maxRetries: 0, ...(fetchImpl ? { fetch: fetchImpl } : {}) })

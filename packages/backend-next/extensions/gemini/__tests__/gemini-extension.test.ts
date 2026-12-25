@@ -12,7 +12,7 @@ const seen: Array<{ url: string; apiKey: string | null }> = []
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-gemini-ext-'))
   seen.length = 0
-  vi.stubEnv(GEMINI_API_KEY_ENV, 'gm-from-env')
+  vi.stubEnv(GEMINI_API_KEY_ENV[0], 'gm-from-env')
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const headers = input instanceof Request ? input.headers : new Headers(init?.headers as ConstructorParameters<typeof Headers>[0])
     seen.push({ url: String(input instanceof Request ? input.url : input), apiKey: headers.get('x-goog-api-key') })

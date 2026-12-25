@@ -8,8 +8,9 @@
  *  ① 服务地址:DeepSeek 那一家「服务地址」填假厂商的 /relay/v1 → 存上(后端 providerOptions.list 也是它);
  *  ② 型号表来自厂商:再加一把钥匙 → 假厂商收到一次 GET /relay/v1/models(带这把钥匙)→ 型号表里出现资料表没有的
  *     deepseek-v9-gate,卡头那一句说「从 DeepSeek 拉的」;厂商加一型 → 点「刷新」→ deepseek-v10-gate 出现;
- *  ③ 新模型能选、能对话:deepseek-v10-gate「新会话用它」→ 新会话就是它 → 发一句 → 假厂商收到 POST /relay/v1/chat/completions
+ *  ③ 新模型能选、能对话:deepseek-v10-gate「设为默认」、去掉 deepseek-v9-gate 的勾 → 行不挪位;新会话就是默认那一型 → 发一句 → 假厂商收到 POST /relay/v1/chat/completions
  *     (model 是它、钥匙是那一把)→ 回答上屏;请求打到填的地址,从没去过官方地址;
+ *     模型抽屉里 DeepSeek 只有勾上的两型,没钥匙的那些家不出现;
  *  ④ 自定义端点:左栏「＋ 自定义端点」→ 名字 / 地址 / 钥匙三格 → 左栏多一行、型号从 /custom/v1/models 自己拉回来(嵌入那一型
  *     滤掉);
  *  ⑤ 按工作区停用:另建一个工作区 work;在当前工作区(default)关掉 DeepSeek 头上那只「启用」(读屏名「在这个工作区启用 DeepSeek」)→ default 的模型列表与模型
@@ -30,6 +31,7 @@ import {
   clickComposerSend,
   clickTestId,
   createGateRun,
+  delay,
   ensureOverview,
   gateArgs,
   hasTestId,
@@ -40,6 +42,8 @@ import {
   readPaneMessages,
   typeIntoComposer,
   waitFor,
+  listProviderFamily,
+  openEndpointDialog,
 } from './lib/next-desktop-harness.mjs'
 
 const args = gateArgs()
@@ -71,7 +75,7 @@ async function shot(page, name) {
 
 function startFakeVendor() {
   const seen = []
-  const models = { relay: ['deepseek-flash', 'deepseek-v9-gate'], custom: ['gate-local-1', 'bge-m3'] }
+  const models = { relay: ['deepseek-flash', 'deepseek-v9-gate'], custom: ['gate-local-1', 'bge-m3', ...Array.from({ length: 24 }, (_one, index) => `gate-bulk-${index + 1}`)] }
   const server = http.createServer((req, res) => {
     let raw = ''
     req.on('data', (chunk) => { raw += String(chunk) })
@@ -139,6 +143,7 @@ async function clickAria(page, labels) {
 const railRows = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid^="provider-row-"]')].map((el) => el.getAttribute('data-testid').slice('provider-row-'.length)))
 
 async function selectFamily(page, id) {
+  await listProviderFamily(page, id)
   await clickTestId(page, `provider-row-${id}`)
   await waitFor(`详情换成 ${id}`, () => page.evaluate((want) => {
     const row = document.querySelector(`[data-testid="provider-row-${want}"]`)
@@ -257,8 +262,20 @@ async function main() {
     check(v10?.estimated.length === 3 && v10.contextWindow === 128_000, `资料表没有的型号用稳妥缺省(estimated ${v10?.estimated.join(',')})`)
     await shot(page, '02-deepseek-refreshed')
 
-    process.stdout.write('\n[5/7] ③ 新模型能选、能对话:deepseek-v10-gate 新会话用它 → 发一句 → 请求打到中转站\n')
-    await clickTestId(page, 'service-model-use-deepseek-v10-gate')
+    process.stdout.write('\n[5/7] ③ 新模型能选、能对话:deepseek-v10-gate 设为默认 → 发一句 → 请求打到中转站\n')
+    const rowsBefore = await modelRows(page, 'deepseek')
+    await clickTestId(page, 'service-model-set-default-deepseek-v10-gate')
+    await clickAria(page, msg('modelServices.showModelFor').map((template) => template.replace('{model}', 'deepseek-v9-gate')))
+    const option = await waitFor('后端记下勾选与默认', async () => {
+      const row = (await nextCall(record, 'providerOptions', 'list', {})).providers.find((one) => one.providerId === 'deepseek')
+      return row?.defaultModel === 'deepseek-v10-gate' && !row.models.includes('deepseek-v9-gate') ? row : undefined
+    }, 10_000)
+    check(option.models.length === 2, `勾上的是 ${option.models.join('、')},默认 ${option.defaultModel}`)
+    check(JSON.stringify(await modelRows(page, 'deepseek')) === JSON.stringify(rowsBefore), '去勾之后行没挪位', rowsBefore.join(','))
+    const heights = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="service-model-deepseek-"]')].map((el) => Math.round(el.getBoundingClientRect().height)))
+    check(new Set(heights).size === 1, '勾上的与没勾的行一样高(勾选不把下面的行顶开)', heights.join(','))
+    await page.evaluate(() => document.querySelector('[data-testid="service-models-deepseek"]')?.scrollIntoView({ block: 'start' }))
+    await shot(page, '02b-checked-and-default')
     await closeSettings(page)
     const sessionsBefore = (await nextCall(record, 'session', 'list', {})).items.map((card) => card.id)
     await ensureOverview(page, 'expose-new-session')
@@ -277,11 +294,23 @@ async function main() {
     const chats = vendor.seen.filter((one) => one.path === '/relay/v1/chat/completions')
     check(chats.length >= 1 && chats.every((one) => one.model === 'deepseek-v10-gate' && one.authorization === 'Bearer sk-gate-relay-0001'), `假厂商收到 POST /relay/v1/chat/completions ${chats.length} 次,model 都是新型号、钥匙都是那一把`)
     await shot(page, '03-chat-through-relay')
+    await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-model-pill"]')?.click())
+    await waitFor('模型抽屉开了', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid^="picker-row-"]'))), 15_000, 20)
+    const picker = await page.evaluate(() => ({
+      groups: [...document.querySelectorAll('[data-pane-on] [data-testid^="picker-group-"]')].map((el) => el.getAttribute('data-testid').slice('picker-group-'.length)),
+      deepseek: [...document.querySelectorAll('[data-pane-on] [data-testid^="picker-row-deepseek-"]')].map((el) => el.getAttribute('data-testid').slice('picker-row-deepseek-'.length)),
+    }))
+    check(JSON.stringify(picker.deepseek.slice().sort()) === JSON.stringify(['deepseek-flash', 'deepseek-v10-gate']), '抽屉里 DeepSeek 只有勾上的两型', picker.deepseek.join(','))
+    check(picker.groups.slice().sort().join(',') === 'deepseek,fake', '没钥匙的那些家不出现', picker.groups.join(','))
+    const freeRows = await page.evaluate((labels) => [...document.querySelectorAll('[data-pane-on] [data-testid^="picker-row-"]')].filter((row) => [...row.querySelectorAll('[data-variant]')].some((one) => labels.includes(one.textContent))).map((row) => row.dataset.testid), msg('providers.priceFree'))
+    check(freeRows.includes('picker-row-fake-fake-1') && !freeRows.some((id) => id.startsWith('picker-row-deepseek')), '抽屉里标价 0 的 fake-1 标「免费」,收费的与价格不知道的不标', freeRows.join(','))
+    await shot(page, '03b-picker-checked-only')
+    await page.keyboard.press('Escape')
 
     process.stdout.write('\n[6/7] ④ 自定义端点:名字、地址、钥匙三格 → 型号自己拉回来\n')
     await openSettingsPage(page, 'models')
     const railBefore = await railRows(page)
-    await clickTestId(page, 'provider-add-custom')
+    await openEndpointDialog(page)
     await waitFor('自定义端点对话框开了', () => hasTestId(page, 'custom-provider-name'), 5_000, 20)
     check(!(await hasTestId(page, 'custom-provider-advanced')) && !(await hasTestId(page, 'custom-provider-probe')), '对话框只有名字、地址、钥匙三格(没有接口类型 / 自动识别 / 高级)')
     await typeInto(page, '[data-testid="custom-provider-name"]', '门的本机端点')
@@ -295,11 +324,52 @@ async function main() {
     check(vendor.seen.some((one) => one.path === '/custom/v1/models' && one.authorization === 'Bearer sk-gate-custom-0002'), '假厂商收到 GET /custom/v1/models,带端点那把钥匙')
     const endpoints = (await nextCall(record, 'openaiCompatible', 'endpoints', {})).endpoints
     check(endpoints.some((one) => one.id === endpointId && one.name === '门的本机端点' && one.baseUrl === `${vendor.origin}/custom/v1`), `后端里有这条端点(${endpointId})`)
+    await typeInto(page, `[data-testid="service-models-search-${endpointId}"]`, 'bulk-24')
+    await waitFor('搜索只留下那一型', async () => (await modelRows(page, endpointId)).join(',') === 'gate-bulk-24', 5_000, 20)
+    await page.evaluate((id) => document.querySelector(`[data-testid="service-models-${id}"]`)?.scrollIntoView({ block: 'start' }), endpointId)
+    await shot(page, '05b-model-search')
+    await typeInto(page, `[data-testid="service-models-search-${endpointId}"]`, '')
     await shot(page, '05-custom-endpoint')
+
+    const railNow = await railRows(page)
+    check(!railNow.includes('kimi') && !railNow.includes('ollama') && railNow.includes('deepseek'), '左栏只列配置过的:没有 Kimi、Ollama', railNow.join(','))
+    await clickTestId(page, 'provider-add-custom')
+    await waitFor('「添加」里列出没配置的', () => hasTestId(page, 'add-provider-row-kimi'), 10_000, 20)
+    check(!(await hasTestId(page, 'add-provider-row-deepseek')), '「添加」里不重复列已经配好的 DeepSeek')
+    await delay(400)
+    await shot(page, '09-add-provider')
+    await typeInto(page, '[data-testid="add-provider-search"]', 'ollama')
+    await waitFor('搜索只留下 Ollama', async () => !(await hasTestId(page, 'add-provider-row-kimi')) && await hasTestId(page, 'add-provider-row-ollama'), 5_000, 20)
+    await typeInto(page, '[data-testid="add-provider-search"]', '')
+    await waitFor('清空搜索', () => hasTestId(page, 'add-provider-row-kimi'), 5_000, 20)
+    check((await nextCall(record, 'providerOptions', 'list', {})).providers.find((one) => one.providerId === 'kimi')?.enabled === false, '没配置的 Kimi 缺省关着')
+    await clickTestId(page, 'add-provider-row-kimi')
+    await waitFor('挑中的 Kimi 进左栏、选中', () => page.evaluate(() => document.querySelector('[data-testid="provider-row-kimi"]')?.getAttribute('aria-current') === 'true'), 10_000, 20)
+    await waitFor('Kimi 打开了', async () => (await nextCall(record, 'providerOptions', 'list', {})).providers.find((one) => one.providerId === 'kimi')?.enabled === true, 10_000)
+    check(await page.evaluate((labels) => {
+      const add = [...document.querySelectorAll('[data-testid="providers-panel"] button')].find((el) => labels.includes(el.textContent?.trim()))
+      const panel = document.querySelector('[data-testid="providers-panel"]')?.getBoundingClientRect()
+      const box = add?.getBoundingClientRect()
+      return Boolean(box && panel && box.top >= panel.top && box.bottom <= panel.bottom)
+    }, msg('providers.keyAdd')), '「添加密钥」一进来就看得见')
+    await shot(page, '10-added-kimi')
+    await clickTestId(page, 'provider-add-custom')
+    await waitFor('「添加」里有 OpenCode', () => hasTestId(page, 'add-provider-row-opencode'), 10_000, 20)
+    await clickTestId(page, 'add-provider-row-opencode')
+    await waitFor('OpenCode 的型号画出来', async () => (await modelRows(page, 'opencode')).length > 0, 10_000)
+    const opencodeTip = await readHelpTip(page, '[data-testid="service-models-opencode"]')
+    check(msg('modelServices.opencodeFreeNote').some((text) => opencodeTip.includes(text)), 'OpenCode 的「?」里写明免费模型为什么不列', opencodeTip.slice(0, 160))
+    await shot(page, '11-opencode-note')
+    await closeSettings(page)
+    await openSettingsPage(page, 'models')
+    await waitFor('重开之后左栏画出来', () => hasTestId(page, 'provider-row-deepseek'), 10_000)
+    check(!(await hasTestId(page, 'provider-row-kimi')), '没填钥匙就走:下次打开 Kimi 不在左栏')
 
     process.stdout.write('\n[7/7] ⑤ 按工作区停用:default 关掉 DeepSeek,work 照旧\n')
     await nextCall(record, 'spaces', 'create', { id: 'gate-work', name: '门的工作' })
+    await nextCall(record, 'credentials', 'add', { spaceId: 'gate-work', providerId: 'deepseek', secret: 'sk-gate-work-0003' })
     await selectFamily(page, 'deepseek')
+    const orderAtOpen = await railRows(page)
     const switchLabels = msg('modelServices.enableInSpaceFor').map((template) => template.replace('{name}', 'DeepSeek'))
     await clickAria(page, switchLabels)
     await waitFor('default 里 DeepSeek 停用了', async () => (await nextCall(record, 'providerOptions', 'list', {})).providers.find((one) => one.providerId === 'deepseek')?.enabled === false, 10_000)
@@ -308,6 +378,7 @@ async function main() {
     check(!defaultList.includes('deepseek') && workList.includes('deepseek'), 'default 的模型列表没有 DeepSeek,gate-work 的照旧有', `default: ${defaultList.join(',')} / work: ${workList.join(',')}`)
     const railText = await page.evaluate(() => document.querySelector('[data-testid="provider-row-deepseek"]')?.textContent ?? '')
     check(msg('providers.factDisabled').some((text) => railText.includes(text)), '左栏那一行写「已停用」', railText)
+    check(JSON.stringify(await railRows(page)) === JSON.stringify(orderAtOpen), '关掉之后左栏顺序不动')
     await shot(page, '06-deepseek-disabled')
     await closeSettings(page)
     await ensureOverview(page, `session-row-${createdId}`)
@@ -319,10 +390,16 @@ async function main() {
     await shot(page, '07-picker-without-deepseek')
     await page.keyboard.press('Escape')
     await openSettingsPage(page, 'models')
+    await waitFor('左栏画出来', async () => (await railRows(page)).length === orderAtOpen.length, 10_000)
+    const reopened = await railRows(page)
+    const lastCloud = reopened.filter((id) => !id.startsWith('custom-')).at(-1)
+    check(lastCloud === 'deepseek', '下次打开设置:停用的 DeepSeek 排到最后', reopened.join(','))
+    await shot(page, '08-disabled-last')
     await selectFamily(page, 'deepseek')
     await clickAria(page, switchLabels)
     await waitFor('再打开:DeepSeek 回到 default 的列表', async () => (await nextCall(record, 'models', 'list', {})).providers.some((one) => one.id === 'deepseek'), 10_000)
     check(true, '再打开之后 DeepSeek 回来了')
+    check(JSON.stringify(await railRows(page)) === JSON.stringify(reopened), '重新启用之后左栏顺序也不动')
 
     const stray = vendor.seen.filter((one) => !['/relay/v1/models', '/relay/v1/chat/completions', '/custom/v1/models'].includes(one.path))
     check(stray.length === 0, '假厂商只收到这几样请求', JSON.stringify(stray))

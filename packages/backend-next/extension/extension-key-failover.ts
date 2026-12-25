@@ -1,6 +1,6 @@
 import type { CredentialFault } from '@onething/contract/credentials'
 import type { Logger } from '@onething/backend-next/logging'
-import { Provider, type ModelInfo, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type Tokenizer } from '@onething/backend-next/provider'
+import { Provider, type ModelInfo, type ProviderCapabilities, type ProviderConfiguration, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type Tokenizer } from '@onething/backend-next/provider'
 
 type ModelList = Parameters<Provider['adoptModelList']>[0]
 
@@ -21,16 +21,18 @@ export class KeyFailoverProvider extends Provider {
   override readonly notForChat: readonly RegExp[]
   override readonly thinkingRules: Provider['thinkingRules']
   override readonly modelsDevProvider: string | null
+  override readonly billing: Provider['billing']
   private adopted: { readonly list: ModelList } | null = null
   private readonly caughtUp = new WeakMap<Provider, { readonly list: ModelList }>()
 
-  constructor(private readonly template: Provider, private readonly source: KeyFailoverSource, private readonly log: Logger) {
+  constructor(private readonly template: Provider, private readonly source: KeyFailoverSource, private readonly log: Logger, private readonly configured: () => ProviderConfiguration = () => 'configured') {
     super()
     this.id = template.id
     this.capabilities = template.capabilities
     this.notForChat = template.notForChat
     this.thinkingRules = template.thinkingRules
     this.modelsDevProvider = template.modelsDevProvider
+    this.billing = template.billing
   }
 
   catalog(): readonly ModelInfo[] {
@@ -51,6 +53,10 @@ export class KeyFailoverProvider extends Provider {
 
   override keyMissing(): boolean {
     return this.template.keyMissing()
+  }
+
+  override configuration(): ProviderConfiguration {
+    return this.configured()
   }
 
   override listingKey(): string {

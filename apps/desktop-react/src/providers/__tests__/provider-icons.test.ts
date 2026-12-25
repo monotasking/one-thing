@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { servedProviderRoster } from '../../data/__fixtures__/providers'
@@ -22,12 +22,16 @@ const PROVIDER_FAMILIES = [...new Set(roster.flatMap((info) => (info.family ? [i
   (id) => ({ id }),
 )
 
-const knownIds = new Set([...PROVIDER_FAMILIES.map((family) => family.id), ...builtinIds])
+const nextExtensionsDir = resolve(appRoot, '../../packages/backend-next/extensions')
+const nextProviderIds = readdirSync(nextExtensionsDir).filter((id) => existsSync(resolve(nextExtensionsDir, id, `${id}-provider.ts`)))
+
+const knownIds = new Set([...PROVIDER_FAMILIES.map((family) => family.id), ...builtinIds, ...nextProviderIds])
 
 describe('供应商图标表', () => {
   it('内置表真的读出来了 —— 名单空了这条门就不成其为门', () => {
     expect(builtinIds.length).toBeGreaterThan(10)
     expect(builtinIds).toContain('deepseek')
+    expect(nextProviderIds).toContain('mistral')
   })
 
   it('每个键都是真的存在的一家(家族 id 或内置 provider id)', () => {

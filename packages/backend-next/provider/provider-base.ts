@@ -128,6 +128,9 @@ export interface ProviderSink {
   partEnd(partIndex: number, content: string, annotations?: Readonly<Record<string, unknown>>): void
 }
 
+export type ProviderBilling = 'metered' | 'plan' | 'unpriced'
+export type ProviderConfiguration = 'configured' | 'optional' | 'missing'
+
 export abstract class Provider {
   abstract readonly id: string
   abstract readonly capabilities: ProviderCapabilities
@@ -136,6 +139,7 @@ export abstract class Provider {
   readonly notForChat: readonly RegExp[] = []
   readonly thinkingRules: readonly ThinkingRule[] = []
   readonly modelsDevProvider: string | null = null
+  readonly billing: ProviderBilling = 'metered'
   private listed: readonly ModelInfo[] | null = null
 
   priceMultiplierAt(_modelId: string, _time: number): number {
@@ -156,6 +160,10 @@ export abstract class Provider {
 
   keyMissing(): boolean {
     return false
+  }
+
+  configuration(): ProviderConfiguration {
+    return 'configured'
   }
 
   listingKey(): string {

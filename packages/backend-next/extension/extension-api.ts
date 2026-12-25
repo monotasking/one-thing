@@ -52,7 +52,7 @@ export interface ProviderAddressChoice {
 export interface KeyedProvider {
   readonly providerId: string
   readonly name?: string
-  readonly envVar?: string
+  readonly envVar?: string | readonly string[]
   readonly ownBaseUrl?: true
   readonly create: (apiKey: string, address: ProviderAddressChoice) => Provider
 }
@@ -633,9 +633,10 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
             if (signedIn.length === 0) return [{ credentialId: null, provider: fallback }]
             return signedIn.map((entry) => ({ credentialId: entry.id, provider: cached(accounts, entry.id, () => create(entry.id)) }))
           }
-          const failover = new KeyFailoverProvider(fallback, failoverSource(wiring, spaceId, input.providerId, attempts), wiring.log)
+          const login: SignInState = { signedIn: false }
+          const failover = new KeyFailoverProvider(fallback, failoverSource(wiring, spaceId, input.providerId, attempts), wiring.log, () => (login.signedIn ? 'configured' : 'missing'))
           onDispose(registerIn(wiring, spaceId, failover, presentationOf(wiring, input.providerId)))
-          relistOnSignIn(wiring, spaceId, failover, onDispose)
+          relistOnSignIn(wiring, spaceId, failover, login, onDispose)
         }), offFlow)
         return () => {
           void subscription.off()
@@ -719,12 +720,11 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       usable: async (where) => {
         const collections = wiring.collections()
         const spaceId = spaceOfModels(collections, where)
-        const listed = await Promise.all(collections.providers.list(spaceId, { includeDisabled: true }).map(async (provider) => {
-          if (!collections.providers.enabled(spaceId, provider.id) || !(await hasKey(collections, spaceId, provider))) return []
+        return collections.providers.list(spaceId, { includeDisabled: true }).flatMap((provider) => {
+          if (!collections.providers.enabled(spaceId, provider.id) || provider.configuration() === 'missing') return []
           const providerName = collections.providers.presentationOf(spaceId, provider.id)?.name ?? provider.id
           return provider.models().map((info) => ({ providerId: provider.id, providerName, info }))
-        }))
-        return listed.flat()
+        })
       },
     },
     sessions: {
@@ -1094,7 +1094,11 @@ function requireBuiltin(wiring: ExtensionApiWiring, what: string): void {
   if (wiring.tier !== 'builtin') throw new ExtensionApiError(`扩展 ${wiring.id} 是 ${wiring.tier} 档,${what} 只开给内置扩展(它碰得到别家登记的服务商实例)`)
 }
 
-function relistOnSignIn(wiring: ExtensionApiWiring, spaceId: string, provider: Provider, onDispose: (dispose: () => void) => void): void {
+interface SignInState {
+  signedIn: boolean
+}
+
+function relistOnSignIn(wiring: ExtensionApiWiring, spaceId: string, provider: Provider, login: SignInState, onDispose: (dispose: () => void) => void): void {
   const providerId = provider.id
   const collections = wiring.collections()
   const signedIn = (): Promise<string> => collections.credentials.forProvider(spaceId, providerId)
@@ -1103,19 +1107,29 @@ function relistOnSignIn(wiring: ExtensionApiWiring, spaceId: string, provider: P
       wiring.log.warn('provider sign-in check failed', { spaceId, providerId, err })
       return ''
     })
-  const seen = { accounts: signedIn() }
+  const noted = async (): Promise<string> => {
+    const accounts = await signedIn()
+    login.signedIn = accounts !== '' || await locked(collections, spaceId)
+    return accounts
+  }
+  const seen = { accounts: noted() }
   onDispose(collections.credentials.onChange(spaceId, providerId, () => {
     const before = seen.accounts
-    seen.accounts = signedIn()
+    seen.accounts = noted()
     void Promise.all([before, seen.accounts]).then(([was, now]) => {
       if (was !== now) collections.providerHooks.announce(spaceId, provider, 'signed-in')
     })
   }))
 }
 
+async function locked(collections: ExtensionCollections, spaceId: string): Promise<boolean> {
+  return (await collections.credentials.status(spaceId)).state === 'locked'
+}
+
 async function registerKeyedProvider(wiring: ExtensionApiWiring, spaceId: string, input: KeyedProvider, onDispose: (dispose: () => void) => void): Promise<() => void> {
   const collections = wiring.collections()
-  const envKey = (): string => (spaceId === DEFAULT_SPACE_ID && input.envVar !== undefined ? process.env[input.envVar] ?? '' : '')
+  const envNames = spaceId === DEFAULT_SPACE_ID ? [input.envVar ?? []].flat() : []
+  const envKey = (): string => envNames.map((name) => process.env[name]?.trim() ?? '').find((key) => key.length > 0) ?? ''
   const instances = new Map<string, Provider>()
   const instanceFor = (apiKey: string): Provider => cached(instances, apiKey, () => {
     const provider = input.create(apiKey, { baseUrl: input.ownBaseUrl === true ? null : collections.providerHooks.baseUrl(spaceId, input.providerId) })
@@ -1132,9 +1146,12 @@ async function registerKeyedProvider(wiring: ExtensionApiWiring, spaceId: string
   const current: { signature: string | null; unregister: () => void } = { signature: null, unregister: () => {} }
   const bind = async (): Promise<void> => {
     const keys = apiKeyEntriesOf(await collections.credentials.forProvider(spaceId, input.providerId)).map((entry) => entry.secret)
-    const signature = keys.length === 0 ? `env\n${envKey()}` : keys.join('\n')
+    const unknown = keys.length === 0 && await locked(collections, spaceId)
+    const signature = keys.length === 0 ? `env\n${unknown}\n${envKey()}` : keys.join('\n')
     if (signature === current.signature) return
-    const failover = new KeyFailoverProvider(instanceFor(keys[0] ?? envKey()), source, wiring.log)
+    const template = instanceFor(keys[0] ?? envKey())
+    const configuration = unknown || keys.length > 0 || envKey() !== '' || input.ownBaseUrl === true ? 'configured' : template.keyMissing() ? 'missing' : 'optional'
+    const failover = new KeyFailoverProvider(template, source, wiring.log, () => configuration)
     current.unregister()
     current.unregister = registerIn(wiring, spaceId, failover, presentationOf(wiring, input.providerId, input.name, input.ownBaseUrl !== true))
     current.signature = signature
@@ -1181,9 +1198,4 @@ function reapOnDispose(wiring: ExtensionApiWiring, processes: ProcessSupervision
 
 function spaceOfModels(collections: ExtensionCollections, where: ModelWhere): string {
   return 'spaceId' in where ? where.spaceId : collections.sessions.spaceOf(where.sessionId)
-}
-
-async function hasKey(collections: ExtensionCollections, spaceId: string, provider: Provider): Promise<boolean> {
-  if (provider instanceof KeyFailoverProvider) return (await collections.credentials.ranked(spaceId, provider.id)).length > 0
-  return !provider.keyMissing()
 }

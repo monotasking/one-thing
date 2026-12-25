@@ -2,7 +2,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { Provider } from '@onething/backend-next/provider'
 
 export interface ProviderOptions {
-  enabled(spaceId: string, providerId: string): boolean
+  enabled(spaceId: string, providerId: string): boolean | null
   baseUrl(spaceId: string, providerId: string): string | null
 }
 
@@ -12,7 +12,7 @@ export type ProviderWatcher = (spaceId: string, provider: Provider, reason: Prov
 
 export interface ProviderHooks {
   useOptions(options: ProviderOptions): () => void
-  enabled(spaceId: string, providerId: string): boolean
+  enabled(spaceId: string, providerId: string): boolean | null
   baseUrl(spaceId: string, providerId: string): string | null
   optionsChanged(spaceId: string | null): void
   onOptionsChange(listener: (spaceId: string | null) => void): () => void
@@ -59,7 +59,7 @@ export function createProviderHooks(log: Logger): ProviderHooks {
         optionsChanged(null)
       }
     },
-    enabled: (spaceId, providerId) => read(true, (options) => options.enabled(spaceId, providerId)),
+    enabled: (spaceId, providerId) => read<boolean | null>(true, (options) => options.enabled(spaceId, providerId)),
     baseUrl,
     optionsChanged,
     onOptionsChange,

@@ -162,4 +162,8 @@ describe('KimiProvider', () => {
   it('models.dev 里的服务商 id 随档位换:国内开放平台 moonshotai-cn、海外 moonshotai、编程套餐 kimi-code-plan-cn', () => {
     expect((['cn', 'global', 'coding'] as const).map((tier) => new KimiProvider('k', tier).modelsDevProvider)).toEqual(['moonshotai-cn', 'moonshotai', 'kimi-code-plan-cn'])
   })
+
+  it('编程套餐说自己的 0 元是套餐内,开放平台是按量', () => {
+    expect((['cn', 'global', 'coding'] as const).map((tier) => new KimiProvider('k', tier).billing)).toEqual(['metered', 'metered', 'plan'])
+  })
 })

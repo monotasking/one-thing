@@ -18,3 +18,4 @@ fileHandle.sync = skipPhysicalDiskFlush
 fileHandle.datasync = skipPhysicalDiskFlush
 process.env.ONETHING_NEXT_MODEL_LISTS = 'off'
 process.env.ONETHING_NEXT_MODELS_DEV = 'off'
+for (const name of Object.keys(process.env)) if (/_API_KEY$|^HF_TOKEN$|^LM_API_TOKEN$/.test(name)) delete process.env[name]

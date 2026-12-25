@@ -41,6 +41,23 @@ import { translateReviewExtension } from './translate-review/translate-review-ex
 import { wechatExtension } from './wechat/wechat-extension.js'
 import { workspaceExtension } from './workspace/workspace-extension.js'
 import { zhipuExtension } from './zhipu/zhipu-extension.js'
+import { volcengineExtension } from './volcengine/volcengine-extension.js'
+import { minimaxExtension } from './minimax/minimax-extension.js'
+import { siliconflowExtension } from './siliconflow/siliconflow-extension.js'
+import { stepfunExtension } from './stepfun/stepfun-extension.js'
+import { mimoExtension } from './mimo/mimo-extension.js'
+import { mistralExtension } from './mistral/mistral-extension.js'
+import { groqExtension } from './groq/groq-extension.js'
+import { togetherExtension } from './together/together-extension.js'
+import { fireworksExtension } from './fireworks/fireworks-extension.js'
+import { cerebrasExtension } from './cerebras/cerebras-extension.js'
+import { opencodeExtension } from './opencode/opencode-extension.js'
+import { ollamaExtension } from './ollama/ollama-extension.js'
+import { lmstudioExtension } from './lmstudio/lmstudio-extension.js'
+import { vercelExtension } from './vercel/vercel-extension.js'
+import { huggingfaceExtension } from './huggingface/huggingface-extension.js'
+import { nvidiaExtension } from './nvidia/nvidia-extension.js'
+import { tencentExtension } from './tencent/tencent-extension.js'
 
 export const TEST_EXTENSIONS: readonly ExtensionDefinition[] = [
   fakeProviderExtension,
@@ -62,6 +79,23 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   chatgptExtension,
   openrouterExtension,
   grokExtension,
+  volcengineExtension,
+  minimaxExtension,
+  siliconflowExtension,
+  stepfunExtension,
+  mimoExtension,
+  mistralExtension,
+  groqExtension,
+  togetherExtension,
+  fireworksExtension,
+  cerebrasExtension,
+  opencodeExtension,
+  ollamaExtension,
+  lmstudioExtension,
+  vercelExtension,
+  huggingfaceExtension,
+  nvidiaExtension,
+  tencentExtension,
   modelListExtension,
   workspaceExtension,
   terminalExtension,

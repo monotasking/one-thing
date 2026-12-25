@@ -54,6 +54,7 @@ import {
   copyBackendNextAssets,
   shellEsbuildOptions,
 } from '../apps/desktop-react/scripts/build-electron.mjs'
+import { withoutProviderKeys } from './lib/without-provider-keys.mjs'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const requireFromBackendNext = createRequire(join(repoRoot, 'packages/backend-next/package.json'))
@@ -96,7 +97,7 @@ const runtimeLabel = runtime => (runtime === 'electron' ? 'Electron + ELECTRON_R
  * 那条线程早读完了。
  */
 function gateEnv(store, extra = {}) {
-  const env = { ...process.env }
+  const env = withoutProviderKeys(process.env)
   for (const key of Object.keys(env)) if (/^(https?|no|all)_proxy$/i.test(key)) delete env[key]
   delete env.NODE_USE_SYSTEM_CA
   delete env.ONETHING_BACKEND_NEXT

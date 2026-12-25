@@ -8,6 +8,8 @@ import { providerOptionsContract, type ProviderOptionRow, type ProviderOptionsCo
 import { settingsContract, type SettingsContract } from '@onething/contract/settings'
 import { backendHas } from '../../platform/backend-capabilities'
 import { IDLE_AUTH_FLOW, type AuthFlowState } from '../../providers/auth'
+import { t } from '../../i18n'
+import { notify } from '../../services/notify'
 import { hasDesktopHost, openExternal } from '../../platform/open-external'
 import { createMutation, createQueryFamily, messageOf } from '../kernel'
 import type { Mutation, QueryFamily } from '../kernel'
@@ -21,6 +23,7 @@ import type {
   ServiceEndpointForm,
   ServiceModel,
   ServiceProvider,
+  ServiceShownModels,
   ServiceThinkingLevel,
   ServiceTier,
 } from '../provider-settings'
@@ -91,12 +94,19 @@ export function serviceProviderOf(card: ProviderCard, oauth: ReadonlySet<string>
     family: card.family || card.id,
     kind: oauth.has(card.id) ? 'subscription' : 'apiKey',
     balance: card.balance,
+    billing: card.billing,
     settings: card.settings,
     enabled: card.enabled,
+    configured: option?.configured ?? null,
     baseUrl: option?.baseUrl ?? null,
     custom: endpoint === undefined ? null : { baseUrl: endpoint.baseUrl, thinkingWire: endpoint.thinkingWire },
+    shown: shownModelsOf(option),
     modelList: list === undefined ? null : { source: list.source, fetchedAt: list.fetchedAt, refreshing: list.refreshing, problem: list.problem, httpStatus: list.httpStatus },
   }
+}
+
+export function shownModelsOf(row: ProviderOptionRow | undefined): ServiceShownModels | null {
+  return Array.isArray(row?.models) ? { models: row.models, defaultModel: row.defaultModel } : null
 }
 
 export function serviceModelOf(card: ModelCard): ServiceModel {
@@ -234,6 +244,13 @@ type ProviderWrite =
   | { readonly kind: 'endpoint-update'; readonly spaceId: string; readonly providerId: string; readonly name: string; readonly baseUrl: string; readonly thinkingWire?: EndpointThinkingWire }
   | { readonly kind: 'endpoint-remove'; readonly spaceId: string; readonly providerId: string }
 
+interface ShownWrite {
+  readonly kind: 'shown' | 'hidden' | 'default'
+  readonly spaceId: string
+  readonly providerId: string
+  readonly modelId: string
+}
+
 const ADDRESS_INVALID = 'invalid'
 
 function required<T>(client: Promise<T> | null, what: string): Promise<T> {
@@ -252,6 +269,19 @@ function withEnabled(catalog: ServiceCatalog | undefined, providerIds: readonly 
   return { ...catalog, providers: catalog.providers.map((one) => (ids.has(one.id) ? { ...one, enabled } : one)) }
 }
 
+function withShown(catalog: ServiceCatalog, write: ShownWrite): ServiceCatalog {
+  return {
+    ...catalog,
+    providers: catalog.providers.map((one) => {
+      if (one.id !== write.providerId || one.shown === null) return one
+      const others = one.shown.models.filter((id) => id !== write.modelId)
+      const models = write.kind === 'hidden' ? others : one.shown.models.includes(write.modelId) ? one.shown.models : [...others, write.modelId]
+      const kept = one.shown.defaultModel === write.modelId && write.kind === 'hidden' ? (others[0] ?? null) : one.shown.defaultModel
+      return { ...one, shown: { models, defaultModel: write.kind === 'default' ? write.modelId : kept } }
+    }),
+  }
+}
+
 const EMPTY_LIVE: ProviderSettingsLive = { flows: {}, balances: {}, poolErrors: {} }
 
 
@@ -265,6 +295,8 @@ export class NextProviderSettings implements ProviderSettingsBackend {
   readonly thinkingWrites: Mutation<ThinkingWrite, unknown>
   readonly tierWrites: Mutation<TierWrite, unknown>
   readonly providerWrites: Mutation<ProviderWrite, unknown>
+  readonly shownWrites: Mutation<ShownWrite, ProviderOptionRow>
+  readonly #shownInFlight = new Set<ShownWrite>()
   #offs: Array<() => void> | undefined
 
   constructor(deps: NextProviderSettingsDeps = DEFAULT_DEPS) {
@@ -279,7 +311,8 @@ export class NextProviderSettings implements ProviderSettingsBackend {
         options === null ? null : options.then((api) => api.queries.list({ spaceId })).then((answer) => answer.providers),
         lists === null ? null : lists.then((api) => api.queries.status({ spaceId })).then((answer) => answer.providers),
       ])
-      return serviceCatalogOf(list, new Set(oauth), { endpoints: custom, options: rows, lists: sources })
+      const read = serviceCatalogOf(list, new Set(oauth), { endpoints: custom, options: rows, lists: sources })
+      return [...this.#shownInFlight].filter((write) => write.spaceId === spaceId).reduce(withShown, read)
     })
     this.credentials = createQueryFamily<readonly ServiceCredential[]>('providers.next.credentials', async (ctx) =>
       serviceCredentialsOf(await (await deps.credentials()).queries.list({ spaceId: ctx.key })),
@@ -382,6 +415,43 @@ export class NextProviderSettings implements ProviderSettingsBackend {
         if (input.kind === 'endpoint-add' || input.kind === 'endpoint-remove') void this.credentials.get(input.spaceId).refetch()
       },
     })
+
+    this.shownWrites = createMutation<ShownWrite, ProviderOptionRow>('providers.next.shown', {
+      key: (input) => this.modelKey(input.providerId, input.modelId),
+      optimistic: (input) => {
+        this.catalog.get(input.spaceId).patch((prev) => prev && withShown(prev, input))
+      },
+      run: (input) => this.#writeShown(input),
+      settle: (row, input) => {
+        this.#followNewSessions(input, row.defaultModel)
+        void this.catalog.get(input.spaceId).refetch()
+      },
+      onError: (error, input) => {
+        void this.catalog.get(input.spaceId).refetch()
+        notify({ level: 'warn', source: 'providers.models', title: t('modelServices.shownFailed'), body: error.message, detail: error.message })
+      },
+    })
+  }
+
+  async #writeShown(input: ShownWrite): Promise<ProviderOptionRow> {
+    this.#shownInFlight.add(input)
+    try {
+      const { commands } = await required(this.#deps.options(), '服务商选项')
+      const target = { providerId: input.providerId, modelId: input.modelId, spaceId: input.spaceId }
+      return input.kind === 'default' ? await commands.setDefaultModel(target) : await commands.setModelShown({ ...target, shown: input.kind === 'shown' })
+    } finally {
+      this.#shownInFlight.delete(input)
+    }
+  }
+
+  #followNewSessions(input: ShownWrite, defaultModel: string | null): void {
+    if (defaultModel === null) return
+    const { bySpace, remember } = useNewSessionModels.getState()
+    const chosen = bySpace[input.spaceId]
+    const follows = input.kind === 'default'
+      ? chosen === undefined || chosen.providerId === input.providerId
+      : input.kind === 'hidden' && chosen?.providerId === input.providerId && chosen.modelId === input.modelId
+    if (follows) remember(input.spaceId, { providerId: input.providerId, modelId: defaultModel })
   }
 
   providerKey(kind: 'list' | 'address' | 'endpoint', providerId: string): string {
@@ -413,8 +483,13 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     const stream = this.#deps.stream()
     const credentialsOf = (payload: unknown): void => {
       const spaceId = spaceOf(payload)
-      if (spaceId) this.credentials.invalidate(spaceId)
-      else this.credentials.invalidate()
+      if (spaceId) {
+        this.credentials.invalidate(spaceId)
+        this.catalog.invalidate(spaceId)
+      } else {
+        this.credentials.invalidate()
+        this.catalog.invalidate()
+      }
     }
     this.#offs = [
       stream.onSignal('settings.changed', (payload) => {
@@ -587,8 +662,12 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     await this.providerWrites.run({ kind: 'endpoint-remove', spaceId, providerId })
   }
 
-  useForNewSessions(spaceId: string, providerId: string, modelId: string): void {
-    useNewSessionModels.getState().remember(spaceId, { providerId, modelId })
+  async setModelShown(spaceId: string, providerId: string, modelId: string, shown: boolean): Promise<void> {
+    await this.shownWrites.run({ kind: shown ? 'shown' : 'hidden', spaceId, providerId, modelId })
+  }
+
+  async setDefaultModel(spaceId: string, providerId: string, modelId: string): Promise<void> {
+    await this.shownWrites.run({ kind: 'default', spaceId, providerId, modelId })
   }
 
   dispose(): void {
@@ -601,6 +680,8 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     this.thinkingWrites.reset()
     this.tierWrites.reset()
     this.providerWrites.reset()
+    this.shownWrites.reset()
+    this.#shownInFlight.clear()
     this.live.setState(EMPTY_LIVE, true)
   }
 

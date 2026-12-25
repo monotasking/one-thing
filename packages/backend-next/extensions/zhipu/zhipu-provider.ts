@@ -1,5 +1,5 @@
 import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
-import { OpenAIChatProvider, isThinkingEffort, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule } from '@onething/backend-next/extension'
+import { OpenAIChatProvider, isThinkingEffort, type ModelInfo, type Provider, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule } from '@onething/backend-next/extension'
 
 export type ZhipuEndpoint = 'general' | 'coding'
 
@@ -50,10 +50,12 @@ export class ZhipuProvider extends OpenAIChatProvider {
   override readonly notForChat = ZHIPU_NOT_FOR_CHAT
   override readonly thinkingRules = ZHIPU_THINKING_RULES
   override readonly modelsDevProvider: string
+  override readonly billing: Provider['billing']
 
   constructor(apiKey: string, readonly tier: ZhipuEndpoint, fetchImpl?: typeof fetch, baseUrlOverride: string | null = null) {
     super({ baseUrl: ZHIPU_BASE_URLS[tier], baseUrlOverride, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
     this.modelsDevProvider = ZHIPU_MODELS_DEV[tier]
+    this.billing = tier === 'coding' ? 'plan' : 'metered'
   }
 
   catalog(): readonly ModelInfo[] {

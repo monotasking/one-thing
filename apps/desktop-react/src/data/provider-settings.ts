@@ -5,17 +5,27 @@ import type { AsyncSource, QueryFamily } from './kernel'
 import { NextProviderSettings } from './next/provider-settings-next'
 
 
+export type ProviderBilling = 'metered' | 'plan' | 'unpriced'
+
 export interface ServiceProvider {
   readonly id: string
   readonly name: string
   readonly family: string
   readonly kind: 'apiKey' | 'subscription'
   readonly balance: boolean
+  readonly billing: ProviderBilling
   readonly settings: string | null
   readonly enabled: boolean
+  readonly configured: boolean | null
   readonly baseUrl: { readonly value: string | null; readonly fallback: string } | null
   readonly custom: { readonly baseUrl: string; readonly thinkingWire: EndpointThinkingWire } | null
   readonly modelList: ServiceModelSource | null
+  readonly shown: ServiceShownModels | null
+}
+
+export interface ServiceShownModels {
+  readonly models: readonly string[]
+  readonly defaultModel: string | null
 }
 
 export interface ServiceModelSource {
@@ -144,7 +154,8 @@ export interface ProviderSettingsBackend {
   addEndpoint(spaceId: string, form: ServiceEndpointForm): Promise<string | null>
   updateEndpoint(spaceId: string, providerId: string, form: Pick<ServiceEndpointForm, 'name' | 'baseUrl'> & Partial<Pick<ServiceEndpointForm, 'thinkingWire'>>): Promise<boolean>
   removeEndpoint(spaceId: string, providerId: string): Promise<void>
-  useForNewSessions(spaceId: string, providerId: string, modelId: string): void
+  setModelShown(spaceId: string, providerId: string, modelId: string, shown: boolean): Promise<void>
+  setDefaultModel(spaceId: string, providerId: string, modelId: string): Promise<void>
   dispose(): void
 }
 
