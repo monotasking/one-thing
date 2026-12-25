@@ -1,5 +1,5 @@
 import type { ToolCatalogItem } from '@onething/contract/session'
-import type { PermissionDecision, SessionOrigin } from '@onething/contract/session-records'
+import type { PermissionDecision, SessionOrigin, ToolMedia } from '@onething/contract/session-records'
 import type { AskPolicy, ToolCallAfter, ToolCallBefore, ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { HandleAccess } from '@onething/backend-next/handle'
@@ -227,7 +227,8 @@ export class Toolkit {
     }
     life.settle()
     await life.output.discard().catch((err: unknown) => { this.options.log.warn('call output could not be discarded', { callId: call.id, err }) })
-    const { result, ok, decision } = settled.done
+    const { ok, decision } = settled.done
+    const result = withAttached(settled.done.result, life.media)
     if (decision !== 'allow') {
       await this.finish(context, recorder, call, result, ok, decision)
       return
@@ -297,6 +298,7 @@ export class Toolkit {
       text: (key, values) => toolResultText(tool, texts, key, values),
       fileOf: async (requested) => deliverableFile((await gate.open(requested, 'read')).realPath, requested),
       keepMedia: (bytes, mime) => context.keepBlob(bytes, mime),
+      attachMedia: (media) => { life.media.push(media) },
       exit: (ok, summary) => context.exit(ok, summary),
     }
   }
@@ -320,6 +322,11 @@ export class Toolkit {
   private phrase(key: string, values?: TextValues): string {
     return this.options.texts.section(TOOLKIT_RUNNER_TEXT_FILE, key, values)
   }
+}
+
+function withAttached(result: ToolResultData, media: readonly ToolMedia[]): ToolResultData {
+  if (media.length === 0 || !('text' in result)) return result
+  return { ...result, media: [...(result.media ?? []), ...media] }
 }
 
 function resultText(result: ToolResultData): string {

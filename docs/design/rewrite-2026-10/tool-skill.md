@@ -87,6 +87,8 @@ type ShellCommandAnswer = ShellCommandResult | {
 }
 ```
 
+**由后端答结果的命令可以交图**(12-25,Computer use 第一期):命令拿到的上下文带 `keepMedia` 与 `attachMedia`,先存图、再把图添到这次 `bash` 调用的结果上,模型拿到的是 `bash` 的文字加这几张附图;文字里该写一句「[图片 N]」指着它们。`mcp-call` 收到服务器的图片块就是这样交的。这是工具上下文的通用口(`ToolContext.attachMedia`),核心不认识命令或 MCP;就地跑的程序没有这条路。
+
 ## 4. 名字
 
 命令名会排在 `PATH` 最前面,所以**不许盖掉已有的命令**。不然一个叫 `git` 的 skill 就把 `git` 换掉了。

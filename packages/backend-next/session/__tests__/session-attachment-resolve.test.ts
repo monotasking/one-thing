@@ -304,7 +304,7 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
     const recipe = (await session.records()).find((record) => record.type === 'request/recipe')
     const budget = (recipe?.data as { budget: RequestBudget }).budget
     expect(budget.segments.filter((segment) => segment.group === 'attachments')).toEqual([
-      { group: 'attachments', name: 'shot.png', chars: PNG.toString('base64').length, tokens: 1_600 },
+      { group: 'attachments', name: 'shot.png', chars: PNG.toString('base64').length, tokens: 1 },
       { group: 'attachments', name: 'report.pdf', chars: PDF.toString('base64').length, tokens: Math.ceil((PDF.length / (100 * 1024)) * 3_000) },
     ])
     expect(budget.segments.find((segment) => segment.group === 'history' && segment.name === 'user')?.chars).toBe('看图'.length)
@@ -315,7 +315,11 @@ describe('附件:压缩在解析之后,看到真正文,字节段按名字渲染'
   it('第一轮带图的会话被压缩:摘要请求的转录里有 [附件 shot.png],没有路径、没有 base64', async () => {
     world = await buildWorld({ extensions: [historyCompactExtension] })
     await world.settings.patch('history-compact', { threshold: 0.5 })
-    const png = await writeFile(world, 'shot.png', PNG)
+    // 1120×1120 的图折满 1600 token(按尺寸估),第一轮滚出去时才压得起来;1×1 的图只折 1 token
+    const big = Buffer.from(PNG)
+    big.writeUInt32BE(1_120, 16)
+    big.writeUInt32BE(1_120, 20)
+    const png = await writeFile(world, 'shot.png', big)
     world.fake.script(Array.from({ length: 24 }, () => ({ parts: [{ kind: 'text' as const, text: 'ok' }] })))
     const session = await world.sessions.create(SEES_ATTACHMENTS)
     await session.send({ text: '先看这张图', attachments: [{ path: png }] })
@@ -330,7 +334,7 @@ describe('附件:压缩在解析之后,看到真正文,字节段按名字渲染'
     expect(transcript).toContain('[附件 shot.png]')
     expect(transcript).toContain('先看这张图')
     expect(transcript).not.toContain(png)
-    expect(transcript).not.toContain(PNG.toString('base64'))
+    expect(transcript).not.toContain(big.toString('base64'))
   })
 
   it('超过 64KB 的用户文本被压缩:摘要请求的转录里是正文,不是 text_blob 的 JSON', async () => {

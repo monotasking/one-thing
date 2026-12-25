@@ -368,7 +368,42 @@ describe('mcp 扩展:在 bash 里叫(mcp-call)', () => {
     expect(await ran(w, session, 'mcp-call gh create --title 答错')).toMatch(/没有权限\n\[exit 1\]$/)
     expect(await ran(w, session, 'mcp-call gh create --title 抛错')).toMatch(/服务器里炸了\n\[exit 1\]$/)
     const picture = await ready(new FakeMcpServer([tool('shot')], async () => ({ content: [{ type: 'text', text: '图来了' }, { type: 'image', data: 'aGk=', mimeType: 'image/png' }] })))
-    expect(await ran(picture.w, picture.session, 'mcp-call gh shot')).toBe('图来了\nimage 块\n[exit 0]')
+    expect(await ran(picture.w, picture.session, 'mcp-call gh shot')).toBe('图来了\nimage 块(不是 PNG、JPEG、GIF、WebP 图片,没交给模型)\n[exit 0]')
+  })
+
+  it('图片块(和带图片 blob 的 resource 块)挂到这次 bash 调用的结果上,输出里写「[图片 N]」;下一次请求的 tool_result 带着图;输出超过 32KB 被截断时图还在;看不了图的模型拿到一句说明', async () => {
+    const png = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.from([0, 0, 0, 56, 0, 0, 0, 28]), Buffer.alloc(9), Buffer.from('IEND')])
+    const long = 'x'.repeat(40_000)
+    const fake = new FakeMcpServer([tool('look')], async () => ({
+      content: [
+        { type: 'text', text: long },
+        { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
+        { type: 'resource', resource: { uri: 'shot://2', mimeType: 'image/png', blob: png.toString('base64') } },
+      ],
+    }))
+    const { w, mcp } = await open({ gh: fake })
+    await configure(w, [stdio('gh', { approval: 'auto' })])
+    await waitForCard(mcp, 'gh', (c) => c.status === 'connected')
+    const session = await w.sessions.create({ workdir: w.workdir, settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
+    await ownTurn(w, session, 'mcp-call gh look')
+    expect((await session.idle())?.outcome).toBe('completed')
+    const reply = session.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant')
+    const part = reply?.parts.find((p) => p.kind === 'tool')
+    const result = part?.kind === 'tool' ? part.result : undefined
+    expect(result !== undefined && 'text' in result ? result.media?.map((m) => [m.name, m.ref.mime]) : null).toEqual([['look 的图片 1', 'image/png'], ['look 的图片 2', 'image/png']])
+    const text = String(result !== undefined && 'text' in result ? result.text : '')
+    expect(text.length).toBeLessThan(long.length)
+    expect(text).toMatch(/\[图片 2\]\n\[exit 0\]$/)
+    const sent = w.fake.requests.at(-1)!.messages.flatMap((m) => m.content).find((p) => p.kind === 'tool_result')
+    expect(sent?.kind === 'tool_result' ? sent.media?.map((m) => [m.kind, m.mime, Buffer.from(m.data, 'base64').equals(png)]) : null).toEqual([['image', 'image/png', true], ['image', 'image/png', true]])
+
+    await session.configure({ set: { model: { providerId: 'fake', modelId: 'fake-1' } } })
+    w.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
+    await session.send({ text: '再说一句' })
+    await session.idle()
+    const again = w.fake.requests.at(-1)!.messages.flatMap((m) => m.content).find((p) => p.kind === 'tool_result')
+    expect(again?.kind === 'tool_result' ? again.media : 'none').toBeUndefined()
+    expect(again?.kind === 'tool_result' ? again.content : '').toContain('look 的图片 1')
   })
 
   it('一次调用只有一张卡,写着哪台、哪个操作、参数;用户不放行就退出码 1、不发给服务器', async () => {

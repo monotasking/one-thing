@@ -148,7 +148,7 @@ describe('终端扩展(U47 A-4)', () => {
       sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(root, 'outputs'), clock: systemClock, log: noopLogger }).ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')), stop: () => Promise.reject(new Error('这里不停名字')) }, clip: (text: string) => Promise.resolve(text),
       signal: new AbortController().signal, log: noopLogger, clock: systemClock, sys: bareSystem(workdir),
       output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: () => { throw new Error('bash 跑的时候不读文字文件') },
-      fileOf: () => Promise.reject(new Error('不交文件')), keepMedia: () => Promise.reject(new Error('这里不存图')), exit: () => Promise.reject(new Error('不收场')),
+      fileOf: () => Promise.reject(new Error('不交文件')), keepMedia: () => Promise.reject(new Error('这里不存图')), attachMedia: () => undefined, exit: () => Promise.reject(new Error('不收场')),
     }
     const result = await bashTool.run(bashTool.parse({ desc: '跑命令', command: 'echo "[$PAGER][$GIT_PAGER]"' }), ctx)
     expect('text' in result ? result.text : result).toBe('[cat][cat]\n[exit 0]')

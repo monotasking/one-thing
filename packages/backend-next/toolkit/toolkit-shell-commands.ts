@@ -27,7 +27,7 @@ export interface ShellCommandResult {
   readonly exitCode: number
 }
 
-export type ShellCommandContext = Pick<ToolContext, 'sessionId' | 'spaceId' | 'runId' | 'callId' | 'workdir' | 'signal' | 'log'> & { readonly sys: Pick<ToolContext['sys'], 'ask'> }
+export type ShellCommandContext = Pick<ToolContext, 'sessionId' | 'spaceId' | 'runId' | 'callId' | 'workdir' | 'signal' | 'log' | 'keepMedia' | 'attachMedia'> & { readonly sys: Pick<ToolContext['sys'], 'ask'> }
 
 export interface ShellProgramStart {
   readonly file: string

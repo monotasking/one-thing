@@ -1,4 +1,5 @@
 import { Client, type CallToolResult, type Tool as McpRemoteTool } from '@modelcontextprotocol/client'
+import { imageMimeOf } from '@onething/contract/image-size'
 import type { McpServerCard, McpServerStatus } from '@onething/contract/mcp'
 import type { ExtensionApi, ShellCommandContext } from '@onething/backend-next/extension'
 import type { McpManuals } from './mcp-manual.js'
@@ -14,7 +15,10 @@ const CLIENT_INFO = { name: 'onething', version: '0.0.0' }
 
 const REASON_MAX_CHARS = 300
 
-export type McpCaller = Pick<ShellCommandContext, 'sessionId' | 'signal' | 'sys'>
+/** 一张图的 base64 最多 5MB(Claude 接口的单图上限,read 工具同一个数),超了不交给模型、写一句说明。 */
+const MCP_IMAGE_BASE64_LIMIT = 5 * 1024 * 1024
+
+export type McpCaller = Pick<ShellCommandContext, 'sessionId' | 'signal' | 'sys' | 'keepMedia' | 'attachMedia'>
 
 export interface McpAction {
   readonly name: string
@@ -119,8 +123,10 @@ export class McpConnection {
     } finally {
       this.inFlight = null
     }
-    const text = contentText(result)
-    if (result.isError === true) throw new Error(`MCP 服务器 ${this.name} 的 ${action} 答了错误:${text}`)
+    if (result.isError === true) throw new Error(`MCP 服务器 ${this.name} 的 ${action} 答了错误:${contentText(result, () => null)}`)
+    const images: Buffer[] = []
+    const text = contentText(result, (image) => images.push(image))
+    for (const [i, bytes] of images.entries()) caller.attachMedia({ name: `${action} 的图片 ${i + 1}`, ref: await caller.keepMedia(bytes, imageMimeOf(bytes) ?? 'image/png') })
     return text
   }
 
@@ -179,8 +185,21 @@ export class McpConnection {
   }
 }
 
-function contentText(result: CallToolResult): string {
-  const parts = result.content.map((block) => (block.type === 'text' ? block.text : `${block.type} 块`))
+/**
+ * 结果的文字:text 块原样拼起来;图片块(或带图片 blob 的 resource 块)交给 keep,由调用方存成这次 bash 调用的附图,
+ * 文字里写「[图片 N]」;认不出是图片、或超过单图上限的写一句说明;别的块一句「<type> 块」。
+ */
+function contentText(result: CallToolResult, keep: (image: Buffer) => number | null): string {
+  const parts = result.content.map((block) => {
+    if (block.type === 'text') return block.text
+    const data = block.type === 'image' ? block.data : block.type === 'resource' && 'blob' in block.resource && block.resource.mimeType?.startsWith('image/') === true ? block.resource.blob : null
+    if (data === null) return `${block.type} 块`
+    if (data.length > MCP_IMAGE_BASE64_LIMIT) return `${block.type} 块(图片超过 5MB,没交给模型)`
+    const bytes = Buffer.from(data, 'base64')
+    if (imageMimeOf(bytes) === null) return `${block.type} 块(不是 PNG、JPEG、GIF、WebP 图片,没交给模型)`
+    const number = keep(bytes)
+    return number === null ? `${block.type} 块` : `[图片 ${number}]`
+  })
   return parts.length === 0 ? '(没有内容)' : parts.join('\n')
 }
 

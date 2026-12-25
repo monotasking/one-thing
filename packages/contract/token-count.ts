@@ -1,6 +1,10 @@
+import { base64Head, imageFactsOf } from './image-size.js'
 import type { ModelContentPart, ModelMedia, ModelMessage, ToolSpec } from './stages.js'
 
+/** 一张图最多折多少 token(Claude 把长边缩到 1568 以内、约 115 万像素以内,约 1600);读不出尺寸时按这个数。 */
 export const IMAGE_TOKENS_EACH = 1_600
+const IMAGE_TOKEN_SIDE = 28
+const IMAGE_HEAD_SCAN_BYTES = 64 * 1024
 const DOCUMENT_TOKENS_PER_UNIT = 3_000
 const DOCUMENT_UNIT_BYTES = 100 * 1024
 
@@ -40,7 +44,17 @@ export function mediaIn(part: ModelContentPart): readonly ModelMedia[] {
 }
 
 export function mediaTokensOf(media: ModelMedia): number {
-  return media.kind === 'image' ? IMAGE_TOKENS_EACH : documentTokensOf(media.data)
+  return media.kind === 'image' ? imageTokensOf(media.data) : documentTokensOf(media.data)
+}
+
+/**
+ * 一张图按尺寸折算:每 28×28 像素一个 token,封顶 IMAGE_TOKENS_EACH。小截图、图标不再一律按 1600 算;
+ * 尺寸只读文件头(JPEG 的尺寸在开头 64KB 之外时读不到,按封顶算)。
+ */
+export function imageTokensOf(data: string): number {
+  const facts = imageFactsOf(base64Head(data, IMAGE_HEAD_SCAN_BYTES))
+  if (facts === null || facts.width <= 0 || facts.height <= 0) return IMAGE_TOKENS_EACH
+  return Math.min(IMAGE_TOKENS_EACH, Math.ceil(facts.width / IMAGE_TOKEN_SIDE) * Math.ceil(facts.height / IMAGE_TOKEN_SIDE))
 }
 
 export function messageText(content: readonly ModelContentPart[]): string {
