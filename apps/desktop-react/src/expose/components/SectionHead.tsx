@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from '../../components/icons'
+import { ChevronDown, ChevronRight, type LucideIcon } from '../../components/icons'
 import { StatusDot } from '../../ui/StatusDot'
 import { MONTH_KEYS, type SectionLabel } from '../sections'
 import { useT } from '../../i18n'
@@ -54,6 +54,8 @@ export function SectionHead({
   actionsShown,
   onHoverStart,
   onHoverEnd,
+  icon: Icon,
+  count,
 }: {
   /** 分节 id(`pinned` / `today` / `month:2026-08` …)。DOM id 与 testid 都由它拼。 */
   id: string
@@ -85,6 +87,14 @@ export function SectionHead({
   actionsShown?: boolean
   onHoverStart?: (rect: DOMRect) => void
   onHoverEnd?: () => void
+  /**
+   * **目录组头的样子**(2026-12-25 卡片分层)。给了图标,这一行就是「一组」而不是「一节」:
+   * 图标坐在图标列上(中心落在红灯那条线上,与会话行同一列),字大一档、墨黑,后面跟条数。
+   * 不给就是节名(自动化 / 项目 / 今天……)。从前两者长得一样,用户第一眼分不清哪些会话属于哪个目录。
+   */
+  icon?: LucideIcon
+  /** 组里几条(提示那一级:等宽、中灰)。只在给了 `icon` 的组头上用。 */
+  count?: number
 }) {
   const t = useT()
   const text =
@@ -136,6 +146,7 @@ export function SectionHead({
       data-menu-open={menuOpen ? 'true' : undefined}
       data-caret={caret === 'after-label' ? 'after-label' : undefined}
       data-actions-shown={actionsShown ? '' : undefined}
+      data-tier={Icon ? 'group' : undefined}
       onClick={() => onToggle(id)}
       onPointerEnter={onHoverStart ? (e) => onHoverStart(e.currentTarget.getBoundingClientRect()) : undefined}
       onPointerLeave={onHoverEnd}
@@ -159,7 +170,13 @@ export function SectionHead({
        *
        * caret 不带名字:开合态由 `aria-expanded` 说,读屏念两遍是噪音。
        */}
+      {Icon && (
+        <span className={s.icon} aria-hidden="true">
+          <Icon className={s.iconGlyph} strokeWidth={1.75} />
+        </span>
+      )}
       <span className={s.label}>{text}</span>
+      {count !== undefined && <span className={s.count}>{count}</span>}
       {caret === 'after-label' && <Caret className={s.caret} strokeWidth={2} aria-hidden="true" data-section-caret="" />}
       {light && <StatusDot tone={light.tone} size="sm" label={light.label} className={s.light} />}
       {caret === 'end' && <Caret className={s.caret} strokeWidth={2} aria-hidden="true" />}

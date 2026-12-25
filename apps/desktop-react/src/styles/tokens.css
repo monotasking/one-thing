@@ -323,6 +323,23 @@
   --sidebar-nav-pad-bottom: 6px;
   --sidebar-ink-2-mix: 84%;
   --sidebar-ink-3-mix: 64%;
+  /* 会话侧栏的层级(2026-12-25 卡片分层,用户挑定;样稿「onething 桌面端改版样稿」画布「Sessions 侧栏」页的层级表)。
+     字分五级:节名(13/700/墨黑)→ 目录组头(14/600/墨黑,带文件夹图标与条数)→ 要你看的标题(14.5/600)
+     → 普通标题(14.5/400)→ 时间、条数这类提示(11.5,等宽数字,中灰)。面分三层:侧栏底 → 「需要你」卡片 → 选中行。 */
+  --sb-sec-fs: var(--fs-meta);
+  --sb-sec-fw: 700;
+  --sb-group-fs: var(--fs-label);
+  --sb-group-fw: 600;
+  --sb-row-fs: 14.5px;
+  --sb-row-attn-fw: 600;
+  --sb-sub-fs: var(--fs-meta);
+  --sb-meta-fs: var(--fs-hint);
+  --sb-card-bg: var(--surface-2);
+  --sb-card-line: var(--pop-line);
+  --sb-card-r: var(--r-3);
+  --sb-card-pad-y: var(--sp-1-5);
+  --sb-card-gap: var(--sp-2);
+  --sb-card-elev: 0 1px 2px light-dark(rgba(26, 26, 24, 0.05), rgba(0, 0, 0, 0.3)), 0 4px 12px -6px light-dark(rgba(26, 26, 24, 0.12), rgba(0, 0, 0, 0.45));
   --expose-dir-menu-w: 236px;
   --expose-dir-option-h: 42px;
   --expose-dir-list-max-h: min(40vh, calc(var(--expose-dir-option-h) * 7));

@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
-import { Clock, FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
+import { Clock, Folder, FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
 import { sessionRefOf } from '../../content/session-ref'
 import { sessionGroupIdsOfRowId, sessionPairRefOfRowId, sessionSplitIdsOfRowId } from '../../content/session-pairs'
 import { openNewAutomation, openSessionGroup } from '../../content/session-open'
@@ -85,6 +85,8 @@ import { SessionRow } from './SessionRow'
 import { createSidebarActions } from './session-sidebar-actions'
 import { useWarmHiddenList } from './session-sidebar-warm-list'
 import { formatRelativeTime } from './session-time'
+import { AttentionCard, type AttentionCardItem } from './AttentionCard'
+import { ATTENTION_MAX, attentionItems } from '../attention-model'
 import tree from './SessionTree.module.css'
 import s from './SessionSidebar.module.css'
 
@@ -95,6 +97,11 @@ const CHAT_SECTION_LABEL: Readonly<Record<ChatSectionId, MessageKey>> = {
   earlier: 'sessionSidebar.sectionEarlier',
 }
 
+/** 「需要你」卡片看哪几种会话:跟着模式走,与下面那张列表同一个范围。 */
+const ATTENTION_KINDS = {
+  chat: new Set<SidebarCard['kind']>(['chat']),
+  coding: new Set<SidebarCard['kind']>(['coding', 'project']),
+} as const
 const CHAT_MARK = { icon: MessageSquare, tone: 'faint' } as const
 const CODING_MARK = { icon: Terminal, tone: 'faint' } as const
 const AUTOMATION_MARK = { icon: Clock, tone: 'faint' } as const
@@ -209,6 +216,21 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     [canAutomate, cards, automations, spaceId, query],
   )
   const automationById = useMemo(() => new Map(automations.map((one) => [one.sessionId, one])), [automations])
+  const statusById = useSessionStatus((st) => st.byId)
+  const attention = useMemo(
+    () => attentionItems(listedCards.values(), statusById, { spaceId, kinds: ATTENTION_KINDS[mode], now }),
+    [listedCards, statusById, spaceId, mode, now],
+  )
+  const attentionShown = useMemo<readonly AttentionCardItem[]>(
+    () =>
+      attention.slice(0, ATTENTION_MAX).map((item) => ({
+        sessionId: item.sessionId,
+        kind: item.kind,
+        title: titleOf(item.card, t),
+        time: formatRelativeTime(rowTimeLabel(item.at, now, false), t),
+      })),
+    [attention, now, t],
+  )
   const listedDirs = dirs !== null && dirs.spaceId === spaceId ? dirs.items : null
   const dirOrder = useMemo(
     () => (listedDirs ? orderDirs(listedDirs, remembered, cards.values()) : []),
@@ -669,6 +691,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
             />
           </div>
           {error && cards.size > 0 && <ListErrorLine error={error} />}
+          <AttentionCard items={attentionShown} total={attention.length} currentId={currentSessionId} t={t} onEnter={enterRow} />
           <div className={s.lists}>
             <SidebarTree
               mode="chat"
@@ -1196,6 +1219,8 @@ const DirGroupView = memo(function DirGroupView({
         active={headActive}
         onToggle={onToggle}
         caret="after-label"
+        icon={Folder}
+        count={group.rows.length}
         actionsShown={empty}
         onHoverStart={hover.onHoverStart}
         onHoverEnd={hover.onHoverEnd}

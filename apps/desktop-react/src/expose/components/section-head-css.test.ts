@@ -29,7 +29,8 @@ describe('节头当普通 item 用', () => {
   it('悬停只提字色,不画整行底', () => {
     const css = read('SectionHead.module.css')
     const hover = block(css, '.head:hover')
-    expect(hover).toMatch(/color:\s*var\(--text-2\)/)
+    // 2026-12-25 层级表:节名静止时就是深灰(--text-2,第 1 级),悬停提到墨黑(--text-1)。仍然只动字色。
+    expect(hover).toMatch(/color:\s*var\(--text-1\)/)
     expect(hover).not.toMatch(/background(-color|-image)?:/)
   })
 

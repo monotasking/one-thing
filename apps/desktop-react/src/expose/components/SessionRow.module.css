@@ -155,7 +155,8 @@
 .title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: var(--fs-label);
+  /* 第 2 / 3 级标题(2026-12-25 层级表):字号比节头大一档,轻重只靠粗细与墨色分。 */
+  font-size: var(--sb-row-fs);
   color: var(--text-1);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -163,7 +164,7 @@
 }
 
 .row[aria-selected='true'] .title {
-  font-weight: 500;
+  font-weight: var(--sb-row-attn-fw);
 }
 
 /*
@@ -414,120 +415,12 @@
   flex: none;
 }
 
-/*
- * ── 「这一条此刻在干什么」那一格(2026-10-26)──────────────────────────────
- * **常驻 16px**:没有状态时也是一个空格。状态出现 / 消失 / 换一种,这一行的宽高与
- * 标题的截断点都不动 —— 这一单的基本要求是「状态变、几何不变」。
- *
- * 在跑 = 匀速光弧(前缘实、尾迹虚,1s 一圈);等你 = 一枚 16px 徽章。
- * 两种 ask 只靠图标与浓度区分(批准 = 盾,更实;回答 = 问号),不靠改变行高。
- */
-.presence {
-  flex: none;
-  width: var(--expose-glyph-w);
-  height: var(--expose-glyph-w);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /*
-   * **状态与 ⋯ 二选一**(2026-10-27 用户:「hover 的时候点点点要把状态覆盖掉,
-   * 它们应该是二选一,不是同时显示」)。
-   *
-   * 结构上这两格本来就叠着(⋯ 绝对定位、正好压在这一格上),但状态一直是
-   * `opacity: 1` —— 于是 hover 时圆环/徽章和三个点一起画在同一处,读起来是一坨。
-   * 现在 hover 把状态让掉。**只动 opacity**:这一格常驻 16px,几何一格不动。
-   */
-  transition: opacity var(--dur) var(--ease);
+/* 状态那一枚(在跑 / 等你 / 失败)2026-12-25 搬去行首,画法在 `PresenceMark.module.css`。
+ * 有状态的行:等你、失败的标题加粗一档(第 2 级「要你看的标题」),在跑的不加 —— 那件事不需要抢眼。 */
+.row[data-attention] .title {
+  font-weight: var(--sb-row-attn-fw);
 }
 
-.row:hover .presence,
-.row[data-active='true'] .presence,
-.row[data-menu-open='true'] .presence {
-  opacity: 0;
-}
-
-.presenceIcon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.comet {
-  display: block;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  border-radius: 50%;
-  /*
-   * 浓度(2026-10-27 用户:「有点太明显了,再淡一点」)。三档一起降:尾端从**实色**
-   * 改成 62%,中段 55% → 34%,起手 10% → 8%。
-   * 尾端不再用 `var(--accent)`,是为了让「这一圈有多重」只在这一处调得动 ——
-   * 主题色(#007ACC 那种饱和蓝)直接上屏,14px 的圈会像一颗贴纸。
-   */
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    color-mix(in srgb, var(--accent) 8%, transparent) 150deg,
-    color-mix(in srgb, var(--accent) 34%, transparent) 290deg,
-    color-mix(in srgb, var(--accent) 62%, transparent) 345deg,
-    transparent 360deg
-  );
-  /* 环宽 = 图标半径减一档描边:14 / 2 − 1 = 6 → 洞 5.4,边 6(B 站那两个数就是它算出来的)。 */
-  --comet-hole: calc(var(--icon-sm) / 2 - var(--sp-1));
-  -webkit-mask: radial-gradient(circle at 50% 50%, transparent var(--comet-hole), #000 calc(var(--comet-hole) + var(--bw-1) * 0.4));
-  mask: radial-gradient(circle at 50% 50%, transparent var(--comet-hole), #000 calc(var(--comet-hole) + var(--bw-1) * 0.4));
-  /*
-   * **转动用全仓那一套**(2026-10-27 用户:「让这个转动的动画一致」)。
-   * 关键帧与时长都读 `styles/motion.css` / `tokens.css` 的公共那两格
-   * (`--kf-spin` / `--dur-spin`),与 `ui/Spinner`、composer 那颗 spinner、
-   * 宠物那几处转圈是**同一段 keyframes、同一个速度**。
-   *
-   * 这里从前自己写了一段 `@keyframes cometSpin 1s` —— 正是 motion.css 文件头
-   * 记的病历里那种「同一段 keyframes 被两个文件各写一遍」,而且速度还和别处
-   * 不一样(1s 对 700ms),屏幕上就是两个转速不同的圈。
-   */
-  /* 相位由 `ui/spin-clock` 的全局时钟写,不自转(2026-10-27)。 */
-  transform: rotate(var(--spin-angle, 0deg));
-}
-
-/* 等你批准:盾徽章(底色更实);等你回答:问号徽章。 */
-.presence[data-kind='permission'] .presenceIcon {
-  color: var(--warn-deep);
-}
-
-/* 上一轮失败:叉。与盾同一档浓度 —— 都是「要你看一眼」,只是不等人。 */
-.presence[data-kind='failed'] .presenceIcon {
-  color: var(--warn-deep);
-}
-
-.presence[data-kind='permission']::before {
-  content: '';
-  position: absolute;
-  width: var(--expose-glyph-w);
-  height: var(--expose-glyph-w);
-  border-radius: 50%;
-}
-
-.presence[data-kind='permission'],
-.presence[data-kind='failed'] {
-  position: relative;
-}
-
-.presence[data-kind='permission']::before {
-  background: color-mix(in srgb, var(--warn) 30%, transparent);
-  box-shadow: inset 0 0 0 var(--bw-1) color-mix(in srgb, var(--warn) 45%, transparent);
-}
-
-.presence[data-kind='permission'] .presenceIcon,
-.presence[data-kind='failed'] .presenceIcon {
-  position: relative;
-  z-index: 1;
-}
-
-/* 动效档关掉时:光弧停成一段尾迹(形状还在,不会被读成「没在跑」)。 */
-@media (prefers-reduced-motion: reduce) {
-  .comet {
-    animation: none;
-  }
-}
 
 /*
  * ── 总览形(容器 ≥ 761,浮窗 / 舞台)——维持今天的密度 ─────────────────────
