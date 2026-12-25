@@ -200,7 +200,8 @@ const measureSettingsInHost = (page, width) => page.evaluate(({ panelWidth, pane
   return {
     layout: content.getAttribute('data-layout'),
     panel: box(panel),
-    nav: box(nav),
+    nav: box(nav.parentElement),
+    headInset: parseFloat(getComputedStyle(panel).getPropertyValue('--panel-head-inset')),
     content: box(content),
     back: box(back),
     navTokenWidth: parseFloat(getComputedStyle(panel).getPropertyValue('--settings-nav-w')),
@@ -212,6 +213,41 @@ const measureSettingsInHost = (page, width) => page.evaluate(({ panelWidth, pane
   }
 }, { panelWidth: width, panelHeight: MEASURE_PANEL_HEIGHT, probe: SCROLL_PROBE_PX })
 
+const windowTopFaces = (page) => page.evaluate(() => {
+  const dialog = document.querySelector('[data-testid="settings-panel"]').closest('[role="dialog"]')
+  const pane = dialog.querySelector('nav').parentElement
+  const heading = dialog.querySelector('nav button').getBoundingClientRect()
+  const more = dialog.querySelector('[data-testid="panel-more"]').getBoundingClientRect()
+  const faceAt = (x, y) => {
+    for (const el of document.elementsFromPoint(x, y)) {
+      const face = getComputedStyle(el).backgroundColor
+      if (face !== 'rgba(0, 0, 0, 0)' && !face.endsWith('/ 0)')) return face
+    }
+    return ''
+  }
+  const outer = dialog.getBoundingClientRect()
+  const navBox = pane.getBoundingClientRect()
+  const x = navBox.right - 12
+  const right = more.left - 20
+  return {
+    navGap: navBox.top - outer.top,
+    navTop: faceAt(x, outer.top + 12),
+    navBottom: faceAt(x, outer.bottom - 24),
+    mainTop: faceAt(right, outer.top + 12),
+    mainBottom: faceAt(navBox.right + 6, outer.bottom - 24),
+    clear: heading.top >= more.bottom,
+  }
+})
+
+const checkTwoFaces = async (page, name) => {
+  const seen = await windowTopFaces(page)
+  check(
+    seen.navGap <= 2 && seen.navTop === seen.navBottom && seen.mainTop === seen.mainBottom && seen.navTop !== seen.mainTop && seen.clear,
+    `${name}:导航的底色通到窗顶,整扇窗只有左右两块底色`,
+    JSON.stringify(seen),
+  )
+}
+
 const clearSettingsHostSize = (page) => page.evaluate(() => {
   const host = document.querySelector('[data-testid="settings-panel"]').parentElement
   host.style.removeProperty('width')
@@ -220,9 +256,9 @@ const clearSettingsHostSize = (page) => page.evaluate(() => {
 
 const describeSettingsPanel = ({ nav, back, content }) => `导航 ${nav.width}×${nav.height},返回 ${back.width}×${back.height},内容区 ${content.width}×${content.height}`
 
-const oneScreenNarrowLayout = ({ panel, nav, back, content }, width) => (
+const oneScreenNarrowLayout = ({ panel, nav, back, content, headInset }, width) => (
   nav.width === 0
-  && nearly(back.top, panel.top)
+  && nearly(back.top, panel.top + headInset)
   && back.height > 0
   && nearly(back.bottom, content.top)
   && nearly(content.left, panel.left)
@@ -234,15 +270,15 @@ const navOnlyNarrowLayout = ({ panel, nav, content }, width) => (
   content.width === 0 && nearly(nav.width, width) && nearly(nav.height, panel.height)
 )
 
-const sideBySideWideLayout = ({ panel, nav, back, content, navTokenWidth }, width) => (
+const sideBySideWideLayout = ({ panel, nav, back, content, layout, headInset, navTokenWidth }, width) => (
   back.height === 0
   && nearly(nav.width, navTokenWidth)
   && nearly(nav.top, panel.top)
   && nearly(nav.height, panel.height)
   && nearly(content.left, nav.right)
   && nearly(content.width, width - navTokenWidth)
-  && nearly(content.top, panel.top)
-  && nearly(content.height, panel.height)
+  && nearly(content.top, panel.top + (layout === 'fill' ? 0 : headInset))
+  && nearly(content.bottom, panel.bottom)
 )
 
 async function main() {
@@ -288,6 +324,20 @@ async function main() {
     const nav = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="settings-nav-"]')].map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
     check(['extensions', 'connectors', 'permissions'].every((id) => nav.includes(id)), `导航里有「扩展」「连接器」「权限」(列着:${nav.join(' / ')})`)
     check(nav.join(' ') === 'general appearance open keymap models connectors extensions permissions usage', '导航恰好九页、按页表的顺序;还走旧接口的五页不在')
+    await checkTwoFaces(page, '浮窗')
+    const moveSettingsTo = async (place, host) => {
+      await clickTestId(page, 'panel-more')
+      await waitFor(`「⋯」里有「${place}」`, () => page.evaluate((id) => Boolean(document.querySelector(`[data-testid="${id}"]`)), `place-${place}`), 5_000, 20)
+      await clickTestId(page, `place-${place}`)
+      await waitFor(`设置换到「${place}」、动画走完`, () => page.evaluate((selector) => {
+        const dialog = document.querySelector('[data-testid="settings-panel"]')?.closest(selector)
+        return Boolean(dialog) && dialog.closest('[role="dialog"]').getAnimations().every((one) => one.playState === 'finished')
+      }, host), 10_000, 20)
+    }
+    await moveSettingsTo('stage', 'section[role="dialog"][data-header-over]')
+    await checkTwoFaces(page, '弹窗')
+    await shot(page, '00-settings-stage')
+    await moveSettingsTo('float', '[data-float-body]')
     await openSettingsPage(page, 'extensions')
     const rows = await waitFor('扩展列表画出来', async () => {
       const ids = await extensionRowIds(page)

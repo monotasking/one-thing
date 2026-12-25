@@ -47,6 +47,17 @@
 
 
 
+.panel[data-header-over] {
+  --panel-head-inset: var(--panel-header-h);
+}
+
+.panel[data-header-over] > .header {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 1;
+}
+
 .body {
   flex: 1;
   min-height: 0;

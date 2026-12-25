@@ -64,6 +64,7 @@ export function StageOverlay() {
             className={leaving ? `${s.panel} ${s.leaving}` : s.panel}
             role="dialog"
             aria-label={name ?? live}
+            data-header-over={item?.headerOver || undefined}
           >
             <header
               className={s.header}

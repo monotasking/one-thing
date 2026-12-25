@@ -118,6 +118,8 @@ export const PaneLeaf = memo(function PaneLeaf({
   useLayoutEffect(() => () => holder.remove(), [holder])
 
   const leafKeys = useLeafCommands(leaf)
+  const floating = host !== undefined && !host.shelf
+  const headerOver = floating && soleRef !== null && findItem(itemIdOfRef(soleRef))?.headerOver === true
 
   return (
     <FocusScope scope="leaf" owner={leaf.id} rootRef={rootRef} commands={leafKeys} inert={occluded}>
@@ -126,6 +128,7 @@ export const PaneLeaf = memo(function PaneLeaf({
           {...scopeProps}
           className={s.leaf}
           data-pane-leaf={leaf.id}
+          data-header-over={headerOver || undefined}
           data-pane-focus={focusLeafId === leaf.id || undefined}
           inert={occluded || undefined}
           onPointerDownCapture={() => setFocusLeaf(leaf.id)}

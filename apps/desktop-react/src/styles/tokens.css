@@ -248,6 +248,7 @@
   --shelf-tab-bottom-h: 24px;
   --shelf-tab-max-w: 160px;
   --panel-header-h: 40px;
+  --panel-head-inset: 0px;
   --panel-header-lead: var(--sp-3);
   --entry-dot-inset: 2px;
   --entry-menu-w: 216px;

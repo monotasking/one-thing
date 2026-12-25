@@ -48,25 +48,27 @@ export function SettingsMock() {
       {({ scopeProps }) => (
         <div {...scopeProps} className={s.settings} data-testid="settings-panel">
           <div ref={frameRef} className={s.frame} data-view={view}>
-            <nav className={s.nav} aria-label={t('item.settings')}>
-              {groups.map((pages) => (
-                <div key={pages[0]!.group} className={s.navGroup}>
-                  {pages.map((one) => (
-                    <ButtonBase
-                      key={one.id}
-                      className={s.navItem}
-                      aria-current={one.id === spec.id ? 'page' : undefined}
-                      data-testid={`settings-nav-${one.id}`}
-                      onClick={() => setPage(one.id)}
-                    >
-                      <one.icon className={s.navIcon} strokeWidth={1.75} aria-hidden="true" />
-                      <span className={s.navText}>{t(one.titleKey)}</span>
-                      <ChevronRight className={s.navGo} strokeWidth={1.75} aria-hidden="true" />
-                    </ButtonBase>
-                  ))}
-                </div>
-              ))}
-            </nav>
+            <div className={s.navPane}>
+              <nav className={s.nav} aria-label={t('item.settings')}>
+                {groups.map((pages) => (
+                  <div key={pages[0]!.group} className={s.navGroup}>
+                    {pages.map((one) => (
+                      <ButtonBase
+                        key={one.id}
+                        className={s.navItem}
+                        aria-current={one.id === spec.id ? 'page' : undefined}
+                        data-testid={`settings-nav-${one.id}`}
+                        onClick={() => setPage(one.id)}
+                      >
+                        <one.icon className={s.navIcon} strokeWidth={1.75} aria-hidden="true" />
+                        <span className={s.navText}>{t(one.titleKey)}</span>
+                        <ChevronRight className={s.navGo} strokeWidth={1.75} aria-hidden="true" />
+                      </ButtonBase>
+                    ))}
+                  </div>
+                ))}
+              </nav>
+            </div>
             <div className={s.main}>
               <div className={s.back} data-settings-back="">
                 <Button variant="ghost" data-testid="settings-back" onClick={() => setView(view === 'detail' ? 'page' : 'nav')}>
