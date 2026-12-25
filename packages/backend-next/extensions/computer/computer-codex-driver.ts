@@ -4,15 +4,13 @@ import type { CallToolResult, ElicitRequest, ElicitResult, Tool as McpRemoteTool
 import { imageFactsOf } from '@onething/contract/image-size'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 import type { McpClientExports, McpOpenedClient, McpStdioServerSettings } from '../mcp/mcp-extension.js'
+import { ComputerMcpLink, mcpImageOf, mcpTextOf } from './computer-mcp-link.js'
 import type { ComputerAction, ComputerAppInfo, ComputerAppState, ComputerCallFacts, ComputerDriver, ComputerDriverAvailability, ComputerDriverProvider, ComputerLookOptions, ComputerTarget } from './computer-driver.js'
 
 export const CODEX_DRIVER_ID = 'codex'
 
 /** ChatGPT.app 自带的签名 codex:Codex 的服务只认祖先进程里有 OpenAI 签名的来访者,所以拿它当跳板。 */
 export const CODEX_SIGNED_LAUNCHER = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
-
-/** Codex 的服务把「客户端连着」当作「正占着这些 app」:空闲这么久就断开,下次调用再连。 */
-export const CODEX_IDLE_DISCONNECT_MS = 60_000
 
 export interface CodexProbe {
   readonly platform: NodeJS.Platform
@@ -82,43 +80,41 @@ export interface CodexDriverDeps {
  * Codex 的参数名没有公开文档:动作按 tools/list 给的参数表现找对应的字段,找不到就报错并列出它的参数。
  */
 export class CodexComputerDriver implements ComputerDriver {
-  private client: Promise<McpOpenedClient> | null = null
-  private inFlight: ComputerCallFacts | null = null
-  private calls: Promise<void> = Promise.resolve()
-  private cancelIdle: (() => void) | null = null
+  private readonly link: ComputerMcpLink
   private readonly names = new Map<string, string>()
 
-  constructor(private readonly deps: CodexDriverDeps) {}
+  constructor(private readonly deps: CodexDriverDeps) {
+    this.link = new ComputerMcpLink({ label: 'Codex 的电脑操控', open: deps.open, answer: (params, call) => this.answerFor(params, call), clock: deps.clock, log: deps.log, ...(deps.idleMs === undefined ? {} : { idleMs: deps.idleMs }) })
+  }
 
   async listApps(call: ComputerCallFacts): Promise<readonly ComputerAppInfo[]> {
-    const result = await this.call(call, 'list_apps', () => ({}))
-    const apps = parseApps(textOf(result))
+    const result = await this.link.call(call, 'list_apps', () => ({}))
+    const apps = parseApps(mcpTextOf(result))
     for (const app of apps) if (app.bundleId !== null) this.names.set(app.bundleId.toLowerCase(), app.name)
     return apps
   }
 
   async look(call: ComputerCallFacts, _options: ComputerLookOptions): Promise<ComputerAppState> {
-    return stateOf(await this.call(call, 'get_app_state', (tool) => ({ [field(tool, 'app', APP_FIELDS)]: call.app })))
+    return stateOf(await this.link.call(call, 'get_app_state', (tool) => ({ [field(tool, 'app', APP_FIELDS)]: call.app })))
   }
 
   async act(call: ComputerCallFacts, action: ComputerAction, _options: ComputerLookOptions): Promise<ComputerAppState | null> {
     const [toolName, build] = codexRequest(action)
-    const result = await this.call(call, toolName, (tool) => ({ [field(tool, 'app', APP_FIELDS)]: call.app, ...build(tool) }))
+    const result = await this.link.call(call, toolName, (tool) => ({ [field(tool, 'app', APP_FIELDS)]: call.app, ...build(tool) }))
     const state = stateOf(result)
     return state.screenshot === undefined && !/^\s*\[?\d+\]?\s/m.test(state.text ?? '') ? null : state
   }
 
-  async close(): Promise<void> {
-    this.cancelIdle?.()
-    this.cancelIdle = null
-    const client = this.client
-    this.client = null
-    await client?.then((opened) => opened.close(), () => undefined)
+  close(): Promise<void> {
+    return this.link.close()
   }
 
   /** elicitation 的处理函数;导出给测试。 */
-  async answer(params: ElicitRequest['params']): Promise<ElicitResult> {
-    const call = this.inFlight
+  answer(params: ElicitRequest['params']): Promise<ElicitResult> {
+    return this.answerFor(params, this.link.inFlight())
+  }
+
+  private async answerFor(params: ElicitRequest['params'], call: ComputerCallFacts | null): Promise<ElicitResult> {
     if (params.mode === 'url' || Object.keys(params.requestedSchema.properties).length > 0) {
       this.deps.log.info('codex elicitation declined', { reason: params.mode === 'url' ? 'url-mode' : 'form-fields' })
       return { action: 'decline' }
@@ -133,43 +129,6 @@ export class CodexComputerDriver implements ComputerDriver {
     }
     this.deps.log.info('codex elicitation accepted', { sessionId: call.sessionId, app: call.app })
     return { action: 'accept', content: {} }
-  }
-
-  private call(call: ComputerCallFacts, toolName: string, args: (tool: McpRemoteTool) => Record<string, unknown>): Promise<CallToolResult> {
-    const result = this.calls.then(() => this.callNow(call, toolName, args))
-    this.calls = result.then(() => undefined, () => undefined)
-    return result
-  }
-
-  private async callNow(call: ComputerCallFacts, toolName: string, args: (tool: McpRemoteTool) => Record<string, unknown>): Promise<CallToolResult> {
-    call.signal.throwIfAborted()
-    this.cancelIdle?.()
-    const client = await this.connected()
-    const tool = client.tools.find(({ name }) => name === toolName)
-    if (tool === undefined) throw new Error(`Codex 的电脑操控没有 ${toolName} 这只工具(它有:${client.tools.map(({ name }) => name).join('、')})`)
-    this.inFlight = call
-    try {
-      const result = await client.call(toolName, args(tool), call.signal)
-      if (result.isError === true) throw new Error(`Codex 的 ${toolName} 答了错误:${textOf(result).slice(0, 300)}`)
-      return result
-    } finally {
-      this.inFlight = null
-      this.cancelIdle = this.deps.clock.setTimeout(() => { void this.close() }, this.deps.idleMs ?? CODEX_IDLE_DISCONNECT_MS)
-    }
-  }
-
-  private connected(): Promise<McpOpenedClient> {
-    if (this.client !== null) return this.client
-    const opening = this.deps.open({ onElicit: (params) => this.answer(params) }).then((client) => {
-      client.onClose((reason) => {
-        this.deps.log.warn('codex computer use disconnected', { reason })
-        if (this.client === opening) this.client = null
-      })
-      return client
-    })
-    this.client = opening
-    opening.catch(() => { if (this.client === opening) this.client = null })
-    return opening
   }
 }
 
@@ -246,15 +205,10 @@ export function mentionsApp(message: string, app: string, knownName: string | nu
   return [app, knownName].some((name) => name !== null && name.trim() !== '' && lower.includes(name.trim().toLowerCase()))
 }
 
-function textOf(result: CallToolResult): string {
-  return result.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-}
-
 function stateOf(result: CallToolResult): ComputerAppState {
-  const image = result.content.find((block) => block.type === 'image')
-  const bytes = image?.type === 'image' ? Buffer.from(image.data, 'base64') : null
+  const bytes = mcpImageOf(result)
   const facts = bytes === null ? null : imageFactsOf(bytes)
-  const text = textOf(result)
+  const text = mcpTextOf(result)
   return {
     elements: [],
     text,

@@ -1485,6 +1485,14 @@ export const zh = {
   'permission.effect.ui_change': '改界面',
   'permission.effect.browser_navigate': '让内置浏览器去一个地址',
   'permission.effect.mcp_consent': 'MCP 服务器请求许可',
+  'permission.effect.computer_view': '查看电脑上的 app',
+  'permission.effect.computer_act': '操作电脑上的 app',
+  'permission.effect.computer_consequential': '电脑上的敏感操作',
+  'computer.holding': '正在操控 {app}',
+  'computer.holdingAny': '正在操控电脑',
+  'computer.stop': '停止:{what}',
+  'computer.stopHint': '停下正在操控电脑的那个会话',
+  'computer.stopping': '正在停止…',
   /* ── 搜索 · 语义召回(content/settings/SearchSettings.tsx;设计
    * docs/design/search-index-2026-09.md §15)────────────────────────────────
    * 判据在 `data/search-settings-source.ts` 的 `semanticPhaseOf` / `semanticModelPhaseOf`,

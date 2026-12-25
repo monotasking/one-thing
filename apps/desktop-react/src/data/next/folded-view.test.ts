@@ -11,7 +11,7 @@ import { defaultToolPresenter } from '../../content/tools/presenter'
 import { toolResultReference } from '../../content/tools/result'
 import { formatBytes } from '../../format/quantity'
 import { t } from '../../i18n'
-import { COMPACT_SEAM_ID_PREFIX, foldedView, latestBranchOf, projectFoldedMessage, RESULT_PREVIEW_CHARS, type LivePart, type ToolTail } from './folded-view'
+import { COMPACT_SEAM_ID_PREFIX, foldedView, latestBranchOf, projectFoldedMessage, RESULT_PREVIEW_CHARS, shownRefOf, type LivePart, type ToolTail } from './folded-view'
 
 
 const FIXTURES = path.resolve(__dirname, '../../../../../packages/contract/__fixtures__/ledger-v1')
@@ -294,6 +294,12 @@ describe('folded-view:工具卡(笔 6a)', () => {
       kind: 'diff', file: 'src/a.ts', source: ' a\n-b\n+B\n+B2\n c', stat: { add: 2, del: 1 },
       hunks: [{ lines: [{ kind: 'ctx', text: 'a' }, { kind: 'del', text: 'b' }, { kind: 'add', text: 'B' }, { kind: 'add', text: 'B2' }, { kind: 'ctx', text: 'c' }] }],
     }])
+  })
+
+  it('结果里挂了几张图时卡上画最后一张(电脑操控一次 bash 里走了几步,最后一张是最新的界面),只给卡看的也画', () => {
+    const first = { hash: 'a'.repeat(64), bytes: 10, mime: 'image/png' }
+    const last = { hash: 'b'.repeat(64), bytes: 10, mime: 'image/png' }
+    expect(shownRefOf({ text: '已点', media: [{ name: '电脑操控截图', ref: first, cardOnly: true }, { name: '电脑操控截图', ref: last, cardOnly: true }] })).toEqual(last)
   })
 
   it('别的工具(如 MCP)的结果带图又带字:取到图后抽屉先画图、再画那段字,不再把整份结果当 JSON 摊开', () => {

@@ -57,3 +57,7 @@ error: {{problem}}
 # timeout
 
 定时任务里没人答卡,2 分钟后按拒绝处理;这一步没有做:computer {{step}}
+
+# self-ask-waiting
+
+error: 现在有授权卡在等用户答,先不对 {{app}} 动手(免得点到授权卡);等用户答完再来。

@@ -214,8 +214,8 @@ function saidPart(part: FoldedPart): HistoryPart {
 
 function toolResultsOf(part: FoldedPart): HistoryPart[] {
   if (part.kind !== 'tool' || part.status !== 'done' || !part.result) return []
-  const media = 'text' in part.result ? part.result.media : undefined
-  return [{ ...toolResultPart(part.id, 'text' in part.result ? part.result.text : part.result, part.ok === false), ...(media === undefined ? {} : { media }) }]
+  const media = 'text' in part.result ? part.result.media?.filter((one) => one.cardOnly !== true) : undefined
+  return [{ ...toolResultPart(part.id, 'text' in part.result ? part.result.text : part.result, part.ok === false), ...(media === undefined || media.length === 0 ? {} : { media }) }]
 }
 
 function reasoningPart(value: Inline | Ref, annotations: Readonly<Record<string, unknown>>): HistoryPart {
