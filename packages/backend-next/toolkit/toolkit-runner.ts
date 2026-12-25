@@ -10,6 +10,7 @@ import type { SignalBus } from '@onething/backend-next/signal'
 import { CALLS_PER_SESSION_LIMIT, CALL_HANDLE_KIND, callRef, type DetachedCalls } from '@onething/backend-next/process'
 import { inlineText, type Ref } from '@onething/contract/shapes'
 import { CallLife } from './toolkit-call-life.js'
+import type { ShellCommands } from './toolkit-shell-commands.js'
 import { runInToolCall } from './toolkit-call-scope.js'
 import { clipToFile } from './toolkit-clip.js'
 import { deliverableFile } from './toolkit-deliver.js'
@@ -21,7 +22,6 @@ import { ToolArgsError, type Tool, type ToolContext } from './toolkit-tool.js'
 import type { ToolTouches } from './toolkit-touches.js'
 import type { ShellPlace } from './tools/toolkit-tool-bash-terminal.js'
 import { toolResultText, toolSpec, toolWords } from './toolkit-tool-words.js'
-import { LoadTool } from './tools/toolkit-tool-load.js'
 
 export const TOOLKIT_RUNNER_TEXT_FILE = 'toolkit/toolkit-runner.md'
 
@@ -46,7 +46,6 @@ export interface ToolRunContext {
   readonly signal: AbortSignal
   readonly stageContext: StageContext
   yolo(): boolean
-  loadTools(names: readonly string[]): Promise<void>
   keepBlob(bytes: Uint8Array, mime: string): Promise<Ref>
   exit(ok: boolean, summary: string): Promise<void>
   readonly handles: HandleAccess
@@ -94,13 +93,13 @@ export interface ToolkitOptions {
   readonly signals: SignalBus
   readonly outputs: ToolOutputs
   readonly processGroups: ShellPlace['processGroups']
+  readonly commands: ShellCommands
   readonly calls: DetachedCalls
 }
 
 export class Toolkit {
   private readonly tools = new Map<string, RegisteredTool>()
   private readonly sets = new Map<string, { readonly set: ToolSet; readonly origin: string }>()
-  private readonly loader: LoadTool
   private readonly pickOnly: ReadonlySet<string>
 
   constructor(private readonly options: ToolkitOptions) {
@@ -108,14 +107,11 @@ export class Toolkit {
     this.registerSet({ id: 'local', members: options.coreTools.map((tool) => tool.id) }, 'core')
     for (const tool of options.threadTools) this.register(tool, 'core', options.texts)
     this.pickOnly = new Set(options.threadTools.map((tool) => tool.id))
-    this.loader = new LoadTool(this)
-    this.register(this.loader, 'core', options.texts)
   }
 
   register(tool: Tool, origin: string, texts: ExtensionTexts | null): () => void {
     if (this.tools.has(tool.id)) throw new Error(`工具 id 重复:${tool.id}`)
     if (this.sets.has(tool.id)) throw new Error(`工具 id 与已登记的工具集合重名:${tool.id}(工具与集合共用一个名字空间)`)
-    if (tool.tier === 'on-demand' && toolWords(tool, texts).usage !== undefined) throw new Error(`按需工具不许带用法段:${tool.id}(tier: on-demand 的工具用法写进 description;用法段进系统提示,加载一次就变一次)`)
     this.tools.set(tool.id, { tool, origin, texts })
     return () => { if (this.tools.get(tool.id)?.tool === tool) this.tools.delete(tool.id) }
   }
@@ -132,47 +128,13 @@ export class Toolkit {
     return resolveSelection(selection, new Set(this.tools.keys()), new Map([...this.sets].map(([id, { set }]) => [id, set])))
   }
 
-  residentIds(): readonly string[] {
-    return this.sorted().filter(({ tool }) => tool.tier === 'resident' && !this.pickOnly.has(tool.id)).map(({ tool }) => tool.id)
+  defaultIds(): readonly string[] {
+    return this.sorted().filter(({ tool }) => !this.pickOnly.has(tool.id)).map(({ tool }) => tool.id)
   }
 
-  tierOf(name: string): Tool['tier'] | null {
-    const tool = this.tools.get(name)?.tool
-    if (tool !== undefined) return tool.tier
-    if (!this.sets.has(name)) return null
-    return this.onDemandOnly(this.resolve([name]).tools).length > 0 ? 'on-demand' : 'resident'
-  }
-
-  withLoaded(picked: readonly string[], loaded: readonly string[]): ToolSelection {
-    const resolved = this.resolve(loaded)
-    const loading = picked.includes(this.loader.id) && this.anyOnDemand()
-    const tools = loading ? [...picked, ...this.onDemandOnly(resolved.tools)] : picked.filter((id) => id !== this.loader.id)
-    return { tools: [...new Set(tools)].sort(), unknown: resolved.unknown }
-  }
-
-  private anyOnDemand(): boolean {
-    return [...this.tools.values()].some(({ tool }) => tool.tier === 'on-demand')
-  }
-
-  private onDemandOnly(ids: readonly string[]): readonly string[] {
-    return ids.filter((id) => this.tools.get(id)?.tool.tier === 'on-demand')
-  }
-
-  catalog(surface: readonly string[], loaded: readonly string[]): { loadable: boolean; items: readonly ToolCatalogItem[] } {
+  catalog(surface: readonly string[]): readonly ToolCatalogItem[] {
     const on = new Set(surface)
-    const named = new Set(loaded)
-    const loadedIds = new Set(this.resolve(loaded).tools)
-    const item = (name: string, kind: ToolCatalogItem['kind'], description: string, origin: string, members: readonly string[]): ToolCatalogItem => {
-      const ids = kind === 'set' ? members : [name]
-      const onDemand = this.onDemandOnly(ids)
-      return {
-        name, kind, tier: onDemand.length > 0 ? 'on-demand' : 'resident', description, origin, members: [...members],
-        onSurface: ids.length > 0 && ids.every((id) => on.has(id)), loaded: named.has(name) || (onDemand.length > 0 && onDemand.every((id) => loadedIds.has(id))),
-      }
-    }
-    const tools = this.sorted().map(({ tool, origin, texts }) => item(tool.id, 'tool', toolWords(tool, texts).description, origin, []))
-    const sets = [...this.sets.values()].map(({ set, origin }) => item(set.id, 'set', '', origin, this.resolve([set.id]).tools)).filter((entry) => entry.tier === 'on-demand')
-    return { loadable: on.has(this.loader.id), items: [...tools, ...sets].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) }
+    return this.sorted().map(({ tool, origin, texts }) => ({ name: tool.id, description: toolWords(tool, texts).description, origin, onSurface: on.has(tool.id) }))
   }
 
   surface(ids?: readonly string[]): readonly ToolSpec[] {
@@ -309,11 +271,13 @@ export class Toolkit {
 
   private gateOf(item: PreparedCall, context: ToolRunContext, table: PermissionTable, recorder: ToolkitRecorder, life: CallLife): ToolGate {
     const { sessionId, runId, workdir, fileWrites, askPolicy } = context
-    const { permissions: desk, processGroups, clock, log } = this.options
-    return new ToolGate({
+    const { permissions: desk, processGroups, clock, log, commands } = this.options
+    const gate: ToolGate = new ToolGate({
       sessionId, runId, callId: item.call.id, toolId: item.tool.id, touches: item.touches, workdir, fileWrites, askPolicy, table, desk, recorder, life, processGroups, clock, log,
       yolo: () => context.yolo(),
+      commands: { names: () => commands.names(), lend: () => commands.lend(this.toolContext(item, context, gate, life)) },
     })
+    return gate
   }
 
   private toolContext(item: PreparedCall, context: ToolRunContext, gate: ToolGate, life: CallLife): ToolContext {
@@ -331,7 +295,6 @@ export class Toolkit {
       },
       clip: async (text) => (await this.clip(context, call, text)).text,
       text: (key, values) => toolResultText(tool, texts, key, values),
-      loadTools: (names) => context.loadTools(names),
       fileOf: async (requested) => deliverableFile((await gate.open(requested, 'read')).realPath, requested),
       keepMedia: (bytes, mime) => context.keepBlob(bytes, mime),
       exit: (ok, summary) => context.exit(ok, summary),

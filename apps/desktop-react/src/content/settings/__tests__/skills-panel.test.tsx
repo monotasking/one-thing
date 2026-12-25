@@ -12,15 +12,15 @@ vi.mock('../../../data/skill-switches-source', () => ({ skillSwitchesBackend: ()
 const notified = vi.hoisted(() => vi.fn())
 vi.mock('../../../services/notify', () => ({ notify: notified }))
 
-const card = (name: string, scope: 'user' | 'project' = 'user') => ({
+const card = (name: string, scope: 'onething' | 'user' | 'project' = 'user') => ({
   name, description: `${name} 的说明`, location: `/${scope}/${name}/SKILL.md`, scope, shadowed: false, license: null, compatibility: null, metadata: {}, allowedTools: null,
 })
 
-async function mount(names: readonly string[], disabled: string[] = []) {
+async function mount(names: readonly string[], disabled: string[] = [], own: readonly string[] = []) {
   const off = new Set(disabled)
   const calls: Array<{ names: string[]; enabled: boolean }> = []
   const control = { fail: false }
-  const listing = () => ({ skills: [...names.map((name) => ({ ...card(name), disabled: off.has(name) })), { ...card('in-project', 'project'), disabled: false }], problems: [] })
+  const listing = () => ({ skills: [...own.map((name) => ({ ...card(name, 'onething'), disabled: off.has(name) })), ...names.map((name) => ({ ...card(name), shadowed: own.includes(name), disabled: off.has(name) })), { ...card('in-project', 'project'), disabled: false }], problems: [] })
   const skills = {
     queries: { list: async () => listing() },
     commands: {
@@ -83,6 +83,14 @@ describe('SkillsPanel', () => {
     off.add('browser-use')
     act(() => feed.signal('settings.changed', { id: 'skills', keys: ['disabled'], spaceId: null }))
     await waitFor(() => expect(onNames()).toEqual([]))
+  })
+
+  it('onething 自己目录的和用户目录的分两组;同名的只留 onething 那只', async () => {
+    await mount(['browser-use', 'weather'], [], ['weather'])
+    expect(screen.getAllByTestId('skills-group').map((group) => [group.getAttribute('aria-label'), [...group.querySelectorAll('[data-skill-name]')].map((row) => row.getAttribute('data-skill-name'))])).toEqual([
+      [t('skills.groupOwn'), ['weather']],
+      [t('skills.groupUser'), ['browser-use']],
+    ])
   })
 
   it('一只都没有时说没有', async () => {

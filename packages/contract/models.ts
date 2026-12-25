@@ -4,11 +4,14 @@ import { THINKING_LEVELS } from './stages.js'
 
 export const thinkingLevelSchema = z.enum(THINKING_LEVELS)
 
+export const PROVIDER_BILLINGS = ['metered', 'plan', 'unpriced'] as const
+
 export const providerCardSchema = z.object({
   id: z.string(),
   name: z.string(),
   family: z.string(),
   balance: z.boolean(),
+  billing: z.enum(PROVIDER_BILLINGS).describe('单价写 0 是什么意思:metered 按量付费,0 就是免费;plan 包在订阅或套餐里;unpriced 单价是用户自己填的,没填也是 0,不能当免费'),
   settings: z.string().nullable(),
   capabilities: z.object({ tools: z.boolean(), reasoning: z.boolean(), imageOutput: z.boolean() }),
   enabled: z.boolean(),

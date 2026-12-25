@@ -38,7 +38,7 @@ async function codingSession(): Promise<Session> {
 }
 
 async function detach(session: Session, command: string, callId = 'b1', text = '后台跑'): Promise<string> {
-  world.fake.script([{ toolCalls: [{ id: callId, name: 'bash', args: { command, wait: 0 } }] }, { parts: [{ kind: 'text', text: '起好了' }] }])
+  world.fake.script([{ toolCalls: [{ id: callId, name: 'bash', args: { desc: '跑命令', command, wait: 0 } }] }, { parts: [{ kind: 'text', text: '起好了' }] }])
   await session.send({ text })
   expect((await session.idle())?.outcome).toBe('completed')
   return lastResult(session)
@@ -85,7 +85,7 @@ describe('调用转到后台、结束时叫醒会话(task-model §2.5、§4.1、
     world = await buildWorld()
     const session = await codingSession()
     world.fake.script([
-      { toolCalls: [{ id: 'a', name: 'bash', args: { command: 'sleep 0.3', wait: 0 } }, { id: 'b', name: 'bash', args: { command: 'sleep 0.3', wait: 0 } }] },
+      { toolCalls: [{ id: 'a', name: 'bash', args: { desc: '跑命令', command: 'sleep 0.3', wait: 0 } }, { id: 'b', name: 'bash', args: { desc: '跑命令', command: 'sleep 0.3', wait: 0 } }] },
       { parts: [{ kind: 'text', text: '起好了' }] },
     ])
     await session.send({ text: '跑两条' })
@@ -115,7 +115,7 @@ describe('调用转到后台、结束时叫醒会话(task-model §2.5、§4.1、
   it('按停止:转到后台的照跑;它结束时照样叫醒、开一轮', async () => {
     world = await buildWorld()
     const session = await codingSession()
-    world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'sleep 0.4', wait: 0 } }] }, { parts: [{ kind: 'text', text: '想……' }], hangUntilAbort: true }])
+    world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { desc: '跑命令', command: 'sleep 0.4', wait: 0 } }] }, { parts: [{ kind: 'text', text: '想……' }], hangUntilAbort: true }])
     await session.send({ text: '跑' })
     await waitFor(() => world.calls.find(session.id, 1) !== null)
     await waitFor(() => world.fake.requests.length === 2)

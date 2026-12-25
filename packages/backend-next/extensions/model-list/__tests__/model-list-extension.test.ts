@@ -158,7 +158,7 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
     const w = world = await buildWorld({ http: true, extensions: [providerOptionsExtension, deepseekExtension, modelListExtension] })
     const client = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token }))
     const models = client.of(modelsContract)
-    const card = async (id: string) => (await models.queries.list({ providerId: 'deepseek' })).models.find((model) => model.id === id)
+    const card = async (id: string) => (await models.queries.list({ providerId: 'deepseek', includeDisabled: true })).models.find((model) => model.id === id)
     await until('没钥匙时资料表里的 deepseek-v4-pro 也用上 models.dev 的上下文', async () => ((await card('deepseek-v4-pro'))?.contextWindow === 160_000 ? true : undefined))
     expect(await card('deepseek-v4-pro')).toMatchObject({ contextWindow: 160_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 0.5, output: 2 }, thinking: { levels: ['off', 'low', 'high', 'max'], default: 'high' } })
     expect(vendor.seen.filter((one) => one.url === '/models-dev/api.json')).toHaveLength(1)

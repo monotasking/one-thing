@@ -107,7 +107,7 @@ describe('工具前审查扩展', () => {
     await session.idle()
     const { branchId } = await session.branch({ fromMessageId: fork })
     world.fake.script([
-      { toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'ls' } }] },
+      { toolCalls: [{ id: 'b1', name: 'bash', args: { desc: '跑命令', command: 'ls' } }] },
       { parts: [{ kind: 'text', text: 'DANGER: 测试里不跑' }] },
       { parts: [{ kind: 'text', text: '没跑' }] },
     ])

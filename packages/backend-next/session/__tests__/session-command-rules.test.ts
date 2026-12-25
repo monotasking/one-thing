@@ -15,7 +15,7 @@ async function waitFor(condition: () => boolean): Promise<void> {
   expect(condition()).toBe(true)
 }
 
-const runBash = (session: Session, command: string): Promise<unknown> => session.send({ text: `!tool bash ${JSON.stringify({ command })}` })
+const runBash = (session: Session, command: string): Promise<unknown> => session.send({ text: `!tool bash ${JSON.stringify({ desc: '跑命令', command })}` })
 
 const permissionTypes = async (session: Session): Promise<string[]> => (await session.records()).map((record) => record.type).filter((type) => type.startsWith('permission/'))
 

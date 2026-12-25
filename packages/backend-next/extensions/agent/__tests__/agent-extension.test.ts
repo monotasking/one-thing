@@ -60,7 +60,7 @@ describe('agent 定义扩展', () => {
     await fs.rm(root, { recursive: true, force: true })
   })
 
-  it('两只内置缺省:coding 会话 system 以编码规矩开头、请求的工具是 local 集合 bash / edit / read / stop / write(登记表里没有按需工具,挑了的 tools_load 也不进面);chat 会话 system 就是聊天规矩、请求不带工具、没有 <tool-usage>', async () => {
+  it('两只内置缺省:coding 会话 system 以编码规矩开头、请求的工具是 local 集合 bash / edit / read / stop / write;chat 会话 system 就是聊天规矩、请求不带工具、没有 <tool-usage>', async () => {
     const coding = await backend.sessions.create({ workdir: root })
     expect(coding.task().settings.tools).toEqual(CODING_TOOLS)
     expect(coding.task().memory.system.map((s) => [s.id, s.text, s.order])).toEqual([['agent', CODING_INSTRUCTIONS, -100]])
@@ -85,10 +85,10 @@ describe('agent 定义扩展', () => {
       active: { chat: null, coding: null, project: null, thread: null, channel: null },
       agents: [
         { name: 'chat', builtin: true, file: null, kinds: ['chat'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['web_search', 'web_fetch', 'deep_search', 'automation_propose'], unknown: ['automation_propose', 'deep_search', 'web_fetch', 'web_search'], instructions: CHAT_INSTRUCTIONS, problems: [] },
-        { name: 'coding', builtin: true, file: null, kinds: ['coding'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'project', 'tools_load', 'web_search', 'web_fetch', 'deep_search', 'automation_propose'], unknown: ['automation_propose', 'deep_search', 'project', 'web_fetch', 'web_search'], instructions: CODING_INSTRUCTIONS, problems: [] },
-        { name: 'project', builtin: true, file: null, kinds: ['project'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['project', 'read', 'write', 'stop', 'tools_load', 'web_search', 'web_fetch', 'deep_search', 'automation_propose'], unknown: ['automation_propose', 'deep_search', 'project', 'web_fetch', 'web_search'], instructions: PROJECT_INSTRUCTIONS, problems: [] },
-        { name: 'thread', builtin: true, file: null, kinds: ['thread'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: THREAD_INSTRUCTIONS, problems: [] },
-        { name: 'channel', builtin: true, file: null, kinds: ['channel'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['project', 'read', 'write', 'stop', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'project', 'web_fetch', 'web_search'], instructions: CHANNEL_INSTRUCTIONS, problems: [] },
+        { name: 'coding', builtin: true, file: null, kinds: ['coding'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'project', 'web_search', 'web_fetch', 'deep_search', 'automation_propose'], unknown: ['automation_propose', 'deep_search', 'project', 'web_fetch', 'web_search'], instructions: CODING_INSTRUCTIONS, problems: [] },
+        { name: 'project', builtin: true, file: null, kinds: ['project'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['project', 'read', 'write', 'stop', 'web_search', 'web_fetch', 'deep_search', 'automation_propose'], unknown: ['automation_propose', 'deep_search', 'project', 'web_fetch', 'web_search'], instructions: PROJECT_INSTRUCTIONS, problems: [] },
+        { name: 'thread', builtin: true, file: null, kinds: ['thread'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: THREAD_INSTRUCTIONS, problems: [] },
+        { name: 'channel', builtin: true, file: null, kinds: ['channel'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['project', 'read', 'write', 'stop', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'project', 'web_fetch', 'web_search'], instructions: CHANNEL_INSTRUCTIONS, problems: [] },
         { name: 'coder', builtin: false, file: path.join(agentsDir(), 'coder.md'), kinds: ALL_KINDS, providerId: 'fake', modelId: 'fake-counted', thinking: null, skills: null, tools: ['read', 'write'], unknown: [], instructions: '你是写代码的助手,只改要改的那几行。', problems: [] },
       ],
     })
@@ -362,8 +362,8 @@ describe('agent 定义扩展', () => {
     const broken: AgentDefinition = { ...mine, name: 'broken', problems: ['kind 不认识:x'] }
     const files = new Map([['mine', mine], ['broken', broken]])
     const pick = (kind: AgentKind, name: string | null) => selectAgent({ kind, own: null, active: { chat: null, coding: null, project: null, thread: null, channel: null, [kind]: name }, files, builtins: BUILTIN_AGENTS })
-    const codingPick = ['local', 'project', 'tools_load', 'web_search', 'web_fetch', 'deep_search', 'automation_propose']
-    const threadPick = ['local', 'tools_load', 'web_search', 'web_fetch', 'deep_search']
+    const codingPick = ['local', 'project', 'web_search', 'web_fetch', 'deep_search', 'automation_propose']
+    const threadPick = ['local', 'web_search', 'web_fetch', 'deep_search']
     expect(pick('coding', 'mine')).toEqual({ definition: mine, tools: codingPick, from: 'space', refusedOwn: null, fallback: null })
     expect(pick('coding', null)).toEqual({ definition: BUILTIN_AGENTS.coding, tools: codingPick, from: 'builtin', refusedOwn: null, fallback: null })
     expect(pick('chat', 'mine')).toEqual({ definition: BUILTIN_AGENTS.chat, tools: ['web_search', 'web_fetch', 'deep_search', 'automation_propose'], from: 'builtin', refusedOwn: null, fallback: { name: 'mine', reason: 'kind-mismatch' } })
@@ -371,9 +371,9 @@ describe('agent 定义扩展', () => {
     expect(pick('coding', 'gone')).toEqual({ definition: BUILTIN_AGENTS.coding, tools: codingPick, from: 'builtin', refusedOwn: null, fallback: { name: 'gone', reason: 'missing' } })
     expect(pick('thread', null)).toEqual({ definition: BUILTIN_AGENTS.thread, tools: threadPick, from: 'builtin', refusedOwn: null, fallback: null })
     expect(pick('thread', 'mine')).toEqual({ definition: BUILTIN_AGENTS.thread, tools: threadPick, from: 'builtin', refusedOwn: null, fallback: { name: 'mine', reason: 'kind-mismatch' } })
-    expect(pick('project', null)).toEqual({ definition: BUILTIN_AGENTS.project, tools: ['project', 'read', 'write', 'stop', 'tools_load', 'web_search', 'web_fetch', 'deep_search', 'automation_propose'], from: 'builtin', refusedOwn: null, fallback: null })
-    expect(pick('channel', null)).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['project', 'read', 'write', 'stop', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], from: 'builtin', refusedOwn: null, fallback: null })
-    expect(pick('channel', 'mine')).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['project', 'read', 'write', 'stop', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], from: 'builtin', refusedOwn: null, fallback: { name: 'mine', reason: 'kind-mismatch' } })
+    expect(pick('project', null)).toEqual({ definition: BUILTIN_AGENTS.project, tools: ['project', 'read', 'write', 'stop', 'web_search', 'web_fetch', 'deep_search', 'automation_propose'], from: 'builtin', refusedOwn: null, fallback: null })
+    expect(pick('channel', null)).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['project', 'read', 'write', 'stop', 'web_search', 'web_fetch', 'deep_search'], from: 'builtin', refusedOwn: null, fallback: null })
+    expect(pick('channel', 'mine')).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['project', 'read', 'write', 'stop', 'web_search', 'web_fetch', 'deep_search'], from: 'builtin', refusedOwn: null, fallback: { name: 'mine', reason: 'kind-mismatch' } })
   })
 
   it('parseAgentFile:没有 frontmatter 时名字取文件名、全文是指令、五种都能用;字段缺省为空;tools 与 kind 逗号分开,kind 里不认识的词进 problems', () => {

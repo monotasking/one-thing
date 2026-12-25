@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
+import path from 'node:path'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Pty } from '@onething/backend-next/process'
 import { killProcessGroup } from '../toolkit-process-group.js'
@@ -14,6 +15,8 @@ export interface ShellPlace {
   readonly clock: Clock
   readonly signal: AbortSignal
   readonly processGroups: { track(pgid: number): () => void }
+  readonly env: Readonly<Record<string, string>>
+  readonly binDir: string | null
   output(text: string): void
 }
 
@@ -25,9 +28,9 @@ export interface TerminalOutcome {
 
 export type BashChild = Pick<Pty, 'pid' | 'exited' | 'onData'>
 
-export async function spawnBash({ cwd, clock }: Pick<ShellPlace, 'cwd' | 'clock'>, command: string): Promise<BashChild> {
+export async function spawnBash({ cwd, clock, env, binDir }: Pick<ShellPlace, 'cwd' | 'clock' | 'env' | 'binDir'>, command: string): Promise<BashChild> {
   if (!(await fs.stat(cwd).then((stat) => stat.isDirectory(), () => false))) throw new Error(`工作目录不在了:${cwd}`)
-  const child = spawn('bash', ['-c', command], { cwd, env: bashEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+  const child = spawn('bash', ['-c', command], { cwd, env: bashEnv(env, binDir), stdio: ['ignore', 'pipe', 'pipe'], detached: true })
   await new Promise<void>((resolve, reject) => { child.once('spawn', resolve).once('error', reject) })
   const pid = child.pid as number
   const listeners = new Set<(text: string) => void>()
@@ -57,8 +60,9 @@ export async function spawnBash({ cwd, clock }: Pick<ShellPlace, 'cwd' | 'clock'
   }
 }
 
-function bashEnv(): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...process.env, ...BASH_TERMINAL_ENV }
+function bashEnv(added: Readonly<Record<string, string>>, binDir: string | null): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env, ...BASH_TERMINAL_ENV, ...added }
+  if (binDir !== null) env.PATH = [binDir, process.env.PATH ?? ''].join(path.delimiter)
   delete env.ELECTRON_RUN_AS_NODE
   return env
 }

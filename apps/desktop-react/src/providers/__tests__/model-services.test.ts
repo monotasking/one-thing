@@ -9,6 +9,9 @@ import {
   modelListNoteOf,
   serviceAccountNoteOf,
   serviceAuthStatusOf,
+  enabledFirst,
+  familyConfiguredOf,
+  familyListedOf,
   serviceConnectedCountOf,
   serviceFamiliesOf,
   servicePoolOf,
@@ -20,12 +23,43 @@ import { failureFact } from '../projection'
 /** 「模型服务」新后端那一块面的判据(S4-c):家由服务商自己说、钥匙池的「正在用」、订阅的登录态、名册副行。 */
 
 const provider = (id: string, extra: Partial<ServiceProvider> = {}): ServiceProvider => ({
-  id, name: id, family: id, kind: 'apiKey', balance: false, settings: null, enabled: true, baseUrl: null, custom: null, modelList: { source: 'catalog', fetchedAt: null, refreshing: false, problem: null, httpStatus: null }, ...extra,
+  id, name: id, family: id, kind: 'apiKey', balance: false, billing: 'metered', settings: null, enabled: true, configured: true, listed: null, baseUrl: null, custom: null, shown: null, modelList: { source: 'catalog', fetchedAt: null, refreshing: false, problem: null, httpStatus: null }, ...extra,
 })
 
 const t = ((key: string, vars?: Record<string, unknown>) => `${key}${vars ? JSON.stringify(vars) : ''}`) as Parameters<typeof balanceTextOf>[0]
 
 describe('家', () => {
+  it('列不列:添加过就列,关着、没钥匙都一样;移除了就不列,有钥匙也一样;没动过的看开没开、有没有钥匙、换没换过地址;自定义端点总列', () => {
+    const key: ServiceCredential = { kind: 'apiKey', id: 'k', providerId: 'a', label: null, last4: '0001', disabled: true }
+    const listed = (extra: Partial<ServiceProvider>, credentials: ServiceCredential[] = []) =>
+      familyListedOf(serviceFamiliesOf([provider('a', { enabled: false, configured: false, ...extra })])[0]!, credentials)
+    expect(listed({ listed: true })).toBe(true)
+    expect(listed({ listed: false, configured: true }, [key])).toBe(false)
+    expect(listed({})).toBe(false)
+    expect(listed({ configured: true })).toBe(false)
+    expect(listed({ enabled: true })).toBe(true)
+    expect(listed({}, [key])).toBe(true)
+    expect(listed({ baseUrl: { value: null, fallback: 'https://a.test' } })).toBe(false)
+    expect(listed({ baseUrl: { value: 'https://relay.test', fallback: 'https://a.test' } })).toBe(true)
+    expect(listed({ custom: { baseUrl: 'https://own.test', thinkingWire: 'none' } })).toBe(true)
+    expect(listed({ configured: null })).toBe(true)
+  })
+
+  it('有没有钥匙:后端说配过,或池子里有(停用着的也算);一家里有一种接法有就算', () => {
+    const pair = (configured: boolean) => serviceFamiliesOf([provider('a', { configured: false }), provider('a-plan', { family: 'a', kind: 'subscription', configured })])[0]!
+    expect(familyConfiguredOf(pair(false), [])).toBe(false)
+    expect(familyConfiguredOf(pair(true), [])).toBe(true)
+    expect(familyConfiguredOf(pair(false), [{ kind: 'apiKey', id: 'k', providerId: 'a', label: null, last4: '0001', disabled: true }])).toBe(true)
+  })
+
+  it('开启的排前面,各自保持原来的先后;位置按打开时的开关算,中途开关不挪', () => {
+    const familiesOf = (off: readonly string[]) => serviceFamiliesOf(['a', 'b', 'c', 'd'].map((id) => provider(id, { enabled: !off.includes(id) })))
+    const ids = (off: readonly string[], atOpen: readonly string[]) => enabledFirst(familiesOf(off), new Map(['a', 'b', 'c', 'd'].map((id) => [id, !atOpen.includes(id)]))).map((one) => one.id)
+    expect(ids(['a', 'c'], ['a', 'c'])).toEqual(['b', 'd', 'a', 'c'])
+    expect(ids(['b', 'c'], ['a', 'c'])).toEqual(['b', 'd', 'a', 'c'])
+    expect(enabledFirst(familiesOf(['a']), new Map()).map((one) => one.id)).toEqual(['b', 'c', 'd', 'a'])
+  })
+
   it('同一个 family 的几种接法是一家:家按第一次出现排,id 就是家名的那一位排第一,家名取它的名字', () => {
     const providers = [provider('plan', { name: '订阅', family: 'acme', kind: 'subscription' }), provider('solo', { name: '单家' }), provider('acme', { name: 'Acme' })]
     expect(familyOrderOf(providers).map((members) => members.map((one) => one.id))).toEqual([['acme', 'plan'], ['solo']])

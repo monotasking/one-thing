@@ -1,25 +1,24 @@
 #!/usr/bin/env node
 /**
- * `gate:next-session-extras` —— 会话旁的三件事(10-26)接新后端的离屏真机门:AI 在后台起的命令、`@` 点名加载按需工具、
+ * `gate:next-session-extras` —— 会话旁的三件事(10-26)接新后端的离屏真机门:AI 在后台起的命令、`@` 点名一台连接器、
  * 「这一轮给 AI 带了什么」(上下文明细)。三块各自的三张状态表在它们自己的文件头:输入框顶上后台命令那一条
- * `src/composer/strips/background.tsx`、`@` 抽屉的工具那一组 `src/references/kinds/tool.ts`、聊天右边那条抽屉
+ * `src/composer/strips/background.tsx`、`@` 抽屉的连接器那一组 `src/references/kinds/tool.ts`、聊天右边那条抽屉
  * `src/content/session-context/SessionContextDrawer.tsx`;数据层是 `src/data/{background-commands,tool-catalog,session-context}.ts`
- * 与它们在 `src/data/next/` 里的新实现(契约 `background`、`session.tools` / `loadTools` / `memorySources` / `budget`、
+ * 与它们在 `src/data/next/` 里的新实现(契约 `task`、`session.tools` / `memorySources` / `budget`、
  * `extensions.list`、`agent.forSession`)。
  *
  * 开关 `ONETHING_BACKEND_NEXT=1` 开着,桌面自己拉起新后端(假服务商)。预建:工作目录里放一份 AGENTS.md(项目说明那一段)、
- * 门自己写的一台 stdio MCP 服务器(一只工具 `gate_echo`,按需工具 `mcp__echo__gate_echo`、集合 `mcp:echo`)配进设置、
+ * 门自己写的一台 stdio MCP 服务器(id `echo`,一只工具 `gate_echo`)配进设置、
  * 关掉工具前审查(审查员是假服务商,读不出结论就否决);两条编程会话 —— A 切成「直接动手」(bash 不出卡),B 一句都没发过。然后:
- *  ① **后台命令**:在 A 里发 `!tool bash {"command":"echo …; sleep 120","background":true}` → 输入框顶上出现
+ *  ① **后台命令**:在 A 里发 `!tool bash {"command":"echo …; sleep 120","wait":0}` → 输入框顶上出现
  *    「1 个后台命令在跑」那一条(报从点发送到它上屏的毫秒);点开:#1、命令、「已运行 …」;点「#1 的输出」→ 查看器开的就是
  *    后端答的那个输出文件、里面有 echo 的那一行;停止 → 那一行就地变成已退出、后端也说 exited;「清掉已退出的」→ 那一条
  *    整条不见、后端那张表空了;
- *  ② **@ 加载工具**:在 A 的输入框里打 `@echo` → 抽屉里有「工具」一组,列着 `mcp:echo`(1 只工具)与那只工具;点集合那一行
- *    → 输入框里落一枚工具记号、账本记 `tools/loaded`(by user,names mcp:echo);再打 `@echo` → 那两行写「已加载」;
- *    发一句 → 这一次请求的工具面(`session.budget` 的工具段)多了 `mcp__echo__gate_echo`,加载之前那一次没有;
+ *  ② **@ 点名连接器**:在 A 的输入框里打 `@echo` → 抽屉里有「连接器」一组,列着 `echo`(1 只工具);点那一行 → 输入框里落一枚
+ *    记号;发一句 → 气泡里留着那枚记号,请求的工具面与点名之前一样;
  *  ③ **上下文明细**:点读数环 → 钉住的卡上点「明细」→ 聊天右边那条抽屉开着;五节都在:谁在回答(模型 / 思考 / 对话规则 /
  *    权限)、每次都带的说明(对话规则、工具用法、项目说明,各写来自谁)、每轮附上的现况(工作目录、日期)、能用的工具(内置一组
- *    有 bash,MCP 那一组有 `mcp__echo__gate_echo`)、对话历史(你的消息、AI 的回复);点开「项目说明」看得到 AGENTS.md 的原文;
+ *    有 bash)、对话历史(你的消息、AI 的回复);点开「项目说明」看得到 AGENTS.md 的原文;
  *    抽屉开着时扫一遍 axe;收起钮收得掉;B 一句都没发过 → 写「第一次发送后才知道各占多少」;
  *  全程页面零报错。
  *
@@ -74,8 +73,8 @@ const STAGE_KEY = 'onething.stage'
 const AGENTS_MD = '# 门的项目说明\n先读再改,改完跑测试。\n'
 const BG_MARK = 'gate-bg-ready'
 const BG_COMMAND = `echo ${BG_MARK}; sleep 120`
-const MCP_SET = 'mcp:echo'
-const MCP_TOOL = 'mcp__echo__gate_echo'
+const MCP_SERVER = 'echo'
+const MCP_TOOL = 'gate_echo'
 
 const results = []
 function check(ok, label, detail = '') {
@@ -186,6 +185,11 @@ const readPickDrawer = (page) => page.evaluate(() => {
   }
 })
 
+/** 这条会话开着的调用(进程表里它的孩子)。 */
+async function callRows(record, sessionId) {
+  return (await nextCall(record, 'task', 'list', { parentId: sessionId })).items.filter((row) => row.output !== null)
+}
+
 /** 上一次请求的工具面(`session.budget` 的工具段)。 */
 async function budgetTools(record, sessionId) {
   const budget = await nextCall(record, 'session', 'budget', { sessionId })
@@ -250,6 +254,7 @@ async function main() {
     const seeder = await run.startStandaloneBackend({ entry: artifacts.backendNextEntry, nextStore, env })
     await nextCall(seeder.record, 'settings', 'patch', { id: 'mcp', patch: { servers: [{ id: 'echo', name: 'echo', transport: 'stdio', command: process.execPath, args: [mcpScript] }] } })
     await nextCall(seeder.record, 'settings', 'patch', { id: 'tool-review', patch: { enabled: false } })
+    await nextCall(seeder.record, 'settings', 'patch', { id: 'history-compact', patch: { enabled: false } })
     const sessionA = (await nextCall(seeder.record, 'session', 'create', { title: '会话旁 · 编程', workdir })).id
     const sessionB = (await nextCall(seeder.record, 'session', 'create', { title: '会话旁 · 一句没发', workdir })).id
     await nextCall(seeder.record, 'session', 'configure', { sessionId: sessionA, set: { yolo: true } })
@@ -264,27 +269,30 @@ async function main() {
       return value && (value.rpcOk || value.error) ? value : undefined
     }, 40_000)
     await connected()
-    await page.evaluate(([key, patch]) => {
-      const raw = window.localStorage.getItem(key)
-      const prev = raw ? JSON.parse(raw) : { state: {} }
-      window.localStorage.setItem(key, JSON.stringify({ ...prev, state: { ...prev.state, ...patch } }))
-    }, [STAGE_KEY, { dockDisplay: 'autohide', dockEdge: 'left', locale: 'zh' }])
-    await page.reload()
-    await page.waitForLoadState('domcontentloaded')
-    await connected()
+    await waitFor('界面语言钉成中文', async () => {
+      await page.evaluate(([key, patch]) => {
+        const raw = window.localStorage.getItem(key)
+        const prev = raw ? JSON.parse(raw) : { state: {} }
+        window.localStorage.setItem(key, JSON.stringify({ ...prev, state: { ...prev.state, ...patch } }))
+      }, [STAGE_KEY, { dockDisplay: 'autohide', dockEdge: 'left', locale: 'zh' }])
+      await page.reload()
+      await page.waitForLoadState('domcontentloaded')
+      await connected()
+      return (await page.evaluate(() => document.documentElement.lang)).startsWith('zh') || undefined
+    }, 60_000)
     await app.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows().find((one) => !one.isDestroyed())
       win.setSize(1440, 900)
     })
     const record = await waitFor('桌面拉起的那台新后端写出发现文件', () => readNextDiscovery(nextStore))
-    await waitFor('MCP 服务器连上,工具目录里有那个集合', async () => {
-      const catalog = await nextCall(record, 'session', 'tools', { sessionId: sessionA })
-      return catalog.items.some((item) => item.name === MCP_SET) ? catalog : undefined
+    await waitFor('MCP 服务器连上', async () => {
+      const { servers } = await nextCall(record, 'mcp', 'servers', {})
+      return servers.some((server) => server.id === MCP_SERVER && server.status === 'connected') || undefined
     }, 30_000, 100)
 
     process.stdout.write('\n[4/6] ① 后台命令:AI 起一条 → 输入框顶上那一条 → 看输出 → 停止 → 清掉已退出的\n')
     await enterSession(page, sessionA)
-    await typeIntoComposer(page, `!tool bash ${JSON.stringify({ command: BG_COMMAND, background: true })}`)
+    await typeIntoComposer(page, `!tool bash ${JSON.stringify({ desc: '跑命令', command: BG_COMMAND, wait: 0 })}`)
     const sentAt = Date.now()
     await clickComposerSend(page)
     const bar = await waitFor('输入框顶上出现「1 个后台命令在跑」', async () => {
@@ -294,8 +302,8 @@ async function main() {
     timings.barShown = Date.now() - sentAt
     check(bar.text.includes('1'), `条上写「${bar.text}」(点发送 → 上屏 ${timings.barShown}ms)`)
     await settledTurns(record, sessionA, 1)
-    const [listed] = (await nextCall(record, 'background', 'list', { sessionId: sessionA })).items
-    check(listed?.number === 1 && listed.status === 'running' && listed.command === BG_COMMAND, `后端那张表:#1 在跑、命令是那一句(输出文件 ${listed?.outputFile})`)
+    const [listed] = await callRows(record, sessionA)
+    check(listed?.id.endsWith('#1') && listed.state === 'running', `后端那张表:#1 在跑(输出文件 ${listed?.output})`)
     await page.evaluate((names) => {
       const button = [...document.querySelectorAll('[data-pane-on] [data-testid="composer-panel"] button[aria-label]')].find((el) => names.includes(el.getAttribute('aria-label')))
       button?.click()
@@ -305,7 +313,7 @@ async function main() {
     await shot(page, '01-background-drawer', '[data-pane-on] [data-testid="composer-panel"]')
 
     // 输出文件按 500ms 一批落盘(`toolkit-tool-bash-background.ts`);查看器读的是打开那一刻的盘上内容,先等 echo 那一行落盘。
-    await waitFor('echo 那一行落进输出文件', () => readFileSync(listed.outputFile, 'utf8').includes(BG_MARK), 10_000, 50)
+    await waitFor('echo 那一行落进输出文件', () => readFileSync(listed.output, 'utf8').includes(BG_MARK), 10_000, 50)
     await clickTestId(page, 'background-output-1')
     const viewer = await waitFor('查看器开的是那个输出文件、里面有 echo 那一行', () => page.evaluate((mark) => {
       const view = document.querySelector('[data-testid="file-viewer"]')
@@ -320,7 +328,7 @@ async function main() {
       }))
       throw new Error(`${error.message}\n页面上:${JSON.stringify(seen)}`)
     })
-    check(viewer.path === listed.outputFile, `查看器在看的就是后端答的输出文件(${viewer.path})`)
+    check(viewer.path === listed.output, `查看器在看的就是后端答的输出文件(${viewer.path})`)
     await shot(page, '02-background-output')
 
     await enterSession(page, sessionA)
@@ -338,71 +346,52 @@ async function main() {
       return value?.running === 'false' ? value : undefined
     }, 15_000, 20)
     timings.stop = Date.now() - stopAt
-    check(msgPattern('background.killed').test(stopped.state) || msgPattern('background.exitCode').test(stopped.state), `停止之后那一行写「${stopped.state}」(${timings.stop}ms)`)
-    const afterStop = (await nextCall(record, 'background', 'list', { sessionId: sessionA })).items
-    check(afterStop.length === 1 && afterStop[0].status === 'exited', '后端也说 #1 已退出')
+    check(isMsg(stopped.state, 'background.exited') || msgPattern('background.killed').test(stopped.state) || msgPattern('background.exitCode').test(stopped.state), `停止之后那一行写「${stopped.state}」(${timings.stop}ms)`)
+    const afterStop = await callRows(record, sessionA)
+    check(afterStop.length === 1 && afterStop[0].state === 'ended', '后端也说 #1 已退出')
     const idleBar = await readBackgroundBar(page, msg('background.title'))
     check(Boolean(idleBar) && msgPattern('background.barExited').test(idleBar.text), `条上换成「${idleBar?.text}」`)
     await shot(page, '03-background-stopped', '[data-pane-on] [data-testid="composer-panel"]')
     await clickTestId(page, 'background-clear')
     await waitFor('清掉之后那一条整条不见', async () => (await readBackgroundBar(page, msg('background.title'))) === null, 10_000, 20)
-    check((await nextCall(record, 'background', 'list', { sessionId: sessionA })).items.length === 0, '清掉已退出的:后端那张表空了,条不见了')
+    check((await callRows(record, sessionA)).length === 0, '清掉已退出的:后端那张表空了,条不见了')
 
-    process.stdout.write('\n[5/6] ② @ 加载工具:抽屉里「工具」一组 → 点集合 → 记号 + tools/loaded → 已加载 → 下一次请求的工具面多了它\n')
+    process.stdout.write('\n[5/6] ② @ 点名连接器:抽屉里「连接器」一组 → 点那一台 → 记号 → 发出去留在气泡里,工具面不变\n')
     const toolsBefore = await budgetTools(record, sessionA)
-    check(!toolsBefore.includes(MCP_TOOL), `加载之前那一次请求的工具面没有 ${MCP_TOOL}`, toolsBefore.join(' '))
     await typeIntoComposer(page, '')
     await focusComposerEnd(page)
-    await cdp.send('Input.insertText', { text: '@echo' })
-    const drawer = await waitFor('@echo 的抽屉里有「工具」一组', async () => {
+    await cdp.send('Input.insertText', { text: `@${MCP_SERVER}` })
+    const drawer = await waitFor('@echo 的抽屉里有「连接器」一组', async () => {
       const value = await readPickDrawer(page)
-      return value && value.rows.some((one) => one.name === MCP_SET) ? value : undefined
+      return value && value.rows.some((one) => one.name === MCP_SERVER) ? value : undefined
     }, 15_000, 20)
-    const setRow = drawer.rows.find((one) => one.name === MCP_SET)
-    const toolRow = drawer.rows.find((one) => one.name === MCP_TOOL)
-    check(drawer.heads.some((head) => isMsg(head, 'toolCatalog.group')), `组头「${drawer.heads.join(' / ')}」里有「工具」`)
-    check(msgPattern('toolCatalog.setSize').test(setRow.desc) && Boolean(toolRow), `${MCP_SET} 写「${setRow.desc}」,${MCP_TOOL} 也在(说明「${toolRow?.desc}」)`)
-    check(!setRow.meta && !toolRow.meta, '还没加载:两行都没写「已加载」')
-    await shot(page, '04-at-tools', '[data-pane-on] [data-testid="composer-panel"]')
+    const serverRow = drawer.rows.find((one) => one.name === MCP_SERVER)
+    check(drawer.heads.some((head) => isMsg(head, 'toolCatalog.group')), `组头「${drawer.heads.join(' / ')}」里有「连接器」`)
+    check(msgPattern('toolCatalog.setSize').test(serverRow.desc), `${MCP_SERVER} 写「${serverRow.desc}」`)
+    await shot(page, '04-at-connectors', '[data-pane-on] [data-testid="composer-panel"]')
     await page.evaluate((name) => {
       const row = [...document.querySelectorAll('[data-pane-on] [data-testid="composer-drawer"] [class*="pickRow"]')].find((node) => node.querySelector('[class*="pickMono"]')?.textContent === name)
       row?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
-    }, MCP_SET)
-    const chip = await waitFor('输入框里落下一枚工具记号', () => page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-input"] [data-ref][data-kind="tool"]')?.getAttribute('data-ref') ?? undefined), 10_000, 20)
-    check(JSON.parse(chip).name === MCP_SET, `记号指着 ${MCP_SET}`)
-    const loaded = await waitFor('账本记了 tools/loaded(by user)', async () => {
-      const { records } = await nextCall(record, 'session', 'ledger', { sessionId: sessionA })
-      return records.find((one) => one.type === 'tools/loaded')
-    }, 10_000, 50)
-    check(loaded.data.by === 'user' && JSON.stringify(loaded.data.names) === JSON.stringify([MCP_SET]), `tools/loaded:${JSON.stringify(loaded.data)}`)
+    }, MCP_SERVER)
+    const chip = await waitFor('输入框里落下一枚连接器记号', () => page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-input"] [data-ref][data-kind="tool"]')?.getAttribute('data-ref') ?? undefined), 10_000, 20)
+    check(JSON.parse(chip).name === MCP_SERVER, `记号指着 ${MCP_SERVER}`)
     await cdp.send('Input.insertText', { text: '查一下' })
-    await shot(page, '05-at-tool-chip', '[data-pane-on] [data-testid="composer-panel"]')
+    await shot(page, '05-at-connector-chip', '[data-pane-on] [data-testid="composer-panel"]')
     await clickComposerSend(page)
     await settledTurns(record, sessionA, 2)
-    const bubbleChip = await waitFor('发出去的那句话里那枚工具记号留在气泡里', () => page.evaluate(() => {
+    const bubbleChip = await waitFor('发出去的那句话里那枚记号留在气泡里', () => page.evaluate(() => {
       const rows = [...document.querySelectorAll('[data-pane-on] [data-message-id][data-role="user"]')]
       return rows.at(-1)?.querySelector('[data-ref-kind="tool"]')?.textContent ?? undefined
     }), 10_000, 20)
-    check(bubbleChip.includes(MCP_SET), `气泡里那枚记号写着 ${MCP_SET}(这条会话里加载过它的标记)`)
+    check(bubbleChip.includes(MCP_SERVER), `气泡里那枚记号写着 ${MCP_SERVER}`)
     const toolsAfter = await budgetTools(record, sessionA)
-    check(toolsAfter.includes(MCP_TOOL), `下一次请求的工具面多了 ${MCP_TOOL}`, toolsAfter.join(' '))
-
-    await typeIntoComposer(page, '')
-    await focusComposerEnd(page)
-    await cdp.send('Input.insertText', { text: '@echo' })
-    const again = await waitFor('再打 @echo:加载过的写「已加载」', async () => {
-      const value = await readPickDrawer(page)
-      return value?.rows.some((one) => one.name === MCP_SET && one.meta) ? value : undefined
-    }, 15_000, 20)
-    check(again.rows.filter((one) => one.name === MCP_SET || one.name === MCP_TOOL).every((one) => isMsg(one.meta, 'toolCatalog.loaded')), '集合与那只工具都写「已加载」')
-    await shot(page, '06-at-tools-loaded')
-    await typeIntoComposer(page, '')
+    check(JSON.stringify(toolsAfter) === JSON.stringify(toolsBefore), '点名之后请求的工具面一只不多', toolsAfter.join(' '))
 
     process.stdout.write('\n[6/6] ③ 上下文明细:读数环 → 明细 → 抽屉五节、来源、原文、全文;axe;一句没发过的会话\n')
     timings.drawer = await openContextDrawer(page)
-    const view = await waitFor('抽屉五节都画出来(工具那一节有 MCP 那一组)', async () => {
+    const view = await waitFor('抽屉五节都画出来', async () => {
       const value = await readContextDrawer(page)
-      return value && value.sections.length === 5 && value.tools.some((group) => group.includes(MCP_TOOL)) && value.history.length > 0 ? value : undefined
+      return value && value.sections.length === 5 && value.tools.some((group) => group.includes('bash')) && value.history.length > 0 ? value : undefined
     }, 15_000, 20)
     check(isMsg(view.title, 'sessionContext.title'), `抽屉的名字「${view.title}」(点「明细」→ 开着 ${timings.drawer}ms)`)
     check(['sessionContext.who', 'sessionContext.system', 'sessionContext.turn', 'sessionContext.tools', 'sessionContext.history'].every((key, i) => msg(key).some((text) => view.sections[i].startsWith(text))), `五节依次是「${view.sections.join(' / ')}」`)
@@ -410,8 +399,8 @@ async function main() {
     check(view.who.some((line) => line.includes('fake')) && view.who.some((line) => msg('composer.permissionDirect').some((text) => line.endsWith(text))), `谁在回答:${view.who.join(' · ')}`)
     const system = view.system.join(' | ')
     check(view.system.some((line) => line.startsWith('对话规则') && /来自\s*对话规则/.test(line)) && view.system.some((line) => line.startsWith('工具用法')) && view.system.some((line) => line.startsWith('项目说明') && /来自\s*项目说明/.test(line)), `每次都带的说明各写来自谁:${system}`)
-    check(view.turn.some((line) => line.startsWith('工作目录') && /来自\s*工作环境/.test(line)) && view.turn.some((line) => line.startsWith('日期')), `每轮附上的现况:${view.turn.join(' | ')}`)
-    check(view.tools.some((group) => group.startsWith(msg('sessionContext.builtin')[0]) && group.includes('bash')) && view.tools.some((group) => group.includes(MCP_TOOL)), `能用的工具按来源分组:${view.tools.map((group) => group.slice(0, 60)).join(' | ')}`)
+    check(view.turn.some((line) => line.startsWith('当前目录') && /来自\s*工作环境/.test(line)) && view.turn.some((line) => line.startsWith('日期')), `每轮附上的现况:${view.turn.join(' | ')}`)
+    check(view.tools.some((group) => group.startsWith(msg('sessionContext.builtin')[0]) && group.includes('bash')) && !view.tools.some((group) => group.includes(MCP_TOOL)), `能用的工具按来源分组:${view.tools.map((group) => group.slice(0, 60)).join(' | ')}`)
     check(view.history.some((line) => line.startsWith('你的消息')) && view.history.some((line) => line.startsWith('AI 的回复')), `对话历史:${view.history.join(' | ')}`)
     await page.evaluate(() => {
       const row = document.querySelector('[data-pane-on] [data-testid="session-context-row-system:project"] [data-testid="session-context-toggle"]')
@@ -431,7 +420,7 @@ async function main() {
       return shown === answer ? shown : undefined
     }, 15_000, 50)
     check(true, `全文与后端 requestPreview 逐字相同(${full.length} 字)`)
-    check(full.includes('<project-instructions>') && full.includes('先读再改,改完跑测试。') && full.includes(MCP_TOOL) && full.includes('<system-reminder>'), '全文里有项目说明、MCP 那只工具和环境块')
+    check(full.includes('<project-instructions>') && full.includes('先读再改,改完跑测试。') && full.includes('── bash ──') && !full.includes(`── ${MCP_TOOL}`), '全文里有项目说明与工具定义,连接器的操作不在工具定义里')
     const fullActions = await page.evaluate(() => ['session-context-full-copy', 'session-context-full-export'].map((id) => document.querySelector(`[data-pane-on] [data-testid="${id}"]`)?.disabled))
     check(fullActions.every((disabled) => disabled === false), `复制、导出两颗钮可点(disabled=${fullActions.join(',')})`)
     check(await partsNode.evaluate((node) => node?.isConnected === true && node.closest('[hidden]') !== null), '分块那一面藏着、没有卸载')
@@ -457,7 +446,7 @@ async function main() {
 
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))
     process.stdout.write(`\n  读数:点发送 → 后台命令那一条上屏 ${timings.barShown}ms;停止 → 那一行变已退出 ${timings.stop}ms;点「明细」→ 抽屉开着 ${timings.drawer}ms\n`)
-    process.stdout.write(`\n[gate:next-session-extras] ok —— ${results.length} 条断言:后台命令看得见、看得了输出、停得了、清得掉;@ 点名加载按需工具、下一次请求工具面多了它;上下文明细五节、来源、原文、全文都走新后端\n`)
+    process.stdout.write(`\n[gate:next-session-extras] ok —— ${results.length} 条断言:后台命令看得见、看得了输出、停得了、清得掉;@ 点名连接器、工具面不变;上下文明细五节、来源、原文、全文都走新后端\n`)
   } finally {
     await run.closeAll()
   }

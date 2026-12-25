@@ -1,0 +1,8 @@
+.command {
+  padding: 0;
+  gap: var(--sp-2);
+}
+
+.list {
+  height: var(--command-list-max-h);
+}

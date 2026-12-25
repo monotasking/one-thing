@@ -117,7 +117,7 @@ v3 是在「原地迁移」前提下写的,**设计部分照用,迁移部分作�
 5. **三个工具**:读文件、写文件、bash(带效果声明与授权)。
 6. **存储**:布局表 + 原子写 + 版本号 + 通用 `Ledger<R>` + blob 库 + 会话派生索引,从第一天就按 §7c 来,不留「以后再理」。
 7. **CLI 客户端**:契约自动长出的子命令(每个域、每条命令 / 查询一条,`--json` 缺省机器可读)+ 手写的 `chat`(流式 NDJSON、能答权限卡、Ctrl-C 中止);`--store <dir>`;退出码与固定错误码。客户端 SDK 在新包 `packages/client-next`(不混进旧 `backend-client`)。它是 S0 完成标志与之后所有行为门的仪器(U12)。
-8. **六件 S1 必需的通用件**(U18):设置(清单 schema + `api.settings.get / patch / onChange`)、账本读(`api.ledger.read`)、模型元数据(见 4)、扩展存储(`api.storage` 的 truth / derived 两类)、宿主档位(`assembleBackend` 的 `profile`,`requires` 缺席不激活)、可注入时钟(`Clock`,测试不碰真时间)。
+8. **六件 S1 必需的通用件**(U18):设置(清单 schema + `api.settings.get / patch / onChange`)、账本读(`api.ledger.read`)、模型元数据(见 4)、扩展存储(`api.storage` 的 truth / derived 两类;12-25 加 placed:`<store>/<扩展 id>/`,给用户自己放东西,不按空间分)、宿主档位(`assembleBackend` 的 `profile`,`requires` 缺席不激活)、可注入时钟(`Clock`,测试不碰真时间)。
 9. **门**(说明在 `gates.md`):核心零功能名(`core:gate`)、阶段只在对应原语文件里出现(`stage:gate`)、命名与入口规则、扩展只经 api 且不用 `node:fs` 写 / 不用 `node:child_process`(`extension:gate`)、类型检查、import 零副作用、金样账本(每种记录每个版本一份,折得出当前形状)。
 10. **契约包的定位**:`packages/contract` 是「所有线上可见的名字与形状」的家 —— 阶段名、账本记录类型、`Usage`、效果表、清单类型、`defineContract`、四只线上形状、`fold`;后端反过来引它。它只引自己加 **zod** 一个依赖(边界校验与 CLI 生成都要运行期 schema)。契约名册 `contract/contract-roster.ts` 一行一份,是加功能时允许动的文件之一。
 

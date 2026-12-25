@@ -24,7 +24,7 @@ export class ProviderRegistry {
   private readonly spaces = new Map<string, Map<string, RegisteredProvider>>()
   private readonly firstSeen = new Map<string, number>()
 
-  constructor(private readonly options: { readonly enabled?: (spaceId: string, providerId: string) => boolean } = {}) {}
+  constructor(private readonly options: { readonly enabled?: (spaceId: string, providerId: string) => boolean | null } = {}) {}
 
   register(spaceId: string, provider: Provider, origin: string, presentation: ProviderPresentation): () => void {
     const providers = this.spaces.get(spaceId) ?? new Map<string, RegisteredProvider>()
@@ -42,7 +42,7 @@ export class ProviderRegistry {
   get(spaceId: string, providerId: string): Provider {
     const registered = this.spaces.get(spaceId)?.get(providerId)
     if (registered === undefined) throw new UnknownProviderError(spaceId, providerId)
-    if (!this.enabled(spaceId, providerId)) throw Object.assign(new Error(`「${registered.presentation.name}」在这个工作区停用了:到设置 · 模型服务里打开它,或者给这个会话换一个模型`), { name: 'ProviderDisabledError' })
+    if (this.refused(spaceId, providerId)) throw Object.assign(new Error(`「${registered.presentation.name}」在这个工作区停用了:到设置 · 模型服务里打开它,或者给这个会话换一个模型`), { name: 'ProviderDisabledError' })
     return registered.provider
   }
 
@@ -55,7 +55,12 @@ export class ProviderRegistry {
   }
 
   enabled(spaceId: string, providerId: string): boolean {
-    return this.options.enabled?.(spaceId, providerId) ?? true
+    const chosen = this.options.enabled === undefined ? true : this.options.enabled(spaceId, providerId)
+    return chosen ?? this.lookup(spaceId, providerId)?.configuration() === 'configured'
+  }
+
+  refused(spaceId: string, providerId: string): boolean {
+    return this.options.enabled?.(spaceId, providerId) === false
   }
 
   originOf(spaceId: string, providerId: string): string | null {

@@ -9,8 +9,8 @@ const identity: TaskIdentity = { id: 's', parentId: null, spaceId: 'default', ki
 const settings = (): SettingsStage => ({
   identity, ext: {}, own: {}, model: { providerId: 'p', modelId: 'm' }, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, presets: {}, requiredTools: appendable(),
 })
-const taskSettings = (): TaskSettings => ({ workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [], values: {} })
-const memory = (): MemoryStage => ({ identity, settings: taskSettings(), pickedTools: [], open: { calls: [], names: [] }, ext: {}, system: appendable(), turn: appendable() })
+const taskSettings = (): TaskSettings => ({ workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [], toolNames: [], values: {} })
+const memory = (): MemoryStage => ({ identity, settings: taskSettings(), open: { calls: [], names: [] }, ext: {}, system: appendable(), turn: appendable() })
 const task = (): SessionTask => ({ identity, settings: taskSettings(), open: { calls: [], names: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
 const toolCall = (): ToolCallBefore => ({ runId: 'r', id: 't1', toolId: 'bash', args: { cmd: 'rm -rf /' }, veto: null })
 

@@ -5,7 +5,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import { writeAtomic } from './storage-atomic-write.js'
 import { BlobStore } from './storage-blob-store.js'
 import { STORE_LAYOUT, layoutRow, type LayoutPath } from './storage-layout.js'
-import { ExtensionStorageSpace, type StorageGate } from './storage-extension-space.js'
+import { ExtensionStorageError, ExtensionStorageSpace, type StorageGate } from './storage-extension-space.js'
 import { Ledger, type LedgerOpenOptions, type LedgerRecordShape, type OpenedLedger } from './storage-ledger.js'
 
 export { Ledger, LedgerForeignWriteError, LedgerCorruptError, parseLedgerText } from './storage-ledger.js'
@@ -76,7 +76,9 @@ export class Storage {
   }
 
   extensionSpace(extensionId: string, kinds: readonly ExtensionStorageKind[]): ExtensionStorageSpace {
-    return new ExtensionStorageSpace(this.pathOf('ext', extensionId), kinds)
+    const placed = kinds.includes('placed')
+    if (placed && STORE_LAYOUT.some((row) => row.path === extensionId)) throw new ExtensionStorageError(`扩展 ${extensionId} 不能用 placed 类存储:store 里已经有同名的 ${extensionId}`)
+    return new ExtensionStorageSpace(this.pathOf('ext', extensionId), kinds, undefined, placed ? path.join(this.root, extensionId) : null)
   }
 
   extensionSpaceIn(spaceId: string, extensionId: string, kinds: readonly ExtensionStorageKind[], gate: StorageGate): ExtensionStorageSpace {

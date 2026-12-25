@@ -16,13 +16,30 @@ const parser: { current: Parser | null } = { current: null }
 beforeAll(async () => { parser.current = await bashParser() })
 
 const verdictOf = (command: string, allowed: readonly string[] = []): Promise<CommandVerdict> =>
-  classifyShell(parseShell(parser.current!, command), { workdir: '/work', table, allowed, realPath: (absolute) => Promise.resolve(absolute) })
+  classifyShell(parseShell(parser.current!, command), { workdir: '/work', table, allowed, registered: new Set(['ot-tool']), realPath: (absolute) => Promise.resolve(absolute) })
 
 const ask = (...remember: string[]): CommandVerdict => ({ kind: 'ask', remember })
 const forced = (reason: ForcedAskReason): CommandVerdict => ({ kind: 'ask', remember: null, reason })
 const allowed: CommandVerdict = { kind: 'allowed' }
 
 type Row = readonly [command: string, allowed: readonly string[], expected: CommandVerdict]
+
+const REGISTERED_ROWS: readonly Row[] = [
+  ['ot-tool a b --c d', [], allowed],
+  ["ot-tool a --json - <<'EOF'\n{\"x\": \"$HOME\"}\nEOF", [], allowed],
+  ["ot-tool a --json - <<< 'x'", [], allowed],
+  ['ot-tool a --json - < secret', [], forced('registered-command-input')],
+  ['ot-tool a --json - <<EOF\n$HOME\nEOF', [], forced('registered-command-input')],
+  ["ot-tool a --json -\\\n <<'EOF'\nx\nEOF", [], forced('unparseable')],
+  ['ot-tool a --json - <<< "$HOME"', [], forced('registered-command-input')],
+  ['ot-tool a "$X"', [], forced('registered-command-input')],
+  ['ot-tool a *.pem', [], forced('registered-command-input')],
+  ['ot-tool a | jq .x', [], ask('jq')],
+  ['cat notes | ot-tool a', [], ask('cat notes')],
+  ['ot-tool a > out.txt', [], allowed],
+  ['ot-tool a > /etc/x', [], forced('redirect-outside')],
+  ['ot-tool a "$(cat secret)"', [], forced('substitution')],
+]
 
 const CLASS_ROWS: readonly Row[] = [
   ['git push origin main', [], ask('git push')],
@@ -156,6 +173,7 @@ const REDIRECT_ROWS: readonly Row[] = [
   ['ls 3<&0 >&-', ['ls'], allowed],
   ['cat < /etc/hosts', ['cat'], allowed],
   ['cat <<EOF\nhi\nEOF', ['cat'], allowed],
+  ['cat - <<EOF\nhi\nEOF', ['cat'], allowed],
   ['cat <<\'EOF\'\n$(id) stays text\nEOF', ['cat'], allowed],
   ['cat <<\'EOF\' > notes.md\nhi\nEOF', ['cat'], allowed],
   ['cat > notes.md <<\'EOF\'\nhi\nEOF', ['cat'], allowed],
@@ -181,6 +199,12 @@ const REDIRECT_ROWS: readonly Row[] = [
   ['cd sub/deeper && echo hi > ../../out.txt', ['echo hi'], allowed],
   ['cd sub/deeper && echo hi > ../../../out.txt', ['echo hi'], forced('redirect-outside')],
 ]
+
+describe('扩展登记的命令', () => {
+  it.each(REGISTERED_ROWS)('%s', async (command, rules, expected) => {
+    expect(await verdictOf(command, rules)).toEqual(expected)
+  })
+})
 
 describe('bash 命令分类(纯函数,工作目录 /work,不碰磁盘)', () => {
   it.each(CLASS_ROWS)('类:%j(已放过 %j)', async (command, allowedClasses, expected) => {

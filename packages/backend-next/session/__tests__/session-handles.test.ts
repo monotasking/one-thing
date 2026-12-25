@@ -108,7 +108,7 @@ describe('打开表与 read #号(task-model.md §3.1–3.3)', () => {
   it('转到后台的调用的号就是它的名字:read #号 读它的输出,带它的状态;后端重启后号还在、说它不在跑了', async () => {
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.configure({ set: { yolo: true } })
-    const started = await call(session, 'bash', { command: 'sleep 0.2; seq 1 5', wait: 0 })
+    const started = await call(session, 'bash', { desc: '跑命令', command: 'sleep 0.2; seq 1 5', wait: 0 })
     expect(started.ok).toBe(true)
     const name = Object.keys(session.fold().handles)[0]
     expect(session.fold().handles[name]).toMatchObject({ source: { kind: 'call' }, label: 'sleep 0.2; seq 1 5' })

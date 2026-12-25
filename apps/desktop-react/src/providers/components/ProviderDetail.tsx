@@ -37,6 +37,7 @@ export function ProviderDetail({
   onToggleEnabled,
   onSelectMode,
   onEditCustom,
+  onRemove,
   children,
 }: {
   family: ProviderFamilyView
@@ -60,6 +61,7 @@ export function ProviderDetail({
   onSelectMode: (providerId: string) => void
   /** 只有自定义家有「编辑」——别家的名字与地址不是用户定的。缺席 = 这一侧改不了自定义家,不画「编辑」。 */
   onEditCustom?: () => void
+  onRemove?: () => void
   /** 模式卡 + 模型目录。由上面递进来 —— 详情不该知道它们是怎么来的。 */
   children?: React.ReactNode
 }) {
@@ -99,6 +101,11 @@ export function ProviderDetail({
         )}
         {enabled !== undefined && onToggleEnabled && (
           <div className={s.enable}>
+            {onRemove && (
+              <Button variant="ghost" size="sm" onClick={onRemove} disabled={enabledPending} data-testid="provider-remove">
+                {t('modelServices.removeFromList')}
+              </Button>
+            )}
             <span className={s.enableLabel}>{enableLabel?.text ?? t('providers.enable')}</span>
             {enableLabel?.help ? <HelpTip content={enableLabel.help} /> : null}
             <Switch

@@ -13,16 +13,15 @@ import { requestPreviewText } from '../session-request-preview.js'
 import { buildWorld, type World } from './session-world.js'
 
 class ProbeTool extends Tool {
-  readonly id = 'probe_on_demand'
-  readonly tier = 'on-demand'
-  readonly description = '按需加载的探针工具'
+  readonly id = 'probe_extra'
+  readonly description = '探针工具的说明'
   readonly inputSchema = { type: 'object', properties: { word: { type: 'string' } } }
   parse(args: unknown): unknown { return args }
   run(): Promise<ToolResultData> { return Promise.resolve({ text: '探针跑了' }) }
 }
 
 const probeTool = defineExtension({
-  manifest: { id: 'probe-tool', name: '探针工具', version: '0', description: '登记一只按需工具 probe_on_demand' },
+  manifest: { id: 'probe-tool', name: '探针工具', version: '0', description: '登记工具 probe_extra' },
   activate(api) {
     api.tools.register(new ProbeTool())
   },
@@ -45,11 +44,11 @@ function textOf(message: ModelMessage): string {
 }
 
 describe('session.requestPreview:下一次请求开头那一截的成品', () => {
-  it('编程会话:system、工具面与环境块和下一次真发出去的请求逐字相同,按需加载的工具也在里面', async () => {
+  it('编程会话:system、工具面与环境块和下一次真发出去的请求逐字相同,扩展登记的工具也在里面', async () => {
     const { w, sessions } = await open([agentExtension, workspaceExtension, projectInstructionsExtension, probeTool])
     await fs.writeFile(path.join(w.workdir, 'AGENTS.md'), '项目说明:回答用中文。\n')
     const session = await w.sessions.create({ workdir: w.workdir })
-    await sessions.commands.loadTools({ sessionId: session.id, names: ['probe_on_demand'] })
+    await session.configure({ set: { tools: ['local', 'probe_extra'] } })
     let preview = await sessions.queries.requestPreview({ sessionId: session.id })
     while (!preview.system.includes('项目说明:回答用中文。')) {
       await new Promise((resolve) => setTimeout(resolve, 5))
@@ -61,7 +60,7 @@ describe('session.requestPreview:下一次请求开头那一截的成品', () =>
     const sent = w.fake.requests[0]
     expect(preview.system).toBe(sent.system)
     expect(preview.tools).toEqual(sent.tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })))
-    expect(preview.tools.map((tool) => tool.name)).toContain('probe_on_demand')
+    expect(preview.tools.map((tool) => tool.name)).toContain('probe_extra')
     const reminder = sent.messages.filter((message) => message.role === 'system').map(textOf)
     expect(reminder).toEqual([preview.environment])
     expect(preview.environment).toContain(`cwd: ${w.workdir}`)
@@ -71,13 +70,13 @@ describe('session.requestPreview:下一次请求开头那一截的成品', () =>
   it('text 按发送次序连成一份:模型一行,然后 system、每只工具(名字、说明、参数 schema)、环境块', async () => {
     const { w, sessions } = await open([agentExtension, workspaceExtension, probeTool])
     const session = await w.sessions.create({ workdir: w.workdir })
-    await sessions.commands.loadTools({ sessionId: session.id, names: ['probe_on_demand'] })
+    await session.configure({ set: { tools: ['local', 'probe_extra'] } })
     const preview = await sessions.queries.requestPreview({ sessionId: session.id })
     const order = [
       `模型 fake / fake-1${preview.thinking === null ? '' : ` · 思考 ${preview.thinking}`}`,
       `══ system ══\n\n${preview.system}`,
       `══ tools(${preview.tools.length}) ══`,
-      `── probe_on_demand ──\n\n按需加载的探针工具\n\n${JSON.stringify({ type: 'object', properties: { word: { type: 'string' } } }, null, 2)}`,
+      `── probe_extra ──\n\n探针工具的说明\n\n${JSON.stringify({ type: 'object', properties: { word: { type: 'string' } } }, null, 2)}`,
       `══ 环境块(挂在下一条用户消息前面) ══\n\n${preview.environment}`,
     ]
     const at = order.map((piece) => preview.text.indexOf(piece))

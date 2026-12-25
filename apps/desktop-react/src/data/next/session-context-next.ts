@@ -98,7 +98,7 @@ export function sessionContextViewOf(
   })
 
   const surface = catalog
-    ? catalog.items.filter((item) => item.kind === 'tool' && item.onSurface).map((item) => ({ name: item.name, description: item.description, origin: item.origin }))
+    ? catalog.items.filter((item) => item.onSurface).map((item) => ({ name: item.name, description: item.description, origin: item.origin }))
     : inGroup('tools').map((segment) => ({ name: segment.name, description: '', origin: segment.origin ?? CORE }))
   const origins = [...new Set(surface.map((tool) => tool.origin))].sort((a, b) => (a === CORE ? -1 : b === CORE ? 1 : sourceName(a).localeCompare(sourceName(b))))
   const tools: ContextToolGroup[] = origins.map((origin) => {

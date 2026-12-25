@@ -55,7 +55,7 @@ describe('技能库的监听', () => {
     const userSkill = `${home}/.agents/skills/edit/SKILL.md`
     memory.contents.set(userSkill, skill('edit'))
     memory.contents.set(`${workdir}/.agents/skills/gone/SKILL.md`, skill('gone'))
-    const library = new SkillLibrary({ files: memory.files, home, log: silent, onChange: () => {} })
+    const library = new SkillLibrary({ files: memory.files, ownDir: '/store/skills', home, log: silent, onChange: () => {} })
     const release: { resolve: () => void } = { resolve: () => {} }
     memory.holds.set(userSkill, new Promise<void>((resolve) => { release.resolve = resolve }))
     const userScan = library.start()
@@ -77,10 +77,10 @@ describe('技能库的监听', () => {
     const fresh = `${root}/fresh/SKILL.md`
     memory.contents.set(fresh, skill('fresh'))
     memory.contents.set(`${root}/keep/SKILL.md`, skill('keep'))
-    const library = new SkillLibrary({ files: memory.files, home, log: silent, onChange: () => {} })
+    const library = new SkillLibrary({ files: memory.files, ownDir: '/store/skills', home, log: silent, onChange: () => {} })
     await library.start()
     await library.refresh(null)
-    expect(memory.armed.map((watch) => [watch.kind, watch.target])).toEqual([
+    expect(memory.armed.map((watch) => [watch.kind, watch.target]).filter(([, target]) => target !== '/store/skills')).toEqual([
       ['directory', root],
       ['file', fresh],
       ['file', `${root}/keep/SKILL.md`],

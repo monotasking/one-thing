@@ -12,11 +12,14 @@
  *   ⓪ `--use-env-proxy` 在这个运行时下认、而且真生效:带旗子的 `fetch` 打到门开的假代理上,不带旗子的打不到;
  *   ① 门自己当父进程拉起(带 `--use-env-proxy` 与 `--exit-with-parent`,管道接在第 3 格):发现文件活着、pid 对得上、
  *      拿发现文件里的 token 打得通 `backend.status`、日志里 `backend ready` 记着 `exitWithParent: true`、进程名对;
- *   ② bash 在伪终端里跑、命令规则判断正常(wasm 读到了的证据):假服务商发一次 `bash tty`,权限卡带「…以后不问」
- *      (`alwaysLabel` 不为 null 只在解析器加载成功、把命令归了类时才有)→ 答 always → 结果是一个终端设备名加 `[exit 0]`;
+ *   ② bash 起得了命令、命令规则判断正常(wasm 读到了的证据):假服务商发一次 `test -d .`,权限卡带「…以后不问」
+ *      (`alwaysLabel` 不为 null 只在解析器加载成功、把命令归了类时才有)→ 答 always → 结果是 `[exit 0]`(标准输出是终端);
  *      同一工作目录的新会话再跑同一类命令不出卡;
  *   ⑨ 终端扩展(U47 A-4):`terminal.open` 在工作目录里起登录 shell(门钉 `SHELL=/bin/sh`)→ 写一行 → `replay` 读回输出与终端
  *      设备名 → `close` 后 shell 进程没了、列表空;
+ *   ⑩ 扩展登记的命令(`mcp-call`):一台真 stdio MCP 服务器,`bash` 里叫它一次,参数经启动器送到、答案回到终端(启动器
+ *      `backend-next-command.cjs` 在产物旁边、这个运行时起得来、ajv 在包里能用);参数不对退出码 1;
+ *   ⑪ 一个 skill 文件夹就是一只工具:后端开着时放进去,`bash` 里叫得到,程序就地跑;
  *   ③ SIGTERM:桌面给的宽限内退、退出码 0、发现文件删掉;
  *   ④ 门把自己那一头管道关掉:后端走同一条收尾路退出(退出码 0、发现文件删掉、日志记「parent lifeline closed」);
  *   ⑤ 监督那一半(`scripts/gate-backend-next-process/supervisor-entry.ts`,桌面真用的 `BackendProcess`):拉起 → `kill -9`
@@ -25,7 +28,7 @@
  *   ⑦ 「退出后继续运行」在拉起那一刻开着:不接管道,`leave()` 后驱动退出、后端留着;
  *   ⑧ 进来时已经活着(当作新 CLI 起的):借它、不归这里停、不许「重启」,驱动 `stop()` 之后它还活着。
  *
- * 纪律:临时 store 与工作目录(`mkdtemp`),`ONETHING_NEXT_CREDENTIALS_KEYRING=file`(这一格是门与用户真钥匙串之间唯一的
+ * 纪律:临时 store、工作目录与 `HOME`(`mkdtemp`;用真 `HOME` 会读进用户的 skill,撑爆假模型的窗口),`ONETHING_NEXT_CREDENTIALS_KEYRING=file`(这一格是门与用户真钥匙串之间唯一的
  * 那道闸),假服务商(`ONETHING_NEXT_PROVIDER=fake`),不开窗,不碰 `~/.onething*`、不连 5175、不碰用户正在跑的后端;
  * 起的子进程(后端、驱动、假代理)跑完全部收掉,临时目录删掉。
  *
@@ -35,7 +38,8 @@
  * 退出码非零 = 红。
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { connect, createServer as createNetServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -50,8 +54,10 @@ import {
   copyBackendNextAssets,
   shellEsbuildOptions,
 } from '../apps/desktop-react/scripts/build-electron.mjs'
+import { withoutProviderKeys } from './lib/without-provider-keys.mjs'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const requireFromBackendNext = createRequire(join(repoRoot, 'packages/backend-next/package.json'))
 const cacheDir = join(repoRoot, 'node_modules', '.cache', 'onething-gate-backend-next-process')
 const ALIVE_TIMEOUT_MS = 30_000
 /** 桌面给的宽限(`BACKEND_STOP_GRACE_MS`,8 + 1 + 2 秒);新后端自己的收尾死线是 8 秒。 */
@@ -63,6 +69,8 @@ const args = new Map(process.argv.slice(2).map(arg => {
   return [key, value]
 }))
 const runtimes = (args.get('runtimes') || 'electron,node').split(',').filter(Boolean)
+const gateHome = mkdtempSync(join(tmpdir(), 'onething-gate-backend-next-home-'))
+process.once('exit', () => rmSync(gateHome, { recursive: true, force: true }))
 const ownBuildDir = join(cacheDir, 'dist-electron')
 const backendEntry = args.has('build')
   ? join(ownBuildDir, 'backend-next.cjs')
@@ -89,12 +97,13 @@ const runtimeLabel = runtime => (runtime === 'electron' ? 'Electron + ELECTRON_R
  * 那条线程早读完了。
  */
 function gateEnv(store, extra = {}) {
-  const env = { ...process.env }
+  const env = withoutProviderKeys(process.env)
   for (const key of Object.keys(env)) if (/^(https?|no|all)_proxy$/i.test(key)) delete env[key]
   delete env.NODE_USE_SYSTEM_CA
   delete env.ONETHING_BACKEND_NEXT
   return {
     ...env,
+    HOME: gateHome,
     ELECTRON_RUN_AS_NODE: '1',
     ONETHING_NEXT_STORE_PATH: store,
     ONETHING_NEXT_CREDENTIALS_KEYRING: 'file',
@@ -247,28 +256,28 @@ async function runDirect(runtime) {
 
     await call(record, 'settings', 'patch', { id: 'tool-review', patch: { enabled: false } })
     const session = await call(record, 'session', 'create', { workdir, title: 'gate' })
-    await call(record, 'session', 'send', { sessionId: session.id, text: `!tool bash ${JSON.stringify({ command: 'tty' })}` })
+    await call(record, 'session', 'send', { sessionId: session.id, text: `!tool bash ${JSON.stringify({ desc: '跑命令', command: 'test -d .' })}` })
     const cards = await pollFor(async () => {
       const pending = await call(record, 'session', 'pendingPermissions', { sessionId: session.id })
       return pending.length > 0 ? pending : undefined
     }, 20_000)
     const card = cards?.[0]
-    check(card?.title === 'tty' && typeof card.alwaysLabel === 'string' && card.alwaysLabel.includes('tty'),
+    check(card?.title === 'test -d .' && typeof card.alwaysLabel === 'string' && card.alwaysLabel.includes('test'),
       `${label} ② bash 的权限卡带「…以后不问」(解析器的 wasm 读到了、命令归了类)`, JSON.stringify(card ?? null))
     if (card) {
       await call(record, 'session', 'respondPermission', { sessionId: session.id, requestId: card.requestId, decision: 'always' })
       const result = await pollFor(async () => (await call(record, 'session', 'ledger', { sessionId: session.id })).records.find(r => r.type === 'toolCall/result'), 20_000)
       const text = String(result?.data?.result?.text ?? '')
-      check(result?.data?.ok === true && /^\/dev\/(ttys\d+|pts\/\d+)\n\[exit 0\]$/.test(text),
-        `${label} ② bash 在伪终端里跑(node-pty 在这个运行时下加载、起得了命令):tty 答出终端设备名、[exit 0]`, JSON.stringify(text))
+      check(result?.data?.ok === true && text === '[exit 0]',
+        `${label} ② bash 起得了命令:test -d . 答 [exit 0]`, JSON.stringify(text))
       const again = await call(record, 'session', 'create', { workdir, title: 'gate again' })
-      await call(record, 'session', 'send', { sessionId: again.id, text: `!tool bash ${JSON.stringify({ command: 'tty' })}` })
+      await call(record, 'session', 'send', { sessionId: again.id, text: `!tool bash ${JSON.stringify({ desc: '跑命令', command: 'test -d .' })}` })
       const againRecords = await pollFor(async () => {
         const { records } = await call(record, 'session', 'ledger', { sessionId: again.id })
         return records.some(r => r.type === 'run/end') ? records : undefined
       }, 20_000)
       check(againRecords !== undefined && !againRecords.some(r => r.type.startsWith('permission/')) && againRecords.find(r => r.type === 'toolCall/result')?.data?.ok === true,
-        `${label} ② 答了「以后不问」:同一工作目录的新会话再跑 tty 不出卡、结果 ok`, JSON.stringify((againRecords ?? []).map(r => r.type)))
+        `${label} ② 答了「以后不问」:同一工作目录的新会话再跑同一条不出卡、结果 ok`, JSON.stringify((againRecords ?? []).map(r => r.type)))
     }
 
     const terminal = await call(record, 'terminal', 'open', { cwd: workdir })
@@ -282,6 +291,48 @@ async function runDirect(runtime) {
     check(terminal.status === 'running' && terminal.shell === '/bin/sh' && replayed?.dropped === null && terminalClosed.status === 'exited' && !alive(terminal.pid) && terminalsLeft.items.length === 0,
       `${label} ⑨ 终端扩展用核心的伪终端(node-pty 在这个运行时下):open 在工作目录里起登录 shell → write 一行 → replay 读回 gate-42 与终端设备名 → close 后 shell 进程没了、列表空`,
       JSON.stringify({ terminal, lastSeq: replayed?.lastSeq, terminalClosed, terminalsLeft }).slice(0, 400))
+
+    const mcpServer = join(workdir, 'gate-mcp-server.cjs')
+    writeFileSync(mcpServer, [
+      `const { Server } = require(${JSON.stringify(requireFromBackendNext.resolve('@modelcontextprotocol/server'))})`,
+      `const { StdioServerTransport } = require(${JSON.stringify(requireFromBackendNext.resolve('@modelcontextprotocol/server/stdio'))})`,
+      "const server = new Server({ name: 'gate', version: '1.0.0' }, { capabilities: { tools: {} } })",
+      "server.setRequestHandler('tools/list', async () => ({ tools: [{ name: 'add', description: 'add', inputSchema: { type: 'object', required: ['a', 'b'], properties: { a: { type: 'integer' }, b: { type: 'integer' } } } }] }))",
+      "server.setRequestHandler('tools/call', async ({ params }) => ({ content: [{ type: 'text', text: 'sum:' + (params.arguments.a + params.arguments.b) }] }))",
+      'server.connect(new StdioServerTransport())',
+    ].join('\n'))
+    await call(record, 'settings', 'patch', { id: 'mcp', patch: { servers: [{ id: 'gate', transport: 'stdio', command: process.execPath, args: [mcpServer], approval: 'auto' }] } })
+    const mcpCard = await pollFor(async () => (await call(record, 'mcp', 'servers', {})).servers.find(server => server.status === 'connected'), 20_000)
+    const mcpAnswers = []
+    for (const command of ['mcp-call gate add --a 40 --b 2', 'mcp-call gate add --a x']) {
+      const mcpSession = await call(record, 'session', 'create', { workdir, title: 'gate mcp' })
+      await call(record, 'session', 'send', { sessionId: mcpSession.id, text: `!tool bash ${JSON.stringify({ desc: '跑命令', command })}` })
+      const mcpRecords = await pollFor(async () => {
+        const { records } = await call(record, 'session', 'ledger', { sessionId: mcpSession.id })
+        return records.some(r => r.type === 'run/end') ? records : undefined
+      }, 20_000)
+      mcpAnswers.push({ asked: mcpRecords?.some(r => r.type.startsWith('permission/')), text: String(mcpRecords?.find(r => r.type === 'toolCall/result')?.data?.result?.text ?? '') })
+    }
+    check(mcpCard !== undefined && mcpAnswers.every(({ asked }) => asked === false) && mcpAnswers[0].text === 'sum:42\n[exit 0]' && /^error: [^]*--b N {2}\(required\)[^]*\[exit 1\]$/.test(mcpAnswers[1].text),
+      `${label} ⑩ bash 里叫 mcp-call:真 stdio MCP 服务器答 42、不出卡;参数不对退出码 1 带用法`, JSON.stringify(mcpAnswers).slice(0, 500))
+
+    const toolDir = join(store, 'skills', 'gate-tool')
+    mkdirSync(toolDir, { recursive: true })
+    writeFileSync(join(toolDir, 'run'), '#!/bin/sh\necho "tool:$1:$(cat)"\nexit 3\n', { mode: 0o644 })
+    writeFileSync(join(toolDir, 'SKILL.md'), '---\nname: gate-tool\ndescription: gate\nmetadata:\n  onething-command: run\n---\ngate\n')
+    const toolCard = await pollFor(async () => (await call(record, 'skills', 'list', {})).skills.find(skill => skill.command === 'gate-tool'), 20_000)
+    const toolSession = await call(record, 'session', 'create', { workdir, title: 'gate tool' })
+    await call(record, 'session', 'send', { sessionId: toolSession.id, text: `!tool bash ${JSON.stringify({ desc: '跑工具', command: "gate-tool hi <<'EOF'\nin\nEOF" })}` })
+    const toolRecords = await pollFor(async () => {
+      for (const { requestId } of await call(record, 'session', 'pendingPermissions', { sessionId: toolSession.id })) await call(record, 'session', 'respondPermission', { sessionId: toolSession.id, requestId, decision: 'allow' })
+      const { records } = await call(record, 'session', 'ledger', { sessionId: toolSession.id })
+      return records.some(r => r.type === 'run/end') ? records : undefined
+    }, 20_000)
+    const toolText = toolRecords?.find(r => r.type === 'toolCall/result')?.data?.result?.text
+    const toolAsked = toolRecords?.filter(r => r.type === 'permission/asked').map(r => r.data.effects.join())
+    check(toolCard !== undefined && toolText === 'tool:hi:in\n[exit 3]' && toolAsked.join() === 'skill_run',
+      `${label} ⑪ 后端开着时往 <store>/skills 放一个 skill 文件夹,不重启就登记成命令:没有可执行权限的程序照 #! 就地跑、读得到标准输入、退出码原样、只出一张 skill_run 的卡`, JSON.stringify({ toolCard, toolText, toolAsked }).slice(0, 500))
+    rmSync(toolDir, { recursive: true, force: true })
 
     const sigtermAt = Date.now()
     first.child.kill('SIGTERM')

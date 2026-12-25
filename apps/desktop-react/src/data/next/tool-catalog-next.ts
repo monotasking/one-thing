@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
 import type { ContractClient } from '@onething/client-next/client-next-client'
-import { sessionContract, type SessionContract, type ToolCatalogItem } from '@onething/contract/session'
-import { t } from '../../i18n'
-import { notify } from '../../services/notify'
-import { createMutation, createQueryFamily, useQuery, type Mutation, type QueryFamily } from '../kernel'
-import type { ToolCatalog, ToolCatalogBackend, ToolCatalogEntry, ToolCatalogSlot, ToolLoad } from '../tool-catalog'
+import { mcpContract, type McpContract, type McpServerCard } from '@onething/contract/mcp'
+import { sessionContract, type SessionContract } from '@onething/contract/session'
+import { backendHas } from '../../platform/backend-capabilities'
+import { createQueryFamily, useQuery, type QueryFamily } from '../kernel'
+import type { ConnectorEntry, ToolCatalog, ToolCatalogBackend, ToolCatalogEntry, ToolCatalogSlot } from '../tool-catalog'
 import { changedTaskIdOf, type NextStreamFeed } from './session-task-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
@@ -12,42 +12,21 @@ import { nextStream } from './next-stream'
 
 export interface NextToolCatalogDeps {
   readonly session: () => Promise<ContractClient<SessionContract>>
+  readonly mcp: () => Promise<ContractClient<McpContract>> | null
   readonly stream: () => NextStreamFeed
 }
 
 const DEFAULT_DEPS: NextToolCatalogDeps = {
   session: () => nextApi(sessionContract),
+  mcp: () => (backendHas(mcpContract.id) ? nextApi(mcpContract) : null),
   stream: nextStream,
 }
 
-export function catalogEntryOf(item: ToolCatalogItem): ToolCatalogEntry {
-  return {
-    name: item.name,
-    kind: item.kind,
-    description: item.description,
-    origin: item.origin,
-    members: item.members,
-    onDemand: item.tier === 'on-demand',
-    onSurface: item.onSurface,
-    loaded: item.loaded,
-  }
-}
+const CONNECTOR_HOST_TOOL = 'bash'
 
-export function withLoaded(catalog: ToolCatalog, names: readonly string[]): ToolCatalog {
-  const named = new Set(names)
-  const byName = new Map(catalog.items.map((item) => [item.name, item]))
-  const loadedTools = new Set(catalog.items.filter((item) => item.kind === 'tool' && item.loaded).map((item) => item.name))
-  for (const name of names) {
-    const item = byName.get(name)
-    for (const id of item?.kind === 'set' ? item.members : [name]) loadedTools.add(id)
-  }
-  const onDemandIds = (item: ToolCatalogEntry) => (item.kind === 'set' ? item.members.filter((id) => byName.get(id)?.onDemand) : item.onDemand ? [item.name] : [])
-  const items = catalog.items.map((item) => {
-    const ids = onDemandIds(item)
-    const loaded = item.loaded || named.has(item.name) || (ids.length > 0 && ids.every((id) => loadedTools.has(id)))
-    return loaded === item.loaded ? item : { ...item, loaded }
-  })
-  return { ...catalog, items }
+export function connectorsOf(items: readonly ToolCatalogEntry[], servers: readonly McpServerCard[]): ConnectorEntry[] {
+  if (!items.some((item) => item.name === CONNECTOR_HOST_TOOL && item.onSurface)) return []
+  return servers.filter((server) => server.status === 'connected').map(({ id, name, tools }) => ({ id, name, actions: tools.length }))
 }
 
 export class NextToolCatalog implements ToolCatalogBackend {
@@ -59,19 +38,11 @@ export class NextToolCatalog implements ToolCatalogBackend {
   constructor(deps: NextToolCatalogDeps = DEFAULT_DEPS) {
     this.#deps = deps
     this.query = createQueryFamily<ToolCatalog>('next.toolCatalog', async (ctx) => {
-      const answer = await (await deps.session()).queries.tools({ sessionId: ctx.key })
-      return { loadable: answer.loadable, items: answer.items.map(catalogEntryOf) }
-    })
-    const load: Mutation<ToolLoad, void> = createMutation('next.toolCatalog.load', {
-      key: ({ sessionId }) => sessionId,
-      optimistic: ({ sessionId, names }) => this.query.get(sessionId).patch((catalog) => (catalog ? withLoaded(catalog, names) : catalog)),
-      run: async ({ sessionId, names }) => {
-        await (await deps.session()).commands.loadTools({ sessionId, names: [...names] })
-      },
-      settle: (_result, { sessionId }) => this.query.invalidate(sessionId),
-      onError: (error, { names }) => {
-        notify({ level: 'warn', source: 'session.loadTools', title: t('toolCatalog.loadFailed', { name: names.join('、') }), body: error.message, detail: error.message })
-      },
+      const [{ items }, { servers }] = await Promise.all([
+        deps.session().then((client) => client.queries.tools({ sessionId: ctx.key })),
+        deps.mcp()?.then((client) => client.queries.servers({})) ?? { servers: [] },
+      ])
+      return { items, connectors: connectorsOf(items, servers) }
     })
     this.catalog = {
       useCatalog: (sessionId, active) => {
@@ -84,7 +55,6 @@ export class NextToolCatalog implements ToolCatalogBackend {
         const catalog = useQuery(query).data
         return sessionId ? catalog : undefined
       },
-      load,
     }
   }
 
@@ -97,9 +67,7 @@ export class NextToolCatalog implements ToolCatalogBackend {
         const sessionId = changedTaskIdOf(payload)
         if (known(sessionId)) this.query.invalidate(sessionId)
       }),
-      stream.onRecord((sessionId, record) => {
-        if (record.type === 'tools/loaded' && known(sessionId)) this.query.invalidate(sessionId)
-      }),
+      stream.onSignal('mcp.status', () => this.query.invalidate()),
       stream.onReady(({ first }) => {
         if (!first) this.query.invalidate()
       }),

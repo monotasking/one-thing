@@ -7,7 +7,7 @@ export interface StageOrder {
   readonly after?: readonly string[]
 }
 
-export type ExtensionStorageKind = 'truth' | 'derived'
+export type ExtensionStorageKind = 'truth' | 'derived' | 'placed'
 
 export interface ExtensionStorageSpec {
   readonly kinds: readonly ExtensionStorageKind[]

@@ -93,6 +93,7 @@ export interface TaskSettings {
   readonly systemPrompt: SystemPromptMode
   readonly flags: Readonly<Record<string, boolean>>
   readonly tools: readonly string[]
+  readonly toolNames: readonly string[]
   readonly values: Readonly<Record<string, unknown>>
 }
 
@@ -138,7 +139,6 @@ export interface SettingsStage {
 export interface MemoryStage {
   readonly identity: TaskIdentity
   readonly settings: TaskSettings
-  readonly pickedTools: readonly string[]
   readonly open: TaskOpen
   readonly ext: Readonly<Record<string, unknown>>
   system: Appendable<SystemSegment>

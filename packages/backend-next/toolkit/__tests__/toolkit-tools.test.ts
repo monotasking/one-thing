@@ -18,7 +18,7 @@ beforeEach(async () => { workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'tool
 afterEach(async () => { await fs.rm(workdir, { recursive: true, force: true }) })
 const ctx = (tool: Tool = readTool) => ({
   sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(workdir, '.sessions'), clock: systemClock, log: noopLogger }).ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')), stop: () => Promise.reject(new Error('这里不停名字')) }, clip: (text: string) => Promise.resolve(text), signal: new AbortController().signal, log: noopLogger, clock: systemClock, sys: bareSystem(workdir),
-  output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: (key: string, values?: TextValues) => toolResultText(tool, texts, key, values), loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), fileOf: () => Promise.reject(new Error('核心三只工具不交文件')), keepMedia: (bytes: Uint8Array, mime: string) => Promise.resolve({ hash: 'kept', bytes: bytes.length, mime }), exit: () => Promise.reject(new Error('不收场')),
+  output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: (key: string, values?: TextValues) => toolResultText(tool, texts, key, values), fileOf: () => Promise.reject(new Error('核心三只工具不交文件')), keepMedia: (bytes: Uint8Array, mime: string) => Promise.resolve({ hash: 'kept', bytes: bytes.length, mime }), exit: () => Promise.reject(new Error('不收场')),
 })
 
 describe('三个核心工具', () => {
@@ -35,7 +35,7 @@ describe('三个核心工具', () => {
     expect(await writeTool.touches(writeTool.parse({ path: './sub/../sub/new/b.txt', content: '' }), ctx())).toEqual({ read: [], write: [path.join(realWorkdir, 'sub/new/b.txt'), path.join(workdir, 'sub/new/b.txt')] })
     await fs.symlink(path.join(workdir, 'sub/a.txt'), path.join(workdir, 'link.txt'))
     expect(await writeTool.touches(writeTool.parse({ path: 'link.txt', content: '' }), ctx())).toEqual({ read: [], write: [path.join(realWorkdir, 'sub/a.txt'), path.join(workdir, 'link.txt')] })
-    expect(await bashTool.touches(bashTool.parse({ command: 'ls' }), ctx())).toEqual({ read: ['*'], write: ['*'] })
+    expect(await bashTool.touches(bashTool.parse({ desc: '跑命令', command: 'ls' }), ctx())).toEqual({ read: ['*'], write: ['*'] })
   })
 
   it('insideWorkdir:在工作目录之内答相对路径(根本身答空串),出界答 null;名字前缀相同的兄弟目录不算在内', () => {

@@ -11,6 +11,7 @@ export type ForcedAskReason =
   | 'cd-outside'
   | 'redirect-not-literal'
   | 'redirect-outside'
+  | 'registered-command-input'
 
 export type CommandVerdict =
   | { readonly kind: 'allowed' }
@@ -21,6 +22,7 @@ export interface CommandFacts {
   readonly workdir: string
   readonly table: PermissionTable
   readonly allowed: readonly string[]
+  readonly registered: ReadonlySet<string>
   readonly realPath: (absolute: string) => Promise<string>
 }
 
@@ -116,6 +118,10 @@ class ShellWalk {
     const [name, ...args] = command.words
     if (name === null) throw new ForcedAsk('dynamic-command')
     if (name === 'cd') return this.cd(args, place)
+    if (this.facts.registered.has(name)) {
+      if (command.dynamicInput || args.includes(null)) throw new ForcedAsk('registered-command-input')
+      return []
+    }
     this.classes.push(commandClass(name, args))
     return []
   }

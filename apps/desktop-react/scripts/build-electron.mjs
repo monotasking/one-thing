@@ -192,6 +192,8 @@ export function backendEsbuildOptions({ outdir, repoRoot: root }) {
  */
 export const BACKEND_NEXT_ENTRY = 'packages/backend-next/backend-standalone-main.ts'
 export const BACKEND_NEXT_NAME = 'backend-next'
+export const BACKEND_NEXT_COMMAND_ENTRY = 'packages/backend-next/toolkit/toolkit-shell-command-launcher.ts'
+export const BACKEND_NEXT_COMMAND_NAME = 'backend-next-command'
 const BACKEND_NEXT_PARSER_MODULE = 'packages/backend-next/toolkit/tools/toolkit-tool-bash-grammar.ts'
 const BACKEND_NEXT_TEXTS_MODULE = 'packages/backend-next/extension/extension-texts.ts'
 const BACKEND_NEXT_DIR = 'packages/backend-next'
@@ -199,7 +201,7 @@ const BACKEND_NEXT_TEXTS_SKIPPED_DIRS = new Set(['__tests__', '__fixtures__', 'n
 
 export function backendNextEsbuildOptions({ outdir, repoRoot: root }) {
   return shellEsbuildOptions({
-    entryPoints: { [BACKEND_NEXT_NAME]: path.join(root, BACKEND_NEXT_ENTRY) },
+    entryPoints: { [BACKEND_NEXT_NAME]: path.join(root, BACKEND_NEXT_ENTRY), [BACKEND_NEXT_COMMAND_NAME]: path.join(root, BACKEND_NEXT_COMMAND_ENTRY) },
     outdir,
   })
 }

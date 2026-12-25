@@ -219,7 +219,7 @@ describe('openai-compatible 扩展:设置 → 服务商', () => {
 
 describe('openai-compatible 扩展:只填名字、地址、钥匙', () => {
   it('add 生成 custom- 开头的 id、地址去掉收尾斜杠;加了这个 id 的钥匙之后模型列表从 <地址>/models 自己拉回来(滤掉嵌入);update 改名改地址、改了地址重拉;remove 注销;卡片上不给换服务地址(地址是端点自己的)', async () => {
-    vi.stubEnv('ONETHING_NEXT_DEEPSEEK_KEY', '')
+    vi.stubEnv('DEEPSEEK_API_KEY', '')
     vi.stubEnv(MODEL_LISTS_ENV, '')
     const listed: string[] = []
     vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
@@ -236,7 +236,7 @@ describe('openai-compatible 扩展:只填名字、地址、钥匙', () => {
     const card = await api.commands.add({ name: '  本机 vLLM ', baseUrl: 'http://vllm.test/v1/' })
     expect(card).toEqual({ id: expect.stringMatching(/^custom-[0-9a-f]{8}$/), name: '本机 vLLM', baseUrl: 'http://vllm.test/v1', thinkingWire: 'none', models: [], problem: null })
     expect((await models.queries.list({ providerId: card.id })).providers[0]).toMatchObject({ name: '本机 vLLM', enabled: true })
-    expect((await client.of(providerOptionsContract).queries.list({})).providers.find((one) => one.providerId === card.id)).toEqual({ providerId: card.id, enabled: true, baseUrl: null })
+    expect((await client.of(providerOptionsContract).queries.list({})).providers.find((one) => one.providerId === card.id)).toMatchObject({ providerId: card.id, enabled: true, baseUrl: null })
     await b.credentials.of('default').add({ providerId: card.id, secret: 'sk-vllm' })
     const ids = async (): Promise<string[]> => (await models.queries.list({ providerId: card.id })).models.map((model) => model.id)
     for (let i = 0; i < 400 && (await ids()).length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 5))

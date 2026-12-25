@@ -16,7 +16,7 @@
  *    把回调地址贴进框里提交 → 那一行回来 → 删除这个账号 → 那一行没了;
  *  ③ 思考档:假服务商 fake-counted 那一行选「高」→ `models.list` 里那一型的 configured 是 high;
  *  ④ 档位:Kimi 那一家「钥匙是在哪开的」切到编程套餐 → 设置里 kimi.endpoint = coding,型号表换成套餐那几只(k3);
- *  ⑤ 模型选择器:OpenAI 那一组只有一个组头,ChatGPT 订阅那几行挂小标签;在抽屉里挑 fake-counted → 点「新会话」→
+ *  ⑤ 模型选择器:加了钥匙的 OpenAI 只有一个组头,没登录的 ChatGPT 订阅不出现;在抽屉里挑 fake-counted → 点「新会话」→
  *    新会话的环境就是 fake/fake-counted(`session.create` 带上了);
  *  ⑥ 导出导入:「工作区」页导出(对话框里有「订阅登录不在里面」那一句;下载落到门自己的临时目录)→ 经后端删掉那把钥匙 →
  *    导入刚才那份 → 那把钥匙回来(同一个 id);
@@ -46,6 +46,7 @@ import {
   readNextDiscovery,
   readPaneMessages,
   waitFor,
+  listProviderFamily,
 } from './lib/next-desktop-harness.mjs'
 
 const args = gateArgs()
@@ -152,6 +153,7 @@ const railRows = (page) => page.evaluate(() => [...document.querySelectorAll('[d
 })))
 
 async function selectFamily(page, id) {
+  await listProviderFamily(page, id)
   await clickTestId(page, `provider-row-${id}`)
   await waitFor(`详情换成 ${id}`, () => page.evaluate((want) => document.querySelector(`[data-testid="provider-row-${want}"]`)?.getAttribute('aria-current') === 'true' || document.querySelector(`[data-testid="provider-row-${want}"]`)?.getAttribute('aria-selected') === 'true', id), 10_000, 20)
 }
@@ -233,18 +235,20 @@ async function main() {
     process.stdout.write('\n[5/10] ⓪ 设置里画得出「模型服务」(新那一块面);左栏只有一行 OpenAI,点进去两种接法\n')
     await openSettingsPage(page, 'models')
     await waitFor('模型服务的新面画出来(名册到了)', () => page.evaluate(() => document.querySelector('[data-testid="providers-panel"]')?.getAttribute('data-backend-shape') === 'services' && document.querySelectorAll('[data-testid^="provider-row-"]').length > 0), 20_000)
+    check(!(await railRows(page)).some((row) => row.id === 'openai'), '没配置的 OpenAI 不在左栏')
+    await selectFamily(page, 'openai')
     const rows = await railRows(page)
     const openaiRows = rows.filter((row) => /OpenAI/.test(row.text))
     check(openaiRows.length === 1 && openaiRows[0].id === 'openai', '左栏只有一行 OpenAI', rows.map((row) => `${row.id}「${row.text}」`).join(' / '))
     check(!rows.some((row) => row.id === 'chatgpt'), '没有单独一行 ChatGPT 订阅')
     check(!rows.some((row) => row.id === 'kimi-code' || /编程套餐|Coding/.test(row.text)), '编程套餐不另成一家')
-    await selectFamily(page, 'openai')
     const modes = await waitFor('OpenAI 详情里的接法分段器', () => page.evaluate(() => {
       const radios = [...document.querySelectorAll('[data-testid="providers-panel"] [role="radiogroup"] [role="radio"]')].map((el) => (el.textContent ?? '').trim())
       return radios.length > 0 ? radios : undefined
     }), 10_000)
     check(modes.length === 2 && msg('providers.modeApi').some((label) => modes[0].startsWith(label)) && modes[1].startsWith('ChatGPT 订阅'), 'OpenAI 里两种接法:API 密钥、ChatGPT 订阅', modes.join(' | '))
     await shot(page, '02-openai-family')
+    await waitFor('面板里的过渡都走完', () => page.evaluate(() => (document.querySelector('[data-testid="settings-panel"]')?.getAnimations({ subtree: true }) ?? []).every((one) => one.playState !== 'running' || one.effect?.getComputedTiming().endTime === Infinity)), 5_000, 50)
     const axe = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-testid="settings-panel"]').withTags(axeTags).analyze()
     check(axe.violations.length === 0, 'axe:新后端下的模型服务页零违例', axeDetail(axe))
 
@@ -372,18 +376,18 @@ async function main() {
     await ensureOverview(page, `session-row-${chatId}`)
     await clickTestId(page, `session-row-${chatId}`)
     await waitFor('那一条的输入框上屏', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="composer-input"]'))), 15_000, 20)
+    const openaiKey = await nextCall(record, 'credentials', 'add', { providerId: 'openai', secret: 'sk-gate-openai-0001' })
     await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-model-pill"]')?.click())
     await waitFor('模型抽屉开了', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="picker-row-fake-fake-counted"]'))), 15_000, 20)
-    const picker = await page.evaluate(() => {
-      const group = (id) => document.querySelector(`[data-pane-on] [data-testid="picker-group-${id}"]`)
-      const heads = (el) => el ? el.querySelectorAll('[class*="provHead"]').length : -1
-      const tags = [...(group('chatgpt')?.querySelectorAll('[class*="pickTag"]') ?? [])].map((el) => el.textContent)
-      return { openaiHeads: heads(group('openai')), chatgptHeads: heads(group('chatgpt')), openaiHead: group('openai')?.querySelector('[class*="provHead"]')?.textContent ?? null, tags }
-    })
-    check(picker.openaiHeads === 1 && picker.chatgptHeads === 0 && picker.openaiHead === 'OpenAI', '抽屉里 OpenAI 只有一个组头,ChatGPT 订阅那几行归在它下面', JSON.stringify(picker))
-    check(picker.tags.length > 0 && picker.tags.every((tag) => tag === 'ChatGPT 订阅'), 'ChatGPT 订阅那几行挂小标签', JSON.stringify(picker.tags))
-    await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="picker-group-chatgpt"]')?.scrollIntoView({ block: 'end' }))
+    const heads = await waitFor('加了钥匙的 OpenAI 进了抽屉', () => page.evaluate(() => {
+      const group = document.querySelector('[data-pane-on] [data-testid="picker-group-openai"]')
+      return group ? [...group.querySelectorAll('[class*="provHead"]')].map((el) => el.textContent) : undefined
+    }), 15_000, 20)
+    check(heads.length === 1 && heads[0] === 'OpenAI', '抽屉里 OpenAI 只有一个组头', heads.join(','))
+    check(!(await hasTestId(page, 'picker-group-chatgpt')), '没登录的 ChatGPT 订阅不进抽屉')
+    await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="picker-group-openai"]')?.scrollIntoView({ block: 'end' }))
     await shot(page, '07-picker-openai')
+    await nextCall(record, 'credentials', 'remove', { id: openaiKey.id })
     await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="picker-row-fake-fake-counted"]')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })))
     await waitFor('这条会话换成了 fake-counted', async () => (await nextCall(record, 'task', 'describe', { id: chatId })).settings.modelId === 'fake-counted', 15_000)
     const sessionsBefore = (await nextCall(record, 'session', 'list', {})).items.map((card) => card.id)

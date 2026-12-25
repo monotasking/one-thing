@@ -14,3 +14,9 @@
   flex: 1;
   min-width: 0;
 }
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}

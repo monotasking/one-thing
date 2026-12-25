@@ -1150,6 +1150,15 @@
   --fb-provider-gemini: #8e75b2;
   --fb-provider-openrouter: #6467f2;
   --fb-provider-zhipu: #3859ff;
+  --fb-provider-volcengine: #006eff;
+  --fb-provider-minimax: #f23f5d;
+  --fb-provider-siliconflow: #6e29f6;
+  --fb-provider-stepfun: #005aff;
+  --fb-provider-mistral: #fa520f;
+  --fb-provider-groq: #f55036;
+  --fb-provider-together: #0f6fff;
+  --fb-provider-fireworks: #5019c5;
+  --fb-provider-cerebras: #f15a29;
 }
 
 :root {

@@ -77,7 +77,7 @@ describe('YOLO 开关', () => {
     const outside = path.join(world.root, 'midway')
     world.fake.script([
       { toolCalls: [{ id: 'm1', name: 'write', args: { path: `${outside}-1.txt`, content: '1' } }] },
-      { toolCalls: [{ id: 'm2', name: 'bash', args: { command: 'sleep 0.5' } }, { id: 'm3', name: 'write', args: { path: `${outside}-2.txt`, content: '2' } }] },
+      { toolCalls: [{ id: 'm2', name: 'bash', args: { desc: '跑命令', command: 'sleep 0.5' } }, { id: 'm3', name: 'write', args: { path: `${outside}-2.txt`, content: '2' } }] },
       { parts: [{ kind: 'text', text: '好' }] },
     ])
     await thread.send({ text: '连写两次' })

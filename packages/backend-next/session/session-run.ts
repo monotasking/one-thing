@@ -180,7 +180,7 @@ export class Run {
     const providerId = setup.override.providerId ?? task.settings.providerId
     const modelId = setup.override.modelId ?? task.settings.modelId
     const thinking = providerId === task.settings.providerId && modelId === task.settings.modelId ? task.settings.thinking : this.options.thinking(task.identity.spaceId, providerId, modelId)
-    const tools = (): readonly string[] => toolkit.withLoaded(task.settings.tools, fold().meta.loadedTools ?? []).tools
+    const { tools } = task.settings
     const view = new ModelView({
       stages, recorder, fold, setup, task, context,
       io: resolveIoOf(task, blobs, models.info(task.identity.spaceId, providerId, modelId), texts),
@@ -201,13 +201,12 @@ export class Run {
         },
       },
       toolkit: {
-        surface: () => toolkit.surface(tools()),
-        usage: () => toolkit.usage(tools()),
+        surface: () => toolkit.surface(tools),
+        usage: () => toolkit.usage(tools),
         runBatch: (calls, requestIndex) => toolkit.runBatch(
           calls.map((call) => ({ id: call.id, toolId: call.name, args: call.args, requestIndex })),
           {
-            sessionId: setup.sessionId, spaceId: task.identity.spaceId, runId: this.id, branchId: setup.branchId, origin, detachable: this.options.detachable === true, workdir: task.settings.workdir, fileWrites: task.identity.kind !== 'project', tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
-            loadTools: async (names) => { await recorder.append({ type: 'tools/loaded', data: { names, by: 'model' } }) },
+            sessionId: setup.sessionId, spaceId: task.identity.spaceId, runId: this.id, branchId: setup.branchId, origin, detachable: this.options.detachable === true, workdir: task.settings.workdir, fileWrites: task.identity.kind !== 'project', tools, askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
             keepBlob: (bytes, mime) => blobs.put(bytes, mime),
             exit,
             handles,

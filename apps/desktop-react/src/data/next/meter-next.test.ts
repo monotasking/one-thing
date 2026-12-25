@@ -213,6 +213,7 @@ describe('meter-source 在新后端下', () => {
     }
     const answers: Record<string, unknown> = {
       'task/describe': { row: { id: 's1', spaceId: 'default', parentId: null }, settings: { providerId: 'fake', modelId: 'fake-counted', thinking: null } },
+      'providerOptions/list': { providers: [] },
       'models/list': { providers: [{ id: 'fake', capabilities: { tools: true, reasoning: true, imageOutput: false } }], models: [card] },
       'session/budget': budgetOf(4_000, 3_000),
       'cost/session': cost(0.012),

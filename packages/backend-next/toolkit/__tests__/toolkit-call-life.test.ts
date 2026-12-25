@@ -11,6 +11,7 @@ import { CALLS_PER_SESSION_LIMIT, DetachedCalls, type CallEnding } from '@onethi
 import { SignalBus } from '@onething/backend-next/signal'
 import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
+import { ShellCommands } from '../toolkit-shell-commands.js'
 import { Toolkit, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
 import { TOOL_WAIT_DEFAULT_SECONDS, Tool, type ToolContext } from '../toolkit-tool.js'
 import { ToolDeniedError } from '../toolkit-gate.js'
@@ -57,7 +58,7 @@ function toolkitOf(tool: Tool): Toolkit {
   return new Toolkit({
     coreTools: [tool], threadTools: [], texts, stages: new ExtensionHost({ clock, log: noopLogger, capabilities: [] }),
     permissions: new PermissionDesk({ clock, log: noopLogger, machine: { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' }, settings: { get: () => ({ defaultYolo: false, commandRules: {} }), patch: () => Promise.resolve() } }),
-    log: noopLogger, clock, signals: new SignalBus(), outputs: new ToolOutputs({ sessionsDir: path.join(root, 'sessions'), clock, log: noopLogger }), processGroups: { track: () => () => undefined }, calls,
+    log: noopLogger, clock, signals: new SignalBus(), outputs: new ToolOutputs({ sessionsDir: path.join(root, 'sessions'), clock, log: noopLogger }), processGroups: { track: () => () => undefined }, commands: new ShellCommands({ dir: '/nowhere', log: noopLogger }), calls,
   })
 }
 
@@ -65,7 +66,7 @@ function contextOf(signal: AbortSignal, detachable = true): ToolRunContext {
   return {
     sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 'wechat', messageId: 'w1' }, detachable, workdir: root, tools: ['slow'],
     fileWrites: true, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal, stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo: () => true,
-    loadTools: () => Promise.resolve(), keepBlob: () => Promise.reject(new Error('这里不存 blob')), exit: () => Promise.resolve(),
+    keepBlob: () => Promise.reject(new Error('这里不存 blob')), exit: () => Promise.resolve(),
     handles: { open: (draft) => { opened.push(draft(opened.length + 1)); return Promise.resolve(opened.length) }, read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')), stop: () => Promise.reject(new Error('这里不停名字')) },
   }
 }

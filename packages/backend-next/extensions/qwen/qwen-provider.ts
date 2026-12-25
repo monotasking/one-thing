@@ -1,6 +1,6 @@
 import type { Usage } from '@onething/contract/session-records'
 import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
-import { NO_THINKING, OpenAIChatProvider, budgetGradeOf, isThinkingEffort, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule } from '@onething/backend-next/extension'
+import { NO_THINKING, OpenAIChatProvider, budgetGradeOf, isThinkingEffort, type ModelInfo, type Provider, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule } from '@onething/backend-next/extension'
 
 export type QwenEndpoint = 'cn' | 'intl' | 'coding'
 
@@ -76,10 +76,12 @@ export class QwenProvider extends OpenAIChatProvider {
   override readonly notForChat = QWEN_NOT_FOR_CHAT
   override readonly thinkingRules = QWEN_THINKING_RULES
   override readonly modelsDevProvider: string
+  override readonly billing: Provider['billing']
 
   constructor(apiKey: string, readonly tier: QwenEndpoint, fetchImpl?: typeof fetch, baseUrlOverride: string | null = null) {
     super({ baseUrl: QWEN_BASE_URLS[tier], baseUrlOverride, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
     this.modelsDevProvider = QWEN_MODELS_DEV[tier]
+    this.billing = tier === 'coding' ? 'plan' : 'metered'
   }
 
   catalog(): readonly ModelInfo[] {

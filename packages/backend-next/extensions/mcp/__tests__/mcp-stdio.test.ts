@@ -65,30 +65,29 @@ async function card(mcp: ContractClient<typeof mcpContract>, id: string): Promis
 }
 
 describe('mcp 扩展:真 stdio 子进程', () => {
-  it('SDK 起子进程连上、调用转发;子进程被杀 → 断开、工具注销;reconnect 起新子进程;停用扩展后子进程 5 秒内退', async () => {
+  it('SDK 起子进程连上、调用转发;子进程被杀 → 断开、操作清空;reconnect 起新子进程;停用扩展后子进程 5 秒内退', async () => {
     const { w, mcp } = await open()
     const { script, pidFile } = await writeEchoServer(w.root)
     await w.settings.patch('mcp', { servers: [{ id: 'gate', transport: 'stdio', command: process.execPath, args: [script] }] })
     expect(await waitUntil(async () => (await card(mcp, 'gate'))?.status === 'connected', 10_000)).toBe(true)
-    expect((await card(mcp, 'gate'))?.tools).toEqual(['mcp__gate__gate_echo'])
+    expect((await card(mcp, 'gate'))?.tools).toEqual(['gate_echo'])
 
-    const session = await w.sessions.create({})
-    await session.loadTools(['mcp:gate'])
-    w.fake.script([{ toolCalls: [{ id: 'c1', name: 'mcp__gate__gate_echo', args: { text: 'hi' } }] }, { parts: [{ kind: 'text', text: '好' }] }])
+    const session = await w.sessions.create({ workdir: w.workdir })
+    w.fake.script([{ toolCalls: [{ id: 'c1', name: 'bash', args: { desc: '回显', command: 'mcp-call gate gate_echo --text hi' } }] }, { parts: [{ kind: 'text', text: '好' }] }])
     await session.send({ text: '回显一下' })
     expect(await waitUntil(() => session.pendingPermissions().length === 1, 5_000)).toBe(true)
     session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
     expect((await session.idle())?.outcome).toBe('completed')
     const reply = session.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant')
-    expect(reply?.parts.find((p) => p.kind === 'tool')).toMatchObject({ toolId: 'mcp__gate__gate_echo', ok: true, result: { text: 'echo:hi' } })
+    expect(reply?.parts.find((p) => p.kind === 'tool')).toMatchObject({ toolId: 'bash', ok: true, result: { text: 'echo:hi\n[exit 0]' } })
 
     const [first] = await pids(pidFile)
     process.kill(first, 'SIGKILL')
     expect(await waitUntil(async () => (await card(mcp, 'gate'))?.status === 'disconnected', 5_000)).toBe(true)
     expect(await card(mcp, 'gate')).toMatchObject({ status: 'disconnected', error: expect.stringContaining('连接断了'), tools: [] })
-    expect(session.task().memory.turn.find((block) => block.key === 'mcp')?.text).toMatch(/^gate: disconnected \(连接断了/)
+    expect(session.task().memory.turn.find((block) => block.key === 'mcp')?.text).toMatch(/\ngate: disconnected \(连接断了/)
 
-    expect((await mcp.commands.reconnect({ id: 'gate' })).server).toMatchObject({ status: 'connected', tools: ['mcp__gate__gate_echo'] })
+    expect((await mcp.commands.reconnect({ id: 'gate' })).server).toMatchObject({ status: 'connected', tools: ['gate_echo'] })
     const second = (await pids(pidFile))[1]
     expect(second !== undefined && second !== first && alive(second)).toBe(true)
     const stoppedAt = Date.now()
@@ -106,7 +105,7 @@ describe('mcp 扩展:真 stdio 子进程', () => {
     ] })
     expect(await waitUntil(async () => (await card(mcp, 'gate'))?.status === 'connected' && (await card(mcp, 'broken'))?.status === 'disconnected', 10_000)).toBe(true)
     expect(await card(mcp, 'broken')).toMatchObject({ status: 'disconnected', error: expect.stringContaining('ENOENT'), tools: [] })
-    const session = await w.sessions.create({})
-    expect(session.task().memory.turn.find((block) => block.key === 'mcp')?.text).toMatch(/^broken: disconnected \(.*ENOENT.*\)\ngate: connected, 1 tool \(set mcp:gate\): mcp__gate__gate_echo$/)
+    const session = await w.sessions.create({ workdir: w.workdir })
+    expect(session.task().memory.turn.find((block) => block.key === 'mcp')?.text).toMatch(/\nbroken: disconnected \(.*ENOENT.*\)\n<skill>\n  <name>gate<\/name>\n  <description>gate: 1 action: gate_echo<\/description>\n  <location>.*\/gate\/SKILL\.md<\/location>/)
   }, 30_000)
 })

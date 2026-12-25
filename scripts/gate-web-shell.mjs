@@ -51,6 +51,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { startFakeProvider, fakeProviderAiSettings, FAKE_PROVIDER_ENV } from './lib/gate-fake-provider.mjs'
+import { withoutProviderKeys } from './lib/without-provider-keys.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const serverEntry = path.join(repoRoot, 'dist/server/main.js')
@@ -379,7 +380,7 @@ async function nextCall(record, contract, name, body = {}) {
 }
 
 function nextEnv(store) {
-  const env = { ...process.env }
+  const env = withoutProviderKeys(process.env)
   for (const key of Object.keys(env)) if (/^(https?|no|all)_proxy$/i.test(key)) delete env[key]
   delete env.NODE_USE_SYSTEM_CA
   return {

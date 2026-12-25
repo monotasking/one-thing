@@ -81,6 +81,10 @@ export abstract class OpenAIChatProvider extends Provider {
     return typeof delta.reasoning_content === 'string' ? delta.reasoning_content : null
   }
 
+  protected textDelta(delta: Readonly<Record<string, unknown>>): string | null {
+    return typeof delta.content === 'string' ? delta.content : null
+  }
+
   encode(request: ProviderStreamRequest): Record<string, unknown> {
     return this.requestBody(request)
   }
@@ -189,7 +193,8 @@ export abstract class OpenAIChatProvider extends Provider {
         const delta = choice.delta as ChunkDelta | undefined
         const reasoning = delta === undefined ? null : this.reasoningDelta(delta as Readonly<Record<string, unknown>>)
         if (reasoning !== null) append('reasoning', reasoning)
-        if (delta?.content) append('text', delta.content)
+        const text = delta === undefined ? null : this.textDelta(delta as Readonly<Record<string, unknown>>)
+        if (text !== null) append('text', text)
         if (delta?.tool_calls) {
           tools.push(delta.tool_calls)
           appendToolInput(delta.tool_calls)

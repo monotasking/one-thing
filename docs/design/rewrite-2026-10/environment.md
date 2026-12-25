@@ -126,14 +126,15 @@
 
 | 层 | 扫的目录(同一层里按这个先后) |
 | --- | --- |
+| onething(12-25 起) | `<store>/skills/`。只有这里的能当工具,见 `tool-skill.md` |
 | 用户 | `~/.agents/skills/`、`~/.claude/skills/` |
 | 项目 | `<workdir>/.agents/skills/`、`<workdir>/.claude/skills/` |
 | agent 定义 | 从上面两层里点名的几只(T7) |
 
 - 每个目录下,直接含 `SKILL.md` 的子目录就是一只 skill,别的文件不看,不往下递归。
-- `.agents/skills/` 是各家客户端之间通用的位置,我们把它当自己的原生位置,不另开 `.onething/skills/`。`.claude/skills/` 是兼容位置,因为很多现成的 skill 装在那里(本机 `~/.claude/skills` 里就有两只 `~/.agents/skills` 没有的)。
+- `.agents/skills/` 是各家客户端之间通用的位置,项目与用户两层用它,不另开 `.onething/skills/`。12-25 起另有 onething 自己的一层 `<store>/skills/`,那里的 skill 可以带程序当工具,不和别的 agent 共用。`.claude/skills/` 是兼容位置,因为很多现成的 skill 装在那里(本机 `~/.claude/skills` 里就有两只 `~/.agents/skills` 没有的)。
 - 10-16 原稿里的 `<workdir>/skills/` 去掉:规范和指南都没有这个位置,别的客户端不会往那里装。
-- 重名:项目盖用户;同一层里先扫到的为准(`.agents` 先于 `.claude`)。两个目录项经符号链接指向同一个真实路径时只算一只,不记;真的重名时被盖掉的那只记一条警告进诊断。
+- 重名:项目盖 onething,onething 盖用户;同一层里先扫到的为准(`.agents` 先于 `.claude`)。两个目录项经符号链接指向同一个真实路径时只算一只,不记;真的重名时被盖掉的那只记一条警告进诊断。
 
 **校验(宽松,照指南)**:别的客户端写的 skill 不一定严格合规,所以只在缺了必需的东西时才不加载。
 - 名字不合规(与目录名不同、超长、用了别的字符)→ 记诊断,照样加载,清单里用 frontmatter 里写的名字。

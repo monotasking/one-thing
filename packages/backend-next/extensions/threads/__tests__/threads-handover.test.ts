@@ -79,7 +79,7 @@ describe('取货单:东西按号交,不抄一遍', () => {
   it('400KB 的结果经项目交给另一个线程:项目的请求里没有全文,盘上只有一份,删掉原线程还读得到', async () => {
     const first = await openThread({ title: '查资料', instructions: '等着' })
     const second = await openThread({ title: '写报告', instructions: '等着' })
-    await call(first, 'bash', { command: `seq -f 'row-%06.0f ${'x'.repeat(30)}' 1 10000` })
+    await call(first, 'bash', { desc: '跑命令', command: `seq -f 'row-%06.0f ${'x'.repeat(30)}' 1 10000` })
     const own = handlesOf(first).at(-1)!
     expect((await fs.stat(own.file!)).size).toBeGreaterThan(400_000)
 
@@ -102,7 +102,7 @@ describe('取货单:东西按号交,不抄一遍', () => {
 
   it('交一段:只有那几行过去,短的全文附上;交对话里用户说的那条,写明是用户的原话', async () => {
     const thread = await openThread({ title: '查资料', instructions: '等着' })
-    await call(thread, 'bash', { command: `seq -f 'row-%06.0f ${'x'.repeat(30)}' 1 2000` })
+    await call(thread, 'bash', { desc: '跑命令', command: `seq -f 'row-%06.0f ${'x'.repeat(30)}' 1 2000` })
     const own = handlesOf(thread).at(-1)!
     await call(thread, 'write', { path: '#项目', from: `#${own.name}:100-102` })
     const slip = heard(project).find((text) => text.includes('全文如下'))!
@@ -144,7 +144,7 @@ describe('thread_open 的 context: fork', () => {
     expect(records.filter((record) => record.type === 'run/start').length).toBe(records.filter((record) => record.type === 'run/end').length)
     expect(heard(project).filter((text) => text.includes('「带记忆」做完了'))).toHaveLength(1)
 
-    await call(forked, 'bash', { command: 'echo done-$((40+2))' })
+    await call(forked, 'bash', { desc: '跑命令', command: 'echo done-$((40+2))' })
     expect(resultsOf(forked, 'bash').at(-1)).toContain('done-42')
   }, 60_000)
 

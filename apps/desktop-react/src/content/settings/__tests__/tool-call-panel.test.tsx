@@ -22,7 +22,7 @@ const facts = vi.hoisted(() => ({
       effective: { providerId: 'fake', modelId: 'fake-1', thinking: 'low', source: 'consumer' },
     },
   ],
-  providers: [{ id: 'fake', name: 'Fake', family: 'fake', balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true }],
+  providers: [{ id: 'fake', name: 'Fake', family: 'fake', balance: false, billing: 'metered', settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true }],
   models: [{
     providerId: 'fake',
     id: 'fake-1',

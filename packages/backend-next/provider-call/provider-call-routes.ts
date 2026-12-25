@@ -31,7 +31,7 @@ export function modelsRoutes(providers: ProviderRegistry, thinking: ModelThinkin
     const listed = providers.list(spaceId, { includeDisabled: includeDisabled === true }).filter((provider) => wanted === undefined || provider.id === wanted)
     const cards: ProviderCard[] = listed.map((provider) => {
       const presentation = providers.presentationOf(spaceId, provider.id)
-      return { id: provider.id, name: presentation?.name ?? provider.id, family: presentation?.family ?? provider.id, balance: balances.supports(provider.id), settings: presentation?.settings ?? null, capabilities: provider.capabilities, enabled: providers.enabled(spaceId, provider.id) }
+      return { id: provider.id, name: presentation?.name ?? provider.id, family: presentation?.family ?? provider.id, balance: balances.supports(provider.id), billing: provider.billing, settings: presentation?.settings ?? null, capabilities: provider.capabilities, enabled: providers.enabled(spaceId, provider.id) }
     })
     return c.json({ providers: cards, models: listed.flatMap((provider) => provider.models().map((model) => cardOf(spaceId, provider, model))) })
   })

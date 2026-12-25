@@ -48,7 +48,7 @@ const BUDGET: SessionBudget = {
       { group: 'system', name: 'tools', chars: 200, tokens: 50 },
       { group: 'system', name: 'project', chars: 200, tokens: 50 },
       { group: 'tools', name: 'bash', chars: 400, tokens: 100, origin: 'core' },
-      { group: 'tools', name: 'mcp__echo__a', chars: 200, tokens: 50, origin: 'ext:mcp' },
+      { group: 'tools', name: 'web_search', chars: 200, tokens: 50, origin: 'ext:mcp' },
       { group: 'environment', name: 'r0#environment', chars: 100, tokens: 25 },
       { group: 'environment', name: 'r1#environment', chars: 100, tokens: 50 },
       { group: 'history', name: 'user', chars: 1200, tokens: 300 },
@@ -61,13 +61,12 @@ const BUDGET: SessionBudget = {
 const MEMORY: TaskMemory = { system: [], turn: [{ key: 'cwd', text: '/repo(macOS,zsh)' }, { key: 'date', text: '2026-10-26' }, { key: 'skills', text: 'review' }] }
 
 const CATALOG: ToolCatalog = {
-  loadable: true,
   items: [
-    { name: 'bash', kind: 'tool', description: '跑命令', origin: 'core', members: [], onDemand: false, onSurface: true, loaded: false },
-    { name: 'mcp:echo', kind: 'set', description: '', origin: 'ext:mcp', members: ['mcp__echo__a'], onDemand: true, onSurface: true, loaded: true },
-    { name: 'mcp__echo__a', kind: 'tool', description: '回显', origin: 'ext:mcp', members: [], onDemand: true, onSurface: true, loaded: true },
-    { name: 'mcp__echo__b', kind: 'tool', description: '没加载', origin: 'ext:mcp', members: [], onDemand: true, onSurface: false, loaded: false },
+    { name: 'bash', description: '跑命令', origin: 'core', onSurface: true },
+    { name: 'web_search', description: '搜网页', origin: 'ext:mcp', onSurface: true },
+    { name: 'web_fetch', description: '没挑', origin: 'ext:mcp', onSurface: false },
   ],
+  connectors: [],
 }
 
 describe('sessionContextViewOf', () => {
@@ -94,14 +93,14 @@ describe('sessionContextViewOf', () => {
     expect(view.turnTokens).toBe(75)
   })
 
-  it('工具:工具面上的每一只按来源分组、内置在前,token 按预算同名那一只;不在面上的、集合不列', () => {
+  it('工具:工具面上的每一只按来源分组、内置在前,token 按预算同名那一只;不在面上的不列', () => {
     const view = sessionContextViewOf(facts(BUDGET), MEMORY, CATALOG, t)
     expect(view.tools.map((group) => [group.source, group.tokens, group.tools.map((tool) => [tool.name, tool.description, tool.tokens])])).toEqual([
       [t('sessionContext.builtin'), 100, [['bash', '跑命令', 100]]],
-      [t('extension.mcp.name'), 50, [['mcp__echo__a', '回显', 50]]],
+      [t('extension.mcp.name'), 50, [['web_search', '搜网页', 50]]],
     ])
     expect(view.toolsTokens).toBe(150)
-    expect(sessionContextViewOf(facts(BUDGET), MEMORY, undefined, t).tools.map((group) => group.tools.map((tool) => tool.name))).toEqual([['bash'], ['mcp__echo__a']])
+    expect(sessionContextViewOf(facts(BUDGET), MEMORY, undefined, t).tools.map((group) => group.tools.map((tool) => tool.name))).toEqual([['bash'], ['web_search']])
   })
 
   it('对话历史:按角色两行加图片与文件一行,不可展开;整节含附件', () => {
@@ -144,14 +143,14 @@ describe('NextSessionContext', () => {
           calls.budget += 1
           return BUDGET
         },
-        tools: async () => ({ loadable: true, items: [] }),
+        tools: async () => ({ items: [] }),
       },
     } as unknown as ContractClient<SessionContract>
     const extensions = { queries: { list: async () => { calls.list += 1; return facts(null).extensions } } } as unknown as ContractClient<ExtensionsContract>
     const feed = fakeStreamFeed()
     const describe = async () => ({ settings: null, memory: MEMORY })
     const tasks = new NextSessionTasks(async () => ({ queries: { describe } }) as unknown as ContractClient<TaskContract>)
-    const catalog = new NextToolCatalog({ session: async () => session, stream: () => feed.feed })
+    const catalog = new NextToolCatalog({ session: async () => session, mcp: () => null, stream: () => feed.feed })
     const backend = new NextSessionContext({
       session: async () => session,
       extensions: async () => extensions,

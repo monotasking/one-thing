@@ -70,6 +70,7 @@ export function ProviderRail({
   onSelect,
   onAddCustom,
   addLabel,
+  emptyText,
   onRowMenu,
 }: {
   rows: readonly RailRow[]
@@ -88,6 +89,7 @@ export function ProviderRail({
   onAddCustom?: () => void
   /** 那颗钮上的字。缺席 = 旧页那一句「＋ 自定义服务商」;新后端那一块面说「＋ 自定义端点」。 */
   addLabel?: string
+  emptyText?: string
   /**
    * 右键这一行 —— 行级动作的**唯一入口**(09-01「动作单产地」)。
    * 这块组件**照旧不认识 store**:它只把「谁、在哪儿」交上去,菜单由面板来开。
@@ -139,7 +141,7 @@ export function ProviderRail({
       title={t('providers.railTitle')}
       aside={t('providers.railCount', { count: connectedCount })}
       sections={sections}
-      emptyText={t('providers.railEmpty')}
+      emptyText={emptyText ?? t('providers.railEmpty')}
       selectedId={selectedId}
       onSelect={onSelect}
       onItemMenu={onRowMenu}

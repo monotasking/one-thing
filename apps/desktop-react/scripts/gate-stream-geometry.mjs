@@ -79,7 +79,7 @@
  *    旧档那份 store 里也只有两条会话);
  *  · **短会话**经契约 `session.create` 建(同样是编程会话、工作目录是门的临时目录、带标题);
  *  · **假 provider 照用门自己的 `startProvider`**:新后端的 DeepSeek 扩展认 `ONETHING_NEXT_DEEPSEEK_BASE`
- *    (只认 `http://127.0.0.1:<端口>`)与 `ONETHING_NEXT_DEEPSEEK_KEY`,两条会话经 `session.configure` 换到
+ *    (只认 `http://127.0.0.1:<端口>`)与 `DEEPSEEK_API_KEY`,两条会话经 `session.configure` 换到
  *    `deepseek/deepseek-flash`(思考走 `reasoning_content`,OpenAI Chat 协议那一层不看模型档位,照收)。
  *    记号的判据在新后端下仍成立(冒烟实测过请求形):环境块是一条 `role: 'system'`,不落在最后一条 user 里;
  *    工具那一支的 `role: 'tool'` 照旧逐发 0 / 1 / 2;超量那条会话末尾压过一次,历史里没有旧的 `tool`;
@@ -1671,7 +1671,7 @@ async function main() {
         env: {
           ...nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir, devServerUrl }),
           ONETHING_NEXT_DEEPSEEK_BASE: `http://127.0.0.1:${provider.address().port}`,
-          ONETHING_NEXT_DEEPSEEK_KEY: NEXT_FAKE_KEY,
+          DEEPSEEK_API_KEY: NEXT_FAKE_KEY,
         },
         userDataDir: nextUserData,
       })

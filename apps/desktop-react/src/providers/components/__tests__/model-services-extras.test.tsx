@@ -25,11 +25,9 @@ describe('ServiceModelList:卡头一句状态 + 「?」里一句来处 + 一颗�
       <ServiceModelList
         providerId="acme"
         models={[{ providerId: 'acme', id: 'brand-new', contextWindow: null, maxOutput: null, price: null, thinking: { levels: ['off'], fallback: 'off', configured: null } }]}
-        subscription={false}
-        newSessionModel={null}
+        billing="metered"
         pendingOf={() => false}
         onThinking={vi.fn()}
-        onUseForNewSessions={vi.fn()}
         note="连不上 Acme,没取到模型。"
         help="模型从 Acme 获取,14:03 更新。"
         refresh={{ action, pendingKey: 'list:acme', label: '刷新 Acme 的模型', onRefresh }}
@@ -55,11 +53,9 @@ describe('ServiceModelList:卡头一句状态 + 「?」里一句来处 + 一颗�
           { providerId: 'acme', id: 'always', contextWindow: null, maxOutput: null, price: null, thinking: think(['high'], 'high') },
           { providerId: 'acme', id: 'graded', contextWindow: null, maxOutput: null, price: null, thinking: think(['low', 'high'], 'high') },
         ]}
-        subscription={false}
-        newSessionModel={null}
+        billing="metered"
         pendingOf={() => false}
         onThinking={vi.fn()}
-        onUseForNewSessions={vi.fn()}
       />,
     )
     const comboOf = (id: string) => screen.getByTestId(`service-model-acme-${id}`).querySelector('[role="combobox"]')
@@ -69,10 +65,67 @@ describe('ServiceModelList:卡头一句状态 + 「?」里一句来处 + 一颗�
     expect(screen.getAllByRole('option')).toHaveLength(3)
   })
 
+  it('标价 0:按量付费的标「免费」,套餐写「订阅内」,自定义端点没填价画破折号', () => {
+    const model = { providerId: 'acme', id: 'zero', contextWindow: null, maxOutput: null, price: { input: 0, output: 0 }, thinking: { levels: ['off' as const], fallback: 'off' as const, configured: null } }
+    const textWith = (billing: 'metered' | 'plan' | 'unpriced') => {
+      const { unmount } = render(<ServiceModelList providerId="acme" models={[model]} billing={billing} pendingOf={() => false} onThinking={vi.fn()} />)
+      const text = screen.getByTestId('service-model-acme-zero').textContent
+      const badge = screen.queryByTestId('service-model-free-zero')?.textContent ?? null
+      unmount()
+      return { text, badge }
+    }
+    expect(textWith('metered')).toEqual({ text: 'zero免费上下文 — · 最大输出 —', badge: '免费' })
+    expect(textWith('plan')).toEqual({ text: 'zero上下文 — · 最大输出 — · 订阅内', badge: null })
+    expect(textWith('unpriced')).toEqual({ text: 'zero上下文 — · 最大输出 — · —', badge: null })
+  })
+
   it('不交 note、help 与 refresh 就都不画(旧形)', () => {
-    render(<ServiceModelList providerId="acme" models={[]} subscription={false} newSessionModel={null} pendingOf={() => false} onThinking={vi.fn()} onUseForNewSessions={vi.fn()} />)
+    render(<ServiceModelList providerId="acme" models={[]} billing="metered" pendingOf={() => false} onThinking={vi.fn()} />)
     expect(screen.queryByTestId('service-models-refresh-acme')).toBeNull()
     expect(screen.queryByRole('button', { name: '说明' })).toBeNull()
+  })
+})
+
+describe('ServiceModelList:勾选与默认', () => {
+  const modelOf = (id: string) => ({ providerId: 'acme', id, contextWindow: null, maxOutput: null, price: null, thinking: { levels: ['off' as const], fallback: 'off' as const, configured: null } })
+  const orderOf = () => screen.getAllByTestId(/^service-model-acme-/).map((row) => row.getAttribute('data-testid')?.replace('service-model-acme-', ''))
+  const listOf = (ids: readonly string[], shown: readonly string[], extra: { onShown?: (id: string, on: boolean) => void; onDefault?: (id: string) => void } = {}) => (
+    <ServiceModelList
+      providerId="acme"
+      models={ids.map(modelOf)}
+      billing="metered"
+      pendingOf={() => false}
+      onThinking={vi.fn()}
+      placementToken="one"
+      shown={{ models: shown, defaultModel: shown[0] ?? null, onShown: extra.onShown ?? vi.fn(), onDefault: extra.onDefault ?? vi.fn() }}
+    />
+  )
+
+  it('勾上的排前面;点一下只换勾、不挪行;默认那一型写「默认」,别的都能设为默认(没勾的也有这颗钮,行高不随勾选变);只剩一个时去不掉', () => {
+    const onShown = vi.fn()
+    const onDefault = vi.fn()
+    const { rerender } = render(listOf(['a', 'b', 'c'], ['b', 'c'], { onShown, onDefault }))
+    expect(orderOf()).toEqual(['b', 'c', 'a'])
+    expect(screen.getByTestId('service-model-acme-b').textContent).toContain('默认')
+    fireEvent.click(screen.getByRole('button', { name: '把 c 设为默认' }))
+    expect(onDefault).toHaveBeenCalledWith('c')
+    expect(screen.getByRole('button', { name: '把 a 设为默认' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: '在模型选择器里显示 a' }))
+    expect(onShown).toHaveBeenCalledWith('a', true)
+    rerender(listOf(['a', 'b', 'c'], ['c'], { onShown, onDefault }))
+    expect(orderOf()).toEqual(['b', 'c', 'a'])
+    expect((screen.getByRole('checkbox', { name: '在模型选择器里显示 c' }) as HTMLInputElement).disabled).toBe(true)
+  })
+
+  it('模型多了才有搜索框,搜不到写一句', () => {
+    const ids = Array.from({ length: 12 }, (_one, index) => `m-${index}`)
+    const { rerender } = render(listOf(ids, ['m-0']))
+    fireEvent.change(screen.getByTestId('service-models-search-acme'), { target: { value: 'M-11' } })
+    expect(orderOf()).toEqual(['m-11'])
+    fireEvent.change(screen.getByTestId('service-models-search-acme'), { target: { value: 'zzz' } })
+    expect(screen.getByText('没有匹配的模型')).toBeTruthy()
+    rerender(listOf(ids.slice(0, 3), ['m-0']))
+    expect(screen.queryByTestId('service-models-search-acme')).toBeNull()
   })
 })
 
@@ -202,5 +255,12 @@ describe('ProviderRowMenu:不交「启用 / 停用」那一口就不画那一项
     render(<ProviderRowMenu familyId="custom-1" label="中转" custom enabled x={0} y={0} onClose={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} deleteConfirmLabel="删除后,它的密钥一起删掉。" />)
     const items = screen.getAllByRole('menuitem').map((item) => item.textContent)
     expect(items).toEqual(['编辑这一家', '删除这一家…'])
+  })
+
+  it('内置的行交了 onRemove 就画「从列表移除」,一点就调', () => {
+    const onRemove = vi.fn()
+    render(<ProviderRowMenu familyId="kimi" label="Kimi" custom={false} enabled x={0} y={0} onClose={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} onRemove={onRemove} />)
+    fireEvent.click(screen.getByRole('menuitem', { name: '从列表移除' }))
+    expect(onRemove).toHaveBeenCalledOnce()
   })
 })

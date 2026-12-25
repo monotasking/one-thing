@@ -12,6 +12,7 @@ const SECTION = 'skills'
 export interface SkillSwitch {
   readonly name: string
   readonly description: string
+  readonly own: boolean
   readonly enabled: boolean
 }
 
@@ -29,8 +30,8 @@ const DEFAULT_DEPS: NextSkillsDeps = { skills: () => nextApi(skillsContract), st
 
 export function skillSwitchesOf(cards: readonly SkillCard[]): SkillSwitch[] {
   return cards
-    .filter((card) => card.scope === 'user')
-    .map((card) => ({ name: card.name, description: card.description, enabled: !card.disabled }))
+    .filter((card) => card.scope !== 'project' && !card.shadowed)
+    .map((card) => ({ name: card.name, description: card.description, own: card.scope === 'onething', enabled: !card.disabled }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 

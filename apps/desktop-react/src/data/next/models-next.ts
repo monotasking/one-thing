@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import { modelsContract, type ModelCard, type ModelsContract, type ProviderCard } from '@onething/contract/models'
+import { providerOptionsContract, type ProviderOptionRow, type ProviderOptionsContract } from '@onething/contract/provider-options'
 import { sessionContract, type SessionContract } from '@onething/contract/session'
 import type { ThinkingEffort, ThinkingLevel } from '@onething/contract/stages'
 import type { TaskDescription } from '@onething/contract/task'
@@ -8,12 +9,13 @@ import type { ThinkingRung } from '../../providers/store'
 import { familyNameOf, familyOrderOf } from '../../providers/model-services'
 import { findSession } from '../../expose/projection'
 import { t } from '../../i18n'
+import { backendHas } from '../../platform/backend-capabilities'
 import { notify } from '../../services/notify'
 import { currentSpaceId, useCurrentSpaceId } from '../../workspace/current'
 import { createMutation, createQueryFamily, useAsyncPending, useQuery } from '../kernel'
 import type { Mutation, QueryFamily } from '../kernel'
 import type { ModelsBackend, ModelsReads, SessionModelFact } from '../models-backend'
-import { EMPTY_PREFS, withThinkingConfigured } from '../models-view'
+import { EMPTY_PREFS, isFreePrice, withThinkingConfigured } from '../models-view'
 import type { CatalogModel, ModelSelection, ProviderModelPrefs, ProviderOption, ProviderPrefs } from '../models-view'
 import { useSessionsSource } from '../sessions-source'
 import { NextSessionTasks, nextSessionTasks, type NextStreamFeed } from './session-task-next'
@@ -27,6 +29,7 @@ export interface NextModelsDeps {
   readonly session: () => Promise<ContractClient<SessionContract>>
   readonly stream: () => NextStreamFeed
   readonly tasks?: () => NextSessionTasks
+  readonly options?: () => Promise<ContractClient<ProviderOptionsContract>> | null
 }
 
 const DEFAULT_DEPS: NextModelsDeps = {
@@ -34,6 +37,7 @@ const DEFAULT_DEPS: NextModelsDeps = {
   session: () => nextApi(sessionContract),
   stream: nextStream,
   tasks: nextSessionTasks,
+  options: () => (backendHas(providerOptionsContract.id) ? nextApi(providerOptionsContract) : null),
 }
 
 export interface NextModelsFacts {
@@ -61,11 +65,14 @@ export function thinkingReadingsOf(thinking: ModelCard['thinking']): ThinkingRea
   }
 }
 
-export function catalogModelOf(card: ModelCard): CatalogModel {
+export function catalogModelOf(card: ModelCard, billing: ProviderCard['billing']): CatalogModel {
+  const { input, output } = card.pricePerMillionTokens
+  const priced = billing !== 'plan' && !card.estimated.includes('price') && !(billing === 'unpriced' && isFreePrice({ input, output }))
   return {
     id: card.id,
     contextLength: card.contextWindow > 0 ? card.contextWindow : null,
-    pricing: { input: card.pricePerMillionTokens.input, output: card.pricePerMillionTokens.output },
+    pricing: priced ? { input, output } : null,
+    ...(priced && isFreePrice({ input, output }) ? { free: true } : {}),
     ...thinkingReadingsOf(card.thinking),
   }
 }
@@ -86,14 +93,26 @@ export function providerOptionsOf(providers: readonly ProviderCard[]): ProviderO
 export function withNewSessionDefault(prefs: ProviderPrefs, remembered: NewSessionModel | undefined): ProviderPrefs {
   if (!remembered) return prefs
   const config = prefs.configs[remembered.providerId]
-  if (!config || !config.selectedModels.includes(remembered.modelId)) return prefs
+  if (!config) return prefs
+  const model = config.selectedModels.includes(remembered.modelId) ? remembered.modelId : config.model
+  if (!model) return prefs
   return {
     defaultProvider: remembered.providerId,
-    configs: { ...prefs.configs, [remembered.providerId]: { ...config, model: remembered.modelId } },
+    configs: { ...prefs.configs, [remembered.providerId]: { ...config, model } },
   }
 }
 
-export function modelsFactsOf(list: { providers: readonly ProviderCard[]; models: readonly ModelCard[] }): NextModelsFacts {
+function withShownModels(config: ProviderModelPrefs, row: ProviderOptionRow | undefined): ProviderModelPrefs {
+  if (!Array.isArray(row?.models)) return config
+  if (!row.ready) return { ...config, selectedModels: [], model: '' }
+  const known = new Set(config.selectedModels)
+  return { ...config, selectedModels: row.models.filter((id) => known.has(id)), model: row.defaultModel ?? '' }
+}
+
+export function modelsFactsOf(
+  list: { providers: readonly ProviderCard[]; models: readonly ModelCard[] },
+  options: readonly ProviderOptionRow[] = [],
+): NextModelsFacts {
   const providers: ProviderOption[] = providerOptionsOf(list.providers)
   const catalog: Record<string, CatalogModel[]> = {}
   const configs: Record<string, ProviderModelPrefs> = {}
@@ -101,15 +120,19 @@ export function modelsFactsOf(list: { providers: readonly ProviderCard[]; models
     catalog[provider.id] = []
     configs[provider.id] = { enabled: true, selectedModels: [], model: '', thinking: {}, thinkingEffort: {} }
   }
+  const billings = new Map(list.providers.map((provider) => [provider.id, provider.billing]))
   for (const card of list.models) {
     const config = configs[card.providerId]
     if (!config) continue
-    catalog[card.providerId].push(catalogModelOf(card))
+    catalog[card.providerId].push(catalogModelOf(card, billings.get(card.providerId) ?? 'metered'))
     configs[card.providerId] = withThinkingConfigured(
       { ...config, selectedModels: [...config.selectedModels, card.id] },
       card.id,
       card.thinking.configured,
     )
+  }
+  for (const provider of list.providers) {
+    configs[provider.id] = withShownModels(configs[provider.id]!, options.find((row) => row.providerId === provider.id))
   }
   return { providers, prefs: { defaultProvider: '', configs }, catalog }
 }
@@ -154,9 +177,14 @@ export class NextModelsBackend implements ModelsBackend {
 
   constructor(deps: NextModelsDeps = DEFAULT_DEPS) {
     this.#deps = deps
-    this.lists = createQueryFamily<NextModelsFacts>('models.next.list', async (ctx) =>
-      modelsFactsOf(await (await deps.models()).queries.list({ spaceId: ctx.key })),
-    )
+    this.lists = createQueryFamily<NextModelsFacts>('models.next.list', async (ctx) => {
+      const options = deps.options?.() ?? null
+      const [list, rows] = await Promise.all([
+        deps.models().then((api) => api.queries.list({ spaceId: ctx.key })),
+        options === null ? [] : options.then((api) => api.queries.list({ spaceId: ctx.key })).then((answer) => answer.providers),
+      ])
+      return modelsFactsOf(list, rows)
+    })
     this.tasks = deps.tasks?.() ?? new NextSessionTasks()
     this.thinkingMutation = createMutation<ThinkingWrite, ModelCard | null>('models.next.thinking', {
       key: (input) => thinkingKey(input.sessionId, input.spaceId, input.providerId, input.modelId),
@@ -208,6 +236,9 @@ export class NextModelsBackend implements ModelsBackend {
     this.#offs = [
       stream.onSignal('settings.changed', invalidateSpaceOf),
       stream.onSignal('model-list.changed', invalidateSpaceOf),
+      stream.onSignal('credentials.changed', invalidateSpaceOf),
+      stream.onSignal('credentials.locked', invalidateSpaceOf),
+      stream.onSignal('credentials.unlocked', invalidateSpaceOf),
       stream.onReady(({ first }) => {
         if (!first) this.lists.invalidate()
       }),

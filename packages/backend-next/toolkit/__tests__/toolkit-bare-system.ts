@@ -11,7 +11,7 @@ export function bareSystem(workdir: string, shell: Partial<ShellPlace> = {}): To
       return Promise.resolve(new FileOnDisk(absolute, absolute, access))
     },
     fetch: (send, ...request) => send(...request),
-    start: (command) => runInTerminal({ cwd: workdir, clock: systemClock, signal: new AbortController().signal, processGroups: { track: () => () => undefined }, output: () => undefined, ...shell }, command),
+    start: (command) => runInTerminal({ cwd: workdir, clock: systemClock, signal: new AbortController().signal, processGroups: { track: () => () => undefined }, output: () => undefined, env: {}, binDir: null, ...shell }, command),
     ask: () => Promise.reject(new Error('这里不问人')),
   }
 }

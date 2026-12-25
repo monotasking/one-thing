@@ -11,7 +11,7 @@ import { useNotifyStore } from '../../services/notify-store'
 import { buildProviderGroups, defaultSelectionOf, thinkingStateOf } from '../models-view'
 import { useCurrentModelSelection, useModelsSource, useModelWindow, useThinkingState } from '../models-source'
 import { NextSessionTasks, type NextStreamFeed } from './session-task-next'
-import { modelsFactsOf, NextModelsBackend, providerOptionsOf, withModelThinking, withNewSessionDefault } from './models-next'
+import { catalogModelOf, modelsFactsOf, NextModelsBackend, providerOptionsOf, withModelThinking, withNewSessionDefault } from './models-next'
 import { useNewSessionModels } from './model-defaults-next'
 import { connectNext, resetNextConnection } from './next-connection'
 import type { NextReadyListener, NextRecordListener, NextSignalListener } from './next-stream'
@@ -36,7 +36,7 @@ function cardsOf(configured: (modelId: string) => ThinkingLevel | null): ModelCa
   ]
 }
 
-const PROVIDERS: ProviderCard[] = [{ id: 'fake', name: '假服务商', family: 'fake', balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true }]
+const PROVIDERS: ProviderCard[] = [{ id: 'fake', name: '假服务商', family: 'fake', balance: false, billing: 'metered', settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true }]
 
 interface SettingsSet { model?: { providerId: string; modelId: string }; thinking?: ThinkingLevel }
 
@@ -67,6 +67,7 @@ function fakeServer() {
       calls.list.push(input)
       return listOf(input.spaceId)
     },
+    'providerOptions/list': () => ({ providers: [] }),
     'models/setThinking': async (input: { providerId: string; modelId: string; level: ThinkingLevel | null; spaceId?: string }) => {
       calls.setThinking.push(input)
       await state.holdThinking
@@ -161,7 +162,7 @@ describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
     expect(facts.prefs.configs.fake).toEqual({ enabled: true, selectedModels: ['fake-1', 'fake-counted'], model: '', thinking: {}, thinkingEffort: {} })
     expect(facts.catalog.fake).toEqual([
       {
-        id: 'fake-1', contextLength: 8_000, pricing: { input: 0, output: 0 },
+        id: 'fake-1', contextLength: 8_000, pricing: { input: 0, output: 0 }, free: true,
         thinkingLevels: null, thinkingToggleable: false, thinkingDefaultOn: false, thinkingDefaultLevel: null,
       },
       {
@@ -173,8 +174,19 @@ describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
     expect(groups.map((g) => [g.id, g.provider, g.models.map((m) => m.model)])).toEqual([['fake', '假服务商', ['fake-1', 'fake-counted']]])
   })
 
+  it('只有按量付费又明确标价 0 的才算免费:套餐内、自定义端点没填价、价格不知道的都不算', () => {
+    const card = (price: number, estimated: ModelCard['estimated'] = []): ModelCard => ({ providerId: 'p', id: 'm', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: price, output: price }, tokenizer: null, thinking: { levels: ['off'], default: 'off', configured: null }, inputs: { image: false, document: false }, source: 'builtin', estimated })
+    const read = (...args: Parameters<typeof catalogModelOf>) => { const { pricing, free } = catalogModelOf(...args); return { pricing, free } }
+    expect(read(card(0), 'metered')).toEqual({ pricing: { input: 0, output: 0 }, free: true })
+    expect(read(card(2), 'metered')).toEqual({ pricing: { input: 2, output: 2 } })
+    expect(read(card(0, ['price']), 'metered')).toEqual({ pricing: null })
+    expect(read(card(0), 'plan')).toEqual({ pricing: null })
+    expect(read(card(0), 'unpriced')).toEqual({ pricing: null })
+    expect(read(card(2), 'unpriced')).toEqual({ pricing: { input: 2, output: 2 } })
+  })
+
   it('同一家的几种接法(family 相同)挨着、共一个组头写家名,主业以外那几位的行上挂它自己的名字;家名取 id 就是家名的那一位', () => {
-    const card = (id: string, name: string, family: string): ProviderCard => ({ id, name, family, balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true })
+    const card = (id: string, name: string, family: string): ProviderCard => ({ id, name, family, balance: false, billing: 'metered', settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true })
     const providers = [card('plan', '某某订阅', 'acme'), card('solo', '单家', 'solo'), card('acme', 'Acme', 'acme')]
     expect(providerOptionsOf(providers)).toEqual([
       { id: 'acme', name: 'Acme', section: 'acme' },
@@ -199,6 +211,21 @@ describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
     expect(defaultSelectionOf(chosen)).toEqual({ provider: 'fake', model: 'fake-counted' })
     expect(withNewSessionDefault(facts.prefs, { providerId: 'fake', modelId: 'gone' })).toBe(facts.prefs)
     expect(withNewSessionDefault(facts.prefs, { providerId: 'nobody', modelId: 'x' })).toBe(facts.prefs)
+  })
+
+  it('后端说了勾哪些:只列勾上的、记着的那一型没勾就用这一家的默认;没钥匙的那一家不列,但会话正在用的那一型照旧在;老后端没这几格就照旧全列', () => {
+    const row = { providerId: 'fake', enabled: true, listed: null, baseUrl: null, configured: true, ready: true, models: ['fake-counted'], defaultModel: 'fake-counted' }
+    const list = { providers: PROVIDERS, models: cardsOf(() => null) }
+    const facts = modelsFactsOf(list, [row])
+    const shownIn = (one: typeof facts, current: { provider: string; model: string } | null = null) => buildProviderGroups(one.providers, one.prefs, one.catalog, current).map((g) => [g.id, g.models.map((m) => m.model)])
+    expect(shownIn(facts)).toEqual([['fake', ['fake-counted']]])
+    expect(facts.catalog.fake).toHaveLength(2)
+    expect(defaultSelectionOf(withNewSessionDefault(facts.prefs, { providerId: 'fake', modelId: 'fake-1' }))).toEqual({ provider: 'fake', model: 'fake-counted' })
+    const noKey = modelsFactsOf(list, [{ ...row, ready: false }])
+    expect(shownIn(noKey)).toEqual([])
+    expect(shownIn(noKey, { provider: 'fake', model: 'fake-1' })).toEqual([['fake', ['fake-1']]])
+    const older = { providerId: 'fake', enabled: true, baseUrl: null } as unknown as typeof row
+    expect(shownIn(modelsFactsOf(list, [older]))).toEqual([['fake', ['fake-1', 'fake-counted']]])
   })
 
   it('这个空间给它配的档进窄投影,思考态照它写:没配 = 模型缺省(关),配了「高」= 开着、高、用户设过', () => {

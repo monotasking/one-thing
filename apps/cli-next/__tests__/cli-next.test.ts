@@ -62,7 +62,7 @@ describe('onething-next', { timeout: 120_000 }, () => {
     expect(invalid.lines[0]).toMatchObject({ error: { code: 'INVALID_INPUT' } })
 
     expect(cli('settings', 'patch', 'id=tool-review', 'patch={"enabled":false}').code).toBe(0)
-    const shell = cli('chat', '--session', sessionId, '--answer', 'allow', `!tool bash ${JSON.stringify({ command: "printf '\\033[32mgreen\\033[0m\\n'; printf 'no newline'" })}`)
+    const shell = cli('chat', '--session', sessionId, '--answer', 'allow', `!tool bash ${JSON.stringify({ desc: '跑命令', command: "printf '\\033[32mgreen\\033[0m\\n'; printf 'no newline'" })}`)
     expect(shell.code, shell.raw).toBe(0)
     expect(shell.stderr).toContain('\u001b[32mgreen\u001b[0m\r\nno newline\n')
     expect(shell.lines.some((l) => (l as { kind?: string; name?: string }).kind === 'signal' && (l as { name?: string }).name === 'tool.output')).toBe(false)

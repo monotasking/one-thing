@@ -1,12 +1,13 @@
 import type { ElicitRequest, ElicitResult } from '@modelcontextprotocol/client'
-import { ToolDeniedError, type ExtensionApi, type ToolContext } from '@onething/backend-next/extension'
+import { ToolDeniedError, type ExtensionApi } from '@onething/backend-next/extension'
+import type { McpCaller } from './mcp-connection.js'
 
 export const MCP_CONSENT_ACTION = 'mcp_consent'
 
 export interface McpElicitation {
   readonly serverId: string
   readonly params: ElicitRequest['params']
-  readonly inFlight: ToolContext | null
+  readonly inFlight: McpCaller | null
   readonly log: ExtensionApi['log']
 }
 
