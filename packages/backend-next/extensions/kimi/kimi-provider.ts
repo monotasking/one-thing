@@ -1,6 +1,6 @@
 import type { Usage } from '@onething/contract/session-records'
 import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
-import { OpenAIChatProvider, isThinkingEffort, type ListedModel, type ModelInfo, type ProviderCapabilities, type ProviderStreamRequest, type ReasoningReplay, type ThinkingRule } from '@onething/backend-next/extension'
+import { OpenAIChatProvider, isThinkingEffort, type ListedModel, type ModelInfo, type Provider, type ProviderCapabilities, type ProviderStreamRequest, type ReasoningReplay, type ThinkingRule } from '@onething/backend-next/extension'
 
 export type KimiEndpoint = 'cn' | 'global' | 'coding'
 
@@ -50,10 +50,12 @@ export class KimiProvider extends OpenAIChatProvider {
   override readonly notForChat = KIMI_NOT_FOR_CHAT
   override readonly thinkingRules = KIMI_THINKING_RULES
   override readonly modelsDevProvider: string
+  override readonly billing: Provider['billing']
 
   constructor(apiKey: string, readonly tier: KimiEndpoint, fetchImpl?: typeof fetch, baseUrlOverride: string | null = null) {
     super({ baseUrl: KIMI_BASE_URLS[tier], baseUrlOverride, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
     this.modelsDevProvider = KIMI_MODELS_DEV[tier]
+    this.billing = tier === 'coding' ? 'plan' : 'metered'
   }
 
   catalog(): readonly ModelInfo[] {

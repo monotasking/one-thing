@@ -7,6 +7,23 @@ import kimi from '../assets/providers/kimi.svg'
 import openai from '../assets/providers/openai.svg'
 import openrouter from '../assets/providers/openrouter.svg'
 import zhipu from '../assets/providers/zhipu.svg'
+import volcengine from '../assets/providers/volcengine.svg'
+import minimax from '../assets/providers/minimax.svg'
+import siliconflow from '../assets/providers/siliconflow.svg'
+import stepfun from '../assets/providers/stepfun.svg'
+import mimo from '../assets/providers/mimo.svg'
+import mistral from '../assets/providers/mistral.svg'
+import groq from '../assets/providers/groq.svg'
+import together from '../assets/providers/together.svg'
+import fireworks from '../assets/providers/fireworks.svg'
+import cerebras from '../assets/providers/cerebras.svg'
+import opencode from '../assets/providers/opencode.svg'
+import ollama from '../assets/providers/ollama.svg'
+import lmstudio from '../assets/providers/lmstudio.svg'
+import vercel from '../assets/providers/vercel.svg'
+import huggingface from '../assets/providers/huggingface.svg'
+import nvidia from '../assets/providers/nvidia.svg'
+import tencent from '../assets/providers/tencent.svg'
 
 /**
  * 供应商家族 id → 图标资源 URL(09-14,用户报障「供应商只有字母」)。
@@ -33,6 +50,23 @@ export const PROVIDER_ICONS: Readonly<Record<string, string>> = {
   openrouter,
   gemini,
   'github-copilot': githubCopilot,
+  volcengine,
+  minimax,
+  siliconflow,
+  stepfun,
+  mimo,
+  mistral,
+  groq,
+  together,
+  fireworks,
+  cerebras,
+  opencode,
+  ollama,
+  lmstudio,
+  vercel,
+  huggingface,
+  nvidia,
+  tencent,
 }
 
 /** 这一家有图标吗。没有(自定义家 / 认不出的 id)答 undefined,消费方回落首字母。 */
@@ -46,6 +80,7 @@ const FAMILY_ALIAS: Readonly<Record<string, string>> = {
   'claude-code': 'claude',
   'kimi-code': 'kimi',
   codex: 'openai',
+  'ollama-cloud': 'ollama',
 }
 
 export function providerIconOf(familyId: string): string | undefined {
@@ -63,6 +98,15 @@ const PROVIDER_BRAND_COLORS: Readonly<Record<string, string>> = {
   gemini: 'var(--fb-provider-gemini)',
   openrouter: 'var(--fb-provider-openrouter)',
   zhipu: 'var(--fb-provider-zhipu)',
+  volcengine: 'var(--fb-provider-volcengine)',
+  minimax: 'var(--fb-provider-minimax)',
+  siliconflow: 'var(--fb-provider-siliconflow)',
+  stepfun: 'var(--fb-provider-stepfun)',
+  mistral: 'var(--fb-provider-mistral)',
+  groq: 'var(--fb-provider-groq)',
+  together: 'var(--fb-provider-together)',
+  fireworks: 'var(--fb-provider-fireworks)',
+  cerebras: 'var(--fb-provider-cerebras)',
 }
 
 export function providerBrandColorOf(familyId: string): string | undefined {

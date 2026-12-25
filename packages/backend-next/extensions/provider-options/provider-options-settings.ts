@@ -4,8 +4,10 @@ import { ContractError } from '@onething/contract/contract-define'
 export const PROVIDER_OPTIONS_SETTINGS_VERSION = 1
 
 const providerChoiceSchema = z.object({
-  enabled: z.literal(false).optional(),
+  enabled: z.boolean().optional(),
   baseUrl: z.string().min(1).optional(),
+  models: z.array(z.string().min(1)).optional(),
+  defaultModel: z.string().min(1).optional(),
 })
 
 export const providerOptionsSettingsSchema = z.object({

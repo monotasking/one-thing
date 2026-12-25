@@ -5,10 +5,10 @@ import { Card } from '../../ui/Card'
 import { Field } from '../../ui/Field'
 import { Select } from '../../ui/Select'
 import { useT } from '../../i18n'
+import { useFrozenFlags } from '../../ui/list-placement'
 import { useAsyncPending, useQuery } from '../../data/kernel'
 import { providerSettingsBackend } from '../../data/provider-settings'
 import type { ProviderSettingsBackend, ServiceProvider, ServiceTier } from '../../data/provider-settings'
-import { useNewSessionModel } from '../../data/next/model-defaults-next'
 import { useCredentialsLocked } from '../../data/credentials-lock-source'
 import { useCurrentSpaceId } from '../../workspace/current'
 import { IDLE_AUTH_FLOW } from '../auth'
@@ -17,6 +17,8 @@ import { DEFAULT_CUSTOM_DIALECT, type CustomProviderForm } from '../store'
 import {
   balanceTextOf,
   familyCustomOf,
+  enabledFirst,
+  familyConfiguredOf,
   familyEnabledOf,
   isServiceAddress,
   memberConnected,
@@ -31,6 +33,8 @@ import {
   serviceRailRowsOf,
   serviceTabsOf,
 } from '../model-services'
+import type { ServiceFamily } from '../model-services'
+import { AddProviderDialog } from './AddProviderDialog'
 import { CredentialPool } from './CredentialPool'
 import { CustomProviderDialog } from './CustomProviderDialog'
 import { BaseUrlRow } from './ModeCard'
@@ -40,6 +44,7 @@ import { ProviderRail } from './ProviderRail'
 import { ProviderRowMenu } from './ProviderRowMenu'
 import { ProviderSettingsPanel } from './ProviderSettingsPanel'
 import { ServiceModelList } from './ServiceModelList'
+import { PROVIDER_MODEL_NOTES } from '../provider-model-notes'
 import s from './ProviderSettingsPanel.module.css'
 import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 
@@ -103,12 +108,22 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
   const known = credentialsQuery.data !== undefined && !credentialsLocked
   const live = useStore(backend.live)
 
-  const families = useMemo(() => serviceFamiliesOf(catalog.data?.providers ?? []), [catalog.data])
-  const familyViews = useMemo(() => families.map(serviceFamilyViewOf), [families])
-  const rows = useMemo(() => serviceRailRowsOf(families, credentials, known), [families, credentials, known])
+  const listed = useMemo(() => serviceFamiliesOf(catalog.data?.providers ?? []), [catalog.data])
+  const settled = catalog.data !== undefined && (credentialsQuery.data !== undefined || Boolean(credentialsQuery.error) || credentialsLocked)
+  const opened = `${spaceId}:${settled}:${known}`
+  const enabledAtOpen = useFrozenFlags(listed, (one) => one.id, familyEnabledOf, opened)
+  const configuredAtOpen = useFrozenFlags(listed, (one) => one.id, (one) => familyConfiguredOf(one, credentials), opened)
+  const [added, setAdded] = useState<{ spaceId: string; ids: readonly string[] }>({ spaceId, ids: [] })
+  const [adding, setAdding] = useState(false)
+  const isListed = (one: ServiceFamily): boolean =>
+    configuredAtOpen.get(one.id) === true || familyConfiguredOf(one, credentials) || (added.spaceId === spaceId && added.ids.includes(one.id))
+  const families = enabledFirst(listed.filter(isListed), enabledAtOpen)
+  const addable = listed.filter((one) => !isListed(one))
+  const familyViews = families.map(serviceFamilyViewOf)
+  const rows = serviceRailRowsOf(families, credentials, known)
   const [query, setQuery] = useState('')
-  const visibleRows = useMemo(() => filterRailRows(rows, familyViews, query), [rows, familyViews, query])
-  const connected = useMemo(() => serviceConnectedCountOf(families, credentials), [families, credentials])
+  const visibleRows = filterRailRows(rows, familyViews, query)
+  const connected = serviceConnectedCountOf(families, credentials)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pickedMember, setPickedMember] = useState<Record<string, string>>({})
@@ -131,7 +146,15 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
     if (target) void backend.setFamilyEnabled(spaceId, target.id, target.members.map((one) => one.id), !familyEnabledOf(target))
   }
 
-  if (catalog.phase === 'initial' && !catalog.error) {
+  const addFamily = (target: ServiceFamily): void => {
+    setAdding(false)
+    setQuery('')
+    setAdded((prev) => ({ spaceId, ids: [...(prev.spaceId === spaceId ? prev.ids : []), target.id] }))
+    setSelectedId(target.id)
+    if (catalog.data?.toggles) void backend.setFamilyEnabled(spaceId, target.id, target.members.map((one) => one.id), true)
+  }
+
+  if ((catalog.phase === 'initial' && !catalog.error) || (catalog.data && !settled)) {
     return (
       <div className={s.panel}>
         <p className={s.state}>{t('providers.loading')}</p>
@@ -166,10 +189,12 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
         onQuery={setQuery}
         onSelect={setSelectedId}
         {...(catalog.data.toggles || catalog.data.customEndpoints ? { onRowMenu: (familyId: string, x: number, y: number) => setRowMenu({ familyId, x, y }) } : {})}
-        {...(catalog.data.customEndpoints ? { onAddCustom: () => setEndpointDialog({ open: true }), addLabel: t('modelServices.endpointAddRail') } : {})}
+        {...(rows.length === 0 ? { emptyText: t('modelServices.railNone') } : {})}
+        {...(catalog.data.customEndpoints || addable.length > 0 ? { onAddCustom: () => setAdding(true), addLabel: t('modelServices.addRail') } : {})}
       />
       {family && member ? (
         <ProviderDetail
+          key={family.id}
           family={serviceFamilyViewOf(family)}
           mode={serviceModeOf(member)}
           tabs={family.members.length > 1 ? serviceTabsOf(family, credentials, known) : []}
@@ -210,7 +235,7 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
       ) : (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>{t('providers.railEmpty')}</EmptyTitle>
+            <EmptyTitle>{t('modelServices.railNone')}</EmptyTitle>
           </EmptyHeader>
         </Empty>
       )}
@@ -230,6 +255,21 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
             if (target) void backend.removeEndpoint(spaceId, target.id)
           }}
           deleteConfirmLabel={t('modelServices.endpointDeleteConfirm')}
+        />
+      )}
+      {adding && (
+        <AddProviderDialog
+          families={addable}
+          onPick={addFamily}
+          {...(catalog.data.customEndpoints
+            ? {
+                onAddEndpoint: () => {
+                  setAdding(false)
+                  setEndpointDialog({ open: true })
+                },
+              }
+            : {})}
+          onClose={() => setAdding(false)}
         />
       )}
       {catalog.data.customEndpoints && (
@@ -380,21 +420,32 @@ function MemberModels({ backend, spaceId, member, connected }: { backend: Provid
   const t = useT()
   const catalog = useQuery(backend.catalog.get(spaceId)).data
   const models = useMemo(() => (catalog?.models ?? []).filter((model) => model.providerId === member.id), [catalog, member.id])
-  const chosen = useNewSessionModel(spaceId)
   useAsyncPending(backend.thinkingWrites)
   const note = modelListNoteOf(t, member, connected, models.length, Date.now())
+  const familyNote = PROVIDER_MODEL_NOTES[member.family]
+  const help = [member.shown ? t('modelServices.shownHelp') : '', familyNote ? t(familyNote) : '', note.help].filter(Boolean).join(' ')
   const refreshable = connected && member.modelList !== null && member.modelList.problem !== 'unsupported'
   return (
     <ServiceModelList
+      key={member.id}
       providerId={member.id}
       models={models}
-      subscription={member.kind === 'subscription'}
-      newSessionModel={chosen?.providerId === member.id ? chosen.modelId : null}
+      billing={member.kind === 'subscription' ? 'plan' : member.billing}
+      placementToken={`${spaceId}:${member.id}:${member.modelList?.fetchedAt ?? ''}`}
+      {...(member.shown
+        ? {
+            shown: {
+              models: member.shown.models,
+              defaultModel: member.shown.defaultModel,
+              onShown: (modelId: string, shown: boolean) => void backend.setModelShown(spaceId, member.id, modelId, shown),
+              onDefault: (modelId: string) => void backend.setDefaultModel(spaceId, member.id, modelId),
+            },
+          }
+        : {})}
       pendingOf={(modelId) => backend.thinkingWrites.isPending(backend.modelKey(member.id, modelId))}
       onThinking={(modelId, level) => void backend.setThinking(spaceId, member.id, modelId, level)}
-      onUseForNewSessions={(modelId) => backend.useForNewSessions(spaceId, member.id, modelId)}
       {...(note.status ? { note: note.status } : {})}
-      {...(note.help ? { help: note.help } : {})}
+      {...(help ? { help } : {})}
       {...(refreshable
         ? {
             refresh: {

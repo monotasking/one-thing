@@ -109,7 +109,7 @@ describe('凭证池', () => {
     expect(await pool.status()).toEqual({ keyring: 'none', state: 'ready' })
   })
 
-  it('locked:加密池子在、钥匙不在 → 读答空且不缓存、写与导出拒 CREDENTIALS_LOCKED、credentials.locked 只发一次;钥匙回来后下一次读就解开、发 credentials.unlocked 并通知这家的听众', async () => {
+  it('locked:加密池子在、钥匙不在 → 读答空且不缓存、写与导出拒 CREDENTIALS_LOCKED、credentials.locked 只发一次;钥匙回来后下一次读就解开、发 credentials.unlocked 并通知所有听众(没有钥匙的那几家也要重新判)', async () => {
     await open().add({ providerId: 'acme', secret: 'sk-locked-away' })
     const key = await fs.readFile(keyFile())
     await fs.rm(keyFile())
@@ -118,6 +118,7 @@ describe('凭证池', () => {
     const pool = open()
     const changes: string[] = []
     pool.onChange('acme', () => changes.push('acme'))
+    pool.onChange('keyless', () => changes.push('keyless'))
     expect(await pool.forProvider('acme')).toEqual([])
     expect(await pool.list()).toEqual([])
     expect(await pool.status()).toEqual({ keyring: 'file', state: 'locked', reason: 'key-missing' })
@@ -130,7 +131,7 @@ describe('凭证池', () => {
     expect((await pool.forProvider('acme')).map(secretOf)).toEqual(['sk-locked-away'])
     expect(await pool.status()).toEqual({ keyring: 'file', state: 'ready' })
     expect(unlocked).toEqual([{ spaceId: 'default' }])
-    expect(changes).toEqual(['acme'])
+    expect(changes).toEqual(['acme', 'keyless'])
     expect(locked).toHaveLength(1)
   })
 

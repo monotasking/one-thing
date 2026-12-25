@@ -17,7 +17,7 @@ const seen: Seen[] = []
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-zhipu-ext-'))
   seen.length = 0
-  vi.stubEnv(ZHIPU_API_KEY_ENV, 'sk-zhipu-from-env')
+  vi.stubEnv(ZHIPU_API_KEY_ENV[0], 'sk-zhipu-from-env')
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const headers = input instanceof Request ? input.headers : new Headers(init?.headers as ConstructorParameters<typeof Headers>[0])
     seen.push({ url: input instanceof Request ? input.url : String(input), authorization: headers.get('authorization') })

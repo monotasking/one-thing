@@ -12,10 +12,15 @@ export interface ProviderOption {
   tag?: string
 }
 
+export function isFreePrice(price: { readonly input: number; readonly output: number }): boolean {
+  return price.input === 0 && price.output === 0
+}
+
 export interface CatalogModel {
   id: string
   contextLength: number | null
   pricing: { input: number; output: number } | null
+  free?: boolean
   thinkingLevels: ThinkingEffort[] | null
   thinkingToggleable: boolean
   thinkingDefaultOn: boolean
@@ -112,6 +117,7 @@ export function readingsOf(entry: CatalogModel | undefined): Omit<CatalogModel, 
   return {
     contextLength: entry.contextLength,
     pricing: entry.pricing,
+    ...(entry.free ? { free: true } : {}),
     thinkingLevels: entry.thinkingLevels,
     thinkingToggleable: entry.thinkingToggleable,
     thinkingDefaultOn: entry.thinkingDefaultOn,

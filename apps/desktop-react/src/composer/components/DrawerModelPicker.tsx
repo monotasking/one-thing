@@ -28,6 +28,7 @@ import { useComposerSessionId } from '../session-context'
 import { useListSelection } from '../../ui/a11y/list-selection'
 import { FocusScope } from '../../focus/FocusScope'
 import { ButtonBase } from '../../ui/ButtonBase'
+import { Badge } from '../../ui/Badge'
 import { Card } from '../../ui/Card'
 import { Radio, RadioGroup } from '../../ui/Radio'
 import { Select } from '../../ui/Select'
@@ -174,7 +175,7 @@ export function DrawerModelPicker() {
                 
                 <div className={s.pickScroll}>
                   {rows.length === 0 && (
-                    <div className={s.pickEmpty}>{t('composer.noMatch')}</div>
+                    <div className={s.pickEmpty}>{t(query.trim() ? 'composer.noMatch' : 'composer.noModels')}</div>
                   )}
                   
                   {boundAgentName !== null && modelGroups.length > 0 && (
@@ -200,6 +201,7 @@ export function DrawerModelPicker() {
                           >
                             <span className={s.pickMono}>{m.model}</span>
                             {g.tag && <span className={s.pickTag}>{g.tag}</span>}
+                            {m.free && <Badge variant="secondary">{t('providers.priceFree')}</Badge>}
                             
                             <span>
                               {m.contextLength === null ? '' : formatQuantity(m.contextLength)}
@@ -321,7 +323,7 @@ function ProviderModelCard({ selection }: { selection: ModelSelection | null }) 
         <div className={s.modelCardRow}>
           <span>{t('composer.modelPrice')}</span>
           <b>
-            {t('composer.modelPriceValue', {
+            {readings.free ? t('providers.priceFree') : t('composer.modelPriceValue', {
               input: formatPrice(readings.pricing.input),
               output: formatPrice(readings.pricing.output),
             })}

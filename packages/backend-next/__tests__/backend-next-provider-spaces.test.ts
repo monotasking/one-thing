@@ -111,6 +111,27 @@ describe('服务商按空间', () => {
     expect(seenKeys).toEqual(['sk-env', 'sk-work', 'sk-other'])
   })
 
+  it('环境变量给几个名字时按次序取第一个有值的,空白当没有;池子里有钥匙就用池子的', async () => {
+    const several = defineExtension({
+      manifest: { id: 'several', name: '几个名字', version: '0', description: '测试用', provider: true },
+      async activate(api) {
+        await api.providers.registerWithApiKey({ providerId: 'keyed', envVar: ['ONETHING_NEXT_TEST_UNSET_KEY', 'ONETHING_NEXT_TEST_BLANK_KEY', PROBE_KEY_ENV], create: (apiKey) => new KeyProbe(apiKey) })
+      },
+    })
+    process.env.ONETHING_NEXT_TEST_BLANK_KEY = ' '
+    try {
+      const w = world = await buildWorld({ extensions: [several] })
+      expect(await turn(w, 'default', 'keyed', 'probe-1')).toEqual({ outcome: 'completed', error: null })
+      const before = w.providers.get('default', 'keyed')
+      await w.credentials.of('default').add({ providerId: 'keyed', secret: 'sk-pool' })
+      await waitFor(() => w.providers.get('default', 'keyed') !== before)
+      expect(await turn(w, 'default', 'keyed', 'probe-1')).toEqual({ outcome: 'completed', error: null })
+      expect(seenKeys).toEqual(['sk-env', 'sk-pool'])
+    } finally {
+      delete process.env.ONETHING_NEXT_TEST_BLANK_KEY
+    }
+  })
+
   it('OAuth 登录按空间:登录流程全局只登记一次;登进 work 的令牌只在 work 的会话里用得上,缺省空间答没登录', async () => {
     const w = world = await buildWorld({ extensions: [probeExtension] })
     await w.spaces.create({ id: 'work', name: '工作' })

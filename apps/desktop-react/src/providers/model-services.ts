@@ -1,3 +1,4 @@
+import { frozenFlagOf } from '../ui/list-placement'
 import type { OAuthStatusResponse } from '@shared/ipc/oauth'
 import type { TFn } from '../i18n'
 import type { ServiceBalance, ServiceCredential, ServiceModelSource, ServiceProvider } from '../data/provider-settings'
@@ -106,6 +107,15 @@ export function isServiceAddress(raw: string): boolean {
 /** 一家在这个工作区里启用着没有:有一种接法启用着就算(开关画开着;关掉是几种接法一起关)。 */
 export function familyEnabledOf(family: ServiceFamily): boolean {
   return family.members.some((member) => member.enabled)
+}
+
+export function familyConfiguredOf(family: ServiceFamily, credentials: readonly ServiceCredential[]): boolean {
+  return family.members.some((member) => (member.configured ?? true) || member.custom !== null || (member.baseUrl?.value ?? null) !== null || credentialsOfMember(member, credentials).length > 0)
+}
+
+export function enabledFirst(families: readonly ServiceFamily[], enabledAtOpen: ReadonlyMap<string, boolean>): ServiceFamily[] {
+  const first = (family: ServiceFamily): boolean => frozenFlagOf(enabledAtOpen, family.id, familyEnabledOf(family))
+  return [...families.filter(first), ...families.filter((family) => !first(family))]
 }
 
 /** 一家是不是用户自己加的端点(自定义端点一个端点一家,没有别的接法)。 */

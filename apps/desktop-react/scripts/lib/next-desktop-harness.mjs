@@ -36,6 +36,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { openSidebar } from './shell-entries.mjs'
+import { withoutProviderKeys } from '../../../../scripts/lib/without-provider-keys.mjs'
 
 export const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const repoRoot = path.resolve(appRoot, '../..')
@@ -111,7 +112,7 @@ export const USER_DEV_PORT = 5175
  * `devServerUrl` 给了就是 dev 档(主进程 `loadURL` 它),否则吃 `distDir` 那份产物。
  */
 export function nextGateEnv({ nextStore, shellStore, distDir, devServerUrl }) {
-  const env = { ...process.env }
+  const env = withoutProviderKeys(process.env)
   for (const key of Object.keys(env)) if (/^(https?|no|all)_proxy$/i.test(key)) delete env[key]
   // 读系统证书的那条线程会拖住进程退出(gate-backend-next-process 头上那段病历),门里摘掉。
   delete env.NODE_USE_SYSTEM_CA
@@ -350,6 +351,20 @@ export async function hasTestId(page, testId) {
 }
 
 /** 这几条会话的行此刻都在 DOM 里吗。 */
+export async function listProviderFamily(page, id) {
+  if (await hasTestId(page, `provider-row-${id}`)) return
+  await clickTestId(page, 'provider-add-custom')
+  await waitFor(`「添加」里有 ${id}`, () => hasTestId(page, `add-provider-row-${id}`), 10_000, 20)
+  await clickTestId(page, `add-provider-row-${id}`)
+  await waitFor(`左栏多出 ${id}`, () => hasTestId(page, `provider-row-${id}`), 10_000, 20)
+}
+
+export async function openEndpointDialog(page) {
+  await clickTestId(page, 'provider-add-custom')
+  await waitFor('「添加」开了', () => hasTestId(page, 'provider-add-endpoint'), 10_000, 20)
+  await clickTestId(page, 'provider-add-endpoint')
+}
+
 export async function rowsShown(page, ids) {
   return page.evaluate((list) => list.every((id) => document.querySelector(`[data-testid="session-row-${id}"]`)), ids)
 }

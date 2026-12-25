@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlink
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { withoutProviderKeys } from '../lib/without-provider-keys.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const bin = path.join(root, 'apps/cli-next/bin/onething-next.mjs')
@@ -15,9 +16,9 @@ const outsideDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-outsi
 const discoveryFile = path.join(store, 'run', 'http.json')
 const env = real
   ? { ...process.env, ONETHING_NEXT_CREDENTIALS_KEYRING: 'file' }
-  : { ...process.env, ONETHING_NEXT_TEST_EXTENSIONS: '1', ONETHING_NEXT_MODEL_LISTS: 'off', ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_CREDENTIALS_KEYRING: 'file', SHELL: '/bin/sh' }
-if (real && !process.env.ONETHING_NEXT_DEEPSEEK_KEY) {
-  console.error('[chat-smoke] --real 要设 ONETHING_NEXT_DEEPSEEK_KEY')
+  : { ...withoutProviderKeys(process.env), ONETHING_NEXT_TEST_EXTENSIONS: '1', ONETHING_NEXT_MODEL_LISTS: 'off', ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_CREDENTIALS_KEYRING: 'file', SHELL: '/bin/sh' }
+if (real && !process.env.DEEPSEEK_API_KEY) {
+  console.error('[chat-smoke] --real 要设 DEEPSEEK_API_KEY')
   process.exit(2)
 }
 

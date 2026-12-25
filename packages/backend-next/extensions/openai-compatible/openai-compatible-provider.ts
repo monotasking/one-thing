@@ -20,6 +20,7 @@ export class CompatibleEndpointProvider extends OpenAIChatProvider {
   readonly id: string
   override readonly capabilities: ProviderCapabilities
   override readonly notForChat = COMPATIBLE_NOT_FOR_CHAT
+  override readonly billing = 'unpriced'
   override readonly thinkingRules: readonly ThinkingRule[]
 
   constructor(private readonly definition: CompatibleEndpoint, apiKey: string, fetchImpl?: typeof fetch) {

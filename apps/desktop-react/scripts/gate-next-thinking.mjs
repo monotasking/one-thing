@@ -49,6 +49,8 @@ import {
   readNextDiscovery,
   typeIntoComposer,
   waitFor,
+  listProviderFamily,
+  openEndpointDialog,
 } from './lib/next-desktop-harness.mjs'
 
 const args = gateArgs()
@@ -236,6 +238,7 @@ async function pickOption(page, labels) {
 const railRows = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid^="provider-row-"]')].map((el) => el.getAttribute('data-testid').slice('provider-row-'.length)))
 
 async function selectFamily(page, id) {
+  await listProviderFamily(page, id)
   await clickTestId(page, `provider-row-${id}`)
   await waitFor(`详情换成 ${id}`, () => page.evaluate((want) => {
     const row = document.querySelector(`[data-testid="provider-row-${want}"]`)
@@ -507,7 +510,7 @@ async function main() {
     await openSettingsPage(page, 'models')
     await waitFor('左栏底下「＋ 自定义端点」就位', () => hasTestId(page, 'provider-add-custom'), 20_000, 50)
     const railBefore = await railRows(page)
-    await clickTestId(page, 'provider-add-custom')
+    await openEndpointDialog(page)
     await waitFor('自定义端点对话框开了', () => hasTestId(page, 'custom-provider-thinking'), 5_000, 20)
     await typeInto(page, '[data-testid="custom-provider-name"]', '门的千问端点')
     await typeInto(page, '[data-testid="custom-provider-base-url"]', `${vendor.origin}/custom/v1`)

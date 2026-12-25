@@ -2429,7 +2429,7 @@ async function mainNext() {
     const env = {
       ...harness.nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir, devServerUrl }),
       ONETHING_NEXT_DEEPSEEK_BASE: `http://127.0.0.1:${provider.address().port}`,
-      ONETHING_NEXT_DEEPSEEK_KEY: 'send-flow-gate-test-key',
+      DEEPSEEK_API_KEY: 'send-flow-gate-test-key',
     }
     const { page } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir })
     page.on('pageerror', (error) => pageErrors.push(String(error?.stack ?? error)))
