@@ -1,3 +1,4 @@
+import type { ToolMedia } from '@onething/contract/session-records'
 import type { Clock } from '@onething/backend-next/clock'
 import { CallOutput, type CallOutputOptions } from './toolkit-call-output.js'
 
@@ -10,6 +11,7 @@ export class CallLife {
   startedAt: number
   queued = false
   detached = false
+  readonly media: ToolMedia[] = []
   private readonly controller = new AbortController()
   private readonly clock: Clock
   private readonly unlinkRun: () => void

@@ -47,7 +47,7 @@ function context(patch: Partial<ToolContext> = {}, processGroups: ShellPlace['pr
     signal, log: noopLogger, clock: systemClock, sys: bareSystem(workdir, { signal, processGroups, output: (text) => { live.push(text) } }),
     output: (text) => { live.push(text) }, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const),
     text: () => { throw new Error('bash 跑的时候不读文字文件') },
-    fileOf: () => Promise.reject(new Error('bash 不交文件')), keepMedia: () => Promise.reject(new Error('这里不存图')), exit: () => Promise.reject(new Error('不收场')),
+    fileOf: () => Promise.reject(new Error('bash 不交文件')), keepMedia: () => Promise.reject(new Error('这里不存图')), attachMedia: () => undefined, exit: () => Promise.reject(new Error('不收场')),
     ...patch,
   }
   return { ctx, live }

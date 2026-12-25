@@ -1,4 +1,4 @@
-import type { NoticeAttachment, SessionOrigin } from '@onething/contract/session-records'
+import type { NoticeAttachment, SessionOrigin, ToolMedia } from '@onething/contract/session-records'
 import type { Ref } from '@onething/contract/shapes'
 import type { ToolResultData } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
@@ -30,6 +30,8 @@ export interface ToolContext {
   text(key: string, values?: TextValues): string
   fileOf(path: string): Promise<NoticeAttachment>
   keepMedia(bytes: Uint8Array, mime: string): Promise<Ref>
+  /** 给这次调用的结果添一张附图(先 keepMedia 存好);工具里跑的 bash 命令也能添,随结果交给模型。 */
+  attachMedia(media: ToolMedia): void
   exit(ok: boolean, summary: string): Promise<void>
 }
 
