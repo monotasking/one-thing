@@ -19,6 +19,7 @@ describe('startScrollIndicator', () => {
     document.body.removeAttribute('data-scroll-active')
     document.body.innerHTML = ''
     vi.useRealTimers()
+    vi.unstubAllGlobals()
   })
 
   it('滚动哪个容器就只给哪个容器挂标记,停手后收回', () => {
@@ -60,6 +61,32 @@ describe('startScrollIndicator', () => {
     stop = startScrollIndicator()
     scroll(document)
     expect(document.body.hasAttribute('data-scroll-active')).toBe(true)
+  })
+
+  it('窗口缩放时按容器的新位置重画,不留在原地', () => {
+    stop = startScrollIndicator()
+    const el = document.createElement('div')
+    document.body.append(el)
+    const layout = (width: number, height: number): void => {
+      vi.stubGlobal('innerWidth', width)
+      vi.stubGlobal('innerHeight', height)
+      el.getBoundingClientRect = () => new DOMRect(0, 0, width - 200, height)
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: height })
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: height * 2 })
+    }
+    const thumb = document.querySelector<HTMLElement>('[data-axis="y"]')
+
+    layout(1200, 800)
+    scroll(el)
+    vi.advanceTimersByTime(20)
+    expect(thumb?.style.right).toBe('200px')
+    expect(thumb?.style.height).toBe('400px')
+
+    layout(900, 600)
+    window.dispatchEvent(new Event('resize'))
+    vi.advanceTimersByTime(20)
+    expect(thumb?.style.right).toBe('200px')
+    expect(thumb?.style.height).toBe('300px')
   })
 
   it('幂等:第二次拿到同一个停止函数,停一次就撤监听', () => {
