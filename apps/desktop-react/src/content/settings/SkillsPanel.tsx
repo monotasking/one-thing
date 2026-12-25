@@ -39,6 +39,10 @@ function SkillSwitches({ backend }: { backend: NextSkillsBackend }) {
   }
   if (data.length === 0) return <Empty variant="outline"><EmptyHeader><EmptyTitle>{t('skills.empty')}</EmptyTitle></EmptyHeader></Empty>
 
+  const groups = [
+    { title: t('skills.groupOwn'), skills: shown.filter((skill) => skill.own) },
+    { title: t('skills.groupUser'), skills: shown.filter((skill) => !skill.own) },
+  ].filter(({ skills }) => skills.length > 0)
   const switchShown = (enabled: boolean) => {
     const names = shown.filter((skill) => skill.enabled !== enabled).map((skill) => skill.name)
     void backend.setEnabled.run({ names, enabled })
@@ -62,19 +66,24 @@ function SkillSwitches({ backend }: { backend: NextSkillsBackend }) {
       {shown.length === 0 ? (
         <div className={shared.sectionNote} role="status">{t('skills.noMatch')}</div>
       ) : (
-        <ItemGroup>
-          {shown.map((skill) => (
-            <Item key={skill.name} variant="outline" size="sm" data-testid="skill-row" data-skill-name={skill.name}>
-              <ItemContent>
-                <ItemTitle>{skill.name}</ItemTitle>
-                <ItemDescription>{skill.description}</ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Switch label={t('skills.toggleOf', { name: skill.name })} checked={skill.enabled} onChange={(enabled) => void backend.setEnabled.run({ names: [skill.name], enabled })} />
-              </ItemActions>
-            </Item>
-          ))}
-        </ItemGroup>
+        groups.map(({ title, skills }) => (
+          <section key={title} className={s.group} aria-label={title} data-testid="skills-group">
+            <div className={shared.sectionTitle}>{title}</div>
+            <ItemGroup>
+              {skills.map((skill) => (
+                <Item key={skill.name} variant="outline" size="sm" data-testid="skill-row" data-skill-name={skill.name}>
+                  <ItemContent>
+                    <ItemTitle>{skill.name}</ItemTitle>
+                    <ItemDescription>{skill.description}</ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <Switch label={t('skills.toggleOf', { name: skill.name })} checked={skill.enabled} onChange={(enabled) => void backend.setEnabled.run({ names: [skill.name], enabled })} />
+                  </ItemActions>
+                </Item>
+              ))}
+            </ItemGroup>
+          </section>
+        ))
       )}
     </div>
   )

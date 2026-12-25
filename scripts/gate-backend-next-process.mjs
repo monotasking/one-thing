@@ -315,7 +315,7 @@ async function runDirect(runtime) {
     check(mcpCard !== undefined && mcpAnswers.every(({ asked }) => asked === false) && mcpAnswers[0].text === 'sum:42\n[exit 0]' && /^error: [^]*--b N {2}\(required\)[^]*\[exit 1\]$/.test(mcpAnswers[1].text),
       `${label} ⑩ bash 里叫 mcp-call:真 stdio MCP 服务器答 42、不出卡;参数不对退出码 1 带用法`, JSON.stringify(mcpAnswers).slice(0, 500))
 
-    const toolDir = join(gateHome, '.agents', 'skills', 'gate-tool')
+    const toolDir = join(store, 'skills', 'gate-tool')
     mkdirSync(toolDir, { recursive: true })
     writeFileSync(join(toolDir, 'run'), '#!/bin/sh\necho "tool:$1:$(cat)"\nexit 3\n', { mode: 0o644 })
     writeFileSync(join(toolDir, 'SKILL.md'), '---\nname: gate-tool\ndescription: gate\nmetadata:\n  onething-command: run\n---\ngate\n')
@@ -330,7 +330,7 @@ async function runDirect(runtime) {
     const toolText = toolRecords?.find(r => r.type === 'toolCall/result')?.data?.result?.text
     const toolAsked = toolRecords?.filter(r => r.type === 'permission/asked').map(r => r.data.effects.join())
     check(toolCard !== undefined && toolText === 'tool:hi:in\n[exit 3]' && toolAsked.join() === 'skill_run',
-      `${label} ⑪ 后端开着时放一个 skill 文件夹,不重启就登记成命令:没有可执行权限的程序照 #! 就地跑、读得到标准输入、退出码原样、只出一张 skill_run 的卡`, JSON.stringify({ toolCard, toolText, toolAsked }).slice(0, 500))
+      `${label} ⑪ 后端开着时往 <store>/skills 放一个 skill 文件夹,不重启就登记成命令:没有可执行权限的程序照 #! 就地跑、读得到标准输入、退出码原样、只出一张 skill_run 的卡`, JSON.stringify({ toolCard, toolText, toolAsked }).slice(0, 500))
     rmSync(toolDir, { recursive: true, force: true })
 
     const sigtermAt = Date.now()

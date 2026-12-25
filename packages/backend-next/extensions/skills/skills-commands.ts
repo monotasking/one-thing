@@ -47,7 +47,7 @@ export class SkillCommands {
   }
 
   has(skill: Skill): boolean {
-    return this.registered.get(skill.name)?.skill.realLocation === skill.realLocation
+    return skill.scope === 'onething' && this.registered.get(skill.name)?.skill.realLocation === skill.realLocation
   }
 
   problems(): readonly SkillProblem[] {

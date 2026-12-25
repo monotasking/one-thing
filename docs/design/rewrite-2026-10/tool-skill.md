@@ -11,7 +11,7 @@
 ## 1. 长什么样
 
 ```text
-~/.agents/skills/weather/
+<store>/skills/weather/        今天是 ~/.onething-next/skills/weather/
   SKILL.md
   scripts/weather.py
 ```
@@ -39,6 +39,7 @@ AI 读完说明,在 `bash` 里跑 `weather 上海 --days 3 | jq '.[0]'`。
 | `metadata.onething-secrets` | 否 | 要用的密钥名,空格分开 |
 | 正文 | 是 | 怎么用。用到时才读 |
 
+- **只认 onething 自己的目录**(12-25 用户拍定):放在 `<store>/skills/` 下的才会变成工具。`~/.agents/skills`、`~/.claude/skills` 和项目里的写了这个字段也不登记,仍是普通 skill。那几个目录是和别的 agent 共用的,工具是 onething 自己的规则。
 - **没写 `onething-command` 的,还是普通 skill**,行为一点不变。
 - **放在 `metadata` 里,不放顶层。** 我们以 Agent Skills 开放规范为准(U63)。规范没有 `command` 字段,自定义内容规定放 `metadata`,值只能是字符串。这样写,别的 agent 也能把它当普通 skill 读。
 - **一个 skill 一个命令。** 要好几个操作,就在程序里做子命令:`weather now`、`weather week`。
@@ -94,8 +95,8 @@ type ShellCommandAnswer = ShellCommandResult | {
 - 本机 74 个 skill 里,撞名的有 `eval`、`browser-use` 两个。它们都没写 `onething-command`,不受影响。
 - 名字要以小写字母开头,只含小写字母、数字、`-`。
 - 只在扫描时查撞名。之后再装一个同名的程序,要等下一次扫描才发现。
-- 用户层同名的,先扫到的为准(`.agents` 先于 `.claude`),照旧。
-- **仓库里有同名 skill 时,这个项目里就没有这个命令。** 今天仓库里的说明会盖掉用户的;命令要是还在,AI 就会照着仓库的说明去跑用户的程序。
+- 不同目录里同名的:项目盖 onething,onething 盖用户目录。
+- **仓库里有同名 skill 时,这个项目里就没有这个命令。** 仓库里的说明会盖掉 onething 的;命令要是还在,AI 就会照着仓库的说明去跑另一只程序。
 
 ## 5. 权限和密钥
 
@@ -123,13 +124,13 @@ type ShellCommandAnswer = ShellCommandResult | {
 用户说「帮我做一个查快递的工具」:
 
 1. AI 读随应用带的 skill `tool-creator`,里面写着目录怎么摆、字段怎么填、程序该怎么写。
-2. 写 `SKILL.md` 和程序到 `~/.agents/skills/<名字>/`。那是工作目录外,照旧弹卡。
+2. 写 `SKILL.md` 和程序到 `<store>/skills/<名字>/`。那是工作目录外,照旧弹卡。
 3. 监听发现新文件夹,登记命令,**这个会话马上能用**。
 4. AI 自己跑一遍 `--help` 和一个真例子。第一次跑会弹卡,用户在这里看到它要跑什么。
 
 - 登记不成(撞名、路径指到目录外),原因写进给 AI 的变化提醒,让它自己改。今天诊断只有界面看得到。程序本身的问题,跑的时候就在输出里。
 - 需要密钥的,AI 写好就停下来,请用户去设置里填。
-- 随应用带的 skill 是新的一层,排在用户层后面,用户放一只同名的就盖掉它。
+- 随应用带的 skill 是新的一层,排在最后面,放一只同名的就盖掉它。
 
 **定制别人的工具**:直接改那个文件夹;想留着原件,就复制一份,换个名字。
 
@@ -137,13 +138,15 @@ type ShellCommandAnswer = ShellCommandResult | {
 
 **谁能用**:有 `bash` 的会话,也就是编程会话和线程。普通聊天、项目和微信会话没有 `bash`,用不了,要用就开线程。这和 12-24 对 MCP 定的一致。没有 `bash` 的会话,清单里不标它有命令。
 
-**模型看到什么**:还是今天那份 skill 清单,是工具的多一行:
+**目录归谁**:`<store>/skills/` 是扩展的 `placed` 类存储,给用户自己放东西,位置是 `<store>/<扩展 id>/`。数据目录整个是敏感区,这一块由扩展开给工具读,读说明不弹卡;写照旧要问。核心不认识 skill。
+
+**模型看到什么**:onething 的 skill 单独一段清单(`scope="onething"`),是工具的多一行:
 
 ```xml
 <skill>
   <name>weather</name>
   <description>查天气和降雨。…</description>
-  <location>/Users/…/weather/SKILL.md</location>
+  <location>/Users/…/.onething-next/skills/weather/SKILL.md</location>
   <command>weather</command>
 </skill>
 ```
@@ -173,14 +176,12 @@ onething 的代码都不动,核心里也不出现任何能力的名字。
 
 **界面**
 
-- 设置 → 扩展 → Skill:是工具的那一行多一个「工具」标记,点开是密钥、「自动运行」开关和诊断。
+- 设置 → 扩展 → Skill:onething 的和用户目录的分两组(已做)。是工具的那一行多一个「工具」标记,点开是密钥、「自动运行」开关和诊断。
 - 对话里的命令卡,标题用工具名和参数,配一个通用的工具图标。不做自定义图标。
 
 ## 8. 要用户拍的
 
-1. **项目仓库里带的工具,要不要能用。**
-   - 按推荐做:**第一版不能用**,只认 `~/.agents/skills` 和 `~/.claude/skills`;仓库里的仍当普通 skill。因为别人的仓库可以带任何程序,而 YOLO 下不弹卡。
-   - 另一种:能用,第一次跑弹卡,YOLO 下也弹。
+1. **哪些目录里的能当工具。已拍(12-25):只有 `<store>/skills/`。** 仓库里的不能用,因为别人的仓库可以带任何程序,而 YOLO 下不弹卡;用户目录里的也不能用。
 
 其余都按本文的写法做。
 

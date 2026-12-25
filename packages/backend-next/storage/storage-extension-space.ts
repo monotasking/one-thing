@@ -20,12 +20,14 @@ export interface StorageGate {
 const ALWAYS_OPEN: StorageGate = { check: () => undefined, run: (op) => op() }
 
 export class ExtensionStorageSpace {
-  constructor(private readonly root: string, private readonly kinds: readonly ExtensionStorageKind[], private readonly gate: StorageGate = ALWAYS_OPEN) {}
+  constructor(private readonly root: string, private readonly kinds: readonly ExtensionStorageKind[], private readonly gate: StorageGate = ALWAYS_OPEN, private readonly placedDir: string | null = null) {}
 
   dir(kind: ExtensionStorageKind): string {
     this.gate.check()
     this.assertKind(kind)
-    return path.join(this.root, kind)
+    if (kind !== 'placed') return path.join(this.root, kind)
+    if (this.placedDir === null) throw new ExtensionStorageError('placed 类存储整个 store 只有一份,不按空间分')
+    return this.placedDir
   }
 
   async readJson<T>(kind: ExtensionStorageKind, name: string): Promise<T | null> {
@@ -51,9 +53,9 @@ export class ExtensionStorageSpace {
     })
   }
 
-  async ensureDir(kind: ExtensionStorageKind, name: string): Promise<string> {
+  async ensureDir(kind: ExtensionStorageKind, name?: string): Promise<string> {
     return this.gate.run(async () => {
-      const dir = this.fileOf(kind, name)
+      const dir = name === undefined ? this.dir(kind) : this.fileOf(kind, name)
       await fs.mkdir(dir, { recursive: true })
       return dir
     })

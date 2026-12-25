@@ -4,15 +4,16 @@ import { EMPTY_SCAN, catalogOf, scanScope, skillRootsUnder, type ScopeScan, type
 
 export interface SkillLibraryDeps {
   readonly files: FileAccess
+  readonly ownDir: string
   readonly home: string
   readonly log: ExtensionApi['log']
   readonly onChange: () => void
 }
 
+const OWN_SCOPE = Symbol('onething')
 const USER_SCOPE = Symbol('user')
 
-type ScanKey = typeof USER_SCOPE | string
-
+type ScanKey = typeof OWN_SCOPE | typeof USER_SCOPE | string
 
 export class SkillLibrary {
   private readonly scans = new Map<ScanKey, ScopeScan>()
@@ -23,8 +24,8 @@ export class SkillLibrary {
 
   constructor(private readonly deps: SkillLibraryDeps) {}
 
-  start(): Promise<void> {
-    return this.rescan(USER_SCOPE)
+  async start(): Promise<void> {
+    await Promise.all([this.rescan(OWN_SCOPE), this.rescan(USER_SCOPE)])
   }
 
   track(workdir: string): void {
@@ -33,15 +34,15 @@ export class SkillLibrary {
 
   async ready(workdir: string | null): Promise<void> {
     if (workdir !== null) this.track(workdir)
-    await Promise.all([this.scanning.get(USER_SCOPE), workdir === null ? undefined : this.scanning.get(workdir)])
+    await Promise.all([this.scanning.get(OWN_SCOPE), this.scanning.get(USER_SCOPE), workdir === null ? undefined : this.scanning.get(workdir)])
   }
 
   catalog(workdir: string | null): SkillCatalog {
-    return catalogOf(this.scans.get(USER_SCOPE) ?? EMPTY_SCAN, workdir === null ? null : this.scans.get(workdir) ?? null)
+    return catalogOf(this.scans.get(OWN_SCOPE) ?? EMPTY_SCAN, this.scans.get(USER_SCOPE) ?? EMPTY_SCAN, workdir === null ? null : this.scans.get(workdir) ?? null)
   }
 
   async refresh(workdir: string | null): Promise<void> {
-    const keys = new Set<ScanKey>([USER_SCOPE, ...this.scans.keys(), ...(workdir === null ? [] : [workdir])])
+    const keys = new Set<ScanKey>([OWN_SCOPE, USER_SCOPE, ...this.scans.keys(), ...(workdir === null ? [] : [workdir])])
     await Promise.all([...keys].map((key) => this.rescan(key)))
   }
 
@@ -58,7 +59,7 @@ export class SkillLibrary {
     }
     this.dirty.delete(key)
     const run = this.scanOnce(key)
-      .catch((err: unknown) => { this.deps.log.warn('skills scan failed', { scope: scopeName(key), err }) })
+      .catch((err: unknown) => { this.deps.log.warn('skills scan failed', { scope: typeof key === 'string' ? key : scopeOf(key), err }) })
       .then(() => {
         this.scanning.delete(key)
         return this.dirty.has(key) ? this.rescan(key) : undefined
@@ -68,14 +69,17 @@ export class SkillLibrary {
   }
 
   private async scanOnce(key: ScanKey): Promise<void> {
-    const roots = skillRootsUnder(key === USER_SCOPE ? this.deps.home : key)
-    const scope: SkillScope = key === USER_SCOPE ? 'user' : 'project'
-    const scan = await scanScope(this.deps.files, scope, roots, (target, kind) => { this.arm(key, target, kind) })
+    const scan = await scanScope(this.deps.files, scopeOf(key), this.rootsOf(key), (target, kind) => { this.arm(key, target, kind) })
     const before = this.scans.get(key)
     this.scans.set(key, scan)
     this.disarmUnwatched(key, scan)
     this.report(scan)
     if (before === undefined || JSON.stringify(before) !== JSON.stringify(scan)) this.deps.onChange()
+  }
+
+  private rootsOf(key: ScanKey): readonly string[] {
+    if (key === OWN_SCOPE) return [this.deps.ownDir]
+    return skillRootsUnder(typeof key === 'string' ? key : this.deps.home)
   }
 
   private arm(key: ScanKey, target: string, kind: WatchKind): void {
@@ -113,6 +117,7 @@ export class SkillLibrary {
   }
 }
 
-function scopeName(key: ScanKey): string {
-  return key === USER_SCOPE ? 'user' : key
+function scopeOf(key: ScanKey): SkillScope {
+  if (typeof key === 'string') return 'project'
+  return key === OWN_SCOPE ? 'onething' : 'user'
 }

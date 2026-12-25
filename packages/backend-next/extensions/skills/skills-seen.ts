@@ -19,7 +19,7 @@ export interface SkillChange {
 const CHANGE_ORDER: readonly SkillChangeKind[] = ['added', 'modified', 'removed']
 
 export function seenOf(catalog: SkillCatalog): SeenSkills {
-  return Object.fromEntries([...catalog.user, ...catalog.project].map((skill) => [skill.name, { path: skill.location, hash: skill.hash }]))
+  return Object.fromEntries([...catalog.own, ...catalog.user, ...catalog.project].map((skill) => [skill.name, { path: skill.location, hash: skill.hash }]))
 }
 
 export function lastSeenOf(records: unknown): SeenSkills | null {

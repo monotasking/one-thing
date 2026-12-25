@@ -25,7 +25,8 @@ afterEach(async () => {
 })
 
 const api = () => new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(skillsContract)
-const userRoot = () => path.join(home, '.agents', 'skills')
+const ownRoot = () => path.join(world.root, 'store', 'skills')
+const userRoot = (dir: '.agents' | '.claude' = '.agents') => path.join(home, dir, 'skills')
 
 async function writeTool(root: string, name: string, program: string | null, { command = 'run.sh', mode = 0o644 }: { command?: string; mode?: number } = {}): Promise<string> {
   const dir = path.join(root, name)
@@ -69,12 +70,12 @@ describe('skill 登记成命令', () => {
   it('会话开着时放一个文件夹进去,不重启就能叫;没有可执行权限的照 #! 起;参数、退出码、数据目录、标准输入与管道都对', async () => {
     const session = await world.sessions.create({ workdir: world.workdir })
     expect(systemOf(session)).not.toContain('<command>')
-    const dir = await writeTool(userRoot(), 'greet', '#!/bin/sh\nprintf "[%s]" "$@"; echo\necho "pass=$ONETHING_COMMAND_PASS$ONETHING_COMMAND_URL$ELECTRON_RUN_AS_NODE"\npwd\necho kept > "$ONETHING_TOOL_DATA/note"\n[ "$1" = in ] && cat\nexit 7\n')
+    const dir = await writeTool(ownRoot(), 'greet', '#!/bin/sh\nprintf "[%s]" "$@"; echo\necho "pass=$ONETHING_COMMAND_PASS$ONETHING_COMMAND_URL$ELECTRON_RUN_AS_NODE"\npwd\necho kept > "$ONETHING_TOOL_DATA/note"\n[ "$1" = in ] && cat\nexit 7\n')
     await waitFor(() => systemOf(session).includes('<command>greet</command>'))
     expect(systemOf(session)).toContain('comes with a program')
     const first = await bash(session, `greet "it's 上海" --days 3`, 'allow')
     expect(first.text).toBe(`[it's 上海][--days][3]\npass=\n${await fs.realpath(world.workdir)}\n[exit 7]`)
-    expect(first.cards).toEqual([[`greet "it's 上海" --days 3 (${path.join(dir, 'run.sh')})`, SKILL_ALWAYS_LABEL]])
+    expect(first.cards).toEqual([[`greet "it's 上海" --days 3 (${await fs.realpath(path.join(dir, 'run.sh'))})`, SKILL_ALWAYS_LABEL]])
     const [note] = (await fs.readdir(world.root, { recursive: true })).filter((name) => name.endsWith('/note'))
     expect(note).toMatch(/ext\/skills\/truth\/greet-[0-9a-f]{8}\/note$/)
     const piped = await bash(session, `printf 'a\\nb\\n' | greet in - | tail -2`, 'allow')
@@ -82,7 +83,7 @@ describe('skill 登记成命令', () => {
   }, 60_000)
 
   it('选以后自动就不再问;改一个字节重新问;隐藏目录与 node_modules 里的改动不算;指向目录的符号链接不给「以后自动」', async () => {
-    const dir = await writeTool(userRoot(), 'greet', '#!/bin/sh\necho one\n', { mode: 0o755 })
+    const dir = await writeTool(ownRoot(), 'greet', '#!/bin/sh\necho one\n', { mode: 0o755 })
     await api().commands.refresh({})
     const session = await world.sessions.create({ workdir: world.workdir })
     expect((await bash(session, 'greet', 'always')).text).toBe('one\n[exit 0]')
@@ -100,9 +101,9 @@ describe('skill 登记成命令', () => {
 
   it('撞名、路径指到目录外、名字不合的不登记并进诊断,仍是普通 skill;关掉就没有这个命令', async () => {
     await fs.writeFile(path.join(taken, 'jqx'), '', { mode: 0o755 })
-    for (const name of ['jqx', 'eval', '9lives']) await writeTool(userRoot(), name, '#!/bin/sh\n')
-    await writeTool(userRoot(), 'outer', '#!/bin/sh\n', { command: '../jqx/run.sh' })
-    await writeTool(userRoot(), 'greet', '#!/bin/sh\necho hi\n')
+    for (const name of ['jqx', 'eval', '9lives']) await writeTool(ownRoot(), name, '#!/bin/sh\n')
+    await writeTool(ownRoot(), 'outer', '#!/bin/sh\n', { command: '../jqx/run.sh' })
+    await writeTool(ownRoot(), 'greet', '#!/bin/sh\necho hi\n')
     const listing = await api().commands.refresh({})
     expect(listing.skills.map((skill) => [skill.name, skill.command])).toEqual([['9lives', null], ['eval', null], ['greet', 'greet'], ['jqx', null], ['outer', null]])
     const said = (name: string) => listing.problems.filter((problem) => problem.location.includes(`/${name}/`)).map((problem) => problem.message).join()
@@ -113,8 +114,26 @@ describe('skill 登记成命令', () => {
     expect((await api().commands.setEnabled({ names: ['greet'], enabled: false })).skills.find((skill) => skill.name === 'greet')).toMatchObject({ disabled: true, command: null })
   }, 30_000)
 
-  it('项目里的 skill 不登记命令;它盖掉用户层同名的时候,这个项目里叫不动那个命令', async () => {
+  it('用户目录里写了程序的不登记,仍是普通 skill;和 onething 自己目录同名的时候用 onething 那只;说明不弹卡就能读', async () => {
     await writeTool(userRoot(), 'greet', '#!/bin/sh\necho user\n')
+    await writeTool(userRoot('.claude'), 'other', '#!/bin/sh\necho other\n')
+    const cards = (listing: { readonly skills: readonly { readonly name: string; readonly scope: string; readonly command: string | null; readonly shadowed: boolean }[] }) => listing.skills.map(({ name, scope, command, shadowed }) => [name, scope, command, shadowed])
+    expect(cards(await api().commands.refresh({}))).toEqual([['greet', 'user', null, false], ['other', 'user', null, false]])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    expect((await bash(session, 'other', 'allow')).text).toMatch(/not found[^]*\[exit 127\]$/)
+    const dir = await writeTool(ownRoot(), 'greet', '#!/bin/sh\necho own\n')
+    expect(cards(await api().commands.refresh({}))).toEqual([['greet', 'onething', 'greet', false], ['greet', 'user', null, true], ['other', 'user', null, false]])
+    expect(systemOf(session)).toContain('<available_skills scope="onething">')
+    expect((await bash(session, 'greet', 'allow')).text).toBe('own\n[exit 0]')
+    world.fake.script([{ toolCalls: [{ id: 'r', name: 'read', args: { path: path.join(dir, 'SKILL.md') } }] }, { parts: [{ kind: 'text', text: '好' }] }])
+    await session.send({ text: '读说明' })
+    await session.idle()
+    expect((await session.records()).filter((record) => record.type === 'permission/asked')).toHaveLength(2)
+    expect((await session.records()).filter((record) => record.type === 'toolCall/result').at(-1)?.data).toMatchObject({ ok: true })
+  }, 30_000)
+
+  it('项目里的 skill 不登记命令;它盖掉 onething 层同名的时候,这个项目里叫不动那个命令', async () => {
+    await writeTool(ownRoot(), 'greet', '#!/bin/sh\necho own\n')
     await writeTool(path.join(world.workdir, '.agents', 'skills'), 'greet', '#!/bin/sh\necho project\n')
     await writeTool(path.join(world.workdir, '.agents', 'skills'), 'local', '#!/bin/sh\necho local\n')
     await api().commands.refresh({ workdir: world.workdir })
@@ -124,9 +143,9 @@ describe('skill 登记成命令', () => {
   }, 30_000)
 
   it('程序不在、起不了、经符号链接跑到目录外:都不跑,说清楚缺什么', async () => {
-    await writeTool(userRoot(), 'gone', null)
-    await writeTool(userRoot(), 'plain', 'echo hi\n')
-    const linked = await writeTool(userRoot(), 'linked', null)
+    await writeTool(ownRoot(), 'gone', null)
+    await writeTool(ownRoot(), 'plain', 'echo hi\n')
+    const linked = await writeTool(ownRoot(), 'linked', null)
     await fs.writeFile(path.join(taken, 'out.sh'), '#!/bin/sh\necho out\n')
     await fs.symlink(path.join(taken, 'out.sh'), path.join(linked, 'run.sh'))
     await api().commands.refresh({})
@@ -138,9 +157,9 @@ describe('skill 登记成命令', () => {
 
   it('停掉这一轮连它起的子进程一起没了;管道提前关掉时安静结束;大输出不丢', async () => {
     const pidFile = path.join(home, 'pids')
-    await writeTool(userRoot(), 'slow', `#!/bin/sh\nsleep 300 &\necho "$$ $!" > ${pidFile}\necho started\nwait\n`)
-    await writeTool(userRoot(), 'flood', '#!/bin/sh\nyes 0123456789\n')
-    await writeTool(userRoot(), 'big', '#!/bin/sh\nhead -c 5000000 /dev/zero\n')
+    await writeTool(ownRoot(), 'slow', `#!/bin/sh\nsleep 300 &\necho "$$ $!" > ${pidFile}\necho started\nwait\n`)
+    await writeTool(ownRoot(), 'flood', '#!/bin/sh\nyes 0123456789\n')
+    await writeTool(ownRoot(), 'big', '#!/bin/sh\nhead -c 5000000 /dev/zero\n')
     await api().commands.refresh({})
     const session = await world.sessions.create({ workdir: world.workdir })
     expect((await bash(session, 'flood | head -1', 'allow')).text).toBe('0123456789\n[exit 0]')
@@ -157,7 +176,7 @@ describe('skill 登记成命令', () => {
   }, 60_000)
 
   it('没有 bash 的会话清单里不标命令', async () => {
-    await writeTool(userRoot(), 'greet', '#!/bin/sh\necho hi\n')
+    await writeTool(ownRoot(), 'greet', '#!/bin/sh\necho hi\n')
     await api().commands.refresh({})
     const chat = await world.sessions.create({ workdir: world.workdir, settings: { tools: ['read'] } })
     expect(systemOf(chat)).toContain('<name>greet</name>')
@@ -165,7 +184,7 @@ describe('skill 登记成命令', () => {
   }, 30_000)
 
   it('读进来的文件与变量那一段照样要问:设成自动的工具也不能悄悄带走文件', async () => {
-    await writeTool(userRoot(), 'greet', '#!/bin/sh\ncat\n')
+    await writeTool(ownRoot(), 'greet', '#!/bin/sh\ncat\n')
     await api().commands.refresh({})
     const session = await world.sessions.create({ workdir: world.workdir })
     await bash(session, 'greet', 'always')
@@ -174,7 +193,7 @@ describe('skill 登记成命令', () => {
   }, 30_000)
 
   it('程序还在跑就看得到它已经写出来的;转后台之后才叫到的命令问不到人,不跑;先放行再转后台的照跑完', async () => {
-    await writeTool(userRoot(), 'greet', '#!/bin/sh\necho begin\nsleep 1\necho done > "$1"\n')
+    await writeTool(ownRoot(), 'greet', '#!/bin/sh\necho begin\nsleep 1\necho done > "$1"\n')
     await api().commands.refresh({})
     const session = await world.sessions.create({ workdir: world.workdir })
     const [first, late] = [path.join(home, 'first'), path.join(home, 'late')]

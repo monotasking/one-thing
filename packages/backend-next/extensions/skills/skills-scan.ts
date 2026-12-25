@@ -28,9 +28,11 @@ export type WatchKind = 'directory' | 'file'
 export type ScanWatch = (target: string, kind: WatchKind) => void
 
 export interface SkillCatalog {
+  readonly own: readonly Skill[]
   readonly user: readonly Skill[]
   readonly project: readonly Skill[]
-  readonly userScanned: readonly Skill[]
+  readonly switchable: readonly Skill[]
+  readonly ownScanned: readonly Skill[]
   readonly shadowed: ReadonlySet<Skill>
   readonly problems: readonly SkillProblem[]
 }
@@ -79,33 +81,50 @@ export async function scanScope(files: FileAccess, scope: SkillScope, roots: rea
   return { skills, problems, watched }
 }
 
-export function catalogOf(user: ScopeScan, project: ScopeScan | null): SkillCatalog {
+export function catalogOf(own: ScopeScan, user: ScopeScan, project: ScopeScan | null): SkillCatalog {
   const projectSkills = project?.skills ?? []
-  const byName = new Map(projectSkills.map((skill) => [skill.name, skill]))
-  const reals = new Set(projectSkills.map((skill) => skill.realLocation))
-  const hidden = (skill: Skill): boolean => byName.has(skill.name) || reals.has(skill.realLocation)
-  const shadowed = user.skills.filter(hidden)
-  const shadowProblems: SkillProblem[] = shadowed
-    .filter((skill) => !reals.has(skill.realLocation))
-    .map((skill) => ({ location: skill.location, level: 'warning', message: `被项目里同名的 ${byName.get(skill.name)?.location ?? ''} 盖掉` }))
+  const ownLayer = coveredBy(projectSkills, own.skills)
+  const userLayer = coveredBy([...projectSkills, ...ownLayer.shown], user.skills)
   return {
-    user: user.skills.filter((skill) => !hidden(skill)),
+    own: ownLayer.shown,
+    user: userLayer.shown,
     project: projectSkills,
-    userScanned: user.skills,
-    shadowed: new Set(shadowed),
-    problems: [...user.problems, ...(project?.problems ?? []), ...shadowProblems],
+    switchable: [...own.skills, ...user.skills],
+    ownScanned: own.skills,
+    shadowed: new Set([...ownLayer.covered, ...userLayer.covered]),
+    problems: [...own.problems, ...user.problems, ...(project?.problems ?? []), ...ownLayer.problems, ...userLayer.problems],
+  }
+}
+
+interface CoveredLayer {
+  readonly shown: readonly Skill[]
+  readonly covered: readonly Skill[]
+  readonly problems: readonly SkillProblem[]
+}
+
+function coveredBy(above: readonly Skill[], skills: readonly Skill[]): CoveredLayer {
+  const byName = new Map(above.map((skill) => [skill.name, skill]))
+  const reals = new Set(above.map((skill) => skill.realLocation))
+  const hidden = (skill: Skill): boolean => byName.has(skill.name) || reals.has(skill.realLocation)
+  const covered = skills.filter(hidden)
+  return {
+    shown: skills.filter((skill) => !hidden(skill)),
+    covered,
+    problems: covered
+      .filter((skill) => !reals.has(skill.realLocation))
+      .map((skill) => ({ location: skill.location, level: 'warning', message: `被同名的 ${byName.get(skill.name)?.location ?? ''} 盖掉` })),
   }
 }
 
 export function listingOf(catalog: SkillCatalog, disabled: ReadonlySet<string>, commands: { has(skill: Skill): boolean; problems(): readonly SkillProblem[] }): SkillsListing {
   const card = (skill: Skill, shadowed: boolean): SkillCard => ({
     name: skill.name, description: skill.description, location: skill.location, scope: skill.scope, shadowed,
-    disabled: skill.scope === 'user' && disabled.has(skill.name),
+    disabled: skill.scope !== 'project' && disabled.has(skill.name),
     license: skill.license, compatibility: skill.compatibility, metadata: { ...skill.metadata }, allowedTools: skill.allowedTools,
     command: commands.has(skill) ? skill.name : null,
   })
   return {
-    skills: [...catalog.userScanned.map((skill) => card(skill, catalog.shadowed.has(skill))), ...catalog.project.map((skill) => card(skill, false))],
+    skills: [...catalog.switchable.map((skill) => card(skill, catalog.shadowed.has(skill))), ...catalog.project.map((skill) => card(skill, false))],
     problems: [...catalog.problems, ...commands.problems()],
   }
 }
