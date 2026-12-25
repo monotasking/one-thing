@@ -1,0 +1,118 @@
+/*
+ * 「需要你」卡片(2026-12-25 卡片分层)。面的第二层:侧栏底之上浮起来的一张白卡片(`ui/Card`)。
+ *
+ * 左右与功能行、列表同一个页边距(对齐律 §8 第 7 条那一条式子);卡片内距让记号那一格的中心
+ * 仍落在红灯那条线上,标题与列表里的会话标题从同一条线起笔。
+ */
+.stack {
+  --attention-edge: calc(var(--content-lead-left) - var(--expose-glyph-w) / 2 - var(--sp-2));
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sb-card-gap);
+  margin: var(--sp-1) var(--attention-edge) var(--sb-card-gap);
+}
+.attention {
+  /* `ui/Card` 的四边内距与区块间距是同一格:取「页边距到图标列」那一段减去边框,
+     于是卡片的名字与里面每一条的记号,都与列表的节名、图标列站在同一条线上。 */
+  --card-spacing: calc(var(--sp-3) - var(--bw-1));
+  border-color: var(--sb-card-line);
+  box-shadow: var(--sb-card-elev);
+}
+
+/* 第 1 级:卡片的名字,与列表里的节名同一级;后面的条数用琥珀 —— 它就是「有几件事等你」。 */
+.title {
+  font-size: var(--sb-sec-fs);
+  font-weight: var(--sb-sec-fw);
+  letter-spacing: 0.04em;
+}
+.count {
+  font-family: var(--font-mono);
+  font-size: var(--sb-meta-fs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--warn);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* 条与条之间一道细线(样稿),线从记号那一列起、到卡片右内距止。 */
+.entry + .entry {
+  border-top: var(--bw-1) solid var(--line-1);
+}
+
+/* 一条:记号 + 两行字(标题 / 状态那句话)。结构件,皮肤自己画(ButtonBase 一像素都不画)。 */
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--expose-row-gap-inline);
+  /* 悬停底色左右各探出 --sp-1-5(落在卡片内距里),记号那一格仍在图标列上。 */
+  width: calc(100% + var(--sp-1-5) * 2);
+  margin-inline: calc(var(--sp-1-5) * -1);
+  padding: var(--sp-1-5);
+  border-radius: var(--r-hover);
+  text-align: left;
+  color: var(--text-1);
+  transition: background-color var(--dur) var(--ease);
+}
+.item:hover {
+  background: var(--st-hover);
+}
+/* 记号对齐第一行字的中线,不对整条的中线。 */
+.item > :first-child {
+  margin-top: var(--item-media-nudge);
+}
+
+.body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+/* 第 2 级:要你看的标题。在跑那一档不加粗 —— 它不需要你动手。 */
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--sb-row-fs);
+  font-weight: var(--sb-row-attn-fw);
+}
+.item[data-kind='running'] .name {
+  font-weight: 400;
+}
+/* 第 5 级:时间。 */
+.time {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--sb-meta-fs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+/* 在跑那一条的行尾:一个强调色的「在跑」,不写时间。 */
+.live {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--sb-meta-fs);
+  font-weight: 600;
+  color: var(--accent);
+}
+/* 第 4 级:状态那句话。 */
+.sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--sb-sub-fs);
+  color: var(--text-2);
+}

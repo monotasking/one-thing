@@ -303,7 +303,8 @@ describe('SessionSidebar', () => {
     expect(projects.querySelector('[data-testid="session-row-proj"]')).not.toBeNull()
     expect(coding.querySelector('[data-dir="/w/beta"] [data-testid="session-row-proj"]')).toBeNull()
     expect(coding.querySelector('[data-testid="session-row-code-2"] [data-row-glyph]')?.getAttribute('data-row-glyph')).toBe('mark')
-    expect(coding.querySelector('[data-testid="session-row-code-1"] [data-row-glyph]')?.getAttribute('data-row-glyph')).toBe('none')
+    // 2026-12-25 卡片分层样稿:普通会话行首只画一颗淡点(置顶的照旧画图钉,项目照旧念「项目」)。
+    expect(coding.querySelector('[data-testid="session-row-code-1"] [data-row-glyph]')?.getAttribute('data-row-glyph')).toBe('quiet')
     const project = screen.getByTestId('session-row-proj')
     expect(project.querySelector('[data-row-glyph][role="img"]')).not.toBeNull()
     expect(project.querySelector('[data-testid="session-row-menu-proj"]')).toBeNull()
@@ -414,11 +415,12 @@ describe('SessionSidebar', () => {
     })
   })
 
-  it('「搜索」那一行点了原地变成输入框;静息时行尾写着快捷键', () => {
+  /* 2026-12-25 卡片分层样稿:搜索从一行文字变成入口一排右边的方钮,点了在这一排下面展开输入框。 */
+  it('「搜索」那颗方钮点了原地展开输入框;主按钮「新聊天」带着快捷键', () => {
     render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
     const searchRow = screen.getByTestId('expose-search-row')
-    expect(searchRow.textContent).toMatch(/搜索|Search/)
-    expect(searchRow.querySelector('kbd')).not.toBeNull()
+    expect(searchRow.getAttribute('aria-label')).toMatch(/搜索|Search/)
+    expect(screen.getByTestId('expose-new-session').querySelector('kbd')).not.toBeNull()
     act(() => void fireEvent.click(searchRow))
     expect(document.querySelector('[data-expose-search]')).not.toBeNull()
   })

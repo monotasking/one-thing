@@ -50,10 +50,12 @@
   padding-inline: var(--sp-2);
   border-radius: var(--r-1);
   /* 这里不铺底:09-04 「不透明」那条随粘顶一起撤了,行后面就是宿主面。 */
-  font-size: var(--fs-meta);
-  font-weight: 600;
-  color: var(--text-3);
-  /* 节头是**结构线**不是主角:降一档字号与灰度,行的标题才是这屏的主角。 */
+  /* 第 1 级:节名(2026-12-25 层级表,推翻从前「节头是结构线、降一档灰度」那条):从前 13/600/中灰,
+     与目录组头、会话行混成一片,用户第一眼找不到「会话」在哪;现在是这块面里最粗的一级、深灰(悬停提到墨黑),
+     字号仍比标题小,所以它是路标,不和标题抢。 */
+  font-size: var(--sb-sec-fs);
+  font-weight: var(--sb-sec-fw);
+  color: var(--text-2);
   letter-spacing: 0.04em;
   /* 行与节头都不是文本,点它是「收 / 展这一节」——不出文本光标。 */
   cursor: default;
@@ -66,7 +68,7 @@
  * 与会话行共用同一条,而不是两块面各写一遍同一条配方。
  */
 .head[data-active='true'] {
-  color: var(--text-2);
+  color: var(--text-1);
 }
 
 /* 挤压纪律:结构行只截断不换行。节名是这一行唯一的弯腰件。 */
@@ -87,7 +89,7 @@
  * (箭头与动作组不跟着翻色),与会话行「指针压着它」的那一下同一个意思。
  */
 .head:hover .label {
-  color: var(--text-2);
+  color: var(--text-1);
 }
 
 /*
@@ -189,4 +191,60 @@
     width: var(--expose-glyph-w);
     height: var(--expose-glyph-w);
   }
+}
+
+/* ── 目录组头(2026-12-25 卡片分层)────────────────────────────────────────
+ * 给了图标的节头是「一组」:字大一档(第 2 级的字号,600)、不加字距,图标坐在图标列上 ——
+ * 宽 16 的一格,中心落在红灯那条线上,于是组名与会话标题从同一条线起笔(对齐律 §8)。 */
+.head[data-tier='group'] {
+  font-size: var(--sb-group-fs);
+  font-weight: var(--sb-group-fw);
+  letter-spacing: 0;
+  color: var(--text-1);
+}
+.icon {
+  flex: none;
+  width: var(--expose-glyph-w);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+}
+.iconGlyph {
+  width: var(--expose-row-glyph);
+  height: var(--expose-row-glyph);
+}
+.count {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--sb-meta-fs);
+  font-weight: 500;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--sb-meta-fs);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-3);
+}
+/* 自动化那一行:一格虚线框(样稿)。框只是描边,不铺底(节头不画底那条照旧)。 */
+.head[data-boxed] {
+  margin-inline: 0;
+  border: var(--bw-1) dashed var(--line-2);
+  border-radius: var(--r-2);
+}
+/* 带行尾提示时节名不再撑满,让提示靠右(样稿里「下一个 18:00」贴着右边)。 */
+.head:has(.hint) .label {
+  flex-grow: 0;
+}
+.head:has(.hint) .actions {
+  margin-left: var(--sp-1);
 }

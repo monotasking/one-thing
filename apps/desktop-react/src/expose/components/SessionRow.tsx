@@ -9,8 +9,6 @@ import {
   ChevronDown,
   ChevronRight,
   Ellipsis,
-  ShieldCheck,
-  TriangleAlert,
   MessageSquare,
   SquareCheck,
   Users,
@@ -28,6 +26,7 @@ import { rowKindOf, type RowGlyph } from '../row-kinds'
 import type { SessionKind } from '../types'
 import { Highlight } from './Highlight'
 import { SessionRename } from './SessionRename'
+import { PresenceMark } from './PresenceMark'
 import s from './SessionRow.module.css'
 
 /*
@@ -120,6 +119,13 @@ const GLYPH_ICON: Partial<Record<RowGlyph, LucideIcon>> = {
   work: SquareCheck,
   agent: Zap,
 }
+
+/** 行首状态那一枚念什么。与悬停预览那一行同一句话(`SessionPreview`),不另起一套措辞。 */
+const PRESENCE_LABEL = {
+  running: 'sessionPreview.stateRunning',
+  permission: 'sessionPreview.statePermission',
+  failed: 'sessionPreview.stateFailed',
+} as const
 
 function firstChar(title: string): string {
   // 按码点取而不是 `slice(0, 1)`:emoji / 汉字扩展区是代理对,切一半会画出乱码。
@@ -279,6 +285,12 @@ interface Props {
    * 一行一只 `ui/Tooltip` 是冷开预算否决过的(见下面标题那一格的判词),项目行屈指可数。
    */
   tip?: string
+  /**
+   * **安静的行只画一颗淡点**(2026-12-25 卡片分层样稿):没有状态、也不需要说「它是什么」的普通会话,
+   * 行首那一格不画服务商 / 种类图标,只画一颗中灰小点 —— 一列相同的图标会把有状态的那几条淹掉,
+   * 一列淡点里,状态那一枚一眼就跳出来。格子还是那一格 16px,起笔线不动。
+   */
+  quiet?: boolean
 }
 
 function SessionRowView({
@@ -319,6 +331,7 @@ function SessionRowView({
   onHoverEnd,
   titleFaint,
   tip,
+  quiet,
 }: Props) {
   // 「键盘走到视口外的行时把它带回来」那条 effect 在 `SessionTree` 上,按
   // `activeId` 一条(文件头病历第 ③ 笔)—— 它本来就只关心**一行**,长在行上
@@ -370,6 +383,7 @@ function SessionRowView({
       data-menu-open={menuOpen ? 'true' : undefined}
       data-title-faint={titleFaint ? '' : undefined}
       data-project={project ? '' : undefined}
+      data-attention={shown && shown.kind !== 'running' ? '' : undefined}
       data-actions={onMenu ? '' : undefined}
       aria-level={level}
       aria-selected={current}
@@ -410,7 +424,21 @@ function SessionRowView({
        * `<span>` 是完整标题**」由 gate-data 按 `querySelector('span')` 读,
        * 行首插一个 span 就会把它顶掉。
        */}
-      {mark?.label ? (
+      {shown ? (
+        /*
+         * **状态坐行首**(2026-12-25 卡片分层,用户挑定):有状态的那几条,行首这一格画状态而不画「它是什么」——
+         * 扫一眼先看到哪条在跑、哪条在等你、哪条出了错;安静的行照旧画种类 / 服务商那一枚。
+         * 格子还是那一格 16px,所以状态来去,图标列的中心、标题的起笔线都不动(对齐律 §8 第 2 条)。
+         * 它说的是一件**此刻**的事,读屏要听得到:挂 `role="img"` 念那句状态话(与悬停预览同一句)。
+         */
+        <div className={s.glyph} role="img" aria-label={t(PRESENCE_LABEL[shown.kind])} data-row-glyph={glyph} data-presence={shown.kind}>
+          <PresenceMark kind={shown.kind} />
+        </div>
+      ) : quiet ? (
+        <div className={s.glyph} aria-hidden="true" data-row-glyph="quiet">
+          <StatusDot tone="idle" size="sm" />
+        </div>
+      ) : mark?.label ? (
         // 新列表里会念出来的那一枚(项目):它说的是这一行**是什么**,读屏要听得到。
         <div className={s.glyph} role="img" aria-label={mark.label} data-row-glyph={glyph}>
           <mark.icon className={s.glyphIcon} strokeWidth={1.75} aria-hidden="true" />
@@ -525,19 +553,9 @@ function SessionRowView({
       {time && <span className={s.time} data-shown={timeShown || undefined}>{time}</span>}
 
       {/*
-        **这一条此刻在干什么**(2026-10-26):一格**常驻的** 16px。
-        没有状态时它也是一个 16px 的空格 —— 所以状态出现 / 消失 / 换一种,**行的宽高与
-        标题的截断点都不动**(这一单的基本要求:状态变、几何不变)。
-        画法(2026-10-27 用户拍板;2026-11-28 去掉中止那一档):在跑 = 匀速光弧;
-        等你批准 = 盾徽章;上一轮失败 = 叉徽章。**上一轮被中止什么都不画** ——
-        用户 2026-11-28:「aborted 也不要」,中止常常是他自己按停的,不需要一个记号。
-        有记号的三档都占同一格 16px,取消后仍是那一格空着,几何不变。
+        状态那一格从前在这里(行尾常驻 16px,2026-10-26)。2026-12-25 卡片分层把它挪到了行首那一格
+        (`PresenceMark`),行尾就只剩时间与悬停的 ⋯ —— 标题因此多出 16px。
       */}
-      <span className={s.presence} data-kind={shown?.kind} aria-hidden={shown ? undefined : true}>
-        {shown?.kind === 'running' && <span className={s.comet} data-spin="" />}
-        {shown?.kind === 'permission' && <ShieldCheck className={s.presenceIcon} strokeWidth={1.9} aria-hidden="true" />}
-        {shown?.kind === 'failed' && <TriangleAlert className={s.presenceIcon} strokeWidth={2} aria-hidden="true" />}
-      </span>
 
       {/*
        * 悬停动作:**一颗 ⋯,常驻 DOM、只动 opacity**(无位移原则,同旧卡那只

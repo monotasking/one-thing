@@ -554,7 +554,11 @@ export const en: Record<MessageKey, string> = {
   'sessionSidebar.newSession': 'New',
   'sessionSidebar.search': 'Search',
   'sessionSidebar.moreRows': 'Show more',
-  'sessionSidebar.moreRest': '{count} more',
+  'sessionSidebar.moreRest': '{count} left',
+  /* The card above the list: sessions waiting on you or running (2026-12-25). */
+  'sessionSidebar.attention': 'Needs you',
+  'sessionSidebar.running': 'Running',
+  'sessionSidebar.automationNext': 'Next {time}',
   'sessionSidebar.sectionProjects': 'Projects',
   'sessionSidebar.newMenuLabel': 'Where the new session goes',
   'sessionSidebar.newMenuDirs': 'Folders',
