@@ -2093,6 +2093,8 @@ export const en: Record<MessageKey, string> = {
   'modelServices.addRail': '+ Add provider',
   'modelServices.addTitle': 'Add provider',
   'modelServices.railNone': 'No providers added yet',
+  'modelServices.addHasKey': 'Has key',
+  'modelServices.removeFromList': 'Remove from list',
   'modelServices.endpointEdit': 'Edit this endpoint',
   'modelServices.endpointDeleteConfirm': 'Its keys are deleted along with it.',
   'modelServices.listFromVendor': 'Models fetched from {name}, updated {time}.',

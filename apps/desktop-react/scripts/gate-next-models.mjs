@@ -248,6 +248,7 @@ async function main() {
     }), 10_000)
     check(modes.length === 2 && msg('providers.modeApi').some((label) => modes[0].startsWith(label)) && modes[1].startsWith('ChatGPT 订阅'), 'OpenAI 里两种接法:API 密钥、ChatGPT 订阅', modes.join(' | '))
     await shot(page, '02-openai-family')
+    await waitFor('面板里的过渡都走完', () => page.evaluate(() => (document.querySelector('[data-testid="settings-panel"]')?.getAnimations({ subtree: true }) ?? []).every((one) => one.playState !== 'running' || one.effect?.getComputedTiming().endTime === Infinity)), 5_000, 50)
     const axe = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-testid="settings-panel"]').withTags(axeTags).analyze()
     check(axe.violations.length === 0, 'axe:新后端下的模型服务页零违例', axeDetail(axe))
 

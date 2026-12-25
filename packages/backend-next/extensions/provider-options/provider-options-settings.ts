@@ -5,6 +5,7 @@ export const PROVIDER_OPTIONS_SETTINGS_VERSION = 1
 
 const providerChoiceSchema = z.object({
   enabled: z.boolean().optional(),
+  listed: z.boolean().optional(),
   baseUrl: z.string().min(1).optional(),
   models: z.array(z.string().min(1)).optional(),
   defaultModel: z.string().min(1).optional(),

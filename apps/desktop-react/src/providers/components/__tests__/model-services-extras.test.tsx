@@ -256,4 +256,11 @@ describe('ProviderRowMenu:不交「启用 / 停用」那一口就不画那一项
     const items = screen.getAllByRole('menuitem').map((item) => item.textContent)
     expect(items).toEqual(['编辑这一家', '删除这一家…'])
   })
+
+  it('内置的行交了 onRemove 就画「从列表移除」,一点就调', () => {
+    const onRemove = vi.fn()
+    render(<ProviderRowMenu familyId="kimi" label="Kimi" custom={false} enabled x={0} y={0} onClose={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} onRemove={onRemove} />)
+    fireEvent.click(screen.getByRole('menuitem', { name: '从列表移除' }))
+    expect(onRemove).toHaveBeenCalledOnce()
+  })
 })

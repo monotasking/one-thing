@@ -214,7 +214,7 @@ describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
   })
 
   it('后端说了勾哪些:只列勾上的、记着的那一型没勾就用这一家的默认;没钥匙的那一家不列,但会话正在用的那一型照旧在;老后端没这几格就照旧全列', () => {
-    const row = { providerId: 'fake', enabled: true, baseUrl: null, configured: true, ready: true, models: ['fake-counted'], defaultModel: 'fake-counted' }
+    const row = { providerId: 'fake', enabled: true, listed: null, baseUrl: null, configured: true, ready: true, models: ['fake-counted'], defaultModel: 'fake-counted' }
     const list = { providers: PROVIDERS, models: cardsOf(() => null) }
     const facts = modelsFactsOf(list, [row])
     const shownIn = (one: typeof facts, current: { provider: string; model: string } | null = null) => buildProviderGroups(one.providers, one.prefs, one.catalog, current).map((g) => [g.id, g.models.map((m) => m.model)])

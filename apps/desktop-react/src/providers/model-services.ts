@@ -110,7 +110,13 @@ export function familyEnabledOf(family: ServiceFamily): boolean {
 }
 
 export function familyConfiguredOf(family: ServiceFamily, credentials: readonly ServiceCredential[]): boolean {
-  return family.members.some((member) => (member.configured ?? true) || member.custom !== null || (member.baseUrl?.value ?? null) !== null || credentialsOfMember(member, credentials).length > 0)
+  return family.members.some((member) => (member.configured ?? true) || credentialsOfMember(member, credentials).length > 0)
+}
+
+export function familyListedOf(family: ServiceFamily, credentials: readonly ServiceCredential[]): boolean {
+  return family.members.some((member) => member.custom !== null || (member.listed ?? (
+    member.configured === null || member.enabled || (member.baseUrl?.value ?? null) !== null || credentialsOfMember(member, credentials).length > 0
+  )))
 }
 
 export function enabledFirst(families: readonly ServiceFamily[], enabledAtOpen: ReadonlyMap<string, boolean>): ServiceFamily[] {

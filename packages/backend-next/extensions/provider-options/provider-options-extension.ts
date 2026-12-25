@@ -17,7 +17,7 @@ export const providerOptionsExtension = defineExtension({
     id: 'provider-options',
     name: '服务商选项',
     version: '0.0.0',
-    description: '每个空间里每家服务商的选项:在这个空间里启用 / 停用、服务地址(中转站)、在模型选择器里露面的模型与默认模型。记在设置 provider-options.providers(按空间分,服务商 id → { enabled, baseUrl, models, defaultModel },只记用户动过的)。没拨过开关时:配好了(有钥匙、环境变量里有钥匙、登录着、自配端点)就是开,没配的是关;不用钥匙的(Ollama、LM Studio)也是关,要用户打开。选项,经 providerOptions.setEnabled / setBaseUrl / setModelShown / setDefaultModel 改,providerOptions.list 列。它是核心的服务商选项来源(api.providers.useOptions):停用了的那一家核心不列进缺省的 models.list、用它的请求拒成 ProviderDisabledError、model-list 不去拉它;服务地址只对用 API 钥匙接的内置服务商生效(核心建实例时交给 create 的 address.baseUrl),改了核心就用新地址重建那一家;订阅登录与自配端点的地址不在这里改(BASE_URL_FIXED)。设置被人手改了也按差集生效(发 optionsChanged);写错的地址当没填(用官方地址)。名册里排在服务商扩展前面,所以起来时各家第一次建实例就带上地址。',
+    description: '每个空间里每家服务商的选项:在这个空间里启用 / 停用、服务地址(中转站)、在模型选择器里露面的模型与默认模型。记在设置 provider-options.providers(按空间分,服务商 id → { enabled, listed, baseUrl, models, defaultModel },只记用户动过的)。没拨过开关时:配好了(有钥匙、环境变量里有钥匙、登录着、自配端点)就是开,没配的是关;不用钥匙的(Ollama、LM Studio)也是关,要用户打开。选项,经 providerOptions.setEnabled / setBaseUrl / setModelShown / setDefaultModel 改,providerOptions.list 列。它是核心的服务商选项来源(api.providers.useOptions):停用了的那一家核心不列进缺省的 models.list、用它的请求拒成 ProviderDisabledError、model-list 不去拉它;服务地址只对用 API 钥匙接的内置服务商生效(核心建实例时交给 create 的 address.baseUrl),改了核心就用新地址重建那一家;订阅登录与自配端点的地址不在这里改(BASE_URL_FIXED)。设置被人手改了也按差集生效(发 optionsChanged);写错的地址当没填(用官方地址)。名册里排在服务商扩展前面,所以起来时各家第一次建实例就带上地址。',
     settings: { version: PROVIDER_OPTIONS_SETTINGS_VERSION, scope: 'space', schema: providerOptionsSettingsSchema },
   },
   async activate(api) {
@@ -56,7 +56,15 @@ export const providerOptionsExtension = defineExtension({
     })
     routes.post('/api/providerOptions/setEnabled', zValidator('json', providerOptionsContract.commands.setEnabled.input, invalidInput), async (c) => {
       const input = c.req.valid('json')
-      return c.json(await change(input.spaceId, input.providerId, ({ enabled: _was, ...choice }, { provider }) => (input.enabled && provider.configuration() === 'configured' ? choice : { ...choice, enabled: input.enabled })))
+      return c.json(await change(input.spaceId, input.providerId, (before, { provider }) => {
+        const { enabled: _was, ...choice } = before
+        const listed = input.enabled || before.listed !== false
+        return input.enabled && provider.configuration() === 'configured' ? { ...choice, listed } : { ...choice, listed, enabled: input.enabled }
+      }))
+    })
+    routes.post('/api/providerOptions/setListed', zValidator('json', providerOptionsContract.commands.setListed.input, invalidInput), async (c) => {
+      const input = c.req.valid('json')
+      return c.json(await change(input.spaceId, input.providerId, (choice) => (input.listed ? { ...choice, listed: true } : { ...choice, listed: false, enabled: false })))
     })
     routes.post('/api/providerOptions/setBaseUrl', zValidator('json', providerOptionsContract.commands.setBaseUrl.input, invalidInput), async (c) => {
       const input = c.req.valid('json')
@@ -92,6 +100,7 @@ function rowOf(registered: ProviderInSpace, settings: ProviderOptionsSettings): 
   return {
     providerId: registered.provider.id,
     enabled,
+    listed: choice.listed ?? null,
     baseUrl: registered.baseUrlOverridable && endpoint !== null ? { value: storedBaseUrl(choice.baseUrl), fallback: endpoint.official } : null,
     configured: configuration === 'configured' || (configuration === 'optional' && enabled),
     ready: enabled && configuration !== 'missing' && registered.provider.models().length > 0,

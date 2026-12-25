@@ -2326,6 +2326,8 @@ export const zh = {
   'modelServices.addRail': '＋ 添加服务商',
   'modelServices.addTitle': '添加服务商',
   'modelServices.railNone': '还没有添加服务商',
+  'modelServices.addHasKey': '已有密钥',
+  'modelServices.removeFromList': '从列表移除',
   'modelServices.endpointEdit': '编辑这个端点',
   'modelServices.endpointDeleteConfirm': '删除后,它的密钥一起删掉。',
   'modelServices.listFromVendor': '模型从 {name} 获取,{time} 更新。',

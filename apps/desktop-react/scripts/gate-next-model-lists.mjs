@@ -173,13 +173,12 @@ async function closeSettings(page) {
  */
 async function readHelpTip(page, scope) {
   const labels = msg('common.help')
-  const hovered = await page.evaluate(({ sel, names }) => {
+  await waitFor(`${scope} 里有「?」`, () => page.evaluate(({ sel, names }) => {
     const tip = [...document.querySelectorAll(`${sel} button[aria-label]`)].find((el) => names.includes(el.getAttribute('aria-label')))
     if (!(tip instanceof HTMLElement)) return false
     tip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
     return true
-  }, { sel: scope, names: labels })
-  if (!hovered) throw new Error(`${scope} 里没有「?」`)
+  }, { sel: scope, names: labels }), 10_000, 20)
   const text = await waitFor('「?」的说明浮出来', () => page.evaluate(() => document.querySelector('[role="tooltip"]')?.textContent || undefined), 5_000, 20)
   await page.evaluate(({ sel, names }) => {
     const tip = [...document.querySelectorAll(`${sel} button[aria-label]`)].find((el) => names.includes(el.getAttribute('aria-label')))
@@ -332,7 +331,7 @@ async function main() {
     await shot(page, '05-custom-endpoint')
 
     const railNow = await railRows(page)
-    check(!railNow.includes('kimi') && !railNow.includes('ollama') && railNow.includes('deepseek'), '左栏只列配置过的:没有 Kimi、Ollama', railNow.join(','))
+    check(!railNow.includes('kimi') && !railNow.includes('ollama') && railNow.includes('deepseek'), '左栏只列添加过的:没有 Kimi、Ollama', railNow.join(','))
     await clickTestId(page, 'provider-add-custom')
     await waitFor('「添加」里列出没配置的', () => hasTestId(page, 'add-provider-row-kimi'), 10_000, 20)
     check(!(await hasTestId(page, 'add-provider-row-deepseek')), '「添加」里不重复列已经配好的 DeepSeek')
@@ -363,7 +362,32 @@ async function main() {
     await closeSettings(page)
     await openSettingsPage(page, 'models')
     await waitFor('重开之后左栏画出来', () => hasTestId(page, 'provider-row-deepseek'), 10_000)
-    check(!(await hasTestId(page, 'provider-row-kimi')), '没填钥匙就走:下次打开 Kimi 不在左栏')
+    check(await hasTestId(page, 'provider-row-kimi'), '没填钥匙就走:下次打开 Kimi 还在左栏')
+    const kimiRow = async () => (await nextCall(record, 'providerOptions', 'list', {})).providers.find((one) => one.providerId === 'kimi')
+    await selectFamily(page, 'kimi')
+    await clickAria(page, msg('modelServices.enableInSpaceFor').map((template) => template.replace('{name}', 'Kimi')))
+    await waitFor('Kimi 关掉了', async () => (await kimiRow())?.enabled === false, 10_000)
+    await closeSettings(page)
+    await openSettingsPage(page, 'models')
+    await waitFor('重开之后左栏画出来', () => hasTestId(page, 'provider-row-deepseek'), 10_000)
+    check(await hasTestId(page, 'provider-row-kimi'), '没填钥匙又关掉:下次打开 Kimi 还在左栏')
+    const kept = await nextCall(record, 'credentials', 'add', { providerId: 'kimi', secret: 'sk-gate-kimi-0004' })
+    await selectFamily(page, 'kimi')
+    await shot(page, '12-kimi-off')
+    await clickTestId(page, 'provider-remove')
+    await waitFor('移除之后 Kimi 不在左栏', async () => !(await hasTestId(page, 'provider-row-kimi')), 10_000, 20)
+    await waitFor('后端记下移除', async () => (await kimiRow())?.listed === false, 10_000)
+    check((await nextCall(record, 'credentials', 'list', {})).some((one) => one.id === kept.id), '移除 Kimi 之后它的钥匙还在')
+    await closeSettings(page)
+    await openSettingsPage(page, 'models')
+    await waitFor('重开之后左栏画出来', () => hasTestId(page, 'provider-row-deepseek'), 10_000)
+    check(!(await hasTestId(page, 'provider-row-kimi')), '移除了的下次打开也不在左栏')
+    await clickTestId(page, 'provider-add-custom')
+    await waitFor('「添加」里的 Kimi 标着已有密钥', () => hasTestId(page, 'add-provider-key-kimi'), 10_000, 20)
+    check(await page.evaluate(() => document.querySelector('[data-testid^="add-provider-row-"]')?.getAttribute('data-testid')) === 'add-provider-row-kimi', '「添加」里有钥匙的排最前')
+    await delay(400)
+    await shot(page, '13-add-has-key')
+    await page.keyboard.press('Escape')
 
     process.stdout.write('\n[7/7] ⑤ 按工作区停用:default 关掉 DeepSeek,work 照旧\n')
     await nextCall(record, 'spaces', 'create', { id: 'gate-work', name: '门的工作' })

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useT } from '../../i18n'
 import { useListSelection } from '../../ui/a11y/list-selection'
+import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '../../ui/Command'
 import { Dialog } from '../../ui/Dialog'
@@ -11,8 +12,9 @@ import s from './AddProviderDialog.module.css'
 
 const LIST_ID = 'add-provider-list'
 
-export function AddProviderDialog({ families, onPick, onAddEndpoint, onClose }: {
+export function AddProviderDialog({ families, hasKey, onPick, onAddEndpoint, onClose }: {
   families: readonly ServiceFamily[]
+  hasKey?: (family: ServiceFamily) => boolean
   onPick: (family: ServiceFamily) => void
   onAddEndpoint?: () => void
   onClose: () => void
@@ -74,6 +76,7 @@ export function AddProviderDialog({ families, onPick, onAddEndpoint, onClose }: 
             >
               <ProviderGlyph familyId={family.id} label={family.name} />
               {family.name}
+              {hasKey?.(family) && <Badge variant="secondary" data-testid={`add-provider-key-${family.id}`}>{t('modelServices.addHasKey')}</Badge>}
             </CommandItem>
           ))}
         </CommandList>

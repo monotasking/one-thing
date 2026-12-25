@@ -6,7 +6,7 @@ import { serviceFamiliesOf } from '../../model-services'
 import { AddProviderDialog } from '../AddProviderDialog'
 
 const provider = (id: string, name: string, extra: Partial<ServiceProvider> = {}): ServiceProvider => ({
-  id, name, family: id, kind: 'apiKey', balance: false, billing: 'metered', settings: null, enabled: false, configured: false, baseUrl: null, custom: null, shown: null, modelList: null, ...extra,
+  id, name, family: id, kind: 'apiKey', balance: false, billing: 'metered', settings: null, enabled: false, configured: false, listed: null, baseUrl: null, custom: null, shown: null, modelList: null, ...extra,
 })
 
 const FAMILIES = serviceFamiliesOf([provider('kimi', 'Kimi'), provider('openai', 'OpenAI'), provider('chatgpt', 'ChatGPT 订阅', { family: 'openai', kind: 'subscription' })])
@@ -26,6 +26,12 @@ describe('AddProviderDialog', () => {
     fireEvent.keyDown(search, { key: 'Enter' })
     expect(onPick).toHaveBeenCalledWith(FAMILIES[1])
     expect(screen.queryByTestId('provider-add-endpoint')).toBeNull()
+  })
+
+  it('有钥匙的那几家标「已有密钥」,别的不标', () => {
+    render(<AddProviderDialog families={FAMILIES} hasKey={(family) => family.id === 'kimi'} onPick={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByTestId('add-provider-key-kimi').textContent).toBe('已有密钥')
+    expect(screen.queryByTestId('add-provider-key-openai')).toBeNull()
   })
 
   it('搜不到就说没有;交了自定义端点那一口才画那颗钮', () => {

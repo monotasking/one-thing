@@ -26,8 +26,8 @@ describe('换形', () => {
   it('服务商卡 → 接法:订阅那一类看登记了登录流程的那几家;型号的窗口不是正数读作不知道', () => {
     const catalog = serviceCatalogOf({ providers: [card('acme', { balance: true, billing: 'metered', settings: 'acme' }), card('acme-plan', { family: 'acme' })], models: [model('acme', 'm1', ['off', 'high'], 'high')] }, new Set(['acme-plan']))
     expect(catalog.providers).toEqual([
-      { id: 'acme', name: 'ACME', family: 'acme', kind: 'apiKey', balance: true, billing: 'metered', settings: 'acme', enabled: true, configured: null, baseUrl: null, custom: null, shown: null, modelList: null },
-      { id: 'acme-plan', name: 'ACME-PLAN', family: 'acme', kind: 'subscription', balance: false, billing: 'metered', settings: null, enabled: true, configured: null, baseUrl: null, custom: null, shown: null, modelList: null },
+      { id: 'acme', name: 'ACME', family: 'acme', kind: 'apiKey', balance: true, billing: 'metered', settings: 'acme', enabled: true, configured: null, listed: null, baseUrl: null, custom: null, shown: null, modelList: null },
+      { id: 'acme-plan', name: 'ACME-PLAN', family: 'acme', kind: 'subscription', balance: false, billing: 'metered', settings: null, enabled: true, configured: null, listed: null, baseUrl: null, custom: null, shown: null, modelList: null },
     ])
     expect([catalog.customEndpoints, catalog.toggles]).toEqual([false, false])
     expect(catalog.models[0]).toMatchObject({ contextWindow: null, maxOutput: 1000, thinking: { levels: ['off', 'high'], fallback: 'off', configured: 'high' } })
@@ -39,7 +39,7 @@ describe('换形', () => {
       new Set(['acme-plan']),
       {
         endpoints: [{ id: 'custom-1', name: '本机', baseUrl: 'http://127.0.0.1:8000/v1', thinkingWire: 'enable_thinking', models: [], problem: null }],
-        options: [{ providerId: 'acme', enabled: true, baseUrl: { value: 'https://relay.test/v1', fallback: 'https://api.acme.test' }, configured: true, ready: true, models: ['m1'], defaultModel: 'm1' }, { providerId: 'custom-1', enabled: false, baseUrl: null, configured: true, ready: false, models: [], defaultModel: null }],
+        options: [{ providerId: 'acme', enabled: true, listed: null, baseUrl: { value: 'https://relay.test/v1', fallback: 'https://api.acme.test' }, configured: true, ready: true, models: ['m1'], defaultModel: 'm1' }, { providerId: 'custom-1', enabled: false, listed: null, baseUrl: null, configured: true, ready: false, models: [], defaultModel: null }],
         lists: [{ providerId: 'acme', source: 'vendor', fetchedAt: 9, refreshing: false, problem: null, httpStatus: null }],
       },
     )
@@ -190,7 +190,7 @@ function fakeBackend() {
       },
     },
   } as unknown as ContractClient<SettingsContract>
-  const rowOf = (): ProviderOptionRow => ({ providerId: 'kimi', enabled: true, baseUrl: null, configured: true, ready: true, models: state.shown.slice(), defaultModel: state.defaultModel })
+  const rowOf = (): ProviderOptionRow => ({ providerId: 'kimi', enabled: true, listed: null, baseUrl: null, configured: true, ready: true, models: state.shown.slice(), defaultModel: state.defaultModel })
   const options = Promise.resolve({
     queries: { list: async () => ({ providers: [rowOf()] }) },
     commands: {
@@ -383,6 +383,7 @@ describe('NextProviderSettings 这一家的几口写', () => {
       { id: 'k2', providerId: 'acme', kind: 'apiKey', label: null, last4: '0002', addedAt: 1, disabled: false },
     ]
     const enabled = new Map<string, boolean>()
+    const gate: { enabled?: Promise<void> } = {}
     const credentials = {
       queries: { list: async () => pool.slice(), oauthProviders: async () => ['acme-plan'] },
       commands: {
@@ -401,9 +402,14 @@ describe('NextProviderSettings 这一家的几口写', () => {
       queries: { list: async () => ({ providers: providers.map((one) => ({ providerId: one.id, enabled: enabled.get(one.id) ?? true, baseUrl: null })) }) },
       commands: {
         setEnabled: async (input: { providerId: string; enabled: boolean }) => {
+          await gate.enabled
           calls.push(`setEnabled ${input.providerId} ${input.enabled}`)
           enabled.set(input.providerId, input.enabled)
           return { providerId: input.providerId, enabled: input.enabled, baseUrl: null }
+        },
+        setListed: async (input: { providerId: string; listed: boolean }) => {
+          calls.push(`setListed ${input.providerId} ${input.listed}`)
+          return { providerId: input.providerId, enabled: input.listed, baseUrl: null }
         },
         setBaseUrl: async (input: { providerId: string; baseUrl: string | null }) => {
           calls.push(`setBaseUrl ${input.providerId} ${input.baseUrl}`)
@@ -439,7 +445,7 @@ describe('NextProviderSettings 这一家的几口写', () => {
       endpoints: () => Promise.resolve(endpoints), options: () => Promise.resolve(options), lists: () => Promise.resolve(lists),
       stream: () => feed, openPage: async () => true, settleRetryMs: 0,
     })
-    return { backend, calls }
+    return { backend, calls, gate }
   }
 
   it('启用停用一家:几种接法一起写,先在屏上就地翻过去;服务地址不合格答 invalid、合格答 saved;刷新型号表走 modelList.refresh', async () => {
@@ -455,6 +461,33 @@ describe('NextProviderSettings 这一家的几口写', () => {
     await backend.refreshModels('default', 'acme')
     expect(calls.slice(2)).toEqual(['setBaseUrl acme ftp://x', 'setBaseUrl acme https://relay.test/v1', 'setBaseUrl acme null', 'refresh acme'])
     expect(backend.catalog.get('default').get().data?.providers.find((one) => one.id === 'custom-1')?.custom).toEqual({ baseUrl: 'http://127.0.0.1:8000/v1', thinkingWire: 'none' })
+  })
+
+  it('移除一家:几种接法一起收起、当场停用,钥匙一把不删;删钥匙之前先记住这一家添加过,没钥匙了也留在列表里', async () => {
+    const { backend, calls } = fakeServices()
+    await backend.catalog.get('default').ensure()
+    await backend.credentials.get('default').ensure()
+    const acme = () => backend.catalog.get('default').get().data?.providers.filter((one) => one.family === 'acme').map((one) => [one.enabled, one.listed])
+    await backend.removeCredential('default', 'acme', 'k2')
+    expect(calls).toEqual(['setListed acme true', 'credentials.remove k2'])
+    const pending = backend.removeFamily('default', 'acme', ['acme', 'acme-plan'])
+    expect(acme()).toEqual([[false, false], [false, false]])
+    await backend.catalog.get('default').refetch()
+    await pending
+    expect(calls.slice(2)).toEqual(['setListed acme false', 'setListed acme-plan false'])
+  })
+
+  it('写还没回来时重读到旧的一份:加的那一行不闪掉', async () => {
+    const { backend, gate } = fakeServices()
+    await backend.catalog.get('default').ensure()
+    let release!: () => void
+    gate.enabled = new Promise<void>((resolve) => (release = resolve))
+    const acme = () => backend.catalog.get('default').get().data?.providers.find((one) => one.id === 'acme')
+    const pending = backend.setFamilyEnabled('default', 'acme', ['acme'], true)
+    await backend.catalog.get('default').refetch()
+    expect(acme()).toMatchObject({ enabled: true, listed: true })
+    release()
+    await pending
   })
 
   it('自定义端点:加 = 先建端点(带思考怎么开)、再把钥匙放进它的池子,答新 id;改名改地址改思考写法一发(不给思考写法就不改它);删 = 先删它的钥匙、再删端点', async () => {

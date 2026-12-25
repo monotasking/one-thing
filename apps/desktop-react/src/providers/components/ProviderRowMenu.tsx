@@ -38,6 +38,7 @@ export function ProviderRowMenu({
   onEdit,
   onDelete,
   onToggleEnabled,
+  onRemove,
   deleteConfirmLabel,
 }: {
   familyId: string
@@ -51,6 +52,7 @@ export function ProviderRowMenu({
   onDelete: () => void
   /** 缺席 = 这一侧没有「启用 / 停用这一家」这件事,菜单里不画那一项。 */
   onToggleEnabled?: () => void
+  onRemove?: () => void
   /** 确认删除那一句的后果。缺席 = 旧页那一句(模型选择与密钥一起清);新后端那一块面只有钥匙跟着删。 */
   deleteConfirmLabel?: string
 }) {
@@ -106,7 +108,21 @@ export function ProviderRowMenu({
         </>
       )}
 
-      {!custom && (
+      {!custom && onRemove && (
+        <>
+          <MenuSeparator />
+          <MenuItem
+            onClick={() => {
+              onRemove()
+              onClose()
+            }}
+          >
+            {t('modelServices.removeFromList')}
+          </MenuItem>
+        </>
+      )}
+
+      {!custom && !onRemove && (
         <>
           <MenuSeparator />
           {/* 内置家为什么没有「删除」,就地说一句 —— 比让人找一圈找不到强。 */}

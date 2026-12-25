@@ -98,6 +98,7 @@ export function serviceProviderOf(card: ProviderCard, oauth: ReadonlySet<string>
     settings: card.settings,
     enabled: card.enabled,
     configured: option?.configured ?? null,
+    listed: option?.listed ?? null,
     baseUrl: option?.baseUrl ?? null,
     custom: endpoint === undefined ? null : { baseUrl: endpoint.baseUrl, thinkingWire: endpoint.thinkingWire },
     shown: shownModelsOf(option),
@@ -236,10 +237,20 @@ interface TierWrite {
   readonly value: string
 }
 
+interface FamilyWriteOf<Kind extends string> {
+  readonly kind: Kind
+  readonly spaceId: string
+  readonly familyId: string
+  readonly providerIds: readonly string[]
+  readonly enabled: boolean
+}
+
+type FamilyWrite = FamilyWriteOf<'enabled'> | FamilyWriteOf<'unlist'>
+
 type ProviderWrite =
+  | FamilyWrite
   | { readonly kind: 'refresh'; readonly spaceId: string; readonly providerId: string }
   | { readonly kind: 'address'; readonly spaceId: string; readonly providerId: string; readonly baseUrl: string | null }
-  | { readonly kind: 'enabled'; readonly spaceId: string; readonly familyId: string; readonly providerIds: readonly string[]; readonly enabled: boolean }
   | { readonly kind: 'endpoint-add'; readonly spaceId: string; readonly form: ServiceEndpointForm }
   | { readonly kind: 'endpoint-update'; readonly spaceId: string; readonly providerId: string; readonly name: string; readonly baseUrl: string; readonly thinkingWire?: EndpointThinkingWire }
   | { readonly kind: 'endpoint-remove'; readonly spaceId: string; readonly providerId: string }
@@ -267,6 +278,16 @@ function withEnabled(catalog: ServiceCatalog | undefined, providerIds: readonly 
   if (!catalog) return catalog
   const ids = new Set(providerIds)
   return { ...catalog, providers: catalog.providers.map((one) => (ids.has(one.id) ? { ...one, enabled } : one)) }
+}
+
+function withListed(catalog: ServiceCatalog | undefined, providerIds: readonly string[], listed: boolean): ServiceCatalog | undefined {
+  if (!catalog) return catalog
+  const ids = new Set(providerIds)
+  return { ...catalog, providers: catalog.providers.map((one) => (ids.has(one.id) ? { ...one, listed } : one)) }
+}
+
+function withFamilyWrite(catalog: ServiceCatalog | undefined, write: FamilyWrite): ServiceCatalog | undefined {
+  return withListed(withEnabled(catalog, write.providerIds, write.enabled), write.providerIds, write.kind === 'enabled')
 }
 
 function withShown(catalog: ServiceCatalog, write: ShownWrite): ServiceCatalog {
@@ -297,6 +318,7 @@ export class NextProviderSettings implements ProviderSettingsBackend {
   readonly providerWrites: Mutation<ProviderWrite, unknown>
   readonly shownWrites: Mutation<ShownWrite, ProviderOptionRow>
   readonly #shownInFlight = new Set<ShownWrite>()
+  readonly #familyInFlight = new Set<FamilyWrite>()
   #offs: Array<() => void> | undefined
 
   constructor(deps: NextProviderSettingsDeps = DEFAULT_DEPS) {
@@ -312,7 +334,8 @@ export class NextProviderSettings implements ProviderSettingsBackend {
         lists === null ? null : lists.then((api) => api.queries.status({ spaceId })).then((answer) => answer.providers),
       ])
       const read = serviceCatalogOf(list, new Set(oauth), { endpoints: custom, options: rows, lists: sources })
-      return [...this.#shownInFlight].filter((write) => write.spaceId === spaceId).reduce(withShown, read)
+      const shown = [...this.#shownInFlight].filter((write) => write.spaceId === spaceId).reduce(withShown, read)
+      return [...this.#familyInFlight].filter((write) => write.spaceId === spaceId).reduce<ServiceCatalog>((catalog, write) => withFamilyWrite(catalog, write) ?? catalog, shown)
     })
     this.credentials = createQueryFamily<readonly ServiceCredential[]>('providers.next.credentials', async (ctx) =>
       serviceCredentialsOf(await (await deps.credentials()).queries.list({ spaceId: ctx.key })),
@@ -328,6 +351,7 @@ export class NextProviderSettings implements ProviderSettingsBackend {
       run: async (input) => {
         this.#setPoolError(input.providerId, undefined)
         try {
+          if (input.kind === 'remove' || input.kind === 'logout') await this.#keepListed(input.spaceId, input.providerId)
           const api = await deps.credentials()
           if (input.kind === 'add') return await api.commands.add({ providerId: input.providerId, secret: input.secret, ...(input.label.trim() ? { label: input.label.trim() } : {}), spaceId: input.spaceId })
           if (input.kind === 'remove') return await api.commands.remove({ id: input.credentialId, spaceId: input.spaceId })
@@ -401,13 +425,13 @@ export class NextProviderSettings implements ProviderSettingsBackend {
       key: (input) => {
         if (input.kind === 'refresh') return this.providerKey('list', input.providerId)
         if (input.kind === 'address') return this.providerKey('address', input.providerId)
-        if (input.kind === 'enabled') return this.familyKey(input.familyId)
+        if (input.kind === 'enabled' || input.kind === 'unlist') return this.familyKey(input.familyId)
         if (input.kind === 'endpoint-add') return 'endpoint:new'
         return this.providerKey('endpoint', input.providerId)
       },
       optimistic: (input) => {
-        if (input.kind !== 'enabled') return
-        return this.catalog.get(input.spaceId).patch((prev) => withEnabled(prev, input.providerIds, input.enabled))
+        if (input.kind !== 'enabled' && input.kind !== 'unlist') return
+        return this.catalog.get(input.spaceId).patch((prev) => withFamilyWrite(prev, input))
       },
       run: (input) => this.#writeProvider(input),
       settle: (_result, input) => {
@@ -431,6 +455,20 @@ export class NextProviderSettings implements ProviderSettingsBackend {
         notify({ level: 'warn', source: 'providers.models', title: t('modelServices.shownFailed'), body: error.message, detail: error.message })
       },
     })
+  }
+
+  async #writeFamily(input: FamilyWrite): Promise<true> {
+    this.#familyInFlight.add(input)
+    try {
+      const { commands } = await required(this.#deps.options(), '服务商选项')
+      for (const providerId of input.providerIds) {
+        if (input.kind === 'enabled') await commands.setEnabled({ providerId, enabled: input.enabled, spaceId: input.spaceId })
+        else await commands.setListed({ providerId, listed: false, spaceId: input.spaceId })
+      }
+      return true
+    } finally {
+      this.#familyInFlight.delete(input)
+    }
   }
 
   async #writeShown(input: ShownWrite): Promise<ProviderOptionRow> {
@@ -646,6 +684,20 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     await this.providerWrites.run({ kind: 'enabled', spaceId, familyId, providerIds, enabled })
   }
 
+  async removeFamily(spaceId: string, familyId: string, providerIds: readonly string[]): Promise<void> {
+    if (providerIds.length === 0) return
+    await this.providerWrites.run({ kind: 'unlist', spaceId, familyId, providerIds, enabled: false })
+  }
+
+  async #keepListed(spaceId: string, providerId: string): Promise<void> {
+    const provider = this.catalog.get(spaceId).get().data?.providers.find((one) => one.id === providerId)
+    if (!provider || provider.custom !== null || provider.listed !== null) return
+    const options = await this.#deps.options()
+    if (!options) return
+    await options.commands.setListed({ providerId, listed: true, spaceId })
+    this.catalog.get(spaceId).patch((prev) => withListed(prev, [providerId], true))
+  }
+
   async addEndpoint(spaceId: string, form: ServiceEndpointForm): Promise<string | null> {
     const result = await this.providerWrites.run({ kind: 'endpoint-add', spaceId, form })
     return typeof result === 'string' ? result : null
@@ -682,6 +734,7 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     this.providerWrites.reset()
     this.shownWrites.reset()
     this.#shownInFlight.clear()
+    this.#familyInFlight.clear()
     this.live.setState(EMPTY_LIVE, true)
   }
 
@@ -696,11 +749,7 @@ export class NextProviderSettings implements ProviderSettingsBackend {
         throw error
       }
     }
-    if (input.kind === 'enabled') {
-      const options = await required(this.#deps.options(), '服务商选项')
-      for (const providerId of input.providerIds) await options.commands.setEnabled({ providerId, enabled: input.enabled, spaceId: input.spaceId })
-      return true
-    }
+    if (input.kind === 'enabled' || input.kind === 'unlist') return this.#writeFamily(input)
     const api = await required(this.#deps.endpoints(), '自定义端点')
     if (input.kind === 'endpoint-add') {
       const card = await api.commands.add({ name: input.form.name.trim(), baseUrl: input.form.baseUrl.trim(), thinkingWire: input.form.thinkingWire, spaceId: input.spaceId })

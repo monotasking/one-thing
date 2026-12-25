@@ -19,6 +19,7 @@ import {
   familyCustomOf,
   enabledFirst,
   familyConfiguredOf,
+  familyListedOf,
   familyEnabledOf,
   isServiceAddress,
   memberConnected,
@@ -112,13 +113,11 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
   const settled = catalog.data !== undefined && (credentialsQuery.data !== undefined || Boolean(credentialsQuery.error) || credentialsLocked)
   const opened = `${spaceId}:${settled}:${known}`
   const enabledAtOpen = useFrozenFlags(listed, (one) => one.id, familyEnabledOf, opened)
-  const configuredAtOpen = useFrozenFlags(listed, (one) => one.id, (one) => familyConfiguredOf(one, credentials), opened)
-  const [added, setAdded] = useState<{ spaceId: string; ids: readonly string[] }>({ spaceId, ids: [] })
   const [adding, setAdding] = useState(false)
-  const isListed = (one: ServiceFamily): boolean =>
-    configuredAtOpen.get(one.id) === true || familyConfiguredOf(one, credentials) || (added.spaceId === spaceId && added.ids.includes(one.id))
-  const families = enabledFirst(listed.filter(isListed), enabledAtOpen)
-  const addable = listed.filter((one) => !isListed(one))
+  const families = enabledFirst(listed.filter((one) => familyListedOf(one, credentials)), enabledAtOpen)
+  const hasKey = (one: ServiceFamily): boolean => known && familyConfiguredOf(one, credentials)
+  const unlisted = listed.filter((one) => !familyListedOf(one, credentials))
+  const addable = [...unlisted.filter(hasKey), ...unlisted.filter((one) => !hasKey(one))]
   const familyViews = families.map(serviceFamilyViewOf)
   const rows = serviceRailRowsOf(families, credentials, known)
   const [query, setQuery] = useState('')
@@ -146,10 +145,13 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
     if (target) void backend.setFamilyEnabled(spaceId, target.id, target.members.map((one) => one.id), !familyEnabledOf(target))
   }
 
+  const removeFamily = (target: ServiceFamily): void => {
+    void backend.removeFamily(spaceId, target.id, target.members.map((one) => one.id))
+  }
+
   const addFamily = (target: ServiceFamily): void => {
     setAdding(false)
     setQuery('')
-    setAdded((prev) => ({ spaceId, ids: [...(prev.spaceId === spaceId ? prev.ids : []), target.id] }))
     setSelectedId(target.id)
     if (catalog.data?.toggles) void backend.setFamilyEnabled(spaceId, target.id, target.members.map((one) => one.id), true)
   }
@@ -208,6 +210,7 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
               }
             : {})}
           customPending={customPending}
+          {...(catalog.data.toggles && !familyCustomOf(family) ? { onRemove: () => removeFamily(family) } : {})}
           {...(familyCustomOf(family) ? { onEditCustom: () => setEndpointDialog({ open: true, editingId: member.id }) } : {})}
         >
           {member.kind === 'subscription' ? (
@@ -248,7 +251,7 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
           x={rowMenu.x}
           y={rowMenu.y}
           onClose={() => setRowMenu(null)}
-          {...(catalog.data.toggles ? { onToggleEnabled: () => toggleFamily(menuFamily) } : {})}
+          {...(catalog.data.toggles ? { onToggleEnabled: () => toggleFamily(menuFamily), onRemove: () => removeFamily(menuFamily) } : {})}
           onEdit={() => setEndpointDialog({ open: true, editingId: menuFamily.members[0]?.id })}
           onDelete={() => {
             const target = menuFamily.members[0]
@@ -260,6 +263,7 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
       {adding && (
         <AddProviderDialog
           families={addable}
+          hasKey={hasKey}
           onPick={addFamily}
           {...(catalog.data.customEndpoints
             ? {
