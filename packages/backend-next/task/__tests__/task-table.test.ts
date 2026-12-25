@@ -28,8 +28,8 @@ async function waitFor(condition: () => Promise<boolean> | boolean, attempts = 6
   throw new Error('等不到条件成立')
 }
 
-async function bash(session: Session, id: string, args: { readonly command: string; readonly wait?: number }): Promise<void> {
-  world.fake.script([{ toolCalls: [{ id, name: 'bash', args }] }, { parts: [{ kind: 'text', text: '好了' }] }])
+async function bash(session: Session, id: string, args: { readonly desc?: string; readonly command: string; readonly wait?: number }): Promise<void> {
+  world.fake.script([{ toolCalls: [{ id, name: 'bash', args: { desc: '跑命令', ...args } }] }, { parts: [{ kind: 'text', text: '好了' }] }])
   await session.send({ text: '跑一条命令' })
 }
 
@@ -47,7 +47,7 @@ describe('task.list', () => {
     await approve(builder)
     await builder.idle()
     world.clock.advance(5_000)
-    await bash(asker, 'a1', { command: 'npm   test' })
+    await bash(asker, 'a1', { desc: '跑测试', command: 'npm   test' })
     await waitFor(() => asker.pendingPermissions().length === 1)
     await waitFor(() => asker.fold().permissions.length === 1)
     const askedAt = (await asker.records()).find((record: SealedSessionRecord) => record.type === 'permission/asked')!.time
@@ -68,7 +68,7 @@ describe('task.list', () => {
       { kind: 'permission', label: `等你批准:${asker.pendingPermissions()[0].title}`, since: askedAt },
       { kind: 'confirm', label: '等你确认', since: (await world.jobs.get(jobId)).job.updatedAt },
     ])
-    expect(waiting[0].doing).toBe('第 1 次工具调用:bash npm test')
+    expect(waiting[0].doing).toBe('第 1 次工具调用:bash 跑测试')
     expect(rows.filter((row) => row.state !== 'waiting').every((row) => row.waitingOn === null)).toBe(true)
     expect(rows.find((row) => row.id === builder.id)?.end).toEqual({ outcome: 'completed', code: null, summary: null })
 

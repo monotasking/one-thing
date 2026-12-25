@@ -195,7 +195,7 @@ describe('Toolkit.runBatch 与工作目录', () => {
     const stub = new CountingTool('stub')
     const { recorder, results, asked } = recording()
     await toolkitOf([stub, ...CORE_TOOLS]).runBatch(
-      [call('c1', 'stub'), call('c2', 'read', { path: 'a.txt' }), call('c3', 'write', { path: 'a.txt', content: 'x' }), call('c4', 'bash', { command: 'ls' })],
+      [call('c1', 'stub'), call('c2', 'read', { path: 'a.txt' }), call('c3', 'write', { path: 'a.txt', content: 'x' }), call('c4', 'bash', { desc: '跑命令', command: 'ls' })],
       contextWith(['bash', 'read', 'stub', 'write'], null), recorder,
     )
     expect(results.get('c1')).toEqual({ text: 'stub 跑了', ok: true })
@@ -322,7 +322,7 @@ describe('权限:一张表与 YOLO 开关', () => {
       await kit.runBatch([
         call('c1', 'write', { path: path.join(elsewhere, 'y.txt'), content: 'y' }),
         call('c2', 'read', { path: path.join(home, '.aws', 'credentials') }),
-        call('c3', 'bash', { command: 'echo hi' }),
+        call('c3', 'bash', { desc: '跑命令', command: 'echo hi' }),
         call('c4', 'write', { path: 'in.txt', content: 'i' }),
         call('c5', 'asker'),
       ], contextWith(['asker', 'bash', 'read', 'write'], workdir, () => true), recorder)
@@ -337,7 +337,7 @@ describe('权限:一张表与 YOLO 开关', () => {
   it('普通模式 bash 每条都问,同一条命令再调一次照样问;工具跑到一半的 ctx.sys.ask 照旧问', async () => {
     await withTableWorld(async ({ workdir, desk, kit }) => {
       const { recorder, results, asked, waived } = recording({ desk, decision: 'allow' })
-      await kit.runBatch([call('c1', 'bash', { command: 'echo hi' }), call('c2', 'asker'), call('c3', 'bash', { command: 'echo hi' })], contextWith(['asker', 'bash'], workdir), recorder)
+      await kit.runBatch([call('c1', 'bash', { desc: '跑命令', command: 'echo hi' }), call('c2', 'asker'), call('c3', 'bash', { desc: '跑命令', command: 'echo hi' })], contextWith(['asker', 'bash'], workdir), recorder)
       expect([...asked].sort()).toEqual(['perm-r-c1', 'perm-r-c2', 'perm-r-c3'])
       expect(waived).toEqual([])
       expect([results.get('c1'), results.get('c3')]).toEqual([{ text: 'hi\n[exit 0]', ok: true }, { text: 'hi\n[exit 0]', ok: true }])
@@ -440,7 +440,7 @@ describe('权限:bash 放过的那类不再问(命令规则)', () => {
       } } satisfies ToolkitRecorder,
     }
   }
-  const bash = (id: string, command: string): ToolCallInput => call(id, 'bash', { command })
+  const bash = (id: string, command: string): ToolCallInput => call(id, 'bash', { desc: '跑命令', command })
 
   it('卡上的「以后不问」只有一类时写「这类」,几类时写「这几类」,按出现顺序列', () => {
     expect(commandRulesLabel(['git push'])).toBe('`git push` 这类以后不问(本项目)')

@@ -299,7 +299,7 @@ describe('一轮对话', () => {
       { toolCalls: [
         { id: 'r1', name: 'read', args: { path: 'a.txt' } },
         { id: 'r2', name: 'read', args: { path: 'b.txt' } },
-        { id: 'b3', name: 'bash', args: { command: 'echo hi' } },
+        { id: 'b3', name: 'bash', args: { desc: '跑命令', command: 'echo hi' } },
         { id: 'r4', name: 'read', args: { path: 'a.txt' } },
       ] },
       { parts: [{ kind: 'text', text: '完事' }] },
@@ -325,7 +325,7 @@ describe('一轮对话', () => {
       activate: (api) => { api.stages.transform('toolCall.before', (data) => (data.toolId === 'bash' ? gate : {})) },
     })] })
     world.fake.script([
-      { toolCalls: [{ id: 'w1', name: 'write', args: { path: '../a.txt', content: 'A' } }, { id: 'b2', name: 'bash', args: { command: 'echo hi' } }] },
+      { toolCalls: [{ id: 'w1', name: 'write', args: { path: '../a.txt', content: 'A' } }, { id: 'b2', name: 'bash', args: { desc: '跑命令', command: 'echo hi' } }] },
       { parts: [{ kind: 'text', text: '完事' }] },
     ])
     const session = await world.sessions.create({ workdir: world.workdir })
@@ -735,7 +735,7 @@ describe('一个会话同时只有一个 Run', () => {
   it('工作目录被删了:bash 一次调用 1 秒内答失败(结果说工作目录不在了),这一轮照常收场', async () => {
     const doomed = path.join(world.root, 'doomed')
     await fs.mkdir(doomed)
-    world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'echo hi' } }] }, { parts: [{ kind: 'text', text: '跑不了' }] }])
+    world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { desc: '跑命令', command: 'echo hi' } }] }, { parts: [{ kind: 'text', text: '跑不了' }] }])
     const session = await world.sessions.create({ workdir: doomed })
     await fs.rm(doomed, { recursive: true })
     await session.send({ text: '跑一下' })

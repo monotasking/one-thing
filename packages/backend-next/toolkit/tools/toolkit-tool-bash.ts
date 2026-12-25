@@ -21,6 +21,7 @@ export class BashTool extends Tool<BashArgs> {
   readonly inputSchema = { type: 'object', properties: { desc: { type: 'string' }, command: { type: 'string' }, wait: { type: 'number' } }, required: ['desc', 'command'] }
 
   parse(args: unknown): BashArgs {
+    this.requireString(args, 'desc')
     const wait = this.optionalNumber(args, 'wait')
     return {
       command: this.requireString(args, 'command'),

@@ -150,7 +150,7 @@ describe('终端扩展(U47 A-4)', () => {
       output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: () => { throw new Error('bash 跑的时候不读文字文件') },
       fileOf: () => Promise.reject(new Error('不交文件')), keepMedia: () => Promise.reject(new Error('这里不存图')), exit: () => Promise.reject(new Error('不收场')),
     }
-    const result = await bashTool.run(bashTool.parse({ command: 'echo "[$PAGER][$GIT_PAGER]"' }), ctx)
+    const result = await bashTool.run(bashTool.parse({ desc: '跑命令', command: 'echo "[$PAGER][$GIT_PAGER]"' }), ctx)
     expect('text' in result ? result.text : result).toBe('[cat][cat]\n[exit 0]')
   })
 

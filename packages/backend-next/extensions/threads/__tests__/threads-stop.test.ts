@@ -85,7 +85,7 @@ describe('stop 停线程', () => {
   })
 
   it('连同它转到后台的命令一起停,停掉的命令不再叫醒线程', async () => {
-    respond(plan({ 开工: OPEN, 慢慢做: () => toolCall('bash', { command: 'sleep 60', wait: 0 }), 停掉它: STOP }))
+    respond(plan({ 开工: OPEN, 慢慢做: () => toolCall('bash', { desc: '跑命令', command: 'sleep 60', wait: 0 }), 停掉它: STOP }))
     await project.send({ text: '开工' })
     await project.idle()
     const opened = await thread()

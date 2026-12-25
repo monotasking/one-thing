@@ -53,7 +53,7 @@ function context(patch: Partial<ToolContext> = {}, processGroups: ShellPlace['pr
   return { ctx, live }
 }
 
-const bash = (args: Record<string, unknown>, run: Run = context()): Promise<string> => bashTool.run(bashTool.parse(args), run.ctx).then(text)
+const bash = (args: Record<string, unknown>, run: Run = context()): Promise<string> => bashTool.run(bashTool.parse({ desc: '跑命令', ...args }), run.ctx).then(text)
 
 describe('bash 经管道跑(bash.md §2–§4)', () => {
   it('§7.1 管道不是伪终端:test -t 1 为假,COLUMNS / LINES 是 120 / 40,TERM / PAGER / GIT_PAGER 设好;实时输出是原样字节(\\n 换成 \\r\\n),给模型的结果没有颜色代码,\\r 进度条只剩最后一帧;stderr 也收进来', async () => {
@@ -98,19 +98,19 @@ describe('bash 经管道跑(bash.md §2–§4)', () => {
   it('wait 是秒:缺省 120,给了就用,0 是马上要号,超过 600 按 600,负数按缺省;timeout / background 不再认', () => {
     expect(TOOL_WAIT_DEFAULT_SECONDS).toBe(120)
     expect(BASH_MAX_WAIT_SECONDS).toBe(600)
-    expect(bashTool.parse({ command: 'ls' })).toEqual({ command: 'ls', wait: 120 })
-    expect(bashTool.parse({ command: 'ls', wait: 5 })).toEqual({ command: 'ls', wait: 5 })
-    expect(bashTool.parse({ command: 'ls', wait: 0 })).toEqual({ command: 'ls', wait: 0 })
-    expect(bashTool.parse({ command: 'ls', wait: 601 })).toEqual({ command: 'ls', wait: 600 })
-    expect(bashTool.parse({ command: 'ls', wait: -3 })).toEqual({ command: 'ls', wait: 120 })
-    expect(bashTool.parse({ command: 'ls', timeout: 5, background: true })).toEqual({ command: 'ls', wait: 120 })
+    expect(bashTool.parse({ desc: '跑命令', command: 'ls' })).toEqual({ command: 'ls', wait: 120 })
+    expect(bashTool.parse({ desc: '跑命令', command: 'ls', wait: 5 })).toEqual({ command: 'ls', wait: 5 })
+    expect(bashTool.parse({ desc: '跑命令', command: 'ls', wait: 0 })).toEqual({ command: 'ls', wait: 0 })
+    expect(bashTool.parse({ desc: '跑命令', command: 'ls', wait: 601 })).toEqual({ command: 'ls', wait: 600 })
+    expect(bashTool.parse({ desc: '跑命令', command: 'ls', wait: -3 })).toEqual({ command: 'ls', wait: 120 })
+    expect(bashTool.parse({ desc: '跑命令', command: 'ls', timeout: 5, background: true })).toEqual({ command: 'ls', wait: 120 })
     expect(bashTool.waitSeconds({ command: 'ls', wait: 7 })).toBe(7)
   })
 
-  it('desc 排在 command 前面、要求模型写;漏写不拦,命令照跑;确认和号上的标签仍是命令本身,不是 desc', () => {
+  it('desc 排在 command 前面、必填:漏写就打回,命令不跑;确认和号上的标签仍是命令本身,不是 desc', () => {
     expect(bashTool.inputSchema).toEqual({ type: 'object', properties: { desc: { type: 'string' }, command: { type: 'string' }, wait: { type: 'number' } }, required: ['desc', 'command'] })
     expect(Object.keys(bashTool.inputSchema.properties)).toEqual(['desc', 'command', 'wait'])
-    expect(bashTool.parse({ command: 'rm -rf build' })).toEqual({ command: 'rm -rf build', wait: 120 })
+    expect(() => bashTool.parse({ command: 'rm -rf build' })).toThrow('工具 bash 的参数不对:desc 要是非空字符串')
     expect(bashTool.callLabel(bashTool.parse({ desc: '看看目录', command: 'rm -rf build' }))).toBe('rm -rf build')
   })
 

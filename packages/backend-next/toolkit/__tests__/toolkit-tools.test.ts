@@ -35,7 +35,7 @@ describe('三个核心工具', () => {
     expect(await writeTool.touches(writeTool.parse({ path: './sub/../sub/new/b.txt', content: '' }), ctx())).toEqual({ read: [], write: [path.join(realWorkdir, 'sub/new/b.txt'), path.join(workdir, 'sub/new/b.txt')] })
     await fs.symlink(path.join(workdir, 'sub/a.txt'), path.join(workdir, 'link.txt'))
     expect(await writeTool.touches(writeTool.parse({ path: 'link.txt', content: '' }), ctx())).toEqual({ read: [], write: [path.join(realWorkdir, 'sub/a.txt'), path.join(workdir, 'link.txt')] })
-    expect(await bashTool.touches(bashTool.parse({ command: 'ls' }), ctx())).toEqual({ read: ['*'], write: ['*'] })
+    expect(await bashTool.touches(bashTool.parse({ desc: '跑命令', command: 'ls' }), ctx())).toEqual({ read: ['*'], write: ['*'] })
   })
 
   it('insideWorkdir:在工作目录之内答相对路径(根本身答空串),出界答 null;名字前缀相同的兄弟目录不算在内', () => {

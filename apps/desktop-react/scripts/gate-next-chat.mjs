@@ -111,6 +111,7 @@ const NOTICE_THREAD_TITLE = '通知源线程'
 const NOTICE_PING = 'ping-from-project'
 /** ⑫ 普通会话里要授权的那条命令(无害:只 echo,工作目录是门的临时目录)。 */
 const ASK_COMMAND = 'echo hi'
+const BASH_DESC = '数几下给用户看'
 /** ⑭ 分支那条会话的第一句、在分支 1 上接着聊的那句,以及流式那一轮(约 3 秒)。 */
 const BRANCH_FIRST = 'branch-first'
 const BRANCH_FOLLOW_UP = 'on-branch-one'
@@ -619,10 +620,15 @@ async function main() {
     await ensureOverview(page, `session-row-${yoloId}`)
     await clickTestId(page, `session-row-${yoloId}`)
     await waitFor('聊天区换成了那条编程会话(空的)', async () => (await readPaneMessages(page)).length === 0)
-    await typeIntoComposer(page, `!tool bash ${JSON.stringify({ command: BASH_COMMAND })}`)
+    await typeIntoComposer(page, `!tool bash ${JSON.stringify({ desc: BASH_DESC, command: BASH_COMMAND })}`)
     await startToolSampler(page)
     await clickComposerSend(page)
     await waitFor('工具卡出现、状态「执行中」', async () => (await toolRow(page))?.status === 'executing', 15_000, 10)
+    const headWhileRunning = await waitFor('执行中工具组头部念 desc', async () => {
+      const title = await page.evaluate(() => document.querySelector('[data-pane-on] [data-tool-head-title]')?.textContent ?? '')
+      return (await toolRow(page))?.status === 'executing' && title.includes(BASH_DESC) ? title : undefined
+    }, 5_000, 10)
+    check(!headWhileRunning.includes('seq 1'), `执行中工具组头部是 desc,不是命令(${JSON.stringify(headWhileRunning)})`)
     await page.evaluate(() => document.querySelector('[data-pane-on] [data-call-id]')?.click())
     await waitFor('这一轮收尾:卡是「完成」、发送键翻回「发送」', async () => (await toolRow(page))?.status === 'completed' && (await composerMode(page)) === 'send', 30_000, 20)
     const tool = await stopToolSampler(page)
@@ -802,7 +808,7 @@ async function main() {
     // 工具前审查会拦 bash(审查员是假服务商,结论读不出来就否决),与 ⑧ 同一手在门的临时 store 里关掉;这一步自己再关一次,
     // 不靠 ⑧ 跑过。
     await nextCall(respawned, 'settings', 'patch', { id: 'tool-review', patch: { enabled: false } })
-    const askCommand = `!tool bash ${JSON.stringify({ command: ASK_COMMAND })}`
+    const askCommand = `!tool bash ${JSON.stringify({ desc: '跑命令', command: ASK_COMMAND })}`
     const openAskSession = async (title) => {
       const { id } = await nextCall(respawned, 'session', 'create', { title, workdir: askDir })
       await ensureOverview(page, `session-row-${id}`)

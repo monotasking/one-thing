@@ -247,7 +247,7 @@ const ASK_WORDS = 'yolo-ask'
  * 同一条会话里第二次调工具:假服务商「历史里调过工具就只回显」,但一条消息里每行都是一条指令时按行调这一轮工具面上有的
  * 那几只(`fake-provider-provider.ts` 的 `lineResponse`,按这一轮数)。第二行是一只不存在的工具,所以这一轮只调一次 bash。
  */
-const bashTwice = (words) => `!tool bash ${JSON.stringify({ command: `echo ${words}` })}\n!tool gate_absent_tool {}`
+const bashTwice = (words) => `!tool bash ${JSON.stringify({ desc: '跑命令', command: `echo ${words}` })}\n!tool gate_absent_tool {}`
 
 async function main() {
   const run = createGateRun()

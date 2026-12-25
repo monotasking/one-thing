@@ -325,7 +325,7 @@ async function main() {
     const before = (await readProject(page)).refs.find((r) => r.id === threadC).messageId
     const openLine = (title, instructions) => `!tool thread_open ${JSON.stringify({ title, instructions })}`
     const groupText = [
-      openLine('要同意的', `!tool bash ${JSON.stringify({ command: 'curl -s http://127.0.0.1:9/' })}`),
+      openLine('要同意的', `!tool bash ${JSON.stringify({ desc: '跑命令', command: 'curl -s http://127.0.0.1:9/' })}`),
       openLine('在做的', '!hang'),
       openLine('做完的', '!stream 60 50'),
       `!tool write ${JSON.stringify({ path: '#T3', content: '顺便补测试' })}`,

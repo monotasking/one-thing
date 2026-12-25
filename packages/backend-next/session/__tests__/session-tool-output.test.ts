@@ -23,7 +23,7 @@ describe('bash 的实时输出与完整输出文件(bash.md §3–§4)', () => {
     world.signals.on<ToolOutputSignal>(TOOL_OUTPUT_SIGNAL, (signal) => { outputs.push(signal); timeline.push(`signal ${signal.seq}`) })
     world.sessions.onAppended(({ record }) => { timeline.push(record.type) })
     world.fake.script([
-      { toolCalls: [{ id: 'b1', name: 'bash', args: { command: "printf 'one\\n'; sleep 0.3; printf '\\033[1mtwo\\033[0m\\n'; sleep 0.3; printf 'three\\n'" } }] },
+      { toolCalls: [{ id: 'b1', name: 'bash', args: { desc: '跑命令', command: "printf 'one\\n'; sleep 0.3; printf '\\033[1mtwo\\033[0m\\n'; sleep 0.3; printf 'three\\n'" } }] },
       { parts: [{ kind: 'text', text: '跑完了' }] },
     ])
     const session = await world.sessions.create({ workdir: world.workdir })
@@ -50,7 +50,7 @@ describe('bash 的实时输出与完整输出文件(bash.md §3–§4)', () => {
     const session = await world.sessions.create({ workdir: world.workdir })
     const saved = path.join(world.root, 'store', 'sessions', session.id, 'outputs', 'b1.log')
     world.fake.script([
-      { toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'seq 1 9000' } }] },
+      { toolCalls: [{ id: 'b1', name: 'bash', args: { desc: '跑命令', command: 'seq 1 9000' } }] },
       { toolCalls: [{ id: 'r1', name: 'read', args: { path: saved, offset: 9000 } }] },
       { parts: [{ kind: 'text', text: '看到了' }] },
     ])

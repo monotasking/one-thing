@@ -35,7 +35,7 @@ function scriptWrite(callId: string, file: string): void {
 }
 
 function runBash(session: Session, callId: string, command: string): Promise<SendResult> {
-  world.fake.script([{ toolCalls: [{ id: callId, name: 'bash', args: { command } }] }, { parts: [{ kind: 'text', text: '跑完了' }] }])
+  world.fake.script([{ toolCalls: [{ id: callId, name: 'bash', args: { desc: '跑命令', command } }] }, { parts: [{ kind: 'text', text: '跑完了' }] }])
   return session.send({ text: `跑 ${command}` })
 }
 
@@ -180,7 +180,7 @@ describe('删除', () => {
     const doomed = await world.sessions.create({ workdir: world.workdir })
     await doomed.configure({ set: { yolo: true } })
     const pidFile = path.join(world.workdir, 'doomed.pid')
-    world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { command: `echo $$ > ${pidFile}; sleep 30`, wait: 0 } }] }, { parts: [{ kind: 'text', text: '起好了' }] }])
+    world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { desc: '跑命令', command: `echo $$ > ${pidFile}; sleep 30`, wait: 0 } }] }, { parts: [{ kind: 'text', text: '起好了' }] }])
     await doomed.send({ text: '后台跑' })
     expect((await doomed.idle())?.outcome).toBe('completed')
     const [running] = world.calls.list(doomed.id)

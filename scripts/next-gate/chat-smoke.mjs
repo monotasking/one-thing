@@ -154,7 +154,7 @@ try {
       yoloOn.code === 0 && yoloOn.lines[0]?.settingRows?.some((row) => row.key === 'yolo' && row.value === true && row.source.kind === 'own') && yoloLedger.some((r) => r.type === 'session/configured' && r.data.set?.yolo === true)
         && yoloChat.code === 0 && !typesOf(yoloChat.lines).includes('permission/asked') && waived?.data.by === 'yolo' && readFileSync(yoloFile, 'utf8') === 'yolo',
       `${yoloOn.raw}\ncode=${yoloChat.code} types=${typesOf(yoloChat.lines).join(' > ')}`)
-    const bashTool = (command) => `!tool bash ${JSON.stringify({ command })}`
+    const bashTool = (command) => `!tool bash ${JSON.stringify({ desc: '跑命令', command })}`
     const remembered = cli('chat', '--workdir', workdir, '--title', '命令规则', '--answer', 'always', bashTool('echo always-rule'))
     const rememberedRecords = recordsOf(remembered.lines)
     const rememberedAnswer = rememberedRecords.find((r) => r.type === 'permission/answered')?.data
@@ -166,7 +166,7 @@ try {
       rememberedResult?.result?.text === 'always-rule\n[exit 0]' && existsSync(rememberedLog) && readFileSync(rememberedLog, 'utf8') === 'always-rule\n[exit 0]' && remembered.raw.includes('always-rule\r\n'),
       JSON.stringify({ rememberedResult, rememberedLog, exists: existsSync(rememberedLog) }))
     const backgroundCommand = 'echo bg-ready; sleep 30'
-    const backgroundChat = cli('chat', '--workdir', workdir, '--title', '后台命令', '--answer', 'allow', `!tool bash ${JSON.stringify({ command: backgroundCommand, background: true })}`)
+    const backgroundChat = cli('chat', '--workdir', workdir, '--title', '后台命令', '--answer', 'allow', `!tool bash ${JSON.stringify({ desc: '跑命令', command: backgroundCommand, background: true })}`)
     const backgroundSessionId = backgroundChat.lines.find((l) => l?.kind === 'session')?.sessionId
     const backgroundStarted = /^后台命令 #1 已起:进程号 (\d+),输出写在 ([^;]+);/.exec(String(recordsOf(backgroundChat.lines).find((r) => r.type === 'toolCall/result')?.data.result?.text))
     const backgroundPid = Number(backgroundStarted?.[1])
@@ -468,7 +468,7 @@ try {
     const toolCallsOf = (records) => records.filter((r) => r.type === 'toolCall/call').length
     try {
       const jobSessionId = cli('session', 'create', 'kind=coding', `workdir=${jobDir}`, 'title=Job 冒烟').lines[0]?.id
-      const crashFlow = { id: 'crash', start: 'work', nodes: { work: { kind: 'run', session: { id: jobSessionId }, message: `!tool bash ${JSON.stringify({ command: marksCommand })}`, next: null } } }
+      const crashFlow = { id: 'crash', start: 'work', nodes: { work: { kind: 'run', session: { id: jobSessionId }, message: `!tool bash ${JSON.stringify({ desc: '跑命令', command: marksCommand })}`, next: null } } }
       const startedJob = cli('job', 'start', '--input', JSON.stringify({ workflow: crashFlow }))
       const jobId = startedJob.lines[0]?.job?.id
       check('⑧ job start 一个单 run 节点的 workflow:退出码 0、卡片 running', startedJob.code === 0 && typeof jobId === 'string' && startedJob.lines[0].job.status === 'running', startedJob.raw)
