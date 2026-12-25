@@ -16,6 +16,7 @@ export const skillCardSchema = z.object({
   compatibility: z.string().nullable(),
   metadata: z.record(z.string(), z.string()),
   allowedTools: z.string().nullable(),
+  command: z.string().nullable(),
 })
 
 export type SkillCard = z.infer<typeof skillCardSchema>
@@ -49,7 +50,7 @@ export const skillsContract = defineContract('skills', 'skill(扩展 skills 的,
   },
   queries: {
     list: {
-      description: '这个工作目录(不给 = 只看用户层)下能用的 skill 与诊断。skills 先列用户层再列项目层,同一层按扫到的先后(.agents 先于 .claude,目录名按字典序);每只答 frontmatter 里的名字、说明、SKILL.md 的路径(location)、层、shadowed(用户层被项目层同名的盖掉了,模型看不到它)、disabled(在设置里关掉了,模型看不到它;只有用户层会是 true)、选填字段 license / compatibility / metadata / allowedTools(allowed-tools 原文,不生效)。problems 是诊断:error 是没加载(读不到、没有 frontmatter、YAML 解析不了、description 缺了或是空的、文件超过 1MB),warning 是照样加载了但不合规范(名字与目录名不同、超长、用了小写字母数字连字符以外的字符,description 超过 1024 字,compatibility 超过 500 字,metadata 不是字符串表)或被同名的盖掉了',
+      description: '这个工作目录(不给 = 只看用户层)下能用的 skill 与诊断。skills 先列用户层再列项目层,同一层按扫到的先后(.agents 先于 .claude,目录名按字典序);每只答 frontmatter 里的名字、说明、SKILL.md 的路径(location)、层、shadowed(用户层被项目层同名的盖掉了,模型看不到它)、disabled(在设置里关掉了,模型看不到它;只有用户层会是 true)、选填字段 license / compatibility / metadata / allowedTools(allowed-tools 原文,不生效)、command(登记成的命令名,在 bash 里能直接叫;不是工具、关掉了或没登记上是 null)。problems 是诊断:error 是没加载(读不到、没有 frontmatter、YAML 解析不了、description 缺了或是空的、文件超过 1MB),warning 是照样加载了但不合规范(名字与目录名不同、超长、用了小写字母数字连字符以外的字符,description 超过 1024 字,compatibility 超过 500 字,metadata 不是字符串表)、被同名的盖掉了、或写了 metadata.onething-command 却没能登记成命令(名字和已有的命令相同、路径指到目录外)',
       input: workdirInput,
       output: skillsListingSchema,
     },

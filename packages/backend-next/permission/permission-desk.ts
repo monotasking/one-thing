@@ -62,6 +62,7 @@ export class PermissionDesk {
   private readonly pendingBySession = new Map<string, Map<string, Pending>>()
   private readonly autoAllow: Set<string>
   private readonly commandRuleBook: CommandRuleBook
+  private readonly openedDirs = new Set<string>()
 
   constructor(private readonly options: PermissionDeskOptions) {
     this.autoAllow = new Set(options.autoAllowEffects ?? ['fs_read'])
@@ -73,7 +74,12 @@ export class PermissionDesk {
   }
 
   tableFor(workdir: string | null, alwaysReadable: readonly string[] = []): Promise<PermissionTable> {
-    return loadPermissionTable({ ...this.options.machine, workdir, alwaysReadable })
+    return loadPermissionTable({ ...this.options.machine, workdir, alwaysReadable: [...alwaysReadable, ...this.openedDirs] })
+  }
+
+  openForReading(dir: string): () => void {
+    this.openedDirs.add(dir)
+    return () => { this.openedDirs.delete(dir) }
   }
 
   commandRulesFor(workdir: string | null): Promise<CommandRules> {

@@ -145,7 +145,6 @@ describe('删除', () => {
       () => http.configure({ sessionId: 'gone', set: { model: { providerId: 'fake', modelId: 'fake-counted' } } }),
       () => http.configure({ sessionId: 'gone', set: { workdir: world.workdir } }),
       () => http.configure({ sessionId: 'gone', set: { yolo: true } }),
-      () => http.loadTools({ sessionId: 'gone', names: ['bash'] }),
       () => http.branch({ sessionId: 'gone', fromMessageId: firstMessage }),
       () => http.send({ sessionId: 'gone', text: '还在吗' }),
     ]

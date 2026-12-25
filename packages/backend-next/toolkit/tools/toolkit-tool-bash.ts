@@ -3,6 +3,8 @@ import { TOOL_WAIT_DEFAULT_SECONDS, Tool, clipped, type ToolContext, type ToolEn
 import { SCREEN_ROWS, SCREEN_SCROLLBACK_LINES } from './toolkit-tool-bash-screen.js'
 import type { TerminalOutcome } from './toolkit-tool-bash-terminal.js'
 
+export const BASH_TOOL_ID = 'bash'
+
 export const BASH_MAX_WAIT_SECONDS = 600
 
 export const BASH_LABEL_LIMIT = 200
@@ -13,7 +15,7 @@ export interface BashArgs {
 }
 
 export class BashTool extends Tool<BashArgs> {
-  readonly id = 'bash'
+  readonly id = BASH_TOOL_ID
   readonly textFile = 'toolkit/tools/toolkit-tool-bash.md'
   readonly textValues = { defaultWait: TOOL_WAIT_DEFAULT_SECONDS, maxWait: BASH_MAX_WAIT_SECONDS }
   readonly inputSchema = { type: 'object', properties: { desc: { type: 'string' }, command: { type: 'string' }, wait: { type: 'number' } }, required: ['desc', 'command'] }

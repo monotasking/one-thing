@@ -43,8 +43,24 @@ export class ExtensionStorageSpace {
     return this.gate.run(() => writeAtomic(this.fileOf(kind, name), `${JSON.stringify(value, null, 2)}\n`))
   }
 
+  async writeText(kind: ExtensionStorageKind, name: string, text: string): Promise<string> {
+    return this.gate.run(async () => {
+      const file = this.fileOf(kind, name)
+      await writeAtomic(file, text)
+      return file
+    })
+  }
+
+  async ensureDir(kind: ExtensionStorageKind, name: string): Promise<string> {
+    return this.gate.run(async () => {
+      const dir = this.fileOf(kind, name)
+      await fs.mkdir(dir, { recursive: true })
+      return dir
+    })
+  }
+
   async remove(kind: ExtensionStorageKind, name: string): Promise<void> {
-    return this.gate.run(() => fs.rm(this.fileOf(kind, name), { force: true }))
+    return this.gate.run(() => fs.rm(this.fileOf(kind, name), { force: true, recursive: true }))
   }
 
   async list(kind: ExtensionStorageKind): Promise<string[]> {
@@ -59,7 +75,7 @@ export class ExtensionStorageSpace {
   }
 
   private fileOf(kind: ExtensionStorageKind, name: string): string {
-    if (!STORAGE_ENTRY_NAME_PATTERN.test(name)) throw new ExtensionStorageError(`存储条目名不合法:${name}(字母数字开头,只许字母、数字、点、下划线、连字符)`)
+    if (!name.split('/').every((part) => STORAGE_ENTRY_NAME_PATTERN.test(part))) throw new ExtensionStorageError(`存储条目名不合法:${name}(每一段字母数字开头,只许字母、数字、点、下划线、连字符)`)
     return path.join(this.dir(kind), name)
   }
 

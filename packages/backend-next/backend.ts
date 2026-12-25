@@ -28,7 +28,7 @@ import { SignalBus } from '@onething/backend-next/signal'
 import { Spaces, spaceRoutes } from '@onething/backend-next/space'
 import { Storage } from '@onething/backend-next/storage'
 import { TaskTable, taskRoutes } from '@onething/backend-next/task'
-import { CORE_TOOLS, THREAD_TOOLS, TOOLKIT_TEXT_FILES, ToolOutputs, Toolkit, outputHandleSource } from '@onething/backend-next/toolkit'
+import { CORE_TOOLS, ShellCommands, THREAD_TOOLS, TOOLKIT_TEXT_FILES, ToolOutputs, Toolkit, outputHandleSource } from '@onething/backend-next/toolkit'
 import { backendRoutes } from './backend-routes.js'
 
 export interface AssembleOptions {
@@ -131,9 +131,10 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const calls = new DetachedCalls({ clock, log: log.child('calls') })
   const coreTexts = await loadTexts({ dir: defaultTextsRoot(), names: [...TOOLKIT_TEXT_FILES, ...SESSION_TEXT_FILES, ...CHANNEL_TEXT_FILES], files: nodeFileAccess, log: log.child('texts'), onChanged: () => { sessions.invalidate() } })
   const outputs = new ToolOutputs({ sessionsDir: storage.pathOf('sessions'), clock, log: log.child('tool-outputs') })
+  const commands = new ShellCommands({ dir: storage.pathOf('run', 'bin'), log: log.child('commands') })
   const toolkit = new Toolkit({
     coreTools: CORE_TOOLS, threadTools: THREAD_TOOLS, texts: coreTexts, stages: host, permissions, log: log.child('toolkit'), clock, signals,
-    outputs, processGroups: { track: (pgid) => processes.trackGroup(pgid) }, calls,
+    outputs, processGroups: { track: (pgid) => processes.trackGroup(pgid) }, calls, commands,
   })
   const executors = new ExecutorRegistry([localExecutor])
   const picker = new Picker({ log: log.child('pick') })
@@ -170,7 +171,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
     backend: { pid: process.pid, storeRoot: storage.root, launchedBy: options.launchedBy ?? null },
-    spaces: extensionScopes, providers, providerHooks, credentials, balances, logins, http, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker, permissions, handles: handleSources, channels,
+    spaces: extensionScopes, providers, providerHooks, credentials, balances, logins, http, storage, settings, tools: toolkit, commands, models, signals, sessions, processes, inbox, pick: picker, permissions, handles: handleSources, channels,
     jobs: {
       start: (workflow, input, startOptions) => jobs.commands.start(workflow, input, startOptions),
       get: async (jobId) => (await jobs.get(jobId)).job,
@@ -195,6 +196,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   backend.own(calls.onFinished((finished) => { void wakeFor(sessions, finished, log) }))
   backend.own(settings.onChange(MODEL_SETTINGS_ID, () => { sessions.invalidate() }))
   backend.own(() => outputs.dispose())
+  backend.own(() => commands.dispose())
   backend.own(() => coreTexts.dispose())
   backend.own(() => settings.close())
   backend.own(() => credentials.close())

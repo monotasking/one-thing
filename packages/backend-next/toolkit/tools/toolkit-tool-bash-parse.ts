@@ -5,6 +5,7 @@ export type OpaqueShellReason = 'unparseable' | 'unsupported' | 'substitution' |
 export interface ShellCommand {
   readonly words: readonly (string | null)[]
   readonly writes: readonly (string | null)[]
+  readonly dynamicInput: boolean
 }
 
 export interface ShellStep {
@@ -65,11 +66,23 @@ function hasUncoveredText(root: Node, text: string): boolean {
     else for (const child of node.children) cover(child)
   }
   cover(root)
+  for (const node of root.descendantsOfType('redirected_statement')) {
+    const dash = node === null ? null : droppedDash(node)
+    if (dash !== null) covered.fill(1, dash, dash + 1)
+  }
   const withoutContinuations = text.replace(/\\\n/g, '  ')
   for (let index = 0; index < withoutContinuations.length; index++) {
     if (covered[index] === 0 && withoutContinuations[index].trim() !== '') return true
   }
   return false
+}
+
+function droppedDash(statement: Node): number | null {
+  const body = statement.childForFieldName('body')
+  const [redirect] = statement.childrenForFieldName('redirect')
+  if (body === null || redirect?.type !== 'heredoc_redirect') return null
+  const gap = statement.text.slice(body.endIndex - statement.startIndex, redirect.startIndex - statement.startIndex)
+  return /^[ \t]+-[ \t]+$/.test(gap) ? body.endIndex + gap.indexOf('-') : null
 }
 
 function firstReasonAnywhere(node: Node): OpaqueShellReason | null {
@@ -113,12 +126,12 @@ function redirectedStepsOf(node: Node): ShellStep[] {
   const redirects = node.childrenForFieldName('redirect')
   const writes = redirects.flatMap(writesOf)
   const body = node.childForFieldName('body')
-  if (body === null) return [{ connector: null, negated: false, pipeline: [{ words: [], writes }] }]
+  if (body === null) return [{ connector: null, negated: false, pipeline: [{ words: [], writes, dynamicInput: false }] }]
   if (redirects.some((redirect) => redirect.startIndex < body.endIndex)) throw new OpaqueShell('unsupported')
   const steps = stepsOf(body)
   const last = steps[steps.length - 1]
   const lastCommand = last.pipeline[last.pipeline.length - 1]
-  return [...steps.slice(0, -1), { ...last, pipeline: [...last.pipeline.slice(0, -1), { ...lastCommand, writes: [...lastCommand.writes, ...writes] }] }]
+  return [...steps.slice(0, -1), { ...last, pipeline: [...last.pipeline.slice(0, -1), { words: [...lastCommand.words, ...(droppedDash(node) === null ? [] : ['-'])], writes: [...lastCommand.writes, ...writes], dynamicInput: lastCommand.dynamicInput || redirects.some(isDynamicInput) }] }]
 }
 
 function negatedStepsOf(node: Node): ShellStep[] {
@@ -143,6 +156,7 @@ function commandOf(node: Node): ShellCommand {
   return {
     words: [...(name === null ? [] : [nameWord.length === 1 ? literalOf(nameWord[0]) : null]), ...node.childrenForFieldName('argument').map(literalOf)],
     writes: node.childrenForFieldName('redirect').flatMap(writesOf),
+    dynamicInput: node.childrenForFieldName('redirect').some(isDynamicInput),
   }
 }
 
@@ -172,6 +186,15 @@ function fileRedirectWrites(redirect: Node): (string | null)[] {
 function heredocWrites(redirect: Node): (string | null)[] {
   if (redirect.children.some((child) => !HEREDOC_PARTS.has(child.type))) throw new OpaqueShell('unparseable')
   return redirect.children.filter((child) => child.type === 'file_redirect').flatMap(fileRedirectWrites)
+}
+
+function isDynamicInput(redirect: Node): boolean {
+  switch (redirect.type) {
+    case 'file_redirect': return redirect.children.some((child) => child.type === '<')
+    case 'heredoc_redirect': return redirect.children.some((child) => (child.type === 'heredoc_body' && child.namedChildren.some((part) => part.type !== 'heredoc_content')) || (child.type === 'file_redirect' && isDynamicInput(child)))
+    case 'herestring_redirect': return redirect.namedChildren.some((child) => literalOf(child) === null)
+    default: return true
+  }
 }
 
 function requireOnly(node: Node, fields: readonly string[]): void {

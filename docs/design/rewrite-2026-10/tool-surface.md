@@ -1,5 +1,7 @@
 # 工具怎么给模型:两种会话、工具集合、三档工具面、用法段
 
+**12-24 起作废的部分**:§3 的「按需」那一档、§6 全节。`tools_load` 已删,MCP 改成在 `bash` 里用 `mcp-call` 叫,见 `task-model.md` §7。
+
 状态:10-17 **已落地**(S1.5-a 六笔,排期 §2b 状态行);§2 的「工具集合」是用户 10-17 提议、当天点头的;§9 的拍点按本文写的倾向执行,实现时的出入已就地写进各节。按需加载(§6)10-18 随 S3-1 ⑤a 落地,实现出入写在 §6 末。起因是审 S1 时的三个追问:「现在的工具是怎么给模型的?返回一个数组吗?」「考虑把 tools 给 agent 的方式」「同时考虑两种模式,聊天和 coding」。拍定后它取代 `environment.md` §5(工具面三档)的说法;`environment.md` §4(MCP)里与本文冲突的以本文为准。附件怎么给模型在 `attachments.md`,那里的「引用路」依赖本文的 coding 会话。
 
 **判据**(与 `request-composition.md` 同一套):形状一致(两种会话各自每轮长得一样);缓存(工具面一轮内不变、轮间只在环境变化时变);token 不堆积(定义不每轮全量重发);对模型诚实(模型知道有哪些能力,没有的不假装有,拿不到的不悄悄消失)。
@@ -92,7 +94,7 @@ ToolSet { id: string; members: readonly string[] }
 - `agent.activate` 给的 agent 的 `kind` 不含要激活的那一格,拒(具名错误),不悄悄不生效。
 - 环境变换:按 `environment.kind` 取那一格的 active,没有就取内置缺省;`tools` 一格 = `api.tools.resolve(定义的挑选).tools`;账本里会话自己定过的模型照旧优先于 agent。
 
-## 6. 按需加载:形状 10-17 定,S3-1 ⑤a 10-18 落地
+## 6. 按需加载(12-24 已删):形状 10-17 定,S3-1 ⑤a 10-18 落地
 
 - `Tool.tier: 'resident' | 'on-demand'`,缺省 `resident`。on-demand 的工具不在核心缺省面上;只有被 agent 挑中(钉住)或 `tools/loaded` 过的才进。
 - 名字清单由提供工具的扩展写进**自己的环境块**(MCP 扩展每台服务器一行:`mcp: github: connected, 12 tools (set mcp:gh): issues_list, pr_create, …`,超过 30 个只列前 30 加 `and N more`),核心不生成清单。与 `environment.md` §4 一致。

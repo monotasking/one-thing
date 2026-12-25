@@ -72,8 +72,9 @@
 | --- | --- |
 | ⓪ | 带 `--use-env-proxy` 的 `fetch https://…` 在门开的假代理上留下 `CONNECT 主机:443`;对照:不带旗子的一条都不留 |
 | ① | 门自己当父进程拉起(带两个旗子、管道接在第 3 格):发现文件活着、pid 对得上、拿里面的 token 打得通 `backend.status`(store 是临时目录)、日志 `log/backend.log` 的 `backend ready` 记着 `exitWithParent: true`、进程名 `onething-backend-next` |
-| ② | 假服务商发 `bash tty`:权限卡带「…以后不问」(`alwaysLabel` 不为 null —— 只有解析器的 wasm 读到了、命令归了类才有);答 always 后结果是终端设备名加 `[exit 0]`(`node-pty` 在这个运行时下加载、起得了命令);同一工作目录的新会话再跑同一类不出卡 |
+| ② | 假服务商发 `bash test -d .`:权限卡带「…以后不问」(`alwaysLabel` 不为 null —— 只有解析器的 wasm 读到了、命令归了类才有);答 always 后结果是 `[exit 0]`;同一工作目录的新会话再跑同一类不出卡。伪终端由 ⑨ 判。门里的后端用临时家目录,不读用户自己的技能 |
 | ⑨ | 紧跟 ② 跑(U47 A-4,`terminal.md`):`terminal.open` 在工作目录里起登录 shell(门给后端钉 `SHELL=/bin/sh`)→ 写一行 `echo gate-$((6*7)) $(tty)` → `replay` 读回 `gate-42` 与终端设备名 → `close` 后 shell 进程没了、`list` 空。证的是终端扩展经核心伪终端原语起的 shell 在打包产物、这个运行时下能用 |
+| ⑩ | 配一台真的 stdio MCP 服务器,模型在 bash 里跑 `mcp-call`(`task-model.md` §7):启动器、通行证、权限卡在打包后的产物里都通 |
 | ③ | SIGTERM:桌面给的宽限(11 秒)内退出、退出码 0、发现文件删掉;细节里打出后端自己记的收尾毫秒数 |
 | ④ | 门把自己那一头管道关掉:同一条收尾路退出、退出码 0、发现文件删掉、日志记 `parent lifeline closed` |
 | ⑤ | 桌面真用的 `BackendProcess` 拿新后端的自述(`backend-next-profile.ts`)驱动:拉起(不是借来的)→ `kill -9` 重拉(新 pid、新 token,新地址进后端状态、拿它打得通)→「重启」→ `stop()`;每次拉起都接了管道 |
@@ -84,3 +85,16 @@
 纪律:临时 store 与工作目录、`ONETHING_NEXT_CREDENTIALS_KEYRING=file`、假服务商,不开窗,不碰 `~/.onething*`;子进程跑完全部收掉。门里所有子进程的环境摘掉用户的代理变量(⓪ 自己设)与 `NODE_USE_SYSTEM_CA`:后者开着时进程第一次建 TLS 上下文就起一条线程读 macOS 系统证书,Electron 内嵌的 Node 在 trustd 没缓存时要读 3–6 秒,而 `process.exit` 要等这条线程(10-22 用 `sample` 抓到 `CleanupCachedRootCertificates` → `uv_thread_join`),只活几秒的后端量到的就成了 trustd 的时间;产品里的后端活得久,那条线程早读完了。
 
 CI:gates-next 跑 `--build --runtimes=node`(约 15 秒);Electron 那一半在本机跑(Linux 上 Electron 二进制起不起得来没人证过)。本机两半一起约 20 秒。
+
+## MCP 叫法的实测 `scripts/mcp-bench`(不是门,手跑)
+
+一个假的 issue 系统(16 个操作)、12 个任务,用真模型跑,看做对几题、花多少 token。改了 `mcp-call` 的说明或报错之后跑一遍。要花钱。
+
+```bash
+DEEPSEEK_API_KEY=… node scripts/mcp-bench/mcp-bench.mjs --repeats 3
+```
+
+- 两份代码比着跑:`--code old=<目录> --code new=<目录>`。只跑几题:`--only checklist,triage`。
+- 长对话:`--long`,先垫约 2.3 万 token 的日志,统计不算垫的那一轮。没命中缓存的 token 主要看这一档。
+- 不花钱地试脚本通不通:`--provider fake --model fake-1 --only list-filter`,任务会判错,这是对的。
+- 服务商说余额不足就马上停。

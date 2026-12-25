@@ -17,7 +17,7 @@ import { buildWorld, type World } from './session-world.js'
 class ProbeTool extends Tool {
   readonly description: string
   readonly inputSchema = { type: 'object' }
-  constructor(readonly id: string, readonly tier: 'resident' | 'on-demand') {
+  constructor(readonly id: string) {
     super()
     this.description = `${id} 的说明`
   }
@@ -26,13 +26,10 @@ class ProbeTool extends Tool {
 }
 
 const probeTools = defineExtension({
-  manifest: { id: 'probe-tools', name: '探针工具', version: '0', description: '登记两只按需工具 probe_a / probe_b、集合 probe,与一只常驻工具 probe_resident' },
+  manifest: { id: 'probe-tools', name: '探针工具', version: '0', description: '登记工具 probe_a 与集合 probe' },
   activate(api) {
-    api.tools.register(new ProbeTool('probe_a', 'on-demand'))
-    api.tools.register(new ProbeTool('probe_b', 'on-demand'))
-    api.tools.register(new ProbeTool('probe_resident', 'resident'))
-    api.tools.registerSet({ id: 'probe', members: ['probe_a', 'probe_b'] })
-    api.tools.registerSet({ id: 'probe_plain', members: ['probe_resident'] })
+    api.tools.register(new ProbeTool('probe_a'))
+    api.tools.registerSet({ id: 'probe', members: ['probe_a'] })
   },
 })
 
@@ -56,35 +53,15 @@ async function open(extensions: ExtensionDefinition[]) {
 }
 
 describe('session.tools:工具目录', () => {
-  it('编程会话:每只工具一行(常驻与按需、说明、来源、在不在面上),只列含按需工具的集合;点名加载之后集合与成员都记成加载过、进面', async () => {
+  it('每只登记了的工具一行:名字、说明、来源、在不在这个会话的面上;集合不列;会话不在答 SESSION_NOT_FOUND', async () => {
     const { w, sessions } = await open([probeTools, agentExtension])
     const { id } = await sessions.commands.create({ workdir: w.workdir })
-    const before = await sessions.queries.tools({ sessionId: id })
-    expect(before.loadable).toBe(true)
-    expect(before.items.map((item) => item.name)).toEqual(['bash', 'edit', 'exit', 'probe', 'probe_a', 'probe_b', 'probe_resident', 'read', 'stop', 'tools_load', 'write'])
-    expect(before.items.find((item) => item.name === 'bash')).toEqual({ name: 'bash', kind: 'tool', tier: 'resident', description: expect.any(String), origin: 'core', members: [], onSurface: true, loaded: false })
-    expect(before.items.find((item) => item.name === 'probe')).toEqual({ name: 'probe', kind: 'set', tier: 'on-demand', description: '', origin: 'ext:probe-tools', members: ['probe_a', 'probe_b'], onSurface: false, loaded: false })
-    expect(before.items.find((item) => item.name === 'probe_a')).toEqual({ name: 'probe_a', kind: 'tool', tier: 'on-demand', description: 'probe_a 的说明', origin: 'ext:probe-tools', members: [], onSurface: false, loaded: false })
-    expect(before.items.find((item) => item.name === 'probe_resident')).toMatchObject({ tier: 'resident', onSurface: false })
-
-    await sessions.commands.loadTools({ sessionId: id, names: ['probe_b'] })
-    const partly = await sessions.queries.tools({ sessionId: id })
-    expect(partly.items.filter((item) => item.loaded).map((item) => item.name)).toEqual(['probe_b'])
-    expect(partly.items.find((item) => item.name === 'probe_b')?.onSurface).toBe(true)
-
-    await sessions.commands.loadTools({ sessionId: id, names: ['probe'] })
-    const loaded = await sessions.queries.tools({ sessionId: id })
-    expect(loaded.items.filter((item) => item.loaded).map((item) => item.name)).toEqual(['probe', 'probe_a', 'probe_b'])
-    expect(loaded.items.filter((item) => item.onSurface).map((item) => item.name)).toEqual(['bash', 'edit', 'probe', 'probe_a', 'probe_b', 'read', 'stop', 'tools_load', 'write'])
-  })
-
-  it('聊天会话的 agent 没挑 tools_load:loadable 为假,目录照列;会话不在答 SESSION_NOT_FOUND', async () => {
-    const { w, sessions } = await open([probeTools, agentExtension])
-    const { id } = await sessions.commands.create({})
-    const catalog = await sessions.queries.tools({ sessionId: id })
-    expect(catalog.loadable).toBe(false)
-    expect(catalog.items.some((item) => item.name === 'probe')).toBe(true)
-    expect(catalog.items.every((item) => !item.onSurface)).toBe(true)
+    const { items } = await sessions.queries.tools({ sessionId: id })
+    expect(items.map((item) => item.name)).toEqual(['bash', 'edit', 'exit', 'probe_a', 'read', 'stop', 'write'])
+    expect(items.find((item) => item.name === 'bash')).toEqual({ name: 'bash', description: expect.any(String), origin: 'core', onSurface: true })
+    expect(items.find((item) => item.name === 'probe_a')).toEqual({ name: 'probe_a', description: 'probe_a 的说明', origin: 'ext:probe-tools', onSurface: false })
+    const chat = await sessions.commands.create({})
+    expect((await sessions.queries.tools({ sessionId: chat.id })).items.every((item) => !item.onSurface)).toBe(true)
     await expect(sessions.queries.tools({ sessionId: 'ghost' })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
   })
 })

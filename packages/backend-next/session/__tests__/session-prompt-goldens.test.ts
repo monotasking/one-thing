@@ -14,8 +14,6 @@ const PINNED_NOW = Date.UTC(2026, 0, 15, 12)
 const PINNED_ROOT = '/golden'
 const AGENTS_MD = '# 项目说明\n\n先读再改,改完跑测试。\n'
 const SKILL_MD = '---\nname: release-notes\ndescription: 写发版说明时用:按提交整理成用户看得懂的几条。\n---\n\n先列提交,再归类。\n'
-const MCP_SET = 'mcp:golden'
-const MCP_TOOL = 'mcp__golden__golden_echo'
 
 interface Place {
   readonly w: World
@@ -51,14 +49,11 @@ const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
-    name: 'coding-mcp-loaded',
-    settledWhen: [MCP_TOOL],
+    name: 'coding-mcp',
+    settledWhen: ['mcp-call golden', '1 action'],
     create: async ({ w, dir }) => {
       await w.settings.patch('mcp', { servers: [{ id: 'golden', transport: 'stdio', command: process.execPath, args: [await writeEchoServer(await dir('mcp'))] }] })
-      const session = await w.sessions.create({ id: 'golden-coding', kind: 'coding', workdir: await dir('app') })
-      await waitUntil(() => session.tools().items.some((item) => item.name === MCP_SET), `${MCP_SET} 连上并登记`)
-      await session.loadTools([MCP_SET])
-      return session
+      return w.sessions.create({ id: 'golden-coding', kind: 'coding', workdir: await dir('app') })
     },
   },
   {
@@ -96,14 +91,6 @@ async function writeEchoServer(dir: string): Promise<string> {
     'server.connect(new StdioServerTransport())',
   ].join('\n'))
   return script
-}
-
-async function waitUntil(condition: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 10_000
-  while (!condition()) {
-    if (Date.now() > deadline) throw new Error(`十秒内没等到:${what}`)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
 }
 
 async function settledPreview(session: Session, settledWhen: readonly string[]): Promise<string> {

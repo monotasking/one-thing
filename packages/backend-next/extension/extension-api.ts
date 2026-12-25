@@ -22,7 +22,7 @@ import type { ApiKeyEntry, BalanceSource, OAuthFlow, ProviderEntry } from '@onet
 import type { Logger } from '@onething/backend-next/logging'
 import type { ApiKeySource, ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace, Sealed, StorageGate } from '@onething/backend-next/storage'
-import { currentToolCall, outsideToolCall, type Tool, type ToolSelection, type ToolSet } from '@onething/backend-next/toolkit'
+import { currentToolCall, outsideToolCall, type RegisteredCommand, type Tool, type ToolSelection, type ToolSet } from '@onething/backend-next/toolkit'
 import type { Channel, ChannelRegistrations } from '@onething/backend-next/channel'
 import type { HandleNamer, HandleSource, HandleSources } from '@onething/backend-next/handle'
 import type { ChildHandle, ProcessRow, PtyHandle, PtyOptions, SpawnOptions, WorkerHandle, RunOptions, RunOutcome } from '@onething/backend-next/process'
@@ -268,6 +268,10 @@ export interface ToolRegistrations {
   resolve(selection: readonly string[]): ToolSelection
 }
 
+export interface CommandRegistrations {
+  register(command: RegisteredCommand): () => void
+}
+
 export interface LedgerAccess {
   read(sessionId: string, options?: { readonly after?: number }): Promise<readonly SealedSessionRecord[]>
   append(sessionId: string, record: ExtRecord): Promise<number>
@@ -386,6 +390,7 @@ export interface BackendFacts {
 
 export interface PermissionTables {
   tableFor(workdir: string | null): Promise<PermissionTable>
+  openForReading(dir: string): () => void
 }
 
 export interface SensitiveAreas {
@@ -394,6 +399,7 @@ export interface SensitiveAreas {
 
 export interface ExtensionPermissionsApi {
   sensitiveAreas(): Promise<SensitiveAreas>
+  openStorageForReading(kind: ExtensionStorageKind): () => void
 }
 
 export interface PickCollection {
@@ -424,6 +430,7 @@ export interface ExtensionCollections {
   readonly settings: SettingsSections
   readonly ledger: LedgerAccess
   readonly tools: ToolRegistrations
+  readonly commands: CommandRegistrations
   readonly models: ModelCompletions
   readonly sessions: SessionFacts
   readonly signals: SignalEmitter
@@ -453,6 +460,7 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly settings: ExtensionSettingsApi
   readonly ledger: LedgerAccess
   readonly tools: { register(tool: Tool): () => void; registerSet(set: ToolSet): () => void; resolve(selection: readonly string[]): ToolSelection }
+  readonly commands: CommandRegistrations
   readonly handles: { registerSource(source: HandleSource): () => void; registerNamer(namer: HandleNamer): () => void }
   readonly channels: { register(channel: Channel): () => void }
   readonly models: ExtensionModelsApi
@@ -895,6 +903,13 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       },
       resolve: (selection) => wiring.collections().tools.resolve(selection),
     },
+    commands: {
+      register: (command) => {
+        const unregister = wiring.collections().commands.register(command)
+        wiring.onDispose(unregister)
+        return unregister
+      },
+    },
     handles: {
       registerSource: (source) => {
         const unregister = wiring.collections().handles.register(source)
@@ -940,6 +955,12 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       sensitiveAreas: async () => {
         const table = await wiring.collections().permissions.tableFor(null)
         return { covers: (realPath) => !canRead(table, realPath) }
+      },
+      openStorageForReading: (kind) => {
+        const collections = wiring.collections()
+        const close = collections.permissions.openForReading(collections.storage.extensionSpace(wiring.id, wiring.storageKinds).dir(kind))
+        wiring.onDispose(close)
+        return close
       },
     },
     extensions: {

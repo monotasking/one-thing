@@ -181,7 +181,7 @@ export class Session {
   }
 
   task(): SessionTask {
-    return this.taskState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], projectYolo: this.projectYolo(), calls: this.deps.calls.facts(this.id), names: this.openNames() })
+    return this.taskState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.defaultIds(), projectYolo: this.projectYolo(), calls: this.deps.calls.facts(this.id), names: this.openNames() })
   }
 
   private openNames(): readonly OpenName[] {
@@ -205,8 +205,8 @@ export class Session {
     return requestPreviewOf(task, blocks, this.deps.toolkit.surface(task.settings.tools), this.deps.toolkit.usage(task.settings.tools))
   }
 
-  tools(): { loadable: boolean; items: readonly ToolCatalogItem[] } {
-    return this.deps.toolkit.catalog(this.task().settings.tools, this.state.meta.loadedTools ?? [])
+  tools(): { items: readonly ToolCatalogItem[] } {
+    return { items: this.deps.toolkit.catalog(this.task().settings.tools) }
   }
 
   settingRows(): readonly SettingRow[] {
@@ -261,17 +261,6 @@ export class Session {
 
   private yolo(): boolean {
     return yoloOf(this.state.meta, this.projectYolo()).value
-  }
-
-  async loadTools(names: readonly string[]): Promise<{ loadedTools: readonly string[] }> {
-    this.requireLive()
-    const unique = [...new Set(names)]
-    const unknown = unique.filter((name) => this.deps.toolkit.tierOf(name) === null)
-    if (unknown.length > 0) throw new ContractError('TOOL_NOT_FOUND', `登记表里没有这些工具或工具集合:${unknown.join(', ')}`)
-    const resident = unique.filter((name) => this.deps.toolkit.tierOf(name) === 'resident')
-    if (resident.length > 0) throw new ContractError('TOOL_NOT_ON_DEMAND', `这些是常驻工具或只含常驻工具的集合,不用加载:${resident.join(', ')}`)
-    await this.ledger.append({ type: 'tools/loaded', data: { names: unique, by: 'user' } })
-    return { loadedTools: this.state.meta.loadedTools ?? [] }
   }
 
   async rename(title: string, by: 'user' | `ext:${string}`): Promise<{ title: string }> {

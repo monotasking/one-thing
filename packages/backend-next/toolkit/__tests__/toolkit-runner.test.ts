@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { systemClock } from '@onething/backend-next/clock'
-import { ExtensionHost, loadTexts, nodeFileAccess } from '@onething/backend-next/extension'
+import { ExtensionHost } from '@onething/backend-next/extension'
 import type { HandleDraft } from '@onething/backend-next/handle'
 import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
 import { DetachedCalls } from '@onething/backend-next/process'
@@ -11,6 +11,7 @@ import { SignalBus } from '@onething/backend-next/signal'
 import { PermissionDesk, canonicalPath, type PermissionDeskOptions, type PermissionRequest, type PermissionReply, type PermissionSettings, type PermissionSettingsAccess } from '@onething/backend-next/permission'
 import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
+import { ShellCommands } from '../toolkit-shell-commands.js'
 import { Toolkit, type ToolCallInput, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
 import { ToolDeniedError, commandRulesLabel } from '../toolkit-gate.js'
 import { Tool, type ToolContext } from '../toolkit-tool.js'
@@ -37,7 +38,7 @@ class CountingTool extends Tool {
 class DocumentedTool extends Tool {
   readonly description: string | null = '占位'
   readonly inputSchema = { type: 'object' }
-  constructor(readonly id: string, readonly tier: 'resident' | 'on-demand', readonly usage: string | undefined) { super() }
+  constructor(readonly id: string, readonly usage: string | undefined) { super() }
   parse(args: unknown): unknown { return args }
   run(): Promise<ToolResultData> { return Promise.resolve({ text: this.id }) }
 }
@@ -125,7 +126,7 @@ afterAll(async () => { await fs.rm(outputsRoot, { recursive: true, force: true }
 
 const toolkitOf = (tools: readonly Tool[], permissions = deskOf(), kept = outputs) => new Toolkit({
   coreTools: tools, threadTools: [], texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-  permissions, log: noopLogger, clock: systemClock, signals: new SignalBus(), outputs: kept, processGroups: { track: () => () => undefined }, calls: new DetachedCalls({ clock: systemClock, log: noopLogger }),
+  permissions, log: noopLogger, clock: systemClock, signals: new SignalBus(), outputs: kept, processGroups: { track: () => () => undefined }, commands: new ShellCommands({ dir: '/nowhere', log: noopLogger }), calls: new DetachedCalls({ clock: systemClock, log: noopLogger }),
 })
 
 const openedHandles: HandleDraft[] = []
@@ -134,7 +135,7 @@ const contextWith = (tools: readonly string[], workdir: string | null = '/workdi
   const signal = new AbortController().signal
   return {
     sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 's', messageId: 'm' }, detachable: true, workdir, fileWrites: true, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
-    stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo, loadTools: () => Promise.resolve(), keepBlob: () => Promise.reject(new Error('这里不存 blob')), exit: () => Promise.reject(new Error('这里的工具不收场')),
+    stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo, keepBlob: () => Promise.reject(new Error('这里不存 blob')), exit: () => Promise.reject(new Error('这里的工具不收场')),
     handles: { open: (draft) => { openedHandles.push(draft(openedHandles.length + 1)); return Promise.resolve(openedHandles.length) }, read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')), stop: () => Promise.reject(new Error('这里不停名字')) },
   }
 }
@@ -416,7 +417,7 @@ describe('权限:卡上的「以后不再问」(always)', () => {
     const remembering = new RememberingTool(true)
     const kit = new Toolkit({
       coreTools: [remembering], threadTools: [], texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }), permissions: desk,
-      log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, signals: new SignalBus(), outputs, processGroups: { track: () => () => undefined }, calls: new DetachedCalls({ clock: systemClock, log: noopLogger }),
+      log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, signals: new SignalBus(), outputs, processGroups: { track: () => () => undefined }, commands: new ShellCommands({ dir: '/nowhere', log: noopLogger }), calls: new DetachedCalls({ clock: systemClock, log: noopLogger }),
     })
     const always = answering(desk, 'always')
     await kit.runBatch([call('c1', 'remembering')], contextWith(['remembering']), always.recorder)
@@ -583,13 +584,10 @@ describe('送模型的那份结果封顶 32KB', () => {
 })
 
 describe('用法段的登记规矩', () => {
-  it('按需工具带用法段:扩展登记与核心登记都当场拒,错误里写着工具 id;不带用法段的按需工具、带用法段的常驻工具照常登记;工具定义(surface)永远不带 usage,用法另走 usage(ids)', () => {
+  it('工具定义(surface)永远不带 usage,用法另走 usage(ids);没有用法段的不列', () => {
     const kit = toolkitOf([])
-    expect(() => kit.register(new DocumentedTool('issues_list', 'on-demand', '先列再建'), 'ext:x', null)).toThrow(/按需工具不许带用法段:issues_list/)
-    expect(kit.surface().map((spec) => spec.name)).toEqual(['tools_load'])
-    expect(() => toolkitOf([new DocumentedTool('lazy', 'on-demand', '说明')])).toThrow(/按需工具不许带用法段:lazy/)
-    kit.register(new DocumentedTool('plain', 'on-demand', undefined), 'ext:x', null)
-    kit.register(new DocumentedTool('guide', 'resident', '先读再写'), 'ext:x', null)
+    kit.register(new DocumentedTool('plain', undefined), 'ext:x', null)
+    kit.register(new DocumentedTool('guide', '先读再写'), 'ext:x', null)
     expect(kit.surface(['guide', 'plain'])).toEqual([
       { name: 'guide', description: '占位', inputSchema: { type: 'object' }, origin: 'ext:x' },
       { name: 'plain', description: '占位', inputSchema: { type: 'object' }, origin: 'ext:x' },
@@ -598,28 +596,15 @@ describe('用法段的登记规矩', () => {
     expect(kit.usage(['plain'])).toEqual([])
   })
 
-  it('文字写在 md 里的按需工具:md 有 usage 那一节同样当场拒;没有就照常登记,说明从 md 来', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-runner-words-'))
-    await fs.writeFile(path.join(dir, 'lazy.md'), '# description\n按需的说明\n\n# usage\n先列再建\n')
-    await fs.writeFile(path.join(dir, 'plain.md'), '# description\n按需的说明\n')
-    const mdTexts = await loadTexts({ dir, names: ['lazy.md', 'plain.md'], files: { ...nodeFileAccess, watch: () => () => undefined }, log: noopLogger, onChanged: () => undefined })
-    const mdTool = (id: string): Tool => new (class extends DocumentedTool { override readonly description = null; override readonly textFile = `${id}.md` })(id, 'on-demand', undefined)
-    const kit = toolkitOf([])
-    expect(() => kit.register(mdTool('lazy'), 'ext:x', mdTexts)).toThrow(/按需工具不许带用法段:lazy/)
-    kit.register(mdTool('plain'), 'ext:x', mdTexts)
-    expect(kit.surface(['plain'])).toEqual([{ name: 'plain', description: '按需的说明', inputSchema: { type: 'object' }, origin: 'ext:x' }])
-    await fs.rm(dir, { recursive: true, force: true })
-  })
-
   it('usage(ids) 只含面上带用法的工具、按 id 排序,不论登记顺序与 ids 的顺序', () => {
     const kit = toolkitOf(CORE_TOOLS)
-    kit.register(new DocumentedTool('apply', 'resident', '先看 diff'), 'ext:x', null)
+    kit.register(new DocumentedTool('apply', '先看 diff'), 'ext:x', null)
     expect(kit.usage(['write', 'bash', 'apply', 'ghost']).map((u) => u.id)).toEqual(['apply', 'bash', 'write'])
     expect(kit.usage(['read']).map((u) => u.id)).toEqual(['read'])
     expect(kit.usage([])).toEqual([])
   })
 
-  it('五只核心工具都是常驻工具;read、write、edit、bash 各带一段不空的用法,stop 只有说明', () => {
-    expect(CORE_TOOLS.map((tool) => [tool.id, tool.tier, (toolWords(tool, texts).usage ?? '').length > 0])).toEqual([['read', 'resident', true], ['write', 'resident', true], ['edit', 'resident', true], ['bash', 'resident', true], ['stop', 'resident', false]])
+  it('read、write、edit、bash 各带一段不空的用法,stop 只有说明', () => {
+    expect(CORE_TOOLS.map((tool) => [tool.id, (toolWords(tool, texts).usage ?? '').length > 0])).toEqual([['read', true], ['write', true], ['edit', true], ['bash', true], ['stop', false]])
   })
 })

@@ -213,7 +213,7 @@ try {
     check('⑤ chat 会话那一轮的工具段只有内置 chat 缺省 agent 挑的网络那几只加自动化卡片:automation_propose, deep_search, web_fetch, web_search', JSON.stringify(plainTools) === JSON.stringify(['automation_propose', 'deep_search', 'web_fetch', 'web_search']), JSON.stringify(plainTools))
     const codingRecipe = (cli('session', 'ledger', `sessionId=${sessionId}`).lines[0]?.records ?? []).find((r) => r.type === 'request/recipe')
     const codingTools = (codingRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
-    check('⑤ coding 会话那一轮的工具段是内置 coding 缺省 agent 挑的 local 与网络集合加核心常驻的 stop、按 id 排序(还没有按需工具,挑了的 tools_load 不进面)', JSON.stringify(codingTools) === JSON.stringify(['automation_propose', 'bash', 'deep_search', 'edit', 'read', 'stop', 'thread_open', 'web_fetch', 'web_search', 'write']), JSON.stringify(codingTools))
+    check('⑤ coding 会话那一轮的工具段是内置 coding 缺省 agent 挑的 local 与网络集合加核心常驻的 stop、按 id 排序', JSON.stringify(codingTools) === JSON.stringify(['automation_propose', 'bash', 'deep_search', 'edit', 'read', 'stop', 'thread_open', 'web_fetch', 'web_search', 'write']), JSON.stringify(codingTools))
     const rejected = cli('session', 'create', 'kind=coding')
     check('⑤ coding 不带 workdir 被拒:退出码 1、错误码 CODING_WITHOUT_WORKDIR、列表里没有多出会话', rejected.code === 1 && rejected.lines[0]?.error?.code === 'CODING_WITHOUT_WORKDIR' && cli('session', 'list').lines[0]?.items?.every((item) => item.kind === 'chat' || item.kind === 'coding'), rejected.raw)
     const switched = cli('chat', '--coding', '修一下登录', '--workdir', path.relative(process.cwd(), workdir))
@@ -743,51 +743,44 @@ try {
       ].join('\n'))
       const mcpConfigured = cli('settings', 'patch', '--input', JSON.stringify({ id: 'mcp', patch: { servers: [{ id: 'gate', transport: 'stdio', command: process.execPath, args: [mcpScript] }] } }))
       const gateCard = await pollFor(() => cli('mcp', 'servers').lines[0]?.servers?.find((server) => server.id === 'gate' && server.status === 'connected'))
-      check('⑫ settings patch 把假 stdio MCP 服务器配进 mcp.servers:mcp servers 答 connected、tools 含 mcp__gate__gate_echo', mcpConfigured.code === 0 && gateCard?.tools?.includes('mcp__gate__gate_echo') === true, `${mcpConfigured.raw}\n${cli('mcp', 'servers').raw}`)
+      check('⑫ settings patch 把假 stdio MCP 服务器配进 mcp.servers:mcp servers 答 connected、tools 含 gate_echo', mcpConfigured.code === 0 && gateCard?.tools?.includes('gate_echo') === true, `${mcpConfigured.raw}\n${cli('mcp', 'servers').raw}`)
 
-      const loading = cli('chat', '--workdir', workdir, '!tool tools_load {"names":["mcp:gate"]}')
-      const loadingId = loading.lines.find((l) => l?.kind === 'session')?.sessionId
-      const loadingLedger = cli('session', 'ledger', `sessionId=${loadingId}`).lines[0]?.records ?? []
-      const loadingTask = cli('task', 'describe', `id=${loadingId}`).lines[0]
-      check('⑫ coding 会话里模型调 tools_load { names: [mcp:gate] }:工具 ok、账本 tools/loaded by model、会话的工具面多了 mcp__gate__gate_echo',
-        loading.code === 0 && loadingLedger.find((r) => r.type === 'toolCall/result')?.data.ok === true && loadingLedger.find((r) => r.type === 'tools/loaded')?.data.by === 'model' && loadingTask?.settings?.tools?.includes('mcp__gate__gate_echo') === true,
-        `${loading.raw.slice(-400)}\n${JSON.stringify(loadingTask?.settings?.tools)}`)
-      const mcpBlock = loadingTask?.memory?.turn?.find((block) => block.key === 'mcp')?.text
-      check('⑫ 环境块 mcp 一行:gate 已连接,1 个工具(集合 mcp:gate):mcp__gate__gate_echo', mcpBlock === 'gate 已连接,1 个工具(集合 mcp:gate):mcp__gate__gate_echo', JSON.stringify(mcpBlock))
-
+      const inBash = (command) => `!tool bash ${JSON.stringify({ desc: '叫 MCP', command })}`
       const callerId = cli('session', 'create', 'kind=coding', `workdir=${workdir}`, 'title=MCP 冒烟').lines[0]?.id
-      const loadedByUser = cli('session', 'loadTools', `sessionId=${callerId}`, 'names=["mcp:gate"]')
-      const echoed = cli('chat', '--session', callerId, '--answer', 'allow', '!tool mcp__gate__gate_echo {"text":"hi"}')
+      const caller = cli('task', 'describe', `id=${callerId}`).lines[0]
+      const mcpBlock = String(caller?.memory?.turn?.find((block) => block.key === 'mcp')?.text)
+      const manualFile = /<location>(.+)<\/location>/.exec(mcpBlock)?.[1]
+      const manual = cli('chat', '--session', callerId, '--answer', 'deny', `!tool read ${JSON.stringify({ path: manualFile })}`)
+      const manualResult = recordsOf(manual.lines).find((r) => r.type === 'toolCall/result')?.data
+      check('⑫ coding 会话用 read 读环境块里写着的那份 SKILL.md:不出卡、工具 ok、说明里有 gate_echo 与它的参数 --text',
+        manual.code === 0 && manualResult?.ok === true && String(manualResult.result?.text).includes('### gate_echo') && String(manualResult.result?.text).includes('--text TEXT') && !typesOf(manual.lines).some((type) => type.startsWith('permission/')),
+        manual.raw.slice(-600))
+      check('⑫ 环境块 mcp 列出这台与它的操作,写成 skill 条目:1 action: gate_echo;工具面上没有远端工具', mcpBlock.includes('<description>gate: 1 action: gate_echo</description>') && !caller?.settings?.tools?.some((name) => name.includes('gate_echo')), JSON.stringify({ mcpBlock, tools: caller?.settings?.tools }))
+
+      const mcpCaller = (title) => cli('session', 'create', 'kind=coding', `workdir=${workdir}`, `title=${title}`).lines[0]?.id
+      const echoed = cli('chat', '--session', mcpCaller('MCP 放行'), '--answer', 'allow', inBash('mcp-call gate gate_echo --text hi'))
       const echoRecords = recordsOf(echoed.lines)
-      const echoAsked = echoRecords.find((r) => r.type === 'permission/asked')
+      const echoAsked = echoRecords.filter((r) => r.type === 'permission/asked')
       const echoResult = echoRecords.find((r) => r.type === 'toolCall/result')
-      check('⑫ 另一个 coding 会话 session loadTools 后调 mcp__gate__gate_echo { text: hi }:权限卡(效果 mcp_call)答 allow、工具 ok、结果含 echo:hi、一轮 completed',
-        loadedByUser.code === 0 && echoed.code === 0 && JSON.stringify(echoAsked?.data.effects) === JSON.stringify(['mcp_call']) && echoRecords.find((r) => r.type === 'permission/answered')?.data.decision === 'allow' && echoResult?.data.ok === true && String(echoResult.data.result?.text).includes('echo:hi') && echoRecords.at(-1)?.data.outcome === 'completed',
-        `${loadedByUser.raw}\n${echoed.raw.slice(-600)}`)
-      const mcpCaller = (title) => {
-        const id = cli('session', 'create', 'kind=coding', `workdir=${workdir}`, `title=${title}`).lines[0]?.id
-        cli('session', 'loadTools', `sessionId=${id}`, 'names=["mcp:gate"]')
-        return id
-      }
-      const alwaysEchoed = cli('chat', '--session', mcpCaller('MCP 以后自动'), '--answer', 'always', '!tool mcp__gate__gate_echo {"text":"always"}')
+      check('⑫ mcp-call gate gate_echo --text hi:只有一张权限卡(效果 mcp_call)答 allow、工具 ok、结果含 echo:hi',
+        echoed.code === 0 && echoAsked.length === 1 && JSON.stringify(echoAsked[0].data.effects) === JSON.stringify(['mcp_call']) && echoRecords.find((r) => r.type === 'permission/answered')?.data.decision === 'allow' && echoResult?.data.ok === true && String(echoResult.data.result?.text).includes('echo:hi'),
+        echoed.raw.slice(-600))
+      const alwaysEchoed = cli('chat', '--session', mcpCaller('MCP 以后自动'), '--answer', 'always', inBash('mcp-call gate gate_echo --text always'))
       const alwaysRecords = recordsOf(alwaysEchoed.lines)
       const alwaysAnswered = alwaysRecords.find((r) => r.type === 'permission/answered')?.data
       const gateApproval = cli('settings', 'get', 'id=mcp').lines[0]?.value?.servers?.find((server) => server.id === 'gate')?.approval
-      const autoEchoed = cli('chat', '--session', mcpCaller('MCP 自动之后'), '--answer', 'deny', '!tool mcp__gate__gate_echo {"text":"auto"}')
+      const autoEchoed = cli('chat', '--session', mcpCaller('MCP 自动之后'), '--answer', 'deny', inBash('mcp-call gate gate_echo --text auto'))
       const autoRecords = recordsOf(autoEchoed.lines)
-      check('⑫ 新会话里调 mcp__gate__gate_echo、chat --answer always 答卡上的「这台以后自动」:permission/answered 记 decision allow 加 always true、工具 ok;settings get mcp 里 gate 的 approval 成了 auto;再开一个会话调它不出卡(没有 permission/* 记录)、结果含 echo:auto、一轮 completed',
+      check('⑫ 新会话里叫 gate_echo、chat --answer always 答卡上的「这台以后自动」:permission/answered 记 decision allow 加 always true、工具 ok;settings get mcp 里 gate 的 approval 成了 auto;再开一个会话调它不出卡(没有 permission/* 记录)、结果含 echo:auto',
         alwaysEchoed.code === 0 && alwaysAnswered?.decision === 'allow' && alwaysAnswered?.always === true && alwaysRecords.find((r) => r.type === 'toolCall/result')?.data.ok === true
           && gateApproval === 'auto'
-          && autoEchoed.code === 0 && !typesOf(autoEchoed.lines).some((type) => type.startsWith('permission/')) && String(autoRecords.find((r) => r.type === 'toolCall/result')?.data.result?.text).includes('echo:auto') && autoRecords.at(-1)?.data.outcome === 'completed',
+          && autoEchoed.code === 0 && !typesOf(autoEchoed.lines).some((type) => type.startsWith('permission/')) && String(autoRecords.find((r) => r.type === 'toolCall/result')?.data.result?.text).includes('echo:auto'),
         JSON.stringify({ approval: gateApproval, always: alwaysRecords.filter((r) => r.type.startsWith('permission/') || r.type.startsWith('toolCall/')), auto: autoRecords.filter((r) => r.type.startsWith('permission/') || r.type.startsWith('toolCall/')), stderr: [alwaysEchoed.raw.slice(-300), autoEchoed.raw.slice(-300)] }))
-      const unpickedId = cli('session', 'create', 'title=没挑 tools_load').lines[0]?.id
-      const unpickedLoad = cli('session', 'loadTools', `sessionId=${unpickedId}`, 'names=["mcp:gate"]')
+      const unpickedId = cli('session', 'create', 'title=没有 bash').lines[0]?.id
       const unpicked = cli('task', 'describe', `id=${unpickedId}`).lines[0]
-      const picked = cli('task', 'describe', `id=${callerId}`).lines[0]
-      check('⑰ 挑选里没有 tools_load 的会话(内置 chat,配着一台假 MCP 服务器):面上没有 tools_load、session loadTools 照样落账但加载的工具不进面、环境里没有 mcp 块;挑了它的 coding 会话两样都有',
-        unpickedLoad.code === 0 && JSON.stringify(unpicked?.settings?.tools) === '[]' && !(unpicked?.memory?.turn ?? []).some((block) => block.key === 'mcp')
-          && picked?.settings?.tools?.includes('tools_load') === true && (picked?.memory?.turn ?? []).some((block) => block.key === 'mcp'),
-        JSON.stringify({ unpicked: { tools: unpicked?.settings?.tools, blocks: unpicked?.memory?.turn?.map((b) => b.key) }, picked: { tools: picked?.settings?.tools, blocks: picked?.memory?.turn?.map((b) => b.key) } }))
+      check('⑰ 没有 bash 的会话(内置 chat,配着一台假 MCP 服务器):工具面上没有 bash、环境里没有 mcp 块',
+        unpicked?.settings?.tools?.includes('bash') === false && !(unpicked?.memory?.turn ?? []).some((block) => block.key === 'mcp'),
+        JSON.stringify({ tools: unpicked?.settings?.tools, blocks: unpicked?.memory?.turn?.map((b) => b.key) }))
 
       const mcpPid = Number(readFileSync(mcpPidFile, 'utf8'))
       const mcpAliveBeforeStop = alive(mcpPid)

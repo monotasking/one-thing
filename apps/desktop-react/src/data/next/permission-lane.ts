@@ -16,6 +16,7 @@ const EFFECT_TYPES: Readonly<Record<string, string>> = {
   fs_read: 'read',
   fs_write: 'file_write',
   shell_exec: 'bash',
+  skill_run: 'bash',
   mcp_call: 'mcp',
   mcp_consent: 'mcp_consent',
   session_write: 'session_message',

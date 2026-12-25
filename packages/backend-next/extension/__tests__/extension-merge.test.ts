@@ -6,8 +6,8 @@ const identity: TaskIdentity = { id: 's', parentId: null, spaceId: 'default', ki
 const settings = (): SettingsStage => ({
   identity, ext: {}, own: {}, model: { providerId: 'p', modelId: 'm' }, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, presets: {}, requiredTools: appendable(),
 })
-const taskSettings = (): TaskSettings => ({ workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [], values: {} })
-const memory = (): MemoryStage => ({ identity, settings: taskSettings(), pickedTools: [], open: { calls: [], names: [] }, ext: {}, system: appendable(), turn: appendable() })
+const taskSettings = (): TaskSettings => ({ workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [], toolNames: [], values: {} })
+const memory = (): MemoryStage => ({ identity, settings: taskSettings(), open: { calls: [], names: [] }, ext: {}, system: appendable(), turn: appendable() })
 
 describe('mergePatch', () => {
   it('追加字段拼接、标量字段覆盖一次、记录字段按键合并', () => {

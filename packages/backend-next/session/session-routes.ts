@@ -62,10 +62,6 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
     const { sessionId, ...change } = c.req.valid('json')
     return c.json(await sessions.configure(sessionId, change))
   })
-  app.post('/api/session/loadTools', zValidator('json', commands.loadTools.input, invalidInput), async (c) => {
-    const input = c.req.valid('json')
-    return c.json(await (await open(input.sessionId)).loadTools(input.names))
-  })
   app.post('/api/session/rename', zValidator('json', commands.rename.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     return c.json(await (await open(input.sessionId)).rename(input.title, 'user'))

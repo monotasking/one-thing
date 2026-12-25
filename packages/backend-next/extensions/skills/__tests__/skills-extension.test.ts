@@ -170,7 +170,7 @@ describe('skills 扩展', () => {
 
     const listing = await skillsApi().commands.setEnabled({ names: ['alpha', 'beta'], enabled: false })
     expect(listing.skills.map((skill) => [skill.name, skill.disabled])).toEqual([['alpha', true], ['beta', true], ['gamma', false]])
-    expect(world.settings.get('skills')).toEqual({ disabled: ['alpha', 'beta'] })
+    expect(world.settings.get('skills')).toEqual({ disabled: ['alpha', 'beta'], trusted: {} })
     expect((await skillsApi().queries.list({ workdir: world.workdir })).skills.map((skill) => [skill.scope, skill.name, skill.disabled])).toEqual([
       ['user', 'alpha', true], ['user', 'beta', true], ['user', 'gamma', false], ['project', 'beta', false],
     ])
@@ -193,12 +193,12 @@ describe('skills 扩展', () => {
     for (const name of names) await writeSkill(user, name, `name: ${name}\ndescription: ${name}.`)
     await skillsApi().commands.refresh({})
     await Promise.all(names.map((name) => skillsApi().commands.setEnabled({ names: [name], enabled: false })))
-    expect(world.settings.get('skills')).toEqual({ disabled: names })
+    expect(world.settings.get('skills')).toEqual({ disabled: names, trusted: {} })
     await expect(skillsApi().commands.setEnabled({ names: ['nope'], enabled: false })).rejects.toMatchObject({ code: 'SKILL_NOT_FOUND' })
-    expect(world.settings.get('skills')).toEqual({ disabled: names })
+    expect(world.settings.get('skills')).toEqual({ disabled: names, trusted: {} })
     await fs.rm(path.join(user, 'alpha'), { recursive: true })
     await skillsApi().commands.refresh({})
     await skillsApi().commands.setEnabled({ names: ['alpha'], enabled: true })
-    expect(world.settings.get('skills')).toEqual({ disabled: ['beta', 'delta', 'gamma'] })
+    expect(world.settings.get('skills')).toEqual({ disabled: ['beta', 'delta', 'gamma'], trusted: {} })
   }, 30_000)
 })

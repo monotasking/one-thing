@@ -28,7 +28,6 @@ export interface ToolContext {
   stopCall(number: number): Promise<'stopped' | 'ended' | 'missing'>
   clip(text: string): Promise<string>
   text(key: string, values?: TextValues): string
-  loadTools(names: readonly string[]): Promise<void>
   fileOf(path: string): Promise<NoticeAttachment>
   keepMedia(bytes: Uint8Array, mime: string): Promise<Ref>
   exit(ok: boolean, summary: string): Promise<void>
@@ -56,7 +55,6 @@ export abstract class Tool<Args = unknown> {
   readonly textFile: string | null = null
   readonly textValues: TextValues = {}
   abstract readonly inputSchema: Record<string, unknown>
-  readonly tier: 'resident' | 'on-demand' = 'resident'
   readonly usage?: string
 
   abstract parse(args: unknown): Args

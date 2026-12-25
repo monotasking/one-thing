@@ -5,6 +5,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import { canRead, canWrite, canonicalPath, type PermissionAnsweredBy, type PermissionDesk, type PermissionRecorder, type PermissionTable } from '@onething/backend-next/permission'
 import type { CallLife } from './toolkit-call-life.js'
 import { outsideToolCall } from './toolkit-call-scope.js'
+import type { ShellCommandPass } from './toolkit-shell-commands.js'
 import { FileOnDisk, type OpenedFile } from './toolkit-opened-file.js'
 import { resolveToolPath } from './toolkit-tool-path.js'
 import { TOUCHES_EVERYTHING, type ToolTouches } from './toolkit-touches.js'
@@ -64,6 +65,7 @@ export interface ToolGateOptions {
   readonly recorder: PermissionRecorder
   readonly life: CallLife
   readonly processGroups: ShellPlace['processGroups']
+  readonly commands: { names(): ReadonlySet<string>; lend(): Promise<ShellCommandPass> }
   readonly clock: Clock
   readonly log: Logger
 }
@@ -107,9 +109,14 @@ export class ToolGate implements ToolSystem {
   }
 
   async start(command: string): Promise<TerminalOutcome> {
-    const { life, processGroups, clock } = this.options
+    const { life, processGroups, clock, commands } = this.options
     const cwd = await life.held(() => this.permitCommand(command))
-    return runInTerminal({ cwd, clock, processGroups, signal: life.signal, output: (text) => { life.output.write(text) } }, command)
+    const { env, binDir, revoke } = await commands.lend()
+    try {
+      return await runInTerminal({ cwd, clock, processGroups, env, binDir, signal: life.signal, output: (text) => { life.output.write(text) } }, command)
+    } finally {
+      revoke()
+    }
   }
 
   ask(question: ToolQuestion): Promise<void> {
@@ -133,7 +140,7 @@ export class ToolGate implements ToolSystem {
   private async verdictOf(command: string, workdir: string, allowed: readonly string[]): Promise<{ readonly allowed: boolean; readonly remember: readonly string[] | null }> {
     try {
       const parsed = parseShell(await bashParser(), command)
-      const verdict = await classifyShell(parsed, { workdir: await canonicalPath(path.resolve(workdir)), table: this.options.table, allowed, realPath: canonicalPath })
+      const verdict = await classifyShell(parsed, { workdir: await canonicalPath(path.resolve(workdir)), table: this.options.table, allowed, registered: this.options.commands.names(), realPath: canonicalPath })
       return verdict.kind === 'allowed' ? { allowed: true, remember: null } : { allowed: false, remember: verdict.remember }
     } catch (err) {
       this.options.log.warn('command could not be classified, asking', { toolId: this.options.toolId, callId: this.options.callId, err })

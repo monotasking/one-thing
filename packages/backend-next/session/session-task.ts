@@ -15,7 +15,6 @@ export interface TaskInputs {
   readonly extensionsRevision: string
   readonly sessionRevision: number
   readonly tools: readonly string[]
-  readonly loadedTools: readonly string[]
   readonly projectYolo: boolean | null
   readonly calls: readonly CallFact[]
   readonly names: readonly OpenName[]
@@ -25,7 +24,7 @@ export type ThinkingOf = (spaceId: string, providerId: string, modelId: string) 
 
 export interface SessionTaskStateOptions {
   readonly stages: ExtensionHost
-  readonly toolkit: Pick<Toolkit, 'withLoaded' | 'resolve'>
+  readonly toolkit: Pick<Toolkit, 'resolve'>
   readonly thinking: ThinkingOf
   readonly modelInfo: (spaceId: string, providerId: string, modelId: string) => ModelInfo | null
   readonly settings: SessionSettings
@@ -96,14 +95,14 @@ export class SessionTaskState {
     const identity = identityOf(meta)
     const context: StageContext = { sessionId: meta.id, spaceId: meta.spaceId, runId: null, signal: new AbortController().signal, log: this.options.log }
     const writtenBy = new Map<string, string>()
-    const { settings, pickedTools } = this.settingsOf(inputs, identity, context, writtenBy)
+    const settings = this.settingsOf(inputs, identity, context, writtenBy)
     const open: TaskOpen = { calls: inputs.calls, names: inputs.names }
-    const memory = this.memoryOf({ identity, settings, pickedTools, open, ext, system: appendable(), turn: appendable() }, context, writtenBy)
+    const memory = this.memoryOf({ identity, settings, open, ext, system: appendable(), turn: appendable() }, context, writtenBy)
     this.lastSources = new Map([...writtenBy].map(([field, id]) => [field, `ext:${id}`]))
     return Object.freeze({ identity, settings, open, memory, ext, inputsHash })
   }
 
-  private settingsOf(inputs: TaskInputs, identity: TaskIdentity, context: StageContext, writtenBy: Map<string, string>): { readonly settings: TaskSettings; readonly pickedTools: readonly string[] } {
+  private settingsOf(inputs: TaskInputs, identity: TaskIdentity, context: StageContext, writtenBy: Map<string, string>): TaskSettings {
     const { meta, defaults } = inputs
     const own = ownSettings(meta)
     const chosen = ownModel(meta)
@@ -119,17 +118,14 @@ export class SessionTaskState {
     const tools = settled(own.tools as readonly string[] | undefined, presets.tools, { value: inputs.tools, source: SOURCES.default, note: null })
     const picked = this.options.toolkit.resolve(tools.value)
     if (picked.unknown.length > 0) this.options.log.warn('picked tools are not registered', { sessionId: identity.id, unknown: picked.unknown, from: tools.source.label })
-    const pickedTools = [...new Set([...picked.tools, ...requiredTools])]
-    const surface = this.options.toolkit.withLoaded(pickedTools, inputs.loadedTools)
-    if (surface.unknown.length > 0) this.options.log.warn('loaded tools are no longer registered', { sessionId: identity.id, unknown: surface.unknown })
     const core: Readonly<Record<string, Resolved<unknown>>> = { model, thinking: thinking.shown, yolo, workdir, tools }
     const others = new Map(this.options.settings.list().filter(({ key }) => !Object.hasOwn(core, key)).map(({ key }) => [key, settled<unknown>(own[key], presets[key], { value: null, source: SOURCES.default, note: null })]))
     this.lastRows = this.rowsOf(core, others, own)
     const settings = Object.freeze({
       workdir: workdir.value, yolo: yolo.value, providerId: model.value.providerId, modelId: model.value.modelId, thinking: thinking.sent,
-      executor, systemPrompt, flags, tools: surface.tools, values: Object.fromEntries([...others].map(([key, { value }]) => [key, value])),
+      executor, systemPrompt, flags, tools: [...new Set([...picked.tools, ...requiredTools])].sort(), toolNames: tools.value, values: Object.fromEntries([...others].map(([key, { value }]) => [key, value])),
     })
-    return { settings, pickedTools }
+    return settings
   }
 
   private thinkingOf(identity: TaskIdentity, model: ModelChoice, own: ThinkingLevel | undefined, preset: SettingPreset<ThinkingLevel> | undefined): { readonly sent: ThinkingLevel | null; readonly shown: Resolved<ThinkingLevel | null> } {

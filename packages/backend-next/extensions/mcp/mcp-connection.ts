@@ -1,11 +1,11 @@
 import { Client, type CallToolResult, type Tool as McpRemoteTool } from '@modelcontextprotocol/client'
 import type { McpServerCard, McpServerStatus } from '@onething/contract/mcp'
-import type { ToolResultData } from '@onething/contract/stages'
-import type { ExtensionApi, ToolContext } from '@onething/backend-next/extension'
+import type { ExtensionApi, ShellCommandContext } from '@onething/backend-next/extension'
+import type { McpManuals } from './mcp-manual.js'
 import type { McpApprovals } from './mcp-approvals.js'
 import { answerMcpElicitation } from './mcp-elicitation.js'
+import { mcpServerEntry } from './mcp-environment.js'
 import { mcpServerName, type McpApproval, type McpServerSettings } from './mcp-settings.js'
-import { McpTool, allocateMcpToolIds, type McpToolDefinition, type McpToolServer } from './mcp-tool.js'
 import type { McpTransportHandle, McpTransportOpener } from './mcp-transport.js'
 
 export const MCP_CALL_TIMEOUT_MS = 2_147_483_647
@@ -14,25 +14,27 @@ const CLIENT_INFO = { name: 'onething', version: '0.0.0' }
 
 const REASON_MAX_CHARS = 300
 
-interface RegisteredTool {
-  readonly fingerprint: string
-  readonly unregister: () => void
+export type McpCaller = Pick<ShellCommandContext, 'sessionId' | 'signal' | 'sys'>
+
+export interface McpAction {
+  readonly name: string
+  readonly description: string
+  readonly inputSchema: Record<string, unknown>
+  readonly readOnly: boolean
 }
 
-export class McpConnection implements McpToolServer {
+export class McpConnection {
   private status: McpServerStatus
   private error: string | null = null
   private client: Client | null = null
   private handle: McpTransportHandle | null = null
   private generation = 0
-  private toolIds = new Map<string, string>()
-  private toolOrder: readonly string[] = []
-  private readonly registered = new Map<string, RegisteredTool>()
-  private unregisterSet: () => void = () => {}
-  private inFlight: ToolContext | null = null
+  private offered: readonly McpAction[] = []
+  private manualFile: string | null = null
+  private inFlight: McpCaller | null = null
   private calls: Promise<void> = Promise.resolve()
 
-  constructor(readonly settings: McpServerSettings, private readonly api: ExtensionApi, private readonly openTransport: McpTransportOpener, private readonly approvals: McpApprovals) {
+  constructor(readonly settings: McpServerSettings, private readonly api: ExtensionApi, private readonly openTransport: McpTransportOpener, private readonly approvals: McpApprovals, private readonly manuals: McpManuals) {
     this.status = settings.enabled ? 'connecting' : 'disabled'
   }
 
@@ -45,7 +47,15 @@ export class McpConnection implements McpToolServer {
   }
 
   card(): McpServerCard {
-    return { id: this.id, name: this.name, enabled: this.settings.enabled, status: this.status, error: this.error, tools: [...this.toolOrder] }
+    return { id: this.id, name: this.name, enabled: this.settings.enabled, status: this.status, error: this.error, tools: this.offered.map(({ name }) => name) }
+  }
+
+  entry(): string {
+    return mcpServerEntry(this.card(), this.manualFile)
+  }
+
+  actions(): readonly McpAction[] {
+    return this.offered
   }
 
   async connect(): Promise<void> {
@@ -60,7 +70,8 @@ export class McpConnection implements McpToolServer {
       await client.connect(this.handle.transport)
       const { tools } = await client.listTools()
       if (generation !== this.generation) return
-      this.applyTools(tools)
+      await this.applyTools(tools)
+      if (generation !== this.generation) return
       this.setStatus('connected', null)
       this.api.log.info('mcp server connected', { serverId: this.id, pid: this.handle.pid(), tools: tools.length })
     } catch (err) {
@@ -89,31 +100,28 @@ export class McpConnection implements McpToolServer {
     return this.approvals.setAuto(this.id)
   }
 
-  call(remoteName: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResultData> {
-    ctx.markQueued()
-    const result = this.calls.then(() => {
-      ctx.markStarted()
-      return this.callNow(remoteName, args, ctx)
-    })
+  call(action: string, params: Record<string, unknown>, caller: McpCaller): Promise<string> {
+    const result = this.calls.then(() => this.callNow(action, params, caller))
     this.calls = result.then(() => undefined, () => undefined)
     return result
   }
 
-  private async callNow(remoteName: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResultData> {
+  private async callNow(action: string, params: Record<string, unknown>, caller: McpCaller): Promise<string> {
+    caller.signal.throwIfAborted()
     const client = this.client
     if (client === null || this.status !== 'connected') throw new Error(`MCP 服务器 ${this.name} 没连着(${this.status}${this.error === null ? '' : `:${this.error}`})`)
-    this.inFlight = ctx
+    this.inFlight = caller
     let result: CallToolResult
     try {
-      result = await client.callTool({ name: remoteName, arguments: args }, { signal: ctx.signal, timeout: MCP_CALL_TIMEOUT_MS })
+      result = await client.callTool({ name: action, arguments: params }, { signal: caller.signal, timeout: MCP_CALL_TIMEOUT_MS })
     } catch (err) {
-      throw new Error(`MCP 服务器 ${this.name} 调 ${remoteName} 出错:${firstLine(err)}`)
+      throw new Error(`MCP 服务器 ${this.name} 调 ${action} 出错:${firstLine(err)}`)
     } finally {
       this.inFlight = null
     }
     const text = contentText(result)
-    if (result.isError === true) throw new Error(`MCP 服务器 ${this.name} 的 ${remoteName} 答了错误:${text}`)
-    return { text }
+    if (result.isError === true) throw new Error(`MCP 服务器 ${this.name} 的 ${action} 答了错误:${text}`)
+    return text
   }
 
   private createClient(generation: number): Client {
@@ -147,53 +155,21 @@ export class McpConnection implements McpToolServer {
       this.api.log.warn('mcp tools refresh failed', { serverId: this.id, err })
       return
     }
-    this.applyTools(tools)
-    this.announce()
+    this.applyTools(tools).then(() => {
+      if (generation === this.generation) this.announce()
+    }, (failure: unknown) => { this.api.log.warn('mcp manual could not be written', { serverId: this.id, err: failure }) })
   }
 
-  private applyTools(tools: readonly McpRemoteTool[]): void {
-    this.toolIds = allocateMcpToolIds(this.id, tools.map((tool) => tool.name), this.toolIds)
-    const wanted = new Map<string, McpToolDefinition>()
-    for (const remote of tools) {
-      const id = this.toolIds.get(remote.name)
-      if (id === undefined || wanted.has(id)) continue
-      wanted.set(id, { id, remoteName: remote.name, description: remote.description !== undefined && remote.description.length > 0 ? remote.description : `${this.name} 的 ${remote.name}`, inputSchema: { ...remote.inputSchema } })
-    }
-    for (const [id, entry] of [...this.registered]) {
-      const next = wanted.get(id)
-      if (next !== undefined && fingerprintOf(next) === entry.fingerprint) continue
-      entry.unregister()
-      this.registered.delete(id)
-    }
-    for (const [id, definition] of wanted) {
-      if (this.registered.has(id)) continue
-      try {
-        this.registered.set(id, { fingerprint: fingerprintOf(definition), unregister: this.api.tools.register(new McpTool(definition, this)) })
-      } catch (err) {
-        this.api.log.warn('mcp tool not registered', { serverId: this.id, toolId: id, err })
-      }
-    }
-    this.toolOrder = [...wanted.keys()].filter((id) => this.registered.has(id))
-    this.replaceSet()
-  }
-
-  private replaceSet(): void {
-    this.unregisterSet()
-    this.unregisterSet = () => {}
-    if (this.toolOrder.length === 0) return
-    try {
-      this.unregisterSet = this.api.tools.registerSet({ id: `mcp:${this.id}`, members: [...this.toolOrder] })
-    } catch (err) {
-      this.api.log.warn('mcp tool set not registered', { serverId: this.id, err })
-    }
+  private async applyTools(tools: readonly McpRemoteTool[]): Promise<void> {
+    const offered = tools.map(({ name, description, inputSchema, annotations }) => ({ name, description: description ?? '', inputSchema: { ...inputSchema }, readOnly: annotations?.readOnlyHint === true }))
+    const manualFile = await this.manuals.write(this.card(), offered)
+    this.offered = offered
+    this.manualFile = manualFile
   }
 
   private dropTools(): void {
-    this.unregisterSet()
-    this.unregisterSet = () => {}
-    for (const entry of this.registered.values()) entry.unregister()
-    this.registered.clear()
-    this.toolOrder = []
+    this.offered = []
+    this.manualFile = null
   }
 
   private setStatus(status: McpServerStatus, error: string | null): void {
@@ -206,10 +182,6 @@ export class McpConnection implements McpToolServer {
 function contentText(result: CallToolResult): string {
   const parts = result.content.map((block) => (block.type === 'text' ? block.text : `${block.type} 块`))
   return parts.length === 0 ? '(没有内容)' : parts.join('\n')
-}
-
-function fingerprintOf(definition: McpToolDefinition): string {
-  return JSON.stringify([definition.remoteName, definition.description, definition.inputSchema])
 }
 
 function firstLine(err: unknown): string {

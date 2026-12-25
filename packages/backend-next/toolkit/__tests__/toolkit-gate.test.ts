@@ -11,6 +11,7 @@ import { SignalBus } from '@onething/backend-next/signal'
 import type { ToolResultData } from '@onething/contract/stages'
 import { FILE_WRITES_REFUSAL } from '../toolkit-gate.js'
 import { ToolOutputs } from '../toolkit-outputs.js'
+import { ShellCommands } from '../toolkit-shell-commands.js'
 import { Toolkit, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
 import { Tool, type ToolContext } from '../toolkit-tool.js'
 import { READS_ANYTHING, TOUCHES_NOTHING, WRITES_ANYTHING, type ToolTouches } from '../toolkit-touches.js'
@@ -73,12 +74,12 @@ function run(tools: readonly Tool[], toolCalls: ReadonlyArray<readonly [string, 
   const { signal } = new AbortController()
   const kit = new Toolkit({
     coreTools: tools, threadTools: [], texts, stages: host, permissions: desk, log: noopLogger, clock, signals: new SignalBus(),
-    outputs: new ToolOutputs({ sessionsDir: path.join(root, 'sessions'), clock, log: noopLogger }), processGroups: { track: () => () => undefined }, calls,
+    outputs: new ToolOutputs({ sessionsDir: path.join(root, 'sessions'), clock, log: noopLogger }), processGroups: { track: () => () => undefined }, commands: new ShellCommands({ dir: '/nowhere', log: noopLogger }), calls,
   })
   const context: ToolRunContext = {
     sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 's', messageId: 'm' }, detachable: true, workdir, tools: tools.map((tool) => tool.id),
     fileWrites: true, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal, stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo: () => false,
-    loadTools: () => Promise.resolve(), keepBlob: () => Promise.reject(new Error('这里不存 blob')), exit: () => Promise.resolve(),
+    keepBlob: () => Promise.reject(new Error('这里不存 blob')), exit: () => Promise.resolve(),
     handles: { open: (draft) => { draft(1); return Promise.resolve(1) }, read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')), stop: () => Promise.reject(new Error('这里不停名字')) },
     ...patch,
   }

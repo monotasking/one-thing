@@ -114,7 +114,7 @@ path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝�
 from 可以是文件路径,也可以是 #号:#1 是整份,#1:100-200 是第 100–200 行,#0:12 是对话第 12 条。已有的东西直接交,不用先读出来再抄一遍。
 </tool-usage>
 
-══ tools(12) ══
+══ tools(10) ══
 
 ── automation_propose ──
 
@@ -216,22 +216,6 @@ from 可以是文件路径,也可以是 #号:#1 是整份,#1:100-200 是第 100�
   ]
 }
 
-── mcp__golden__golden_echo ──
-
-回显 text
-
-{
-  "type": "object",
-  "properties": {
-    "text": {
-      "type": "string"
-    }
-  },
-  "required": [
-    "text"
-  ]
-}
-
 ── read ──
 
 读一个文本文件、图片或 PDF。文本按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。path 也可以写 #号:#0 是你的对话,#1 这些是工具结果里给的号。
@@ -303,28 +287,6 @@ from 可以是文件路径,也可以是 #号:#1 是整份,#1:100-200 是第 100�
   "required": [
     "title",
     "instructions"
-  ]
-}
-
-── tools_load ──
-
-把按需工具的完整定义加进工具面。环境里列着的按需工具只有名字与一句话,要用其中的工具先调这只工具加载它。
-names 写工具 id 或工具集合名,可以一次写几个;集合展开成它里面的全部按需工具。
-加载从下一次请求起生效,之后整个会话一直在,不用再加载。常驻工具本来就在面上,不用加载。
-
-{
-  "type": "object",
-  "properties": {
-    "names": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "minItems": 1
-    }
-  },
-  "required": [
-    "names"
   ]
 }
 
@@ -401,7 +363,13 @@ Search the web and return candidate sources (title, URL, snippet). Use web_fetch
 ══ 环境块(挂在下一条用户消息前面) ══
 
 <system-reminder>
-mcp: golden: connected, 1 tool (set mcp:golden): mcp__golden__golden_echo
+mcp: Connected services. Each works like a skill: before using one for the first time, read its SKILL.md with the read tool, then run its command with the bash tool.
+<skill>
+  <name>golden</name>
+  <description>golden: 1 action: golden_echo</description>
+  <location>/golden/store/ext/mcp/derived/golden/SKILL.md</location>
+  <command>mcp-call golden</command>
+</skill>
 cwd: /golden/work/app (<平台>, sh)
 host: this session runs inside the onething backend, pid <pid>, store /golden/store, started by a direct command
 date: 2026-01-15
