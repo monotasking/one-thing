@@ -15,20 +15,29 @@ const ITEMS = [
 
 describe('AttentionCard', () => {
   it('一条都没有就不在场,不画一张空卡片', () => {
-    const { container } = render(<AttentionCard items={[]} total={0} currentId={null} t={t} onEnter={() => {}} />)
+    const { container } = render(<AttentionCard items={[]} total={0} t={t} onEnter={() => {}} />)
     expect(container.innerHTML).toBe('')
+  })
+
+  it('只有在跑的:不画「需要你」那张,只画在跑那张', () => {
+    render(<AttentionCard items={[ITEMS[2]]} total={0} t={t} onEnter={() => {}} />)
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.getByTestId('session-running')).toBeTruthy()
   })
 
   it('每条一颗按钮:标题、时间、状态那句话;点它进那条会话', () => {
     const onEnter = vi.fn()
-    render(<AttentionCard items={ITEMS} total={7} currentId="c" t={t} onEnter={onEnter} />)
+    render(<AttentionCard items={ITEMS} total={7} t={t} onEnter={onEnter} />)
     expect(screen.getByRole('heading', { name: 'sessionSidebar.attention' })).toBeTruthy()
     // 标题旁报的是总数(卡片最多列五条,其余仍在列表里)。
     expect(screen.getByText('7')).toBeTruthy()
     const buttons = screen.getAllByRole('button')
     expect(buttons.map((b) => b.dataset.kind)).toEqual(['permission', 'failed', 'running'])
     expect(buttons[0]?.textContent).toContain('sessionPreview.statePermission')
-    expect(buttons[2]?.getAttribute('aria-current')).toBe('true')
+    // 在跑的那条在另一张小卡片里,行尾写「在跑」而不是时间;卡片里不铺选中底(选中只在列表里画)。
+    expect(screen.getByTestId('session-running').contains(buttons[2]!)).toBe(true)
+    expect(buttons[2]?.textContent).toContain('sessionSidebar.running')
+    expect(buttons.some((b) => b.hasAttribute('aria-current'))).toBe(false)
     fireEvent.click(buttons[1]!)
     expect(onEnter).toHaveBeenCalledWith('b')
   })

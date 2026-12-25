@@ -56,6 +56,8 @@ export function SectionHead({
   onHoverEnd,
   icon: Icon,
   count,
+  hint,
+  boxed,
 }: {
   /** 分节 id(`pinned` / `today` / `month:2026-08` …)。DOM id 与 testid 都由它拼。 */
   id: string
@@ -95,6 +97,10 @@ export function SectionHead({
   icon?: LucideIcon
   /** 组里几条(提示那一级:等宽、中灰)。只在给了 `icon` 的组头上用。 */
   count?: number
+  /** 行尾一句提示(第 5 级:中灰小字),如自动化那一行的「下一个 18:00」。 */
+  hint?: string
+  /** 画成一格虚线框(自动化那一行,样稿):它是一条摘要,不是又一个目录。 */
+  boxed?: boolean
 }) {
   const t = useT()
   const text =
@@ -147,6 +153,7 @@ export function SectionHead({
       data-caret={caret === 'after-label' ? 'after-label' : undefined}
       data-actions-shown={actionsShown ? '' : undefined}
       data-tier={Icon ? 'group' : undefined}
+      data-boxed={boxed ? '' : undefined}
       onClick={() => onToggle(id)}
       onPointerEnter={onHoverStart ? (e) => onHoverStart(e.currentTarget.getBoundingClientRect()) : undefined}
       onPointerLeave={onHoverEnd}
@@ -178,6 +185,7 @@ export function SectionHead({
       <span className={s.label}>{text}</span>
       {count !== undefined && <span className={s.count}>{count}</span>}
       {caret === 'after-label' && <Caret className={s.caret} strokeWidth={2} aria-hidden="true" data-section-caret="" />}
+      {hint ? <span className={s.hint}>{hint}</span> : null}
       {light && <StatusDot tone={light.tone} size="sm" label={light.label} className={s.light} />}
       {caret === 'end' && <Caret className={s.caret} strokeWidth={2} aria-hidden="true" />}
       {actions && (

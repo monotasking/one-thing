@@ -25,6 +25,8 @@
   --expose-row-gap: var(--sidebar-row-gap);
   --text-2: color-mix(in srgb, var(--text-1) var(--sidebar-ink-2-mix), var(--surface-host));
   --text-3: color-mix(in srgb, var(--text-1) var(--sidebar-ink-3-mix), var(--surface-host));
+  /* 节与节之间的呼吸(2026-12-25 卡片分层样稿):从 16 收到 8,侧栏多露几条会话。 */
+  --expose-sec-lead: var(--sb-sec-lead);
 }
 
 /* ── 功能行 ───────────────────────────────────────────────────────────────
@@ -318,4 +320,52 @@
 .moreRest {
   flex: none;
   color: var(--ink-4);
+}
+
+/* ── 入口一排(2026-12-25 卡片分层样稿)──────────────────────────────────
+ * 主按钮占满剩下的宽,两颗方钮跟在右边。主按钮是这一排唯一会伸缩的件:可缩、标题省略(律一)。 */
+.entryBar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  padding-block: var(--sp-1) var(--sp-1-5);
+}
+.newButton {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+  font-weight: 600;
+}
+.newLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.newHint {
+  flex: none;
+  opacity: 0.72;
+}
+/* 快捷键跟主按钮的字同色(白),只靠透明度退一档 —— Kbd 自己的灰在蓝底上读不出来。 */
+.newHint > * {
+  color: inherit;
+}
+/* 右边两颗方钮:和主按钮一样高,白底细边轻投影,像两枚压在灰底上的小卡片(样稿)。 */
+.entryTool {
+  width: var(--ctl-h-md);
+  height: var(--ctl-h-md);
+  border: var(--bw-1) solid var(--sb-card-line);
+  background: var(--sb-card-bg);
+  box-shadow: var(--sb-card-elev);
+}
+
+/* ── 目录组下面那根细线(2026-12-25 卡片分层样稿)────────────────────────
+ * 线落在组头文件夹图标的中心那条竖线上,组里的会话往右缩一格、挂在线右边 ——
+ * 一眼看得出哪几条属于这个目录,收起的组只剩组头。 */
+.dirRows {
+  margin-inline-start: calc(var(--sp-2) + var(--expose-glyph-w) / 2);
+  padding-inline-start: var(--sp-1-5);
+  border-inline-start: var(--bw-1) solid var(--line-1);
 }

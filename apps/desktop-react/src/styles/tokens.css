@@ -339,6 +339,7 @@
   --sb-card-r: var(--r-3);
   --sb-card-pad-y: var(--sp-1-5);
   --sb-card-gap: var(--sp-2);
+  --sb-sec-lead: var(--sp-2);
   --sb-card-elev: 0 1px 2px light-dark(rgba(26, 26, 24, 0.05), rgba(0, 0, 0, 0.3)), 0 4px 12px -6px light-dark(rgba(26, 26, 24, 0.12), rgba(0, 0, 0, 0.45));
   --expose-dir-menu-w: 236px;
   --expose-dir-option-h: 42px;
@@ -356,7 +357,8 @@
   --project-row-pad-bottom: 7px;
   --project-title-lh: 20px;
   --surface-host: var(--surface-2);
-  --surface-sidebar: var(--surface-1);
+  /* 侧栏底比主题的 inset 再深一点(2026-12-25 卡片分层样稿):白卡片要浮得起来,底和卡片之间得拉开一档。 */
+  --surface-sidebar: color-mix(in srgb, var(--text-1) 4%, var(--surface-1));
   --focus-ring-w: var(--bw-3);
   --focus-ring-color: var(--accent);
   --focus-ring-offset: calc(-1 * var(--focus-ring-w));

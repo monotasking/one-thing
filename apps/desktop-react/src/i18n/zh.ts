@@ -673,6 +673,8 @@ export const zh = {
   'sessionSidebar.moreRest': '还有 {count} 条',
   /* 列表顶上「需要你」那张卡片的名字(2026-12-25 卡片分层)。 */
   'sessionSidebar.attention': '需要你',
+  'sessionSidebar.running': '在跑',
+  'sessionSidebar.automationNext': '下一个 {time}',
   'sessionSidebar.sectionProjects': '项目',
   'sessionSidebar.newMenuLabel': '新会话放在哪里',
   'sessionSidebar.newMenuDirs': '目录',

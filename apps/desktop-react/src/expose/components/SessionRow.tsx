@@ -285,6 +285,12 @@ interface Props {
    * 一行一只 `ui/Tooltip` 是冷开预算否决过的(见下面标题那一格的判词),项目行屈指可数。
    */
   tip?: string
+  /**
+   * **安静的行只画一颗淡点**(2026-12-25 卡片分层样稿):没有状态、也不需要说「它是什么」的普通会话,
+   * 行首那一格不画服务商 / 种类图标,只画一颗中灰小点 —— 一列相同的图标会把有状态的那几条淹掉,
+   * 一列淡点里,状态那一枚一眼就跳出来。格子还是那一格 16px,起笔线不动。
+   */
+  quiet?: boolean
 }
 
 function SessionRowView({
@@ -325,6 +331,7 @@ function SessionRowView({
   onHoverEnd,
   titleFaint,
   tip,
+  quiet,
 }: Props) {
   // 「键盘走到视口外的行时把它带回来」那条 effect 在 `SessionTree` 上,按
   // `activeId` 一条(文件头病历第 ③ 笔)—— 它本来就只关心**一行**,长在行上
@@ -426,6 +433,10 @@ function SessionRowView({
          */
         <div className={s.glyph} role="img" aria-label={t(PRESENCE_LABEL[shown.kind])} data-row-glyph={glyph} data-presence={shown.kind}>
           <PresenceMark kind={shown.kind} />
+        </div>
+      ) : quiet ? (
+        <div className={s.glyph} aria-hidden="true" data-row-glyph="quiet">
+          <StatusDot tone="idle" size="sm" />
         </div>
       ) : mark?.label ? (
         // 新列表里会念出来的那一枚(项目):它说的是这一行**是什么**,读屏要听得到。

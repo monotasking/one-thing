@@ -15,7 +15,8 @@ import s from './AttentionCard.module.css'
  * 在跑,哪几条由 `attention-model.ts` 判),其余会话平铺在底下的列表里。层次靠「浮起来 / 平铺」分,
  * 不靠换底色:状态色只上那一枚记号(验收第 1 轴)。
  *
- * 一条 = 一颗按钮:点它进那条会话(与列表里点行同一个动作,由调用方递)。卡片里的按钮各占一个 Tab 位 ——
+ * 一条 = 一颗按钮:点它进那条会话(与列表里点行同一个动作,由调用方递)。条与条之间一道细线;
+ * 当前开着的那条不在卡片里铺选中底 —— 选中只在列表那一处画一次。卡片里的按钮各占一个 Tab 位 ——
  * 它们是屈指可数的几条急事,与列表那棵「只占一个 Tab 位」的树不是一回事。
  *
  * 一条都没有时整张卡片不在场(不画一张空卡片说「没事」)。
@@ -36,48 +37,72 @@ const STATE_LABEL = {
 export const AttentionCard = memo(function AttentionCard({
   items,
   total,
-  currentId,
   t,
   onEnter,
 }: {
   items: readonly AttentionCardItem[]
-  /** 一共几条(卡片最多列 `ATTENTION_MAX` 条,标题旁边报总数)。 */
+  /** 一共几条要你动手(卡片最多列 `ATTENTION_MAX` 条,标题旁边报总数)。 */
   total: number
-  currentId: string | null
   t: TFn
   onEnter: (sessionId: string) => void
 }) {
+  const needs = items.filter((item) => item.kind !== 'running')
+  const running = items.filter((item) => item.kind === 'running')
   if (items.length === 0) return null
   return (
-    <Card
-      className={s.attention}
-      titleAs="h2"
-      title={<span className={s.title}>{t('sessionSidebar.attention')}</span>}
-      note={<span className={s.count}>{total}</span>}
-      data-testid="session-attention"
-    >
-      <ul className={s.list}>
-        {items.map((item) => (
-          <li key={item.sessionId}>
-            <ButtonBase
-              className={s.item}
-              data-kind={item.kind}
-              data-testid={`session-attention-${item.sessionId}`}
-              aria-current={item.sessionId === currentId ? 'true' : undefined}
-              onClick={() => onEnter(item.sessionId)}
-            >
-              <PresenceMark kind={item.kind} />
-              <span className={s.body}>
-                <span className={s.line}>
-                  <span className={s.name}>{item.title}</span>
-                  <span className={s.time}>{item.time}</span>
-                </span>
-                <span className={s.sub}>{t(STATE_LABEL[item.kind])}</span>
-              </span>
-            </ButtonBase>
-          </li>
-        ))}
-      </ul>
-    </Card>
+    <div className={s.stack} data-testid="session-attention">
+      {needs.length > 0 && (
+        <Card
+          className={s.attention}
+          titleAs="h2"
+          title={<span className={s.title}>{t('sessionSidebar.attention')}</span>}
+          note={<span className={s.count}>{total}</span>}
+        >
+          <ul className={s.list}>
+            {needs.map((item) => (
+              <li key={item.sessionId} className={s.entry}>
+                <AttentionItem item={item} t={t} onEnter={onEnter} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {/* 在跑的那几条另起一张卡片(样稿:「需要你」下面一张小卡片)—— 它们不要你动手,只是让你知道它们在动。 */}
+      {running.length > 0 && (
+        <Card className={s.attention} data-testid="session-running">
+          <ul className={s.list}>
+            {running.map((item) => (
+              <li key={item.sessionId} className={s.entry}>
+                <AttentionItem item={item} t={t} onEnter={onEnter} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
   )
 })
+
+function AttentionItem({ item, t, onEnter }: { item: AttentionCardItem; t: TFn; onEnter: (sessionId: string) => void }) {
+  return (
+    <ButtonBase
+      className={s.item}
+      data-kind={item.kind}
+      data-testid={`session-attention-${item.sessionId}`}
+      onClick={() => onEnter(item.sessionId)}
+    >
+      <PresenceMark kind={item.kind} />
+      <span className={s.body}>
+        <span className={s.line}>
+          <span className={s.name}>{item.title}</span>
+          {item.kind === 'running' ? (
+            <span className={s.live}>{t('sessionSidebar.running')}</span>
+          ) : (
+            <span className={s.time}>{item.time}</span>
+          )}
+        </span>
+        <span className={s.sub}>{t(STATE_LABEL[item.kind])}</span>
+      </span>
+    </ButtonBase>
+  )
+}

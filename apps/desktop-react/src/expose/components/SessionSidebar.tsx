@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
-import { Clock, Folder, FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
+import { Clock, Folder, FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, Search, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
 import { sessionRefOf } from '../../content/session-ref'
 import { sessionGroupIdsOfRowId, sessionPairRefOfRowId, sessionSplitIdsOfRowId } from '../../content/session-pairs'
 import { openNewAutomation, openSessionGroup } from '../../content/session-open'
@@ -26,6 +26,7 @@ import { effectiveCombos, formatCombo } from '../../keymap/transitions'
 import type { CommandId } from '../../keymap/types'
 import { canRunClientActions } from '../../platform/host'
 import { perfMark } from '../../services/perf'
+import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { Kbd } from '../../ui/Kbd'
 import { Menu, MenuItem, MenuNote, MenuSection, MenuSeparator } from '../../ui/Menu'
@@ -75,7 +76,7 @@ import { useSessionSidebarUi } from '../sidebar-store'
 import { useExposeStore } from '../store'
 import { CodingDirDialog } from './CodingDirDialog'
 import { DirPreview } from './DirPreview'
-import { NavFilter, NavRow } from './NavRows'
+import { NavFilter } from './NavRows'
 import { ListErrorLine } from './Overview'
 import { usePreviewHover } from './preview-hover'
 import { SectionHead } from './SectionHead'
@@ -102,6 +103,8 @@ const ATTENTION_KINDS = {
   chat: new Set<SidebarCard['kind']>(['chat']),
   coding: new Set<SidebarCard['kind']>(['coding', 'project']),
 } as const
+/** 「在跑」那张小卡片最多列几条(样稿里通常一两条;更多的仍在列表里转着圈)。 */
+const RUNNING_MAX = 3
 const CHAT_MARK = { icon: MessageSquare, tone: 'faint' } as const
 const CODING_MARK = { icon: Terminal, tone: 'faint' } as const
 const AUTOMATION_MARK = { icon: Clock, tone: 'faint' } as const
@@ -221,15 +224,19 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     () => attentionItems(listedCards.values(), statusById, { spaceId, kinds: ATTENTION_KINDS[mode], now }),
     [listedCards, statusById, spaceId, mode, now],
   )
+  const attentionNeeds = useMemo(() => attention.filter((item) => item.kind !== 'running'), [attention])
   const attentionShown = useMemo<readonly AttentionCardItem[]>(
     () =>
-      attention.slice(0, ATTENTION_MAX).map((item) => ({
+      [
+        ...attentionNeeds.slice(0, ATTENTION_MAX),
+        ...attention.filter((item) => item.kind === 'running').slice(0, RUNNING_MAX),
+      ].map((item) => ({
         sessionId: item.sessionId,
         kind: item.kind,
         title: titleOf(item.card, t),
         time: formatRelativeTime(rowTimeLabel(item.at, now, false), t),
       })),
-    [attention, now, t],
+    [attention, attentionNeeds, now, t],
   )
   const listedDirs = dirs !== null && dirs.spaceId === spaceId ? dirs.items : null
   const dirOrder = useMemo(
@@ -641,35 +648,49 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
           <div className={s.toolbar} data-testid="session-toolbar">
             <SessionModeTabs />
           </div>
-          <div
-            className={s.nav}
-            data-testid="expose-nav"
-            onPointerLeave={(e) => {
-              e.currentTarget.querySelector<HTMLElement>('[data-nav-veil]')?.removeAttribute('data-on')
-            }}
-          >
-            <div className={s.navVeil} data-nav-veil="" aria-hidden="true" />
-            {mode === 'chat' ? (
-              <NavRow icon={SquarePen} label={t('sessionSidebar.newChat')} hint={newHint} testId="expose-new-session" onClick={onNew} />
-            ) : (
-              <NavRow
-                icon={SquarePen}
-                label={t('sessionSidebar.newSession')}
-                hint={newHint}
-                testId="expose-new-coding-session"
-                buttonRef={newRowRef}
-                menuOpen={dirOrder.length === 0 ? newMenuOpen : undefined}
+          {/*
+           * **入口一排**(2026-12-25 卡片分层样稿):一颗强调色的「新对话 / 新会话」主按钮占满一行,
+           * 右边两颗方钮(添加目录、搜索)。从前是三行一样重的文字行,和下面的会话行长得一样,看不出哪个是主角。
+           * 搜索开着(或留着一个过滤词)时,输入框在这一排下面展开 —— 还是原来那只 `NavFilter`。
+           */}
+          <div className={s.nav} data-testid="expose-nav">
+            <div className={s.entryBar}>
+              <Button
+                variant="primary"
+                size="md"
+                className={s.newButton}
+                ref={mode === 'coding' ? newRowRef : undefined}
+                data-testid={mode === 'chat' ? 'expose-new-session' : 'expose-new-coding-session'}
+                aria-haspopup={mode === 'coding' && dirOrder.length === 0 ? 'menu' : undefined}
+                aria-expanded={mode === 'coding' && dirOrder.length === 0 ? newMenuOpen : undefined}
                 onClick={onNew}
-              />
-            )}
-            {mode === 'coding' && showAddDir && (
-              <NavRow
-                icon={FolderPlus}
-                label={t('sessionSidebar.addDir')}
-                testId="session-sidebar-add-dir"
-                onClick={() => void actions.pickAndAddDir(spaceId)}
-              />
-            )}
+              >
+                <SquarePen strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
+                <span className={s.newLabel}>{t(mode === 'chat' ? 'sessionSidebar.newChat' : 'sessionSidebar.newSession')}</span>
+                {newHint ? <span className={s.newHint}>{newHint}</span> : null}
+              </Button>
+              {mode === 'coding' && showAddDir && (
+                <IconButton
+                  icon={FolderPlus}
+                  size="md"
+                  className={s.entryTool}
+                  label={t('sessionSidebar.addDir')}
+                  testId="session-sidebar-add-dir"
+                  onClick={() => void actions.pickAndAddDir(spaceId)}
+                />
+              )}
+              {!searching && !query && (
+                <IconButton
+                  icon={Search}
+                  size="md"
+                  className={s.entryTool}
+                  label={t('sessionSidebar.search')}
+                  testId="expose-search-row"
+                  onClick={() => useSessionSidebarUi.getState().openSearch()}
+                />
+              )}
+            </div>
+            {(searching || query) && (
             <NavFilter
               searching={searching}
               query={query}
@@ -689,9 +710,10 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                 activate('programmatic')
               }}
             />
+            )}
           </div>
           {error && cards.size > 0 && <ListErrorLine error={error} />}
-          <AttentionCard items={attentionShown} total={attention.length} currentId={currentSessionId} t={t} onEnter={enterRow} />
+          <AttentionCard items={attentionShown} total={attentionNeeds.length} t={t} onEnter={enterRow} />
           <div className={s.lists}>
             <SidebarTree
               mode="chat"
@@ -1239,7 +1261,7 @@ const DirGroupView = memo(function DirGroupView({
         }
       />
       {rows.length > 0 && (
-        <div className={tree.group} role="group" aria-labelledby={`expose-section-${headId}`}>
+        <div className={`${tree.group} ${s.dirRows}`} role="group" aria-labelledby={`expose-section-${headId}`}>
           {rows.map((row) => rowViewOf(row, false, hands, flags))}
           {!collapsed && rows.length < group.rows.length && (
             <MoreRow head={headId} rest={group.rows.length - rows.length} onLoadMore={onLoadMore} />
@@ -1289,6 +1311,12 @@ const AutomationSectionView = memo(function AutomationSectionView({
   const { t } = hands
   const all = section.kind === 'rows' ? section.rows : NO_ROWS
   const rows = shownRows(all, collapsed, { cap, kept, selected })
+  /* 行尾那句「下一个 18:00」:没暂停、排得出下一次的自动化里最早的那一个(样稿)。 */
+  const soonest = all
+    .map((row) => byId.get(row.id))
+    .filter((one): one is AutomationView => one !== undefined && !one.paused && one.nextAt !== null)
+    .sort((a, b) => (a.nextAt ?? 0) - (b.nextAt ?? 0))[0]
+  const nextHint = soonest ? t('sessionSidebar.automationNext', { time: nextShort(soonest, flags.now, t) }) : undefined
   return (
     <div className={tree.section} data-testid="session-sidebar-automations">
       <SectionHead
@@ -1298,6 +1326,10 @@ const AutomationSectionView = memo(function AutomationSectionView({
         active={headActive}
         onToggle={onToggle}
         caret="after-label"
+        icon={Clock}
+        boxed
+        count={section.kind === 'rows' ? all.length : undefined}
+        hint={nextHint}
         actions={section.kind === 'rows' ? <IconButton icon={Plus} size="xs" tabIndex={-1} label={t('automation.new')} testId="automation-new" onClick={openNewAutomation} /> : undefined}
       />
       {section.kind === 'empty' && !collapsed && (
@@ -1496,7 +1528,7 @@ const SidebarRowView = memo(function SidebarRowView({
       sessionId={card.id}
       title={title}
       splitTitle={pair ? { left: titleOf(card, t), right: titleOf(pair.other, t) } : undefined}
-      providerId={project || ownMark ? null : (card.providerId ?? null)}
+      providerId={null}
       splitRightProvider={pair ? (pair.other.providerId ?? null) : null}
       presence={project ? null : presence}
       kind="chat"
@@ -1527,6 +1559,7 @@ const SidebarRowView = memo(function SidebarRowView({
       light={light ? hands.lights[light] : null}
       titleFaint={pair ? false : card.title === null}
       tip={tip}
+      quiet={!project && !ownMark && !card.pinned && !pair}
       onHoverStart={onHoverStart}
       onHoverEnd={onHoverEnd}
     />

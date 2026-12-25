@@ -222,3 +222,29 @@
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+
+.hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--sb-meta-fs);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-3);
+}
+/* 自动化那一行:一格虚线框(样稿)。框只是描边,不铺底(节头不画底那条照旧)。 */
+.head[data-boxed] {
+  margin-inline: 0;
+  border: var(--bw-1) dashed var(--line-2);
+  border-radius: var(--r-2);
+}
+/* 带行尾提示时节名不再撑满,让提示靠右(样稿里「下一个 18:00」贴着右边)。 */
+.head:has(.hint) .label {
+  flex-grow: 0;
+}
+.head:has(.hint) .actions {
+  margin-left: var(--sp-1);
+}
