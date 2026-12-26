@@ -3,7 +3,7 @@ import { ChevronDown, Cloud, Folder, GitBranch, Plus } from '../../components/ic
 import { useAsyncPending, useQuery } from '../../data/kernel'
 import { gitRefsQuery, switchBranchMutation, useGitLive } from '../../data/git-source'
 import type { GitRef, GitRefs } from '../../data/git-source'
-import { useSessionCwd } from '../../data/files-source'
+import { useShownSessionDir } from '../shown-session-dir'
 import { useT } from '../../i18n'
 import { useBackendHas } from '../../platform/backend-capabilities'
 import { ButtonBase } from '../../ui/ButtonBase'
@@ -119,7 +119,7 @@ function SwitcherButton({ workdir }: { workdir: string }) {
 }
 
 export function BranchSwitcher() {
-  const workdir = useSessionCwd()
+  const workdir = useShownSessionDir()
   const has = useBackendHas()
   return workdir && has('git', true) ? <SwitcherButton key={workdir} workdir={workdir} /> : null
 }

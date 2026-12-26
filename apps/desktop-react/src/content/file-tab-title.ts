@@ -1,14 +1,15 @@
 import { baseNameOf } from '../data/files-source'
 
-export function fileTabLabelOf(path: string, openPaths: readonly string[]): string {
+export function fileTabNoteOf(path: string, openPaths: readonly string[]): string | undefined {
   const name = baseNameOf(path)
   const sameName = [...new Set(openPaths.filter((one) => baseNameOf(one) === name))]
-  if (sameName.length < 2) return name
-
+  if (sameName.length < 2) return undefined
+  const dir = dirOf(path)
   const common = commonDirOf(sameName)
-  if (common === '') return path
+  if (common === '') return dir
+  if (dir === common) return baseNameOf(dir) || dir
   const prefix = common === '/' ? '/' : `${common}/`
-  return path.startsWith(prefix) ? path.slice(prefix.length) : path
+  return dir.startsWith(prefix) ? dir.slice(prefix.length) : dir
 }
 
 function commonDirOf(paths: readonly string[]): string {

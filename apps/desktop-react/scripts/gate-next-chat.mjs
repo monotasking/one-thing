@@ -467,16 +467,17 @@ async function main() {
     const before = (await nextCall(record, 'session', 'list', {})).items.map((c) => c.id)
     await ensureOverview(page, 'expose-new-session')
     await clickTestId(page, 'expose-new-session')
+    await waitFor('聊天区换成了新会话(空的)', async () => (await readPaneMessages(page)).length === 0)
+    check((await nextCall(record, 'session', 'list', {})).items.length === before.length, '点「新会话」只开空白页,还没落库')
+    await typeIntoComposer(page, 'hi')
+    await clickComposerSend(page)
     const createdId = await waitFor('新后端的会话列表里多出一条', async () => {
       const fresh = (await nextCall(record, 'session', 'list', {})).items.filter((c) => !before.includes(c.id))
       return fresh.length === 1 ? fresh[0].id : undefined
     })
     check(Boolean(createdId), `真的建出来一条:${createdId}(建之前 ${before.length} 条)`)
     await waitFor('列表里多了那一行', () => rowsShown(page, [createdId]))
-    await waitFor('聊天区换成了新会话(空的)', async () => (await readPaneMessages(page)).length === 0)
-    check(true, '列表多一行、聊天区进了新会话(0 条)')
-    await typeIntoComposer(page, 'hi')
-    await clickComposerSend(page)
+    check(true, '发出第一句之后列表多一行')
     const echoed = await waitFor('回答上屏:echo(1): hi', async () => {
       const tree = await readPaneMessages(page)
       const reply = tree.filter((m) => m.role === 'assistant').at(-1)
@@ -1232,8 +1233,9 @@ async function stepHiddenBGroup({ page, record }) {
   process.stdout.write('\n[+] ⑮ 还没接上新后端的面板藏起来:Dock、「所有应用」、设置页导航里都没有\n')
   const { contracts } = await nextCall(record, 'backend', 'status', {})
   check(['git', 'workspace', 'terminal', 'session'].every((id) => contracts.includes(id)), `backend.status 答的契约清单里挂着 git / workspace / terminal / session(${contracts.join(' / ')})`)
-  const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser']
-  const KEPT_TILES = ['terminal', 'diff', 'files', 'workspace', 'tasks', 'board', 'notifications', 'settings', 'apps']
+  const LEGACY_TILES = ['search', 'music', 'todo', 'memory']
+  const KEPT_TILES = ['diff', 'files', 'git', 'workspace', 'tasks', 'board', 'notifications', 'settings', 'apps']
+  const KEPT_ROWS = [...KEPT_TILES.filter((id) => id !== 'apps'), 'terminal', 'browser']
   const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
   const KEPT_PAGES = ['general', 'appearance', 'open', 'keymap', 'models', 'connectors', 'extensions', 'permissions', 'usage']
   const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)
@@ -1246,8 +1248,8 @@ async function stepHiddenBGroup({ page, record }) {
 
   await clickTestId(page, 'entry-apps')
   await waitFor('「所有应用」开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="apps-panel"]'))), 10_000, 20)
-  const rows = await shown([...LEGACY_TILES, ...KEPT_TILES].map((id) => `apps-row-${id}`))
-  check(rows.sort().join(' ') === KEPT_TILES.map((id) => `apps-row-${id}`).sort().join(' '), `「所有应用」里只列 ${KEPT_TILES.join(' / ')}`, rows.join(' '))
+  const rows = await shown([...LEGACY_TILES, ...KEPT_ROWS].map((id) => `apps-row-${id}`))
+  check(rows.sort().join(' ') === KEPT_ROWS.map((id) => `apps-row-${id}`).sort().join(' '), `「所有应用」里只列 ${KEPT_ROWS.join(' / ')}`, rows.join(' '))
 
   await clickTestId(page, 'entry-settings')
   await waitFor('设置开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))), 10_000, 20)
@@ -1526,13 +1528,15 @@ async function stepTerminal({ page, cdp, cutProxy, record, run }) {
   ))
 
   const before = (await nextCall(record, 'terminal', 'list', {})).items.map((item) => item.terminalId)
-  await clickTestId(page, 'entry-terminal')
+  await clickTestId(page, 'new-tab')
+  await waitFor('「＋」菜单里有「终端」', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="new-terminal"]'))), 5_000, 20)
+  await clickTestId(page, 'new-terminal')
   const opened = await waitFor('新后端多出一个终端', async () => {
     const fresh = (await nextCall(record, 'terminal', 'list', {})).items.filter((item) => !before.includes(item.terminalId))
     return fresh.length === 1 ? fresh[0] : undefined
   }, 15_000)
   const terminalId = opened.terminalId
-  check(realpathSync(opened.cwd) === workdir && opened.status === 'running', `点「终端」瓦开出一个终端,工作目录是这条会话的目录(${opened.cwd},shell ${opened.shell})`)
+  check(realpathSync(opened.cwd) === workdir && opened.status === 'running', `从「＋」开出一个终端,工作目录是这条会话的目录(${opened.cwd},shell ${opened.shell})`)
   await waitFor('终端叶接上了(live)', () => page.evaluate(
     () => document.querySelector('[data-testid="terminal-leaf"]')?.getAttribute('data-terminal-state') === 'live',
   ), 15_000, 20)

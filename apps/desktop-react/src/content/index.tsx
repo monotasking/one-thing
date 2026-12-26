@@ -7,6 +7,7 @@ import { SettingsMock } from './SettingsMock'
 import { SearchPanel } from '../search/components/SearchPanel'
 import { NotificationsPanel } from './NotificationsPanel'
 import { WorkspaceOverview } from '../workspace/components/WorkspaceOverview'
+import { WorkspaceHeader } from '../workspace/components/WorkspaceHeader'
 import { AppsPanel } from './AppsPanel'
 import { MusicPanel } from './MusicPanel'
 import { MemoryPanel } from './memory/MemoryPanel'
@@ -43,6 +44,7 @@ const RENDERERS: Record<string, () => ReactNode> = {
 
 export const PANEL_HEADERS: Readonly<Partial<Record<string, ComponentType<StripHeaderProps>>>> = {
   todo: TodoStripHeader,
+  [WORKSPACE_ITEM_ID]: WorkspaceHeader,
 }
 
 export function renderContent(

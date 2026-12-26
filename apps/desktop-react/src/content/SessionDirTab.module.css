@@ -1,0 +1,21 @@
+.menu {
+  max-width: var(--session-dir-menu-max-w);
+}
+
+.dir {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.path {
+  display: flex;
+  min-width: 0;
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}

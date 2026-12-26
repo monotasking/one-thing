@@ -3,6 +3,7 @@ import { registerContentKind } from '../../workbench/kinds'
 import { t } from '../../i18n'
 import { configureBlockRunPort } from '../blocks/shell/run-port'
 import { closeTerminal, peekTerminalSession, requestTerminalFocus } from '../terminal/registry'
+import { terminalTabName } from '../terminal/tab-name'
 import { terminalCwdOf } from '../terminal/terminal-memory'
 import { TERMINAL_KIND, terminalRef } from '../terminal/terminal-ref'
 import type { ContentRef } from '../../workbench/kinds'
@@ -38,7 +39,7 @@ registerContentKind(
     title: (ref: ContentRef) => {
       const live = peekTerminalSession(ref.key)?.get()
       return {
-        text: live?.title || t('item.terminal'),
+        text: terminalTabName(live?.title ?? '', live?.cwd).text || t('item.terminal'),
         ...(live?.cwd ? { tip: { path: live.cwd, dir: true } } : {}),
       }
     },

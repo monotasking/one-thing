@@ -2,6 +2,7 @@ import { makeLeaf } from '../workbench/tree'
 import { edgeRegion, floatRegion } from '../workbench/regions'
 import { useWorkbenchStore } from '../workbench/store'
 import { currentSpaceId } from '../workspace/current'
+import { fixedPlacementOf } from './items'
 import { panelRef } from './panel-ref'
 import { SHELF_SIDES } from './transitions'
 import type { PaneNode } from '../workbench/tree'
@@ -66,7 +67,7 @@ export function regionsFromLegacyFurniture(
   for (const side of SHELF_SIDES) {
     const shelf = furniture.shelves?.[side]
     const tabs = Array.isArray(shelf?.tabs)
-      ? (shelf.tabs as unknown[]).filter((id): id is string => typeof id === 'string')
+      ? (shelf.tabs as unknown[]).filter((id): id is string => typeof id === 'string' && fixedPlacementOf(id) === null)
       : []
     if (tabs.length === 0) continue
     const activeId = typeof shelf?.activeId === 'string' ? shelf.activeId : null
@@ -79,7 +80,7 @@ export function regionsFromLegacyFurniture(
   }
 
   for (const [id, placement] of Object.entries(furniture.placements ?? {})) {
-    if (!placement || placement.kind !== 'float') continue
+    if (!placement || placement.kind !== 'float' || fixedPlacementOf(id)) continue
     out[floatRegion(id)] = makeLeaf(newLeafId(), [panelRef(id)], 0)
   }
 

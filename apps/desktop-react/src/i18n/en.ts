@@ -16,6 +16,8 @@ export const en: Record<MessageKey, string> = {
 
   /* ── top bar ──────────────────────────────────────────────────────── */
   'topbar.newSession': 'New session',
+  'topbar.newTab': 'New tab',
+  'topbar.manageKind': 'Open {name} tabs',
 
   /* ── top bar agent switcher ───────────────────────────────────────── */
   'agent.default': 'Default assistant',
@@ -1267,7 +1269,6 @@ export const en: Record<MessageKey, string> = {
   'notify.earlier': 'earlier',
   'notify.empty': 'Nothing here yet',
   'notify.repeat': '×{count}',
-  'notify.openLog': 'Open the full log (app.jsonl)',
   'notify.more': '+{count} earlier · open notifications',
   'notify.viewDetails': 'View details',
 
@@ -1514,8 +1515,6 @@ export const en: Record<MessageKey, string> = {
   'files.menuKeep': 'Keep open',
   'files.menuHide': 'Hide',
   'files.menuClose': 'Close',
-  'files.menuOpenRight': 'Open to the right',
-  'files.menuOpenBelow': 'Open below',
   'files.openStateShown': 'Open',
   'files.openStateHidden': 'Open (hidden)',
   /* ── changes panel (changes-panel-2026-09.md §3.5) ─────────────────────
@@ -1802,6 +1801,7 @@ export const en: Record<MessageKey, string> = {
   'files.retry': 'Retry',
   'files.bind': 'Bind…',
   'files.bindTitle': 'Choose working directory',
+  'files.otherDir': 'Choose another folder…',
   'files.bindPlaceholder': 'Absolute path of the working directory',
   'files.bindFailed': 'Could not set the working directory',
   'files.detailLoading': 'Reading details…',
@@ -2302,7 +2302,7 @@ export const en: Record<MessageKey, string> = {
   'workspace.defaultName': 'Default',
   'workspace.current': 'Current',
   'workspace.switcher': 'Workspace: {name}',
-  'workspace.overviewEntry': 'Workspace overview…',
+  'workspace.overviewEntry': 'Manage workspaces…',
   'workspace.create': 'New workspace',
   'workspace.createNamed': 'New workspace “{name}”…',
   'workspace.createLabel': 'Name of the new workspace',

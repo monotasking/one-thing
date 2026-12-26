@@ -19,7 +19,7 @@ import { useT } from '../i18n'
 import { dropRef, pairIntoIndex, unpairTab } from './drop-commit'
 import { useLeafMenuAt, useLeafMenuStore } from './leaf-menu'
 import { canDetachTabAt, useCloseLeafTab } from './leaf-tabs'
-import { contentKindOf, isCompanionRef, partsOfContent, refId, renamerOf, stripAccessoryOf } from './kinds'
+import { contentFits, contentKindOf, isCompanionRef, partsOfContent, refId, renamerOf, stripAccessoryOf } from './kinds'
 import { useTabRename } from './tab-rename'
 import { useLiveTitle } from '../stage/live-title'
 import { isPinnedAt, previewIndexOf } from './tree'
@@ -31,9 +31,9 @@ import {
 import {
   hiddenInRegion,
   regionOfLeafIn,
-  SINGLE_LEAF_REGIONS,
   useWorkbenchStore,
 } from './store'
+import { edgeRegion, SINGLE_LEAF_REGIONS } from './regions'
 import type { MessageKey } from '../i18n'
 import type { ShelfSide } from '../stage/types'
 import type { PaneLeafNode } from './tree'
@@ -57,7 +57,7 @@ export function LeafActions({ leaf, reach = true, hostRows }: { leaf: PaneLeafNo
     return named >= 0 ? named : leaf.active
   }, [menuAt?.tabId, leaf.tabs, leaf.active])
   const target = leaf.tabs[at] ?? null
-  const crumbAction = useLiveTitle(target ? refId(target) : null)?.crumbAction
+  const menuAction = useLiveTitle(target ? refId(target) : null)?.menuAction
   const detachable = useWorkbenchStore(
     (st) => target !== null && canDetachTabAt(st.regions, leaf.id, at),
   )
@@ -127,17 +127,17 @@ export function LeafActions({ leaf, reach = true, hostRows }: { leaf: PaneLeafNo
 
       {menuAt && (
         <Menu x={menuAt.x} y={menuAt.y} onClose={closeMenu} label={t('workbench.tabActions')}>
-          {crumbAction && (
+          {menuAction && (
             <MenuItem
-              disabled={crumbAction.busy}
+              disabled={menuAction.busy}
               onClick={() => {
                 closeMenu()
-                crumbAction.run()
+                menuAction.run()
               }}
             >
               <span className={s.menuLine}>
                 <Folder className={s.menuIcon} strokeWidth={1.75} aria-hidden="true" />
-                <span className={s.menuMain}>{crumbAction.label}</span>
+                <span className={s.menuMain}>{menuAction.label}</span>
               </span>
             </MenuItem>
           )}
@@ -157,6 +157,7 @@ export function LeafActions({ leaf, reach = true, hostRows }: { leaf: PaneLeafNo
               <MenuSeparator />
             </>
           )}
+          {!singleLeaf && (<>
           <MenuItem
             disabled={!canPairRight}
             onClick={() => {
@@ -183,6 +184,7 @@ export function LeafActions({ leaf, reach = true, hostRows }: { leaf: PaneLeafNo
               <span className={s.menuMain}>{t('workbench.pairLeft')}</span>
             </span>
           </MenuItem>
+          </>)}
           {isPair && (
             <MenuItem
               onClick={() => {
@@ -245,7 +247,7 @@ export function LeafActions({ leaf, reach = true, hostRows }: { leaf: PaneLeafNo
             </span>
           </MenuItem>
           <Submenu label={t('drag.menuMoveTo')} disabled={!detachable}>
-            {EDGE_CHOICES.map((choice) => (
+            {EDGE_CHOICES.filter((choice) => target && contentFits(target, edgeRegion(choice.side))).map((choice) => (
               <MenuItem
                 key={choice.side}
                 onClick={() => {

@@ -9,8 +9,8 @@ import { useStageStore } from '../stage/store'
 import { dropRef } from './drop-commit'
 import { stickyDropTargetAt, targetRectOf } from './drop'
 import { measureDropGeometry } from './drop-geometry'
-import { tabStripChoreo } from '../ui/tab-reorder'
-import { contentKindOf, parseRefId, partsOfContent, refId } from './kinds'
+import { TAB_GAP_MAX_PX, tabStripChoreo } from '../ui/tab-reorder'
+import { contentFits, contentKindOf, parseRefId, partsOfContent, refId } from './kinds'
 import { edgeRegion, floatRegion } from './regions'
 import { itemNameKeyOf } from '../stage/entries'
 import { sideOfRegion } from '../stage/placement'
@@ -480,8 +480,8 @@ function paintStrip(held: DragHeld, target: DropTarget): void {
     held.strip?.choreo.reset()
     held.strip = { leafId: target.leafId, list, choreo: tabStripChoreo(list), gap: null }
   }
-  const sample = list.querySelector<HTMLElement>('[data-tab-id]')
-  const width = held.tabWidth ?? sample?.getBoundingClientRect().width ?? 0
+  const sample = list.querySelector<HTMLElement>('[data-tab-row] [data-tab-id]')
+  const width = Math.min(TAB_GAP_MAX_PX, held.tabWidth ?? sample?.getBoundingClientRect().width ?? 0)
   held.strip.choreo.gapAt(target.at, width)
   held.strip.gap = { at: target.at, width }
 }
@@ -520,7 +520,6 @@ function rulesFor(
   geometry: DropGeometry,
   source: HTMLElement,
 ): DropRules {
-  const allowed = contentKindOf(ref.kind)?.regions
   const base: DropRules = {
     ...rules,
     /*
@@ -545,7 +544,7 @@ function rulesFor(
     ...base,
     accepts: (target) =>
       rules?.accepts?.(target)
-      ?? (allowed ? regionRefusal(target, allowed, geometry) : null)
+      ?? regionRefusal(target, ref, geometry)
       ?? narrowRefusal(target),
   }
 }
@@ -568,12 +567,12 @@ function leavesOfSourceFloat(
 
 function regionRefusal(
   target: DropTarget,
-  allowed: readonly RegionId[],
+  ref: ContentRef,
   geometry: DropGeometry,
 ): MessageKey | null {
   const region = regionOfTarget(target, leafRegionIn(geometry))
   if (region === null) return null
-  return allowed.includes(region) ? null : 'drag.regionRefused'
+  return contentFits(ref, region) ? null : 'drag.regionRefused'
 }
 
 /**

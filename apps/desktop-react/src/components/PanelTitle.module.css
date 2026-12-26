@@ -26,3 +26,11 @@
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
+
+.icon {
+  flex: none;
+  align-self: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--text-2);
+}

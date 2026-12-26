@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>四类面板:样子与行为</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f3f1,#141412);--p:light-dark(#fff,#242321);--s0:light-dark(#fafaf8,#1b1a18);--s1:light-dark(#f0f0ed,#121210);--t1:light-dark(#1a1a18,#ecebe7);--t2:light-dark(#55554f,#b9b6ae);--t3:light-dark(#74746d,#96938b);--line:light-dark(#dededa,#3b3935);--bar:light-dark(#e2e2de,#34322f);--act:light-dark(#e4e4e0,#383632);--ac:light-dark(#2f5fc4,#7ea2f0);--tint:light-dark(#e9effb,#222c42);--on:light-dark(#fff,#14161c)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t1);font:15px/1.6 'Schibsted Grotesk','Noto Sans SC','PingFang SC',system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:48px 24px 96px}h1{font-size:28px;line-height:1.3;margin:0}h2{font-size:22px;line-height:1.3;margin:0}p{margin:0}
+section{margin-top:72px}.who{color:var(--t2);margin-top:6px}
+.solo{margin-top:20px;background:var(--p);border:1px solid var(--line);border-radius:14px;padding:16px;overflow-x:auto}.solo svg{display:block;margin:auto;min-width:820px;width:100%;max-width:1000px;height:auto}
+ol{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 24px}
+li svg{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+li p{margin-top:10px;display:flex;gap:10px}li b{flex:none;font-weight:650;font-variant-numeric:tabular-nums}
+@media(max-width:720px){ol{grid-template-columns:minmax(0,1fr)}}
+svg text{font-family:inherit}
+</style></head><body><main><h1>四类面板:样子与行为</h1><div id="o"></div></main>
+<script>
+const P={plus:'M12 5v14M5 12h14',x:'M6 6l12 12M18 6L6 18',minus:'M5 12h14',dots:'M5 12h.01M12 12h.01M19 12h.01',bell:'M6 9a6 6 0 0112 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4',gear:'M12 8.500a3.500 3.500 0 100 7 3.500 3.500 0 000-7M12 2.500v3.500M12 18v3.500M2.500 12H6M18 12h3.500M5.300 5.300l2.400 2.400M16.300 16.300l2.400 2.400M18.700 5.300l-2.400 2.400M7.700 16.300l-2.400 2.400',board:'M4 4h16v16H4zM9 8v8M15 8v5',tasks:'M4 4h6v6H4zM14 14h6v6h-6zM7 10v4a3 3 0 003 3h4',folder:'M3 6h6l2 2h10v11H3z',diff:'M6 6v12M18 18V9a3 3 0 00-3-3h-3M4 4h4v4H4zM16 16h4v4h-4z',git:'M6 4v12M18 8a9 9 0 01-9 9M4 16h4v4H4zM16 4h4v4h-4z',chat:'M4 5h16v11H9l-5 4z',globe:'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c4 5 4 13 0 18M12 3c-4 5-4 13 0 18',term:'M5 7l5 5-5 5M12 17h7',shelfR:'M4 4h16v16H4zM15 4v16',shelfB:'M4 4h16v16H4zM4 15h16'}
+const R=(x,y,w,h,r=0,f='var(--p)',s='none',o='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" stroke="${s}" ${o}/>`
+const T=(x,y,t,z=12,c='var(--t1)',o='')=>`<text x="${x}" y="${y}" font-size="${z}" fill="${c}" ${o}>${t}</text>`
+const L=(a,b,c,d,s='var(--line)',o='')=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${s}" ${o}/>`
+const I=(n,x,y,z=14,c='var(--t2)')=>`<svg x="${x-z/2}" y="${y-z/2}" width="${z}" height="${z}" viewBox="0 0 24 24" style="width:${z}px;height:${z}px;min-width:0;border:0;border-radius:0" fill="none" stroke="${c}" stroke-width="${n=='dots'?3:2}" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n]}"/></svg>`
+const bars=(x,y,ws,g=14)=>ws.map((w,i)=>R(x,y+i*g,w,5,2.5,'var(--bar)')).join('')
+const cur=(x,y)=>`<circle cx="${x}" cy="${y}" r="13" fill="none" stroke="var(--ac)" stroke-width="2"/><path d="M${x} ${y}l0 16 4-4 3 7 3-1.300-3-6.700 5.500 0z" fill="var(--t1)" stroke="var(--p)" stroke-width="1.200"/>`
+const arrow=(a,b,c,d)=>{const t=Math.atan2(d-b,c-a),q=k=>`${c-9*Math.cos(t+k)} ${d-9*Math.sin(t+k)}`;return `<path d="M${a} ${b}L${c} ${d}M${q(.5)}L${c} ${d}L${q(-.5)}" fill="none" stroke="var(--ac)" stroke-width="2" stroke-dasharray="none" stroke-linecap="round"/>`}
+const svg=(w,h,s,label)=>`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${s}</svg>`
+const W=520,H=320,LX=118
+function win(o){const right=o.right?(o.rw||172):0,bot=o.bottom?84:0,h=H-bot,cr=W-right;let s=R(0,0,W,H,0,'var(--s0)')
+ s+=R(0,0,LX,h,0,'var(--s1)')+['#f1645a','#f2bd3f','#55c053'].map((c,i)=>`<circle cx="${13+i*11}" cy="15" r="3.500" fill="${c}"/>`).join('')+I('chat',56,15,12,'var(--t1)')+bars(12,48,[74,58,86,64,50],20)
+ s+=L(0,h-30,LX,h-30)+R(10,h-22,14,14,4,'var(--bar)')
+ for(const [n,x] of [['tasks',62],['bell',82],['gear',102]]){if(o.on===n)s+=R(x-9,h-24,18,18,5,'var(--act)');s+=I(n,x,h-15,12,o.on===n?'var(--t1)':'var(--t2)')}
+ s+=L(LX,0,LX,h)+L(LX,30,W,30)
+ let x=LX+10;for(const t of o.tabs||[['会话',1]]){const w=t[0].length*12+(t[1]?30:14);if(t[1]&&!t[2])s+=R(x,5,w,20,6,'var(--act)');if(t[2])s+=R(x,5,w,20,6,'var(--tint)','var(--ac)');s+=T(x+8,19,t[0],12,t[1]?'var(--t1)':'var(--t2)');if(t[1])s+=I('x',x+w-11,15,10);x+=w+4}
+ s+=I('plus',x+10,15,13);o.plusX=x+10
+ const ex=cr-14;[['shelfR',0],['shelfB',18],['board',44],['git',62],['diff',80],['folder',98]].forEach(([n,d])=>{if(right&&d>44)return;if(right&&d===44)n='dots';if(o.on===n)s+=R(ex-d-9,6,18,18,5,'var(--act)');s+=I(n,ex-d,15,12)})
+ s+=(o.center||(()=>bars(LX+24,62,[190,230,160,210,120],18)+R(LX+24,h-46,cr-LX-48,28,14,'var(--p)','var(--line)')))(LX,30,cr-LX,h-30)
+ if(right){s+=R(cr,0,right,h,0,'var(--tint)')+L(cr,0,cr,h,'var(--ac)','stroke-width="2"')+L(cr,30,W,30);let tx=cr+8;for(const [ic,n,a] of o.right){const w=n.length*12+(ic?26:14)+(a?16:0);if(a)s+=R(tx,5,w,20,6,'var(--act)');if(ic)s+=I(ic,tx+11,15,12,a?'var(--t1)':'var(--t2)');s+=T(tx+(ic?21:7),19,n,12,a?'var(--t1)':'var(--t2)');if(a)s+=I('x',tx+w-10,15,10);tx+=w+3}
+  s+=I('plus',tx+9,15,12);o.rplus=tx+9
+  s+=I('minus',W-11,15,11)+(o.rbody?o.rbody(cr,30,right,h-30):[0,1,2].map(i=>R(cr+10,44+i*40,right-20,32,7,'var(--p)','var(--line)')+bars(cr+18,54+i*40,[right-60,right-84],10)).join(''))}
+ if(bot){s+=R(0,h,W,bot,0,'var(--tint)')+L(0,h,W,h,'var(--ac)','stroke-width="2"')+R(8,h+5,62,20,6,'var(--act)')+T(16,h+19,'终端')+I('x',60,h+15,10)+I('plus',82,h+15,12)+T(12,h+46,'$',12,'var(--t2)')}
+ return s+(o.over?o.over(o):'')}
+const web=(x,y,w,h,hi=1)=>(hi?R(x+1,y+1,w-2,h-2,0,'var(--tint)','var(--ac)','stroke-width="2"'):'')+R(x+12,y+12,w-24,20,6,'var(--p)','var(--line)')+I('globe',x+w/2,y+h/2+8,26,'var(--ac)')
+const chat=(x,y,w,h)=>bars(x+18,y+30,[w*.5,w*.65,w*.4],18)+R(x+14,y+h-42,w-28,26,13,'var(--p)','var(--line)')
+const menu=(x,y,rows,on)=>R(x,y,112,rows.length*24+10,8,'var(--p)','var(--ac)','stroke-width="1.500"')+rows.map((r,i)=>(i===on?R(x+4,y+5+i*24,104,24,5,'var(--act)'):'')+(r[0]?I(r[0],x+18,y+17+i*24,12):'')+T(x+(r[0]?32:14),y+21+i*24,r[1])).join('')
+const gearAt=[102,305],bellAt=[82,305],taskAt=[62,305]
+const dlg=()=>R(110,42,300,226,12,'var(--tint)','var(--ac)','stroke-width="2"')+R(111,43,86,224,11,'var(--p)')+T(124,64,'设置',12,'var(--t1)','font-weight="650"')+R(119,76,70,18,5,'var(--act)')+bars(126,83,[40],18)+bars(126,105,[46,34,50,38],18)+I('x',394,59,12)+[0,1,2].map(i=>R(212,84+i*52,182,40,8,'var(--p)','var(--line)')+bars(222,102+i*52,[70])+R(362,98+i*52,22,12,6,'var(--bar)')).join('')
+const pop=()=>R(74,146,176,142,10,'var(--tint)','var(--ac)','stroke-width="2"')+R(84,155,40,18,6,'var(--act)')+T(92,168,'全部',11)+T(134,168,'警告',11,'var(--t2)')+T(168,168,'错误',11,'var(--t2)')+L(75,181,249,181)+bars(86,193,[120,90],12)+bars(86,225,[130,70],12)+L(75,256,249,256)+T(158,276,'全部已读',11)+T(214,276,'清空',11)
+const note=(tx,ty,t,x,y,anchor='start')=>{const ex=anchor==='start'?tx-6:anchor==='end'?tx+6:tx;const ey=anchor==='middle'?(y>ty?ty+7:ty-16):ty-5;return L(ex,ey,x,y,'var(--ac)','stroke-width="1.500"')+`<circle cx="${x}" cy="${y}" r="3" fill="var(--ac)"/>`+T(tx,ty,t,14,'var(--t1)',`text-anchor="${anchor}"`)}
+const soloContent=()=>{let s=R(200,70,600,250,12,'var(--s0)','var(--line)')+L(200,118,800,118)
+ s+=T(222,99,'给登录页加验证码',14,'var(--t2)')+R(362,81,96,28,8,'var(--act)')+T(376,100,'浏览器',14)+I('x',442,95,13)+I('plus',482,95,16)
+ s+=R(222,132,556,32,8,'var(--p)','var(--line)')+T(236,153,'输入网址',13,'var(--t3)')+I('globe',500,240,44,'var(--t3)')
+ return s+note(410,36,'只写自己的名字,没有图标',398,84,'middle')+note(600,44,'关闭',446,88)+note(600,60,'',446,88).slice(0,0)+note(840,100,'新开会话、终端、浏览器',492,95)}
+const soloTool=()=>{let s=R(420,60,360,260,12,'var(--s0)','var(--line)')+L(420,108,780,108)
+ s+=I('board',446,84,16)+T(462,89,'看板',14,'var(--t2)')+R(506,70,86,28,8,'var(--act)')+I('x',580,84,12)+I('plus',614,84,16)+I('tasks',524,84,16,'var(--t1)')+T(540,89,'任务',14)+I('dots',734,84,16)+I('minus',760,84,16)
+ s+=[0,1,2].map(i=>R(440,124+i*62,320,50,9,'var(--p)','var(--line)')+bars(456,140+i*62,[180,110],14)).join('')
+ s+=R(100,60,200,260,12,'var(--s1)','var(--line)')+R(154,70,28,28,7,'var(--act)')+I('chat',168,84,16,'var(--t1)')+I('folder',202,84,16)+I('diff',236,84,16)+bars(120,126,[120,90,140,104,80],24)
+ return s+T(200,348,'左架子:只画图标',14,'var(--t2)','text-anchor="middle"')+T(600,348,'右架子、下架子:图标加固定名字',14,'var(--t2)','text-anchor="middle"')+note(545,34,'关闭这一格',579,76,'middle')+note(690,34,'新开一格',614,76,'middle')+note(820,58,'换位置',738,78)+note(820,90,'收起架子',768,85)}
+const soloDialog=()=>{let s=R(230,40,540,300,14,'var(--s0)','var(--line)','stroke-width="1.500"')+`<path d="M244 41h136v298H244a13 13 0 01-13-13V54a13 13 0 0113-13z" fill="var(--s1)"/>`+L(380,41,380,339)
+ s+=T(250,68,'设置',15,'var(--t1)','font-weight="650"')+R(240,86,130,28,7,'var(--act)')+['通用','外观','布局','快捷键','模型服务'].map((t,i)=>T(254,105+i*34,t,14,i?'var(--t2)':'var(--t1)')).join('')+I('x',746,64,16)
+ s+=T(410,112,'通用',18,'var(--t1)','font-weight="650"')+['语言','后台服务','使用代理'].map((t,i)=>R(410,130+i*62,330,48,10,'var(--p)','var(--line)')+T(426,159+i*62,t,14)).join('')
+ return s+note(812,69,'只有关闭这一颗钮',756,64)+note(196,205,'没有标签,不能挪',230,200,'end')}
+const soloPop=()=>{let s=R(330,30,350,240,12,'var(--s0)','var(--line)','stroke-width="1.500"')+R(346,44,54,28,8,'var(--act)')+T(359,63,'全部',14)+T(414,63,'警告',14,'var(--t2)')+T(456,63,'错误',14,'var(--t2)')+L(330,84,680,84)
+ s+=T(350,112,'后台服务已重新连接',14)+T(620,112,'18:01',13,'var(--t3)')+bars(350,122,[150])+T(350,164,'一条自动化跑完了',14)+T(620,164,'17:40',13,'var(--t3)')+bars(350,174,[120])+L(330,222,680,222)+['复制全部','全部已读','清空'].map((t,i)=>T([462,540,618][i],251,t,14)).join('')
+ s+=R(330,284,36,36,9,'var(--act)')+I('bell',348,302,18,'var(--t1)')+I('tasks',308,302,18)+I('gear',388,302,18)
+ return s+note(730,62,'没有标题栏,没有 ×',672,58)+T(440,307,'点铃铛,从它上方弹出',14)}
+const K=[
+{t:'内容',who:'会话、线程、文件、对比、浏览器、终端',solo:soloContent,steps:[
+ ['点标签后面的「＋」,选「浏览器」',()=>win({over:o=>menu(o.plusX-10,32,[['chat','新会话'],['term','终端'],['globe','浏览器']],2)+cur(o.plusX+62,96)})],
+ ['主区多一格标签,直接切过去',()=>win({tabs:[['会话',0],['浏览器',1,1]],center:web})],
+ ['选「终端」时,开在下架子',()=>win({bottom:1})],
+ ['按住标签拖到右架子上松手,就放进右架子',()=>win({right:[['','浏览器',1]],center:chat,rbody:(x,y,w,h)=>web(x,y,w,h,0),over:()=>arrow(196,44,342,44)+cur(388,22)})],
+ ['点标签上的 ×,或按 ⌘W,关掉它',()=>win({tabs:[['会话',0],['浏览器',1,1]],center:(x,y,w,h)=>web(x,y,w,h,0),over:()=>cur(223,15)})]]},
+{t:'工具',who:'会话列表、目录、改动、提交历史、看板、任务',solo:soloTool,steps:[
+ ['点右上角的看板',()=>win({on:'board',over:()=>cur(462,15)})],
+ ['右架子打开,看板在里面',()=>win({right:[['board','看板',1]]})],
+ ['再点左下角的任务,同一条架子多一格标签',()=>win({on:'tasks',right:[['board','看板',0],['tasks','任务',1]],over:()=>cur(...taskAt)})],
+ ['点架子上的「＋」,在这条架子里新开一格',()=>win({right:[['board','看板',0],['tasks','任务',1]],over:o=>menu(396,30,[['chat','新会话'],['term','终端'],['globe','浏览器'],['folder','目录'],['diff','改动'],['git','提交历史']],2)+cur(o.rplus,15)})],
+ ['点标签上的 ×,或按 ⌘W,只关这一格',()=>win({right:[['board','看板',1]],over:()=>cur(412,15)})],
+ ['拖架子的边,变宽变窄',()=>win({rw:216,right:[['board','看板',0],['tasks','任务',1]],over:()=>L(348,34,348,316,'var(--ac)','stroke-dasharray="4 4"')+arrow(348,190,312,190)+cur(304,196)})],
+ ['再点一次任务,整条架子收起,两格标签都还在',()=>win({over:()=>cur(...taskAt)+arrow(470,170,512,170)})],
+ ['右键入口,换它以后打开的位置',()=>win({over:()=>menu(392,30,[['','左架子'],['','中间'],['','右架子'],['','下架子'],['','浮窗'],['','弹窗'],['','全屏']],3)+cur(474,118)})]]},
+{t:'弹窗',who:'设置、工作区',solo:soloDialog,steps:[
+ ['点左下角的设置',()=>win({on:'gear',over:()=>cur(...gearAt)})],
+ ['在窗口正中打开,后面的内容不变暗',()=>win({over:dlg})],
+ ['点外面、点 ×、按 Esc、按 ⌘W,都能关',()=>win({over:()=>dlg()+cur(462,180)+cur(394,59)})],
+ ['关掉后,后面的架子和标签原样不动',()=>win({})]]},
+{t:'小面板',who:'通知',solo:soloPop,steps:[
+ ['点铃铛',()=>win({on:'bell',over:()=>cur(...bellAt)})],
+ ['从铃铛上方弹出',()=>win({on:'bell',over:pop})],
+ ['点外面、再点铃铛、按 Esc、按 ⌘W,都能收',()=>win({on:'bell',over:()=>pop()+cur(370,140)+cur(...bellAt)})],
+ ['点别的入口,通知收起,那一项照常打开',()=>win({on:'tasks',right:[['tasks','任务',1]],over:()=>cur(...taskAt)})]]}]
+document.getElementById('o').innerHTML=K.map(k=>`<section><h2>${k.t}</h2><p class="who">${k.who}</p><div class="solo">${svg(1000,360,k.solo(),k.t+'面板的样子')}</div><ol>${k.steps.map(([c,f],i)=>`<li>${svg(W,H,f(),c)}<p><b>${i+1}</b><span>${c}</span></p></li>`).join('')}</ol></section>`).join('')
+</script></body></html>

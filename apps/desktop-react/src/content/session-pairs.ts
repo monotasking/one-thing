@@ -1,7 +1,8 @@
+import { useMemo } from 'react'
 import { parseRefId, partsOfContent, refId } from '../workbench/kinds'
-import { leavesOf } from '../workbench/tree'
-import { CENTER_REGION } from '../workbench/regions'
-import { leafSessionOf, sessionIdOfRef } from './session-ref'
+import { leavesOf, seatOfRefIn } from '../workbench/tree'
+import { useWorkbenchStore } from '../workbench/store'
+import { sessionIdOfRef } from './session-ref'
 import type { ContentRef } from '../workbench/kinds'
 import type { PaneNode } from '../workbench/tree'
 
@@ -21,26 +22,12 @@ export function sessionPairRefOfRowId(rowId: string): ContentRef | null {
 }
 
 export interface SessionPairEntry {
-  readonly kind: 'pair' | 'split'
-  readonly ref: ContentRef | null
+  readonly ref: ContentRef
   readonly refId: string
   readonly ids: readonly [string, string]
 }
 
-const SPLIT_PREFIX = 'split:'
-const splitRefIdOf = (a: string, b: string): string => `${SPLIT_PREFIX}${a}|${b}`
-
-export function sessionSplitIdsOfRowId(rowId: string): readonly [string, string] | null {
-  if (!rowId.startsWith(SPLIT_PREFIX)) return null
-  const rest = rowId.slice(SPLIT_PREFIX.length)
-  const at = rest.indexOf('|')
-  if (at <= 0 || at === rest.length - 1) return null
-  return [rest.slice(0, at), rest.slice(at + 1)]
-}
-
 export function sessionGroupIdsOfRowId(rowId: string): readonly [string, string] | null {
-  const split = sessionSplitIdsOfRowId(rowId)
-  if (split) return split
   const ref = sessionPairRefOfRowId(rowId)
   return ref ? sessionPairIdsOf(ref) : null
 }
@@ -54,7 +41,7 @@ export function sessionPairsOf(regions: Readonly<Record<string, PaneNode>>): Ses
     const id = refId(ref)
     if (seen.has(id)) return
     seen.add(id)
-    out.push({ kind: 'pair', ref, refId: id, ids })
+    out.push({ ref, refId: id, ids })
   }
   for (const tree of Object.values(regions)) {
     for (const leaf of leavesOf(tree)) for (const tab of leaf.tabs) take(tab)
@@ -62,36 +49,13 @@ export function sessionPairsOf(regions: Readonly<Record<string, PaneNode>>): Ses
   return out
 }
 
-export function sessionSplitGroupEntryOf(ids: readonly [string, string]): SessionPairEntry {
-  return { kind: 'split', ref: null, refId: splitRefIdOf(ids[0], ids[1]), ids }
+export function useSessionPairs(): readonly SessionPairEntry[] {
+  const regions = useWorkbenchStore((st) => st.regions)
+  return useMemo(() => sessionPairsOf(regions), [regions])
 }
 
-export function sessionSplitGroupOf(regions: Readonly<Record<string, PaneNode>>): SessionPairEntry | null {
-  const center = regions[CENTER_REGION]
-  if (!center) return null
-  const leaves = leavesOf(center)
-  if (leaves.length !== 2) return null
-  const left = leafSessionOf(leaves[0])
-  const right = leafSessionOf(leaves[1])
-  if (left === null || right === null || left === '' || right === '' || left === right) return null
-  return sessionSplitGroupEntryOf([left, right])
+export function unmergeSessionPair(id: string): void {
+  const store = useWorkbenchStore.getState()
+  const seat = seatOfRefIn(store.regions, id)
+  if (seat) store.unpairAt(seat.leafId, seat.index)
 }
-
-export function sessionGroupsOf(
-  regions: Readonly<Record<string, PaneNode>>,
-  stored: readonly { readonly ids: readonly [string, string] }[] = [],
-): SessionPairEntry[] {
-  const groups = sessionPairsOf(regions)
-  const add = (entry: SessionPairEntry) => {
-    if (groups.some((group) => group.ids.some((id) => entry.ids.includes(id)))) return
-    groups.push(entry)
-  }
-  const current = sessionSplitGroupOf(regions)
-  if (current) add(current)
-  for (const group of stored) {
-    if (!Array.isArray(group.ids) || group.ids.length !== 2) continue
-    add(sessionSplitGroupEntryOf(group.ids))
-  }
-  return groups
-}
-

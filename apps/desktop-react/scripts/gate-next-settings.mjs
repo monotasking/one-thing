@@ -179,6 +179,7 @@ const settingsPageIds = (page) => page.evaluate(() => [...document.querySelector
 const measureSettingsInHost = (page, width) => page.evaluate(({ panelWidth, panelHeight, probe }) => {
   const panel = document.querySelector('[data-testid="settings-panel"]')
   const host = panel.parentElement
+  host.style.flex = 'none'
   host.style.width = `${panelWidth}px`
   host.style.height = `${panelHeight}px`
   const nav = panel.querySelector('nav')
@@ -217,7 +218,7 @@ const windowTopFaces = (page) => page.evaluate(() => {
   const dialog = document.querySelector('[data-testid="settings-panel"]').closest('[role="dialog"]')
   const pane = dialog.querySelector('nav').parentElement
   const heading = dialog.querySelector('nav button').getBoundingClientRect()
-  const more = dialog.querySelector('[data-testid="panel-more"]').getBoundingClientRect()
+  const more = dialog.querySelector('[data-testid="panel-hide"]').getBoundingClientRect()
   const faceAt = (x, y) => {
     for (const el of document.elementsFromPoint(x, y)) {
       const face = getComputedStyle(el).backgroundColor
@@ -250,6 +251,7 @@ const checkTwoFaces = async (page, name) => {
 
 const clearSettingsHostSize = (page) => page.evaluate(() => {
   const host = document.querySelector('[data-testid="settings-panel"]').parentElement
+  host.style.removeProperty('flex')
   host.style.removeProperty('width')
   host.style.removeProperty('height')
 })
@@ -324,20 +326,13 @@ async function main() {
     const nav = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="settings-nav-"]')].map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
     check(['extensions', 'connectors', 'permissions'].every((id) => nav.includes(id)), `导航里有「扩展」「连接器」「权限」(列着:${nav.join(' / ')})`)
     check(nav.join(' ') === 'general appearance open keymap models connectors extensions permissions usage', '导航恰好九页、按页表的顺序;还走旧接口的五页不在')
-    await checkTwoFaces(page, '浮窗')
-    const moveSettingsTo = async (place, host) => {
-      await clickTestId(page, 'panel-more')
-      await waitFor(`「⋯」里有「${place}」`, () => page.evaluate((id) => Boolean(document.querySelector(`[data-testid="${id}"]`)), `place-${place}`), 5_000, 20)
-      await clickTestId(page, `place-${place}`)
-      await waitFor(`设置换到「${place}」、动画走完`, () => page.evaluate((selector) => {
-        const dialog = document.querySelector('[data-testid="settings-panel"]')?.closest(selector)
-        return Boolean(dialog) && dialog.closest('[role="dialog"]').getAnimations().every((one) => one.playState === 'finished')
-      }, host), 10_000, 20)
-    }
-    await moveSettingsTo('stage', 'section[role="dialog"][data-header-over]')
     await checkTwoFaces(page, '弹窗')
-    await shot(page, '00-settings-stage')
-    await moveSettingsTo('float', '[data-float-body]')
+    const frame = await page.evaluate(() => {
+      const dialog = document.querySelector('[data-testid="settings-panel"]').closest('[role="dialog"]')
+      return { kind: dialog.getAttribute('data-panel-kind'), more: Boolean(dialog.querySelector('[data-testid="panel-more"]')), hide: Boolean(dialog.querySelector('[data-testid="panel-hide"]')), tabs: dialog.querySelectorAll('[role="tab"]').length }
+    })
+    check(frame.kind === 'dialog' && frame.hide && !frame.more && frame.tabs === 0, '设置是一扇弹窗:只有关闭钮,没有「更多」,也没有标签', JSON.stringify(frame))
+    await shot(page, '00-settings-dialog')
     await openSettingsPage(page, 'extensions')
     const rows = await waitFor('扩展列表画出来', async () => {
       const ids = await extensionRowIds(page)

@@ -19,6 +19,12 @@
   --pop-from-y: calc(var(--pop-enter-shift) * -1);
 }
 
+.pop[data-side='top'] {
+  --pop-from-x: 0px;
+  --pop-from-y: var(--pop-enter-shift);
+  transform-origin: bottom left;
+}
+
 .pop[data-side='right'] {
   --pop-from-x: calc(var(--pop-enter-shift) * -1);
   --pop-from-y: 0px;

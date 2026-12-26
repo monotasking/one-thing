@@ -18,7 +18,6 @@ import type { SessionSummary } from './types'
  * 房间的不折 —— 那两种在树上已经有父子位置,合成一行会把子行变成孤儿。
  */
 export interface ListSessionPair {
-  readonly kind: 'pair' | 'split'
   readonly refId: string
   readonly ids: readonly [string, string]
   readonly primary: SessionSummary
@@ -73,7 +72,7 @@ export function collapseSessionPairs(
     if (consumed.has(primary.id) || consumed.has(other.id)) continue
     consumed.add(primary.id)
     consumed.add(other.id)
-    byRow.set(primary.id, { kind: pair.kind, refId: pair.refId, ids: pair.ids, primary, other })
+    byRow.set(primary.id, { refId: pair.refId, ids: pair.ids, primary, other })
     rowOfSession.set(primary.id, primary.id)
     rowOfSession.set(other.id, primary.id)
     replaced.set(primary.id, {

@@ -15,6 +15,7 @@ import {
   setItemPlacement,
 } from '../entries'
 import { registerStageLauncher } from '../launchers'
+import { panelRef } from '../panel-ref'
 import { useStageStore } from '../store'
 import { initialStageState } from '../transitions'
 
@@ -54,10 +55,10 @@ describe('默认打开位置', () => {
     ['terminal', { kind: 'edge', side: 'bottom' }],
     ['board', { kind: 'edge', side: 'right' }],
     ['browser', { kind: 'center' }],
-    ['tasks', { kind: 'float' }],
-    ['notifications', { kind: 'float' }],
-    ['settings', { kind: 'float' }],
-    ['workspace', { kind: 'float' }],
+    ['tasks', { kind: 'edge', side: 'right' }],
+    ['notifications', { kind: 'stage' }],
+    ['settings', { kind: 'stage' }],
+    ['workspace', { kind: 'stage' }],
     ['apps', { kind: 'full' }],
   ])('%s', (id, placement) => {
     expect(openPlacementOf({}, id)).toEqual(placement)
@@ -65,23 +66,26 @@ describe('默认打开位置', () => {
 })
 
 describe('点入口:看不见就开,看得见就收', () => {
-  it('浮窗:开 → 收 → 再开', () => {
-    pressStageItem('workspace')
-    expect(visible('workspace')).toBe(true)
-    pressStageItem('workspace')
-    expect(visible('workspace')).toBe(false)
-    pressStageItem('workspace')
-    expect(visible('workspace')).toBe(true)
+  it.each(['todo', 'workspace', 'notifications'])('%s:开 → 收 → 再开', (id) => {
+    setItemPlacement(id, { kind: 'float' })
+    pressStageItem(id)
+    expect(visible(id)).toBe(true)
+    pressStageItem(id)
+    expect(visible(id)).toBe(false)
+    pressStageItem(id)
+    expect(visible(id)).toBe(true)
   })
 
   it('两扇浮窗都开着时两个入口都亮,点被压住的那一扇是收起它', () => {
-    pressStageItem('workspace')
-    pressStageItem('notifications')
-    expect(visible('workspace')).toBe(true)
-    expect(visible('notifications')).toBe(true)
-    pressStageItem('workspace')
-    expect(visible('workspace')).toBe(false)
-    expect(visible('notifications')).toBe(true)
+    setItemPlacement('todo', { kind: 'float' })
+    setItemPlacement('music', { kind: 'float' })
+    pressStageItem('todo')
+    pressStageItem('music')
+    expect(visible('todo')).toBe(true)
+    expect(visible('music')).toBe(true)
+    pressStageItem('todo')
+    expect(visible('todo')).toBe(false)
+    expect(visible('music')).toBe(true)
   })
 
   it('架子:收起时内容还在,再点回来是同一格', () => {
@@ -153,10 +157,48 @@ describe('关闭', () => {
 describe('一条架子放好几项', () => {
   it('同一条架子上开第二项,第一项退到后面的标签', () => {
     pressStageItem(LAUNCHER)
-    openStageItemAt('notifications', { kind: 'edge', side: 'left' })
-    expect(visible('notifications')).toBe(true)
+    openStageItemAt('todo', { kind: 'edge', side: 'left' })
+    expect(visible('todo')).toBe(true)
     expect(visible(LAUNCHER)).toBe(false)
     const tree = useWorkbenchStore.getState().regions['edge:left']
     expect(tree.kind === 'leaf' && findLeaf(tree, tree.id)?.tabs.map(refId)).toContain(refId(DOC))
+  })
+})
+
+describe('弹窗与小面板', () => {
+  const FIXED = ['settings', 'workspace', 'notifications']
+  const regionRefs = () =>
+    Object.values(useWorkbenchStore.getState().regions).flatMap((tree) => (tree.kind === 'leaf' ? tree.tabs.map(refId) : []))
+
+  it.each(FIXED)('%s:放到哪儿都还在自己的外框里,不进架子,也不记位置', (id) => {
+    for (const placement of [{ kind: 'edge', side: 'right' }, { kind: 'float' }, { kind: 'center' }, { kind: 'full' }] as const) {
+      openStageItemAt(id, placement)
+      expect(currentPlacementOf(id)).toEqual({ kind: 'stage' })
+      setItemPlacement(id, placement)
+      expect(openPlacementOf(useStageStore.getState().memory, id)).toEqual({ kind: 'stage' })
+    }
+    useStageStore.getState().openAs(id, { kind: 'edge', side: 'right' })
+    expect(regionRefs()).not.toContain(refId(panelRef(id)))
+    expect(useStageStore.getState().memory[id]).toBeUndefined()
+  })
+
+  it('盖着的时候,架子上那一格的入口照旧亮', () => {
+    pressStageItem(LAUNCHER)
+    pressStageItem('settings')
+    expect(visible('settings')).toBe(true)
+    expect(visible(LAUNCHER)).toBe(true)
+  })
+
+  it('工具放成弹窗形态时照旧挡住后面的入口', () => {
+    pressStageItem(LAUNCHER)
+    openStageItemAt('todo', { kind: 'stage' })
+    expect(visible(LAUNCHER)).toBe(false)
+  })
+
+  it('小面板开着时点别的入口:小面板收掉,那一项照常打开', () => {
+    pressStageItem('notifications')
+    pressStageItem('todo')
+    expect(visible('notifications')).toBe(false)
+    expect(visible('todo')).toBe(true)
   })
 })

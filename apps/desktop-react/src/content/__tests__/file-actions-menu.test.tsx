@@ -54,8 +54,6 @@ describe('一级那张表:「打开方式」只剩一行', () => {
     expect(labels).toEqual([
       `${t('files.menuOpen')}${t('files.openIn.panel')}`,
       t('viewer.edit'),
-      t('files.menuOpenRight'),
-      t('files.menuOpenBelow'),
       `${t('files.openWith')}${t('files.openIn.panel')}`,
       `${t('files.detailAction')}⌘I`,
       t('files.copyPath'),

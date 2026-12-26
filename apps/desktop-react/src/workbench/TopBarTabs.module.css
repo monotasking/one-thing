@@ -31,6 +31,7 @@
  * (四个区域读同一份;2026-10-09 起是 `soft` 档,不再连体)。留在这里的只有
  * **宽度分配**与 `no-drag` —— 也就是只有顶栏答得出来的那几件。 */
 .group {
+  --strip-grab-w: var(--sp-5);
   flex: 1;
   display: flex;
   align-items: stretch;

@@ -265,6 +265,7 @@ export interface ContentKind {
   dispose?(ref: ContentRef): void
   /** 这一种可以开在哪些区域。缺席 = 都可以。 */
   regions?: readonly RegionId[]
+  barredRegions?: readonly RegionId[]
   /**
    * 这一种**进不进得了全屏**(W2)。缺席 = 进得了。
    *
@@ -377,24 +378,8 @@ export interface ContentKind {
    * 「问这一个、而且答案在别人手里」。
    */
   exists?(ref: ContentRef): boolean
-  /**
-   * **标签条上的名字**(2026-11-25)。缺席 = 走 `title`。
-   *
-   * 给那些「名字要看同屏还开着谁」的内容:文件的 `title` 永远是文件名,而两个
-   * 目录里的同名文件在标签条上长得一模一样 —— 这一格让那一种拿**全部打开的
-   * ref** 自己算一个能区分的标签(文件名仍完整)。核心层只把表原样递过去,
-   * 不知道「文件」「目录」这些词。
-   */
-  tabTitle?(ref: ContentRef, open: readonly ContentRef[]): string
-  /**
-   * **标签条上 title 前面那一段**(2026-11-26:title 画成面包屑,项目 + 标题)。
-   *
-   * 缺席 = 不分段。今天只有会话答得出(项目名 = 工作目录末段);核心层只把这一段
-   * 原样递给 `ui/Tabs`,它不认识「项目」「目录」这些词 —— 画法与判词在
-   * `TabSpec.crumb` 上。会话那一侧还会经活标题(`LiveTitle.crumb`)发同一段,
-   * 项目换了才跟得上;这一格只是**第一帧**的兜底(与 `title` / 活标题同一分工)。
-   */
-  tabCrumb?(ref: ContentRef): string | undefined
+  tabNote?(ref: ContentRef, open: readonly ContentRef[]): string | undefined
+  tabLead?: ComponentType<TabLeadProps>
   /**
    * **标签条上的图标节点**(2026-11-25)。`icon` 是给拖拽预览 / 菜单用的
    * lucide 名字,而标签条现在要能画文件类型字标(那是一个节点,不是一个名字)。
@@ -402,18 +387,12 @@ export interface ContentKind {
    */
   tabIcon?(ref: ContentRef): ReactNode
   /**
-   * **这一种的标签不截断**(2026-11-25)。文件标签要看见完整文件名;同名时
-   * 改画相对路径,但文件名那一段不能被省略号吃掉。
+   * **这一种的标签不截断**(2026-11-25)。文件标签要看见完整文件名。
    *
    * 它经 `LeafStrip.tabSpecOf` 变成 `TabSpec.full`,样式表只认这一格事实。
    */
   tabFull?: boolean
-  /**
-   * **这一种在标签条上要更宽的上限**(W7-t / B6,设计 v3 §6:「最大宽度 260px」)。
-   * 缺席 = 常规上限。它经 `LeafStrip.tabSpecOf` 变成 `TabSpec.wide` 那一格事实;
-   * `ui/Tabs` 与样式表照旧认不得任何一种内容(判词在 `TabSpec.wide` 上)。
-   */
-  tabWide?: boolean
+  tabShrink?: boolean
   /**
    * **这一种的一格可以改名**(2026-10-09,用户「顶栏的 title 不要背景色、不要下拉,给他一个
    * ⋯ 可以重命名即可」;正本 `docs/session-strip-2026-10.md`)。
@@ -476,6 +455,10 @@ export interface ContentKind {
    * 不据此授权 —— 这一格是给将来的鉴权留的入口。
    */
   presents?(ref: ContentRef): string | null
+}
+
+export interface TabLeadProps {
+  readonly contentRef: ContentRef
 }
 
 /** 自带的头拿到的东西:它是哪一格。其余(清单、搜索)由内容自己的数据层给。 */
@@ -619,6 +602,14 @@ export function flattenContent(ref: ContentRef, depth = 4): ContentRef[] {
   const parts = depth > 0 ? partsOfContent(ref) : null
   if (!parts || parts.length === 0) return [ref]
   return parts.flatMap((part) => flattenContent(part, depth - 1))
+}
+
+export function contentFits(ref: ContentRef, region: RegionId | string): boolean {
+  return flattenContent(ref).every((part) => {
+    const kind = contentKindOf(part.kind)
+    const within = (list: readonly string[] | undefined) => list?.includes(region)
+    return within(kind?.regions) !== false && within(kind?.barredRegions) !== true
+  })
 }
 
 /** 认不认得这个种类名。 */

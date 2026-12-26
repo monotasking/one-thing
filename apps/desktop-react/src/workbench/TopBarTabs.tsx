@@ -1,7 +1,8 @@
 import { memo, useCallback, useMemo, useRef } from 'react'
+import { NewTabMenu } from '../components/NewTabMenu'
 import { FocusScope } from '../focus/FocusScope'
 import { useT } from '../i18n'
-import { refId } from './kinds'
+import { contentKindOf, refId } from './kinds'
 import { LeafActions } from './LeafActions'
 import { openLeafMenuAt } from './leaf-menu'
 import { LeafStrip } from './LeafStrip'
@@ -10,6 +11,7 @@ import { useCloseLeafTab, useLeafTabSpecs } from './leaf-tabs'
 import { topStrips } from './layout'
 import { CENTER_REGION } from './regions'
 import { focusLeafOf, useWorkbenchStore } from './store'
+import { homeTabOf } from './home-tab'
 import { useTabDrag } from './useTabDrag'
 import { findLeaf } from './tree'
 import type { PaneLeafNode } from './tree'
@@ -137,6 +139,8 @@ const LeafTabGroup = memo(function LeafTabGroup({
   const tabs = useLeafTabSpecs(leaf)
   const closeAt = useCloseLeafTab(leaf)
   const active = leaf.tabs[leaf.active] ?? null
+  const home = homeTabOf(leaf)
+  const Lead = home ? contentKindOf(home.kind)?.tabLead : undefined
 
   /**
    * 这片叶此刻答得出的那几条命令(⌘W / ⌘T / ⌘⇧T / ⌘⇧[ ] / ⌃Tab / ⌘1–9)。
@@ -211,6 +215,7 @@ const LeafTabGroup = memo(function LeafTabGroup({
           */}
           <LeafStrip
             tabs={tabs}
+            before={home && Lead ? <Lead key={refId(home)} contentRef={home} /> : undefined}
             activeId={active ? refId(active) : null}
             label={t('workbench.leafTabs')}
             chromeId={leaf.id}
@@ -218,6 +223,7 @@ const LeafTabGroup = memo(function LeafTabGroup({
             onClose={onClose}
             onTabPointerDown={onTabPointerDown}
             onTabMenu={onTabMenu}
+            after={<NewTabMenu leafId={leaf.id} count={leaf.tabs.length} />}
           />
         </div>
       )}

@@ -109,6 +109,16 @@ export interface BrowserTabObserver {
 /** 读页面正文的字数上限(P0)。超出截断,并在正文末尾说明截断了。 */
 export const PAGE_TEXT_MAX_CHARS = 20_000
 
+const PAGE_ICON_MAX = 32 * 1024
+
+function isPageIcon(url: string): boolean {
+  return url.startsWith('https://') || (url.startsWith('data:image/') && url.length <= PAGE_ICON_MAX)
+}
+
+function hostOf(url: string): string {
+  return URL.canParse(url) ? new URL(url).host : ''
+}
+
 const READ_TEXT_SCRIPT = `(() => {
   const root = document.body || document.documentElement
   return root ? root.innerText || '' : ''
@@ -155,6 +165,7 @@ export class BrowserTab {
    * 是这片视图。视图一摘(`dispose`)它就没了,与那块查找高亮一起。
    */
   private findText: string | undefined
+  private shownHost = ''
   private disposed = false
   /** 视图是否创建过;释放后再次创建时据此标记 `reopened`。 */
   private openedOnce = false
@@ -429,10 +440,7 @@ export class BrowserTab {
       this.patch({ title })
     }) as never)
     on('page-favicon-updated', ((_e: unknown, favicons: string[]) => {
-      // **只收 data URL**。旧壳会拿 `net.request` 去把远程图标抓成 data URL —— 那是
-      // 一次由图标触发的出网,而图标这一格值不了那个代价(B3 接一条按分区抓的路)。
-      const icon = favicons.find(url => url.startsWith('data:'))
-      this.patch({ favicon: icon })
+      this.patch({ favicon: favicons.find(isPageIcon) })
     }) as never)
     on('did-navigate', ((_e: unknown, url: string) => {
       /*
@@ -442,7 +450,9 @@ export class BrowserTab {
        * 的手感一致),它只是要重新按一次。
        */
       this.findText = undefined
-      this.patch({ url, error: undefined, ...this.navFlags() })
+      const moved = hostOf(url) !== this.shownHost
+      this.shownHost = hostOf(url)
+      this.patch({ url, error: undefined, ...(moved ? { favicon: undefined } : {}), ...this.navFlags() })
     }) as never)
     /*
      * 查找读数(B3-a)。**一发不落地全推** —— Chromium 对一次查找通常先报一发

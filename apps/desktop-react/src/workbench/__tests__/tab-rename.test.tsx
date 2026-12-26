@@ -53,17 +53,17 @@ function press(el: Element) {
 
 describe('ui/Tabs:名字可以就地改是数据表驱动的一格事实', () => {
   const items: TabSpec[] = [
-    { id: 'a', label: 'alpha', home: true, renamable: true },
+    { id: 'a', label: 'alpha', renamable: true },
     { id: 'b', label: 'beta' },
   ]
   const tabOf = (container: HTMLElement, id: string) => container.querySelector(`[data-tab-id="${id}"]`)!
 
   it('只标在 `renamable` 的格上,而且宿主给了 onTabRename 才标;没有 ⋯ 那颗钮了', () => {
     const { container, rerender } = render(
-      <Tabs items={items} activeId="a" look="soft" onSelect={() => {}} label="tabs" />,
+      <Tabs items={items} activeId="a" onSelect={() => {}} label="tabs" />,
     )
     expect(container.querySelectorAll('[data-tab-renamable]')).toHaveLength(0)
-    rerender(<Tabs items={items} activeId="a" look="soft" onSelect={() => {}} onTabRename={() => {}} label="tabs" />)
+    rerender(<Tabs items={items} activeId="a" onSelect={() => {}} onTabRename={() => {}} label="tabs" />)
     const marked = container.querySelectorAll('[data-tab-renamable]')
     expect(marked).toHaveLength(1)
     expect(marked[0].getAttribute('data-tab-id')).toBe('a')
@@ -74,7 +74,7 @@ describe('ui/Tabs:名字可以就地改是数据表驱动的一格事实', () =>
     const onSelect = vi.fn()
     const onTabRename = vi.fn()
     const { container } = render(
-      <Tabs items={items} activeId="a" look="soft" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
+      <Tabs items={items} activeId="a" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
     )
     press(tabOf(container, 'a'))
     expect(onTabRename).toHaveBeenCalledWith('a')
@@ -85,12 +85,12 @@ describe('ui/Tabs:名字可以就地改是数据表驱动的一格事实', () =>
     const onSelect = vi.fn()
     const onTabRename = vi.fn()
     const { container, rerender } = render(
-      <Tabs items={items} activeId="b" look="soft" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
+      <Tabs items={items} activeId="b" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
     )
     const a = tabOf(container, 'a')
     fireEvent.pointerDown(a, { button: 0 })
     // 宿主的按下即激活:按下那一拍它就成了选中的那一格。
-    rerender(<Tabs items={items} activeId="a" look="soft" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />)
+    rerender(<Tabs items={items} activeId="a" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />)
     fireEvent.click(a)
     expect(onSelect).toHaveBeenCalledWith('a')
     expect(onTabRename).not.toHaveBeenCalled()
@@ -100,7 +100,7 @@ describe('ui/Tabs:名字可以就地改是数据表驱动的一格事实', () =>
     const onSelect = vi.fn()
     const onTabRename = vi.fn()
     const { container } = render(
-      <Tabs items={items} activeId="a" look="soft" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
+      <Tabs items={items} activeId="a" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
     )
     fireEvent.keyDown(tabOf(container, 'a'), { key: 'Enter' })
     expect(onTabRename).toHaveBeenCalledWith('a')
@@ -112,7 +112,7 @@ describe('ui/Tabs:名字可以就地改是数据表驱动的一格事实', () =>
     const onSelect = vi.fn()
     const onTabRename = vi.fn()
     const { container } = render(
-      <Tabs items={items} activeId="a" look="soft" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
+      <Tabs items={items} activeId="a" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
     )
     fireEvent.click(tabOf(container, 'a'))
     expect(onSelect).toHaveBeenCalledWith('a')
@@ -122,7 +122,7 @@ describe('ui/Tabs:名字可以就地改是数据表驱动的一格事实', () =>
 
 describe('LeafStrip:点一下选中的名字 → 原地改名框', () => {
   const r = ref('draft')
-  const spec: TabSpec = { id: refId(r), label: '草稿', home: true, renamable: true }
+  const spec: TabSpec = { id: refId(r), label: '草稿', renamable: true }
 
   function renderStrip() {
     return render(
@@ -184,9 +184,9 @@ describe('还没有名字的那一格:不标 renamable,也不开改名框', () =
   it('label 是空串 → 即便种类改得动、宿主也接了那一口,也不画可改名的标记', () => {
     const { container } = render(
       <Tabs
-        items={[{ id: 'a', label: '', home: true, renamable: true }]}
+        items={[{ id: 'a', label: '', renamable: true }]}
         activeId="a"
-        look="soft"
+
         onSelect={() => {}}
         onTabRename={() => {}}
         label="tabs"

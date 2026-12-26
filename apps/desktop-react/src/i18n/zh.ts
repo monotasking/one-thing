@@ -20,6 +20,8 @@ export const zh = {
 
   /* ── 顶栏 ─────────────────────────────────────────────────────────── */
   'topbar.newSession': '新会话',
+  'topbar.newTab': '新标签',
+  'topbar.manageKind': '已打开的{name}',
 
   /* ── 顶栏 agent 切换器 ────────────────────────────────────────────── */
   // 「默认助手」是名册里查不到 id=default 那条记录时的兜底名 ——
@@ -1411,7 +1413,6 @@ export const zh = {
   'notify.earlier': '更早',
   'notify.empty': '还没有通知',
   'notify.repeat': '×{count}',
-  'notify.openLog': '打开完整日志(app.jsonl)',
   'notify.more': '+{count} 更早 · 打开通知中心',
   /* 弹框上通往通知中心那条可展开记录的门(09-01:栈与完整 URL 不铺在弹框上)。 */
   'notify.viewDetails': '查看详情',
@@ -1694,8 +1695,6 @@ export const zh = {
   'files.menuKeep': '保留',
   'files.menuHide': '隐藏',
   'files.menuClose': '关闭',
-  'files.menuOpenRight': '在右侧打开',
-  'files.menuOpenBelow': '在下方打开',
   'files.openStateShown': '打开着',
   'files.openStateHidden': '打开着(已隐藏)',
   /* ── 「改动」面(正本 apps/desktop-react/docs/changes-panel-2026-09.md §3.5)───
@@ -1947,7 +1946,7 @@ export const zh = {
   /* 那一种自述了 `ContentKind.regions`,而这个落点不在里面(W5-b 裁定 8)。
    * 它顶掉了 W3 那句专供会话行的 `drag.sessionOnlyCenter`:拒绝从此由种类自述
    * 生成,不再是某一处手写的判据。 */
-  'drag.regionRefused': '这一种开不到这里',
+  'drag.regionRefused': '不能放在这里',
   /* **这条边摆不下**(W7-p 裁定 3):四条边与中央区分同一块地,预算不够时
    * **拒绝并保持原样**,不许把中央区压成 0(审计 A 的 A3:四边各钉 400,
    * 真机量到中央区 h=0、输入框浮在上架子的内容上)。拒绝要说话,不许静默。 */
@@ -2008,6 +2007,7 @@ export const zh = {
   'files.retry': '重试',
   'files.bind': '绑定…',
   'files.bindTitle': '选择工作目录',
+  'files.otherDir': '选择其他文件夹…',
   'files.bindPlaceholder': '输入工作目录的绝对路径',
   'files.bindFailed': '没能绑定工作目录',
   'files.detailLoading': '正在读取信息…',
@@ -2573,7 +2573,7 @@ export const zh = {
   'workspace.defaultName': '默认',
   'workspace.current': '当前',
   'workspace.switcher': '工作区:{name}',
-  'workspace.overviewEntry': '工作区总览…',
+  'workspace.overviewEntry': '管理工作区…',
   'workspace.create': '新建工作区',
   'workspace.createNamed': '新建「{name}」工作区…',
   'workspace.createLabel': '新工作区的名字',

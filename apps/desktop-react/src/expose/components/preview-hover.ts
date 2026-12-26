@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EXIT_MS_BY_TIER, PREVIEW_DELAY_MS, PREVIEW_LEAVE_GRACE_MS, PREVIEW_REOPEN_QUIET_MS, currentMotionTier } from '../../components/motion'
+import { useWorkbenchStore } from '../../workbench/store'
 import { useSessionSidebarUi } from '../sidebar-store'
 
 export interface PreviewHover {
@@ -7,6 +8,7 @@ export interface PreviewHover {
   readonly onHoverStart: (rect: DOMRect) => void
   readonly onHoverEnd: () => void
   readonly onPreviewEnter: () => void
+  readonly onPress: () => void
 }
 
 export function usePreviewHover(active: boolean): PreviewHover {
@@ -19,7 +21,7 @@ export function usePreviewHover(active: boolean): PreviewHover {
   }, [])
   const onHoverStart = useCallback(
     (rect: DOMRect) => {
-      if (Date.now() < quietUntil.current) return
+      if (Date.now() < quietUntil.current || useWorkbenchStore.getState().dragging) return
       cancel()
       timer.current = setTimeout(() => setAnchor(rect), PREVIEW_DELAY_MS)
     },
@@ -29,14 +31,19 @@ export function usePreviewHover(active: boolean): PreviewHover {
     cancel()
     timer.current = setTimeout(() => setAnchor(null), PREVIEW_LEAVE_GRACE_MS)
   }, [cancel])
+  const onPress = useCallback(() => {
+    cancel()
+    setAnchor(null)
+  }, [cancel])
+  const dragging = useWorkbenchStore((st) => st.dragging)
   const closeToken = useSessionSidebarUi((st) => st.previewCloseToken)
   useEffect(() => {
     quietUntil.current = Date.now() + PREVIEW_REOPEN_QUIET_MS
     cancel()
     setAnchor(null)
-  }, [active, closeToken, cancel])
+  }, [active, closeToken, dragging, cancel])
   useEffect(() => cancel, [cancel])
-  return { anchor, onHoverStart, onHoverEnd, onPreviewEnter: cancel }
+  return { anchor, onHoverStart, onHoverEnd, onPreviewEnter: cancel, onPress }
 }
 
 export interface PreviewAnchor {
@@ -48,6 +55,7 @@ export function usePreviewAnchor(anchor: DOMRect | null): PreviewAnchor {
   const [scrolledAway, setScrolledAway] = useState<DOMRect | null>(null)
   const live = anchor !== null && anchor !== scrolledAway ? anchor : null
   const [held, setHeld] = useState(live)
+  const dragging = useWorkbenchStore((st) => st.dragging)
 
   useEffect(() => {
     if (live !== null) {
@@ -65,5 +73,6 @@ export function usePreviewAnchor(anchor: DOMRect | null): PreviewAnchor {
     return () => window.removeEventListener('scroll', hide, { capture: true })
   }, [anchor])
 
+  if (dragging) return { anchor: null, closing: false }
   return { anchor: live ?? held, closing: live === null }
 }

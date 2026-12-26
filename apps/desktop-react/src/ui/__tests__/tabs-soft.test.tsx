@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { Tabs } from '../Tabs'
+import { TAB_CLOSE_GUARD_MS, TabButton, Tabs, revealOffset } from '../Tabs'
 import { tabStripChoreo } from '../tab-reorder'
 import type { TabSpec } from '../Tabs'
 
@@ -24,26 +24,13 @@ const ITEMS: TabSpec[] = [
   { id: 'c', label: 'gamma' },
 ]
 
-function renderTabs(look?: 'line' | 'soft') {
-  return render(
-    <Tabs items={ITEMS} activeId="b" look={look} onSelect={() => {}} label="tabs" />,
-  )
+function renderTabs() {
+  return render(<Tabs items={ITEMS} activeId="b" onSelect={() => {}} label="tabs" />)
 }
 
-describe('soft 档:三态', () => {
-  it('缺省是 line —— 别处的分段条一个字都不变', () => {
-    renderTabs()
-    expect(screen.getByRole('tablist').getAttribute('data-look')).toBe('line')
-  })
-
-  it('soft 只换一格属性,DOM 形状与 line 逐字相同', () => {
-    const line = renderTabs().container.querySelector('[role="tablist"]')!.innerHTML
-    const soft = renderTabs('soft').container.querySelector('[role="tablist"]')!.innerHTML
-    expect(soft).toBe(line)
-  })
-
+describe('标签条', () => {
   it('每一格都带得出自己的 id(编舞与门的取件口)', () => {
-    renderTabs('soft')
+    renderTabs()
     expect(
       screen.getAllByRole('tab').map((el) => el.getAttribute('data-tab-id')),
     ).toEqual(['a', 'b', 'c'])
@@ -60,7 +47,8 @@ function stubLayout(list: HTMLElement, width = 120): void {
     el.getBoundingClientRect = () =>
       ({ left: i * width, top: 0, width, height: 34, right: (i + 1) * width, bottom: 34 }) as DOMRect
   })
-  list.getBoundingClientRect = () =>
+  const row = list.querySelector<HTMLElement>('[data-tab-row]')!
+  list.getBoundingClientRect = row.getBoundingClientRect = () =>
     ({ left: 0, top: 0, width: width * tabs.length, height: 34, right: width * tabs.length, bottom: 34 }) as DOMRect
 }
 
@@ -96,7 +84,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
     [310, 3, '往右出界被夹回条内,仍旧到得了末位'],
     [30, 0, '往左出界也还是第一格'],
   ])('抓 a 拖到 x=%i → at=%i(%s)', (x, expected) => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -113,7 +101,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
    * 一格 transform 都不写。
    */
   it('抬起后横向只走 6px:邻居的 transform 一个都不非空', () => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -134,7 +122,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
    * 边越过中心那一版:右缘钳位后到 360 > 320,到得了。
    */
   it('宽标签也拖得到末位(窄邻居不再拦路)', () => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     const tabs = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'))
     const geom = [
@@ -147,7 +135,8 @@ describe('条内换序:纯判据(下标表驱动)', () => {
       el.getBoundingClientRect = () =>
         ({ left, top: 0, width, height: 34, right: left + width, bottom: 34 }) as DOMRect
     })
-    list.getBoundingClientRect = () =>
+    const row = list.querySelector<HTMLElement>('[data-tab-row]')!
+    list.getBoundingClientRect = row.getBoundingClientRect = () =>
       ({ left: 0, top: 0, width: 360, height: 34, right: 360, bottom: 34 }) as DOMRect
     const choreo = tabStripChoreo(list)
     // 抓 a 的中心(100),grabDx = 100。
@@ -157,7 +146,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
   })
 
   it('抬起那一格挂 data-lift,邻居让位挂 data-shift', () => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -187,7 +176,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
    * 答案必须与没让位时**逐字相同**,因为落点问的是「起手时那张表」。
    */
   it('track 只读抬起时的基准矩形 —— 邻居正在过渡中也不改答案', () => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -214,7 +203,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
    * 首位与末位都到得了,而中间那一段照旧原地不动。
    */
   it('两端都到得了:中间那一格拖到最左 = 第一位,拖到最右 = 末位', () => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -239,7 +228,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
    * 退役段)。删的是**被测的东西**,不是一条碍事的断言。
    */
   it('lifted:抬起答那一格的 id,撕下 / reset 之后答 null', () => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -255,7 +244,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
 
   /** 那条带删掉之后,`[data-pair-hot]` 谁都写不动了 —— 编舞上没有那一口。 */
   it('编舞上没有 hover / markPair 那两口(U2 退役)', () => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list) as unknown as Record<string, unknown>
@@ -265,7 +254,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
 
   /** 没抬起过就没有基准矩形 —— 答 null,而不是拿零矩形算一个假答案。 */
   it('没 lift 过时 track 答 null', () => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -274,7 +263,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
 
   /** 让位落定后必须**清零** —— 留着的话下一次渲染那几格会长在错位上。 */
   it('reset:抬起 / 让位 / 折起 / 空位全部清干净(Esc 那条路)', () => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -297,7 +286,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
 
   /** 撕下:那一格**不卸载**,只是折起来(零重挂断言的那一格)。 */
   it('tear 之后那一格还是同一个 DOM 节点', () => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const before = list.querySelector('[data-tab-id="a"]')
@@ -318,7 +307,7 @@ describe('跨条落点:空位插在第几格', () => {
     [2, 'c'],
     [3, null],
   ])('gapAt(%i) 插在 %s 之前', (index, nextId) => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -329,7 +318,7 @@ describe('跨条落点:空位插在第几格', () => {
   })
 
   it('同一个下标重复叫不会重插(过渡不会从头再放一遍)', () => {
-    const { container } = renderTabs('soft')
+    const { container } = renderTabs()
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -355,7 +344,7 @@ const cssText = (): string =>
 describe('名字迟到的格子(会话标题由第一条消息之后才生成)', () => {
   function renderOne(label: string) {
     return render(
-      <Tabs items={[{ id: 'a', label, icon: 'MessagesSquare' }]} activeId="a" look="soft" onSelect={() => {}} label="tabs" />,
+      <Tabs items={[{ id: 'a', label, icon: 'MessagesSquare' }]} activeId="a" onSelect={() => {}} label="tabs" />,
     )
   }
 
@@ -369,7 +358,7 @@ describe('名字迟到的格子(会话标题由第一条消息之后才生成)',
   it('名字从空串变成有字 → 挂一格 `data-tab-appear`(名字自己那段淡入)', () => {
     const view = renderOne('')
     view.rerender(
-      <Tabs items={[{ id: 'a', label: '会话标题', icon: 'MessagesSquare' }]} activeId="a" look="soft" onSelect={() => {}} label="tabs" />,
+      <Tabs items={[{ id: 'a', label: '会话标题', icon: 'MessagesSquare' }]} activeId="a" onSelect={() => {}} label="tabs" />,
     )
     const tab = screen.getByRole('tab')
     expect(tab.hasAttribute('data-tab-untitled')).toBe(false)
@@ -381,119 +370,101 @@ describe('名字迟到的格子(会话标题由第一条消息之后才生成)',
     expect(screen.getByRole('tab').hasAttribute('data-tab-appear')).toBe(false)
   })
 
-  it('CSS:soft 档横滚、条上不画滚动条;空名字那一格 0 宽,宽度由 min/max 过渡长开', () => {
+  it('样式:一排横滚、不画滚动条;还没有名字的格不占地方', () => {
     const css = cssText()
-    expect(css).toMatch(/\.bar\[data-look='soft'\]\s*\{[^}]*overflow-x:\s*auto/)
-    // 滚动条不占地方:两档的条都把原生滚动条收掉(2026-11-26 用户「滚动条不要占地方」)。
-    expect(css).toMatch(/\.bar\s*\{[^}]*scrollbar-width:\s*none/)
-    const untitled = /\.bar\[data-look='soft'\]\s+\.tab\[data-tab-untitled\]\s*\{([^}]*)\}/.exec(css)
-    expect(untitled).not.toBeNull()
-    expect(untitled![1]).toContain('min-width: 0')
-    expect(untitled![1]).toContain('max-width: 0')
-    // 图标也不画:这一档里 `.main`(图标 + 名字)整块不在场。
-    expect(css).toMatch(/\.tab\[data-tab-untitled\]\s+\.main\s*,\s*\.bar\[data-look='soft'\]\s+\.tab\[data-tab-untitled\]\s+\.close\s*\{[^}]*display:\s*none/)
-    expect(css).toMatch(/min-width var\(--dur-settle\)/)
-    expect(css).toMatch(/@keyframes tab-label-in/)
+    expect(css).toMatch(/\.row\s*\{[^}]*overflow-x:\s*auto[^}]*scrollbar-width:\s*none/)
+    expect(css).toMatch(/\.tab\[data-tab-untitled\]\s*\{[^}]*flex:\s*0 0 0/)
+    expect(css).toMatch(/animation:\s*var\(--kf-tab-label-in\)/)
   })
 })
 
-/**
- * **面包屑:项目 + title**(2026-11-26)。
- *
- * 这一段是 `TabSpec.crumb` 的落点契约:上一级画在 `label` 前面,中间一条 `/`
- * (只给眼睛看,读屏软件念两段名字);`[data-tab-label]` 是改名框量位置用的取件口。
- */
-describe('面包屑(项目 + title)', () => {
-  it('crumb 画在 label 前面,中间一条 aria-hidden 的 `/`', () => {
-    render(
-      <Tabs
-        items={[{ id: 'a', label: '修一下标签', crumb: 'onething' }]}
-        activeId="a"
-        look="soft"
-        onSelect={() => {}}
-        label="tabs"
-      />,
-    )
+describe('名字后面的附注', () => {
+  it('画在名字后面,名字自己有取件口', () => {
+    render(<Tabs items={[{ id: 'a', label: 'a.ts', note: 'src' }]} activeId="a" onSelect={() => {}} label="tabs" />)
     const tab = screen.getByRole('tab')
-    expect(tab.querySelector('[data-tab-crumb]')?.textContent).toBe('onething')
-    const sep = tab.querySelector('[class*="crumbSep"]')
-    expect(sep?.textContent).toBe('/')
-    expect(sep?.getAttribute('aria-hidden')).toBe('true')
-    // 名字那一段有取件口(改名框按它量矩形、抄字形)。
-    expect(tab.querySelector('[data-tab-label]')?.textContent).toBe('修一下标签')
-    expect(tab.textContent).toContain('onething')
-    expect(tab.textContent).toContain('修一下标签')
+    expect(tab.textContent).toBe('a.tssrc')
+    expect(tab.querySelector('[data-tab-label]')?.textContent).toBe('a.ts')
+    expect(tab.querySelector('[data-tab-note]')?.textContent).toBe('src')
   })
+})
 
-  it('crumb 带动作:选中的格点它跑动作,不改名、不切格;忙时不跑', () => {
-    const run = vi.fn()
-    const onSelect = vi.fn()
-    const onTabRename = vi.fn()
-    const view = (busy: boolean, activeId: string) => (
-      <Tabs
-        items={[{ id: 'a', label: '修一下标签', crumb: 'onething', renamable: true, crumbAction: { busy, run } }]}
-        activeId={activeId}
-        look="soft"
-        onSelect={onSelect}
-        onTabRename={onTabRename}
-        label="tabs"
-      />
-    )
-    const press = () => {
-      const crumb = document.querySelector('[data-tab-crumb]')!
-      fireEvent.pointerDown(crumb)
-      fireEvent.click(crumb)
+describe('标签条里的每一格', () => {
+  it('都在滑动的那一排里,按给的顺序', () => {
+    render(<Tabs items={[{ id: 'chat', label: '会话' }, { id: 'file', label: 'a.ts' }]} activeId="file" onSelect={() => {}} onClose={() => {}} label="tabs" />)
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.map((tab) => tab.getAttribute('data-tab-id'))).toEqual(['chat', 'file'])
+    for (const tab of tabs) {
+      expect(tab.closest('[data-tab-row]')).not.toBeNull()
+      expect(tab.querySelector('[data-tab-close]')).not.toBeNull()
     }
-    const { rerender } = render(view(false, 'a'))
-    press()
-    expect(run).toHaveBeenCalledTimes(1)
-    rerender(view(true, 'a'))
-    press()
-    expect(run).toHaveBeenCalledTimes(1)
-    expect(onSelect).not.toHaveBeenCalled()
-    expect(onTabRename).not.toHaveBeenCalled()
-    rerender(view(false, 'b'))
-    press()
-    expect(run).toHaveBeenCalledTimes(1)
-    expect(onSelect).toHaveBeenCalledWith('a')
   })
+})
 
-  it('还没有名字但 crumb 带动作:这一格不收起,只画 crumb、不画分隔符', () => {
+describe('标签条前面的按钮', () => {
+  it('图标、字、向下箭头,点了只触发自己', () => {
+    const onClick = vi.fn()
+    render(<TabButton icon="Folder" text="repo" onClick={onClick} />)
+    const button = screen.getByRole('button', { name: 'repo' })
+    expect(button.querySelectorAll('svg')).toHaveLength(2)
+    fireEvent.click(button)
+    expect(onClick).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('关闭', () => {
+  it('鼠标中键关掉那一格;关不掉的格不理', () => {
+    const onClose = vi.fn()
     render(
-      <Tabs
-        items={[{ id: 'a', label: '', crumb: '选择工作目录', crumbAction: { busy: false, run: () => {} } }]}
-        activeId="a"
-        look="soft"
-        onSelect={() => {}}
-        label="tabs"
-      />,
+      <Tabs items={[{ id: 'a', label: 'a' }, { id: 'b', label: 'b', closable: false }]} activeId="a" onSelect={() => {}} onClose={onClose} />,
     )
-    const tab = screen.getByRole('tab')
-    expect(tab.hasAttribute('data-tab-untitled')).toBe(false)
-    expect(tab.textContent).toBe('选择工作目录')
+    const [a, b] = screen.getAllByRole('tab')
+    fireEvent(a, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+    fireEvent(b, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+    expect(onClose.mock.calls).toEqual([['a']])
   })
 
-  it('没有 crumb 的格不画分隔符(聊天会话、别的种类一个像素都不变)', () => {
-    renderTabs('soft')
-    expect(document.querySelector('[data-tab-crumb]')).toBeNull()
-    expect(document.querySelector('[class*="crumbSep"]')).toBeNull()
+  it('刚选中的那一格半秒内不出 ×,免得连点误关', () => {
+    vi.useFakeTimers()
+    try {
+      const view = render(<Tabs items={ITEMS} activeId="a" onSelect={() => {}} />)
+      view.rerender(<Tabs items={ITEMS} activeId="b" onSelect={() => {}} />)
+      const [a, b] = screen.getAllByRole('tab')
+      expect(b.hasAttribute('data-tab-fresh')).toBe(true)
+      expect(a.hasAttribute('data-tab-fresh')).toBe(false)
+      vi.advanceTimersByTime(TAB_CLOSE_GUARD_MS)
+      expect(b.hasAttribute('data-tab-fresh')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
+})
 
-  it('项目**完整**、title 仍然封顶;title 小一档且不加粗(CSS 源文本)', () => {
-    const css = cssText()
-    // 项目不吃省略号、不参与收缩。
-    const crumb = /(?:^|\n)\.crumb\s*\{([^}]*)\}/.exec(css)
-    expect(crumb).not.toBeNull()
-    expect(crumb![1]).toContain('flex: none')
-    expect(crumb![1]).not.toContain('text-overflow: ellipsis')
-    // 有面包屑的整格放开上限;title 那一段自己仍封在 --tab-max-w。
-    expect(css).toMatch(/\.tab\[data-tab-crumbed\]\s*\{[^}]*max-width:\s*none/)
-    expect(css).toMatch(/\.tab\[data-tab-crumbed\]\s+\.label\s*\{[^}]*max-width:\s*var\(--tab-max-w\)/)
-    // 身份格 title:13px、500(不是 600)。
-    const home = /\.tabHome \.main\s*\{([^}]*)\}/.exec(css)
-    expect(home).not.toBeNull()
-    expect(home![1]).toContain('font-size: var(--fs-meta)')
-    expect(home![1]).toContain('font-weight: 500')
-    expect(home![1]).not.toContain('font-weight: 600')
+describe('滑到刚好露全', () => {
+  const row = { scroll: 100, width: 300 }
+  it.each([
+    ['本来就露全:不动', { left: 120, width: 100, first: false, last: false }, 100],
+    ['左边被挡:往回滑,并露一点前一格', { left: 60, width: 100, first: false, last: false }, 34],
+    ['左边是第一格:回到头', { left: 0, width: 200, first: true, last: false }, 0],
+    ['右边被挡:往前滑,并露一点后一格', { left: 380, width: 100, first: false, last: false }, 206],
+    ['右边是最后一格:贴齐末尾', { left: 380, width: 100, first: false, last: true }, 180],
+    ['比整排还宽:从头看', { left: 380, width: 500, first: false, last: false }, 380],
+  ])('%s', (_name, tab, to) => {
+    expect(revealOffset(tab, row)).toBe(to)
+  })
+})
+
+describe('切到没露全的那一格', () => {
+  it('不先跳过去,逐帧滑到刚好露全', async () => {
+    const box = (el: HTMLElement, props: Record<string, number>) => {
+      for (const [key, value] of Object.entries(props)) Object.defineProperty(el, key, { value, configurable: true })
+    }
+    const view = render(<Tabs items={ITEMS} activeId="a" onSelect={() => {}} />)
+    const row = document.querySelector<HTMLElement>('[data-tab-row]')!
+    box(row, { clientWidth: 200, scrollWidth: 300 })
+    screen.getAllByRole('tab').forEach((el, i) => box(el, { offsetLeft: i * 100, offsetWidth: 100 }))
+    view.rerender(<Tabs items={[...ITEMS]} activeId="a" onSelect={() => {}} />)
+    view.rerender(<Tabs items={[...ITEMS]} activeId="c" onSelect={() => {}} />)
+    expect(row.scrollLeft).toBe(0)
+    await waitFor(() => expect(row.scrollLeft).toBe(100))
   })
 })

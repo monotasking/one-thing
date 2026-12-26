@@ -10,7 +10,6 @@ import { leavesOf, previewIndexOf, seatOfRefIn } from '../workbench/tree'
 import { flattenContent, partsOfContent, refId } from '../workbench/kinds'
 import { sessionHomeOf } from './session-home'
 import { parkSessionSwap } from './session-park'
-import { sessionSplitGroupOf } from './session-pairs'
 import {
   NEW_AUTOMATION_REF,
   leafSessionOf,
@@ -67,16 +66,6 @@ function takesOrdinarySession(leaf: PaneLeafNode, region: string): boolean {
   return region === CENTER_REGION || sessionHomeOf(leafSessionOf(leaf) ?? '') === null
 }
 
-export function openSessionGroup(ids: readonly [string, string]): string | null {
-  const store = useWorkbenchStore.getState()
-  const current = sessionSplitGroupOf(store.regions)
-  if (current && current.ids[0] === ids[0] && current.ids[1] === ids[1]) {
-    return enterSessionInWorkbench(ids[0])
-  }
-  store.showSplitPair([sessionRefOf(ids[0]), sessionRefOf(ids[1])], CENTER_REGION)
-  return useWorkbenchStore.getState().focusLeafId
-}
-
 function openIntoSessionLeaf(
   host: PaneLeafNode,
   region: RegionId,
@@ -106,13 +95,6 @@ function openIntoSessionLeaf(
     }
     store.openRef(ref, { region, leafId: host.id, at: host.active + 1, preview: true })
     return true
-  }
-  if (mode === 'replace' && region === CENTER_REGION) {
-    const center = store.regions[CENTER_REGION]
-    if (center && leavesOf(center).length > 1) {
-      store.replaceRegionWithRef(ref, CENTER_REGION)
-      return true
-    }
   }
   const current = leafSessionTabOf(host)
   if (!current) return false

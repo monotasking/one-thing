@@ -76,11 +76,11 @@ describe('点开的菜单', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('「工作区总览」开出那块面,「新建工作区」交给命令面板', async () => {
+  it('「管理工作区」开出那块面,「新建工作区」交给命令面板', async () => {
     await show()
     openMenu()
-    act(() => void fireEvent.click(screen.getByText('工作区总览…')))
-    expect(useStageStore.getState().placements[WORKSPACE_ITEM_ID]).toEqual({ kind: 'float' })
+    act(() => void fireEvent.click(screen.getByText('管理工作区…')))
+    expect(useStageStore.getState().placements[WORKSPACE_ITEM_ID]).toEqual({ kind: 'stage' })
     openMenu()
     act(() => void fireEvent.click(screen.getByText('新建工作区')))
     expect(useWorkspacePalette.getState().open).toBe(true)

@@ -58,7 +58,8 @@ interface PopoverProps {
    * `right-start` = 开在锚的旁边、右边放不下翻到左边(与 `ui/Menu` 逐字同一格;
    * 09-24 文件面板从行菜单开出来的详情用它,判词在 ui/float)。
    */
-  anchorPlace?: 'below-start' | 'below-end' | 'right-start'
+  anchorPlace?: 'below-start' | 'below-end' | 'above-start' | 'right-start'
+  trigger?: () => Element | null
   /**
    * 开出来之后焦点落在哪一件上(响应链的落点)。缺省 = 浮层根。浮层里第一件就是输入框时给它
    * (宠物那一格「跟黑豆说」,09-19)—— 开了还得再点一下才能打字,是一步白做的手势。
@@ -82,6 +83,7 @@ export function Popover({
   anchorPlace = 'below-start',
   restingTarget,
   owner,
+  trigger,
 }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
 
@@ -92,7 +94,7 @@ export function Popover({
     ? { kind: 'rect', get: anchor, place: anchorPlace }
     : { kind: 'point', x, y }
   const pos = useFloatPosition(ref, floatAnchor, { fallback: { left: x, top: y } })
-  useFloatDismiss(ref, onClose)
+  useFloatDismiss(ref, onClose, true, { except: trigger })
   useFloatOwner(ref, owner)
 
   return createPortal(
@@ -101,6 +103,7 @@ export function Popover({
       rootRef={ref}
       activateOnMount
       restingTarget={restingTarget}
+      commands={{ 'tab.close': onClose }}
       onEscape={() => (onClose(), true)}
     >
       {({ scopeProps }) => (

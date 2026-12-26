@@ -1,0 +1,13 @@
+.icon {
+  display: block;
+  width: var(--tab-icon);
+  height: var(--tab-icon);
+  border-radius: var(--r-1);
+  object-fit: contain;
+}
+
+.globe {
+  display: block;
+  width: var(--tab-icon);
+  height: var(--tab-icon);
+}

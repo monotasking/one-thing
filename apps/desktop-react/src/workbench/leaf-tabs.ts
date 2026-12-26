@@ -1,6 +1,9 @@
 import { useCallback, useMemo } from 'react'
 import { announce } from '../ui/a11y/live-region'
 import { t, useT } from '../i18n'
+import type { TFn } from '../i18n'
+import { itemIdOfRef, panelKindOf } from '../stage/entries'
+import { findItem } from '../stage/items'
 import { allTabsIn, previewIndexOf } from './tree'
 import { useLiveTitleStore } from '../stage/live-title'
 import { useHomeDir } from '../data/home-dir'
@@ -74,6 +77,22 @@ export function useCloseLeafTab(leaf: PaneLeafNode): (index: number) => Promise<
  * (`kind.title`),活的那一半读 `live-title`(键 = refId,由内容自己发布)——
  * **活的盖静的**。
  */
+function framedTabSpecs(tabs: readonly ContentRef[], specs: TabSpec[], t: TFn): TabSpec[] {
+  const items = tabs.map(itemIdOfRef)
+  return specs.map((spec, index) => {
+    const ref = tabs[index]
+    const kind = panelKindOf(ref)
+    if (kind === 'content') return spec
+    const itemId = items[index]
+    const item = findItem(itemId)
+    if (!item) return spec
+    const tool = kind === 'tool' ? { ...spec, icon: item.icon, iconNode: undefined } : spec
+    if (items.indexOf(itemId) !== items.lastIndexOf(itemId)) return tool
+    const name = t(item.titleKey)
+    return { ...tool, label: name, note: undefined, tip: spec.tip ?? (spec.label === name ? undefined : spec.label) }
+  })
+}
+
 export function useLeafTabSpecs(leaf: PaneLeafNode): TabSpec[] {
   const titles = useLiveTitleStore((st) => st.titles)
   // 家目录:在这一层取一次往下传给每一格(`tabSpecOf` 是纯函数,hook 不能
@@ -83,7 +102,8 @@ export function useLeafTabSpecs(leaf: PaneLeafNode): TabSpec[] {
    * **预览格那句状态词**(C2)。在这一层读 i18n 而不是在 `ui/Tabs` 里,是那件库件
    * 的纪律:`ui/` 不落界面文案(判词整段在 `TabSpec.preview` 上)。
    */
-  const previewWord = useT()('workbench.tabPreview')
+  const t = useT()
+  const previewWord = t('workbench.tabPreview')
   const previewAt = previewIndexOf(leaf)
   /*
    * **同屏还开着谁**(2026-11-25):文件标签同名时要画相对路径。整张 regions 表
@@ -93,14 +113,10 @@ export function useLeafTabSpecs(leaf: PaneLeafNode): TabSpec[] {
   const open = useMemo(() => allTabsIn(regions), [regions])
   return useMemo(
     () =>
-      leaf.tabs.map((ref, index) =>
+      framedTabSpecs(leaf.tabs, leaf.tabs.map((ref, index) =>
         tabSpecOf(ref, titles, {
           homeDir,
           closable: canDetachTabIn(leaf, ref),
-          // 「这一组的家」= 这一种自述自己是**常驻**的(设计 §2.2:会话标签的图标
-          // 用主题色)。判据问的是种类的自述,不是种类名 —— W5 会话多开之后
-          // 这一行一个字都不用改。
-          home: Boolean(contentKindOf(ref.kind)?.resident),
           /*
            * 名字点一下就能改(10-25 方案一,接替 10-09 那颗 ⋯)只给**身份格**,而且这一种
            * 自述此刻改得动(`ContentKind.rename`)。判据问的是种类表,不是种类名。
@@ -113,9 +129,9 @@ export function useLeafTabSpecs(leaf: PaneLeafNode): TabSpec[] {
           preview: index === previewAt ? previewWord : undefined,
           open,
         }),
-      ),
+      ), t),
     // `titles` 是整张表 —— 它变就重算,那正是「未保存丸 / 会话改名要跟着动」要的。
-    [leaf, titles, previewAt, previewWord, homeDir, open],
+    [t, leaf, titles, previewAt, previewWord, homeDir, open],
   )
 }
 

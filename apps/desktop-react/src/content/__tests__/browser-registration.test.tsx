@@ -25,7 +25,7 @@ describe('内容种类', () => {
   })
 
   it('读数还没到时标题是字典里那句静态的(活的到了会盖上去)', () => {
-    expect(contentKindOf(BROWSER_KIND)?.title(browserRef('t1')).text).toBe(en['item.browser'])
+    expect(contentKindOf(BROWSER_KIND)?.title(browserRef('t1')).text).toBe('New tab')
   })
 })
 

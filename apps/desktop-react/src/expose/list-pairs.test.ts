@@ -23,7 +23,6 @@ function session(id: string, title: string, at: number, over: Partial<SessionSum
 }
 
 const pair = (a: string, b: string): SessionPairEntry => ({
-  kind: 'pair',
   ref: { kind: 'pair', key: `session:${a}|session:${b}` },
   refId: `pair:session:${a}|session:${b}`,
   ids: [a, b],

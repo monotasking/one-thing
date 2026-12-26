@@ -35,6 +35,7 @@ export function FullLayer() {
       scope="full-layer"
       owner={refId(full.ref)}
       activateOnMount
+      commands={{ 'tab.close': exitFull }}
       onEscape={() => {
         exitFull()
         return true

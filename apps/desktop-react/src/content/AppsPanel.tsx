@@ -3,7 +3,7 @@ import { resolveIcon } from '../components/icons'
 import { useT } from '../i18n'
 import { useBackendHas } from '../platform/backend-capabilities'
 import { openFromApps } from '../stage/entries'
-import { APPS_ITEM_ID, STAGE_ITEMS } from '../stage/items'
+import { APPS_ITEM_ID, fixedPlacementOf, STAGE_ITEMS } from '../stage/items'
 import { ButtonBase } from '../ui/ButtonBase'
 import s from './AppsPanel.module.css'
 
@@ -11,10 +11,10 @@ export function AppsPanel() {
   return <AppsGrid testId="apps-panel" onOpen={openFromApps} />
 }
 
-export function AppsGrid({ testId, hint, onOpen }: { testId: string; hint?: string; onOpen: (itemId: string) => void }) {
+export function AppsGrid({ testId, hint, seatable = false, onOpen }: { testId: string; hint?: string; seatable?: boolean; onOpen: (itemId: string) => void }) {
   const t = useT()
   const has = useBackendHas()
-  const items = STAGE_ITEMS.filter((item) => item.id !== APPS_ITEM_ID && has(item.requires, item.nextOnly))
+  const items = STAGE_ITEMS.filter((item) => item.id !== APPS_ITEM_ID && !(seatable && fixedPlacementOf(item.id)) && has(item.requires, item.nextOnly))
   return (
     <div className={s.panel} data-testid={testId}>
       <div className={s.content}>

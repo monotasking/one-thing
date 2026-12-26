@@ -168,7 +168,6 @@ export const pairContentKind: ContentKind = {
   dispose: (ref) => {
     for (const part of pairPartsOf(ref) ?? []) contentKindOf(part.kind)?.dispose?.(part)
   },
-  tabWide: true,
 }
 
 registerContentKind(pairContentKind, import.meta.hot)

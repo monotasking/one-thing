@@ -37,6 +37,7 @@
   --kf-shelf-flash: shelfFlash;
   --kf-turn-flash: turnFlash;
   --kf-tab-land: tabLand;
+  --kf-tab-label-in: tabLabelIn;
   --kf-chat-cursor: chatCursor;
   --kf-line-changed: lineChanged;
   --kf-pet-bob: petBob;
@@ -364,6 +365,16 @@
     outline-color: transparent;
   }
 }
+@keyframes tabLabelIn {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--sp-1) * -1));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 @keyframes chatCursor {
   from {
     opacity: 0.15;
@@ -582,6 +593,9 @@
   --dur-companion-bob: 1800ms;
   --dur-hover-fade: 150ms;
   --dur-icon-move: 90ms;
+  --dur-tab-close-in: 120ms;
+  --dur-tab-close-out: 60ms;
+  --ease-tab-close: var(--ease);
   --dur-flash: 120ms;
   --dur-streaming-text: 250ms;
   --dur-neighbor: 70ms;
@@ -602,6 +616,8 @@
   --dur-flash: 0ms;
   --dur-hover-fade: 0ms;
   --dur-icon-move: 0ms;
+  --dur-tab-close-in: 0ms;
+  --dur-tab-close-out: 0ms;
   --dur-toc-flash: 0ms;
   --dur-cursor-blink: 0ms;
   --dur-streaming-text: 0ms;

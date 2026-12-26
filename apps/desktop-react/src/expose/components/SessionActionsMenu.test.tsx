@@ -65,12 +65,11 @@ const rows = () =>
   )
 const row = (name: RegExp | string) => screen.getByRole('menuitem', { name })
 
-describe('八行的次序与在场', () => {
-  it('这条会话没开着时是七行 —— 「关闭」**整格不在场**(它没有对象,不是做不了)', () => {
+describe('各行的次序与在场', () => {
+  it('这条会话没开着时是六行 —— 「关闭」**整格不在场**(它没有对象,不是做不了)', () => {
     menu()
     expect(rows()).toEqual([
       '打开查看',
-      '在右侧打开',
       '在新标签页打开',
       '预览',
       '置顶',
@@ -81,12 +80,12 @@ describe('八行的次序与在场', () => {
 
   it('开着(显示中)时「关闭」在场,排在第二段头一行', () => {
     menu({ openState: 'shown' })
-    expect(rows()[4]).toBe('关闭')
+    expect(rows()[3]).toBe('关闭')
   })
 
   it('**藏起来了也算开着**(那颗空心点)—— 与行尾那颗点同一句话', () => {
     menu({ openState: 'hidden' })
-    expect(rows()[4]).toBe('关闭')
+    expect(rows()[3]).toBe('关闭')
   })
 
   it('置顶那一行说的是**按下去会发生什么**:置顶着的行念「取消置顶」', () => {

@@ -22,7 +22,6 @@ import {
   setFileOpenMode,
 } from './viewer/open-target'
 import { refId } from '../workbench/kinds'
-import { CENTER_REGION } from '../workbench/regions'
 import { openStateOf, useWorkbenchStore } from '../workbench/store'
 import { leavesOf } from '../workbench/tree'
 import s from './FilesPanel.module.css'
@@ -152,26 +151,6 @@ export function FileActionsMenu({
           {t('files.menuClose')}
         </MenuItem>
       )}
-      {file && (
-        <>
-          <MenuItem
-            onClick={() => {
-              openBeside(target.path, 'row')
-              onClose()
-            }}
-          >
-            {t('files.menuOpenRight')}
-          </MenuItem>
-          <MenuItem
-            onClick={() => {
-              openBeside(target.path, 'col')
-              onClose()
-            }}
-          >
-            {t('files.menuOpenBelow')}
-          </MenuItem>
-        </>
-      )}
 
       
       {file && viewModes && (
@@ -278,13 +257,4 @@ function seatOf(
     }
   }
   return null
-}
-
-function openBeside(path: string, dir: 'row' | 'col'): void {
-  const state = useWorkbenchStore.getState()
-  const tree = state.regions[CENTER_REGION]
-  const leaves = tree ? leavesOf(tree) : []
-  const leaf = leaves.find((l) => l.id === state.focusLeafId) ?? leaves[0]
-  if (leaf && leaf.tabs.length > 1) state.splitLeaf(leaf.id, dir)
-  openFileInCurrentTarget(path)
 }

@@ -10,6 +10,7 @@ import { placeEntryRef } from '../stage/entries'
 import { useStageStore } from '../stage/store'
 import { findLeaf, firstRefOfKindIn } from '../workbench/tree'
 import { regionOfLeafIn, useWorkbenchStore } from '../workbench/store'
+import { seatInLeaf } from '../workbench/new-tab'
 import { createTerminal, requestTerminalFocus } from './terminal/registry'
 import { TERMINAL_KIND, terminalRef } from './terminal/terminal-ref'
 import { requestDirectory } from './files/open-dir-hub'
@@ -47,15 +48,30 @@ export async function openTerminal(cwd?: string, region?: RegionId): Promise<voi
   placeEntryRef(TERMINAL_ITEM_ID, terminalRef(id), { region })
 }
 
-export function revealTerminal(id: string): void {
+async function openTerminalInLeaf(leafId: string, cwd?: string): Promise<void> {
+  const seat = seatInLeaf(leafId)
+  const id = await createTerminalTab(cwd)
+  requestTerminalFocus(id)
+  seat(terminalRef(id))
+}
+
+const newTerminal = (leafId?: string, cwd?: string): Promise<void> =>
+  leafId ? openTerminalInLeaf(leafId, cwd) : openTerminal(cwd)
+
+export function revealTerminal(id: string, leafId?: string): void {
   const ref = terminalRef(id)
+  if (leafId) {
+    requestTerminalFocus(id)
+    seatInLeaf(leafId)(ref)
+    return
+  }
   if (useStageStore.getState().summonRef(ref) === null) {
     requestTerminalFocus(id)
     placeEntryRef(TERMINAL_ITEM_ID, ref)
   }
 }
 
-function TerminalLauncherMenuRows({ onDone }: { onDone: () => void }) {
+function TerminalLauncherMenuRows({ onDone, leafId }: { onDone: () => void; leafId?: string }) {
   const list = useQuery(terminalListQuery)
   useEffect(() => {
     terminalListQuery.invalidate()
@@ -72,7 +88,7 @@ function TerminalLauncherMenuRows({ onDone }: { onDone: () => void }) {
     <MenuItem
       key={info.id}
       onClick={() => {
-        revealTerminal(info.id)
+        revealTerminal(info.id, leafId)
         onDone()
       }}
     >
@@ -107,7 +123,7 @@ function TerminalLauncherMenuRows({ onDone }: { onDone: () => void }) {
       )}
       <MenuItem
         onClick={() => {
-          void openTerminal()
+          void newTerminal(leafId)
           onDone()
         }}
       >
@@ -116,7 +132,7 @@ function TerminalLauncherMenuRows({ onDone }: { onDone: () => void }) {
       <MenuItem
         onClick={() => {
           onDone()
-          void requestDirectory((dir: string) => void openTerminal(dir))
+          void requestDirectory((dir: string) => void newTerminal(leafId, dir))
         }}
       >
         {t('terminal.newInDir')}
@@ -129,6 +145,7 @@ registerStageLauncher(
   TERMINAL_ITEM_ID,
   {
     open: () => void openTerminal(),
+    create: (leafId) => newTerminal(leafId),
     dragRef: visibleTerminalRef,
     residentKind: TERMINAL_KIND,
     MenuRows: TerminalLauncherMenuRows,

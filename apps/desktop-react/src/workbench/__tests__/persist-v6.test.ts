@@ -42,7 +42,7 @@ const v5 = () => ({
       },
       hidden: [
         { ref: { kind: 'panel', key: 'diff' }, at: 'edge:left' },
-        { ref: { kind: 'panel', key: 'notifications' }, at: 'edge:right' },
+        { ref: { kind: 'panel', key: 'search' }, at: 'edge:right' },
       ],
       sessionCompanions: {},
     },
@@ -65,7 +65,7 @@ describe('v6:`panel:diff` 从档案里丢掉', () => {
 
   it('② hidden 里那一格也丢掉(两处都走同一只改写器)', () => {
     const next = migrateWorkbenchPersisted(v5(), V5)
-    expect(hiddenOf(next)).toEqual([{ ref: { kind: 'panel', key: 'notifications' }, at: 'edge:right' }])
+    expect(hiddenOf(next)).toEqual([{ ref: { kind: 'panel', key: 'search' }, at: 'edge:right' }])
   })
 
   it('③ 幂等:走过一遍的再走一遍,逐字相同', () => {

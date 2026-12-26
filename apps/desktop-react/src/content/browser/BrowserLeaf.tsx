@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Ellipsis, Plus, RotateCw, X } from '../../components/icons'
+import { ArrowLeft, ArrowRight, Ellipsis, RotateCw, X } from '../../components/icons'
 import { FocusScope } from '../../focus/FocusScope'
 import { focusTree } from '../../focus/registry'
 import { focusElement } from '../../focus/target'
@@ -8,7 +8,6 @@ import { Input } from '../../ui/Input'
 import { useT } from '../../i18n'
 import { useLiveTitleStore } from '../../stage/live-title'
 import { refId } from '../../workbench/kinds'
-import { spawnTabNextToRef } from '../../workbench/leaf-commands'
 import { locateRef } from '../../workbench/tree'
 import { useWorkbenchStore } from '../../workbench/store'
 import { Button } from '../../ui/Button'
@@ -272,12 +271,6 @@ export function BrowserLeaf({ id }: { id: string }) {
                 </span>
               </Tooltip>
             )}
-            <IconButton
-              icon={Plus}
-              label={t('browser.newTab')}
-              onClick={() => void spawnTabNextToRef(browserRef(id))}
-              testId="browser-new-tab"
-            />
             <IconButton
               icon={Ellipsis}
               label={t('browser.actions')}

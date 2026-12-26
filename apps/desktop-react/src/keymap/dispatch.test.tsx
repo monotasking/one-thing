@@ -190,7 +190,7 @@ describe('规则 1 / 2:焦点跟着「打开」走(09-03 R2)', () => {
     // 判据同上一条(W4):问契约(`isOwnerActive`)与 DOM 事实,不问 scope 的名字。
     expect(focusTree.isOwnerActive('workspace')).toBe(true)
     expect(
-      document.querySelector('[data-pane-tab="panel:workspace"]')?.contains(document.activeElement),
+      document.querySelector('[data-panel-kind="dialog"]')?.contains(document.activeElement),
     ).toBe(true)
   })
 

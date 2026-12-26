@@ -42,29 +42,18 @@ export interface LiveTitle {
    * `content/model/title-tip.ts`)。
    */
   tip?: TitleTip
-  /**
-   * **这一格上面那一级叫什么**(2026-11-26:标签条上的 title 画成面包屑,项目 + 标题)。
-   *
-   * 今天唯一的产地是会话:项目名(工作目录末段)。缺席 = 不分段,标签只画 `text`。
-   * 它与 `tip` 同族:**在场即成立**,值就是那一段字;`ui/Tabs` 不认识「项目」,
-   * 只把这一段画在 `text` 前面、用一条 `/` 隔开(判词在 `TabSpec.crumb` 上)。
-   *
-   * 为什么走活标题而不是只让种类静态答一次:项目会换(会话换工作目录),而
-   * 活标题本来就是「这一格此刻在显示什么」那条已有的推送路 —— 会话那一侧
-   * (`SessionIdentity`)已经订着整张会话表,顺手把这一格也发出来。
-   */
-  crumb?: string
-  crumbAction?: CrumbAction
+  note?: string
+  menuAction?: TitleAction
 }
 
-export interface CrumbAction {
+export interface TitleAction {
   readonly label: string
   readonly tip?: string
   readonly busy: boolean
   readonly run: () => void
 }
 
-function sameCrumbAction(a: CrumbAction | undefined, b: CrumbAction | undefined): boolean {
+function sameTitleAction(a: TitleAction | undefined, b: TitleAction | undefined): boolean {
   if (a === b) return true
   if (!a || !b) return false
   return a.label === b.label && a.tip === b.tip && a.busy === b.busy && a.run === b.run
@@ -98,8 +87,8 @@ export const useLiveTitleStore = create<LiveTitleStore>()((set) => ({
         now &&
         now.text === title.text &&
         now.dirty === title.dirty &&
-        now.crumb === title.crumb &&
-        sameCrumbAction(now.crumbAction, title.crumbAction) &&
+        now.note === title.note &&
+        sameTitleAction(now.menuAction, title.menuAction) &&
         sameTitleTip(now.tip, title.tip)
       ) {
         return st

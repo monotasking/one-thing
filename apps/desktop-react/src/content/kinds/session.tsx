@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { refId, registerContentKind } from '../../workbench/kinds'
-import { CENTER_REGION } from '../../workbench/regions'
+import { CENTER_REGION, edgeRegion } from '../../workbench/regions'
 import { ErrorBoundary } from '../../components/ErrorBoundary'
 import { FrameCoalescer } from '../../ui/frame-coalescer'
 import { ChatStream } from '../ChatStream'
@@ -10,15 +10,14 @@ import { useChatSourceOf } from '../../data/chat-source'
 import { ComposerCompanion } from './ComposerCompanion'
 import { composerStageOf } from './composer-stage'
 import { currentSessions, useSessionsSource } from '../../data/sessions-source'
-import { findSession, projectNameOf } from '../../expose/projection'
-import { useBindWorkdir } from '../files/bind-workdir'
+import { findSession } from '../../expose/projection'
+import { SessionDirTab, useSessionDir } from '../SessionDirTab'
 import { useLiveTitleStore } from '../../stage/live-title'
 import { t, useT } from '../../i18n'
 import { useExposeStore } from '../../expose/store'
 import { sidebarErrorText } from '../../expose/sidebar-errors'
 import { sessionSidebar } from '../../data/sessions-sidebar'
 import { notify } from '../../services/notify'
-import { sessionHomeOf } from '../session-home'
 import { NEW_SESSION_KEY, SESSION_KIND, isNewAutomationRef, sessionIdOfRef } from '../session-ref'
 import { NewAutomation } from '../../automation/NewAutomation'
 import { useAutomationOf } from '../../data/automations-source'
@@ -152,20 +151,16 @@ function SessionIdentity({
   const sessions = useSessionsSource((st) => st.sessions)
   const session = findSession(sessions, sessionId)
   const text = session?.title ?? tr('topbar.newSession')
-  const { cwd, pending, pick, canPick } = useBindWorkdir(sessionId)
-  const homed = sessionHomeOf(sessionId) !== null
-  const choosable = !homed && session !== undefined && canPick
+  const { cwd, pending, pick, choosable } = useSessionDir(sessionId)
   const chooseLabel = tr('composer.workdirUnset')
-  const crumb = homed ? undefined : cwd ? projectNameOf(cwd) : choosable ? chooseLabel : undefined
-  const crumbTip = cwd ? tr('composer.workdir', { path: cwd }) : undefined
   const id = refId(contentRef)
   useEffect(() => {
     useLiveTitleStore.getState().setLiveTitle(id, {
       text,
-      ...(crumb === undefined ? {} : { crumb }),
-      ...(choosable ? { crumbAction: { label: chooseLabel, tip: crumbTip, busy: pending, run: pick } } : {}),
+      ...(cwd && choosable ? { tip: { path: cwd, dir: true } } : {}),
+      ...(choosable ? { menuAction: { label: chooseLabel, busy: pending, run: pick } } : {}),
     })
-  }, [id, text, crumb, choosable, chooseLabel, crumbTip, pending, pick])
+  }, [id, text, cwd, choosable, chooseLabel, pending, pick])
   useEffect(() => () => useLiveTitleStore.getState().setLiveTitle(id, null), [id])
   return null
 }
@@ -181,18 +176,14 @@ registerContentKind(
     id: SESSION_KIND,
     singleton: false,
     resident: { region: CENTER_REGION, seed: seedSessionKey },
+    barredRegions: [edgeRegion('left')],
     title: (ref) => {
       if (isNewAutomationRef(ref)) return { text: t('automation.new') }
       const id = sessionIdOfRef(ref) ?? ''
       const named = id ? findSession(currentSessions(), id)?.title : undefined
       return { text: named ?? t('topbar.newSession') }
     },
-    tabCrumb: (ref) => {
-      const id = sessionIdOfRef(ref) ?? ''
-      if (sessionHomeOf(id) !== null) return undefined
-      const projectDir = id ? findSession(currentSessions(), id)?.projectId : null
-      return projectDir ? projectNameOf(projectDir) : undefined
-    },
+    tabLead: SessionDirTab,
     icon: (ref) => (isNewAutomationRef(ref) ? 'Clock' : 'MessagesSquare'),
     render: (ref) => (isNewAutomationRef(ref) ? <NewAutomation owner={refId(ref)} /> : <SessionLeaf contentRef={ref} />),
     focusInto: 'composer',

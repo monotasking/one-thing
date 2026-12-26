@@ -56,11 +56,11 @@ describe('toggle:<面> = 召唤,不是开关', () => {
     seedStage({
       placements: {
         files: { kind: 'edge', side: 'right' },
-        notifications: { kind: 'edge', side: 'right' },
+        music: { kind: 'edge', side: 'right' },
       },
       shelves: {
         ...initialStageState.shelves,
-        right: { tabs: ['notifications', 'files'], activeId: 'notifications', thickness: 400, collapsed: false },
+        right: { tabs: ['music', 'files'], activeId: 'music', thickness: 400, collapsed: false },
       },
     })
     const run = runner()
@@ -69,7 +69,7 @@ describe('toggle:<面> = 召唤,不是开关', () => {
     expect(after.shelves.right.activeId).toBe('files')
     // 位置不变:还钉在同一条边上,tab 次序一个字没动。
     expect(placementOf(after, 'files')).toEqual({ kind: 'edge', side: 'right' })
-    expect(after.shelves.right.tabs).toEqual(['notifications', 'files'])
+    expect(after.shelves.right.tabs).toEqual(['music', 'files'])
   })
 
   it('架子收成细梁 → 展开,tab 次序与活动 tab 都不动', () => {
@@ -111,18 +111,18 @@ describe('toggle:<面> = 召唤,不是开关', () => {
     const layerEl = document.createElement('div')
     layerEl.tabIndex = -1
     shell.append(layerEl)
-    focusTree.register('shelf-layer', root.instanceId, { owner: 'notifications' }).setRoot(layerEl)
+    focusTree.register('shelf-layer', root.instanceId, { owner: 'music' }).setRoot(layerEl)
 
     seedStage({
       placements: {
-        notifications: { kind: 'edge', side: 'right' },
+        music: { kind: 'edge', side: 'right' },
         search: { kind: 'edge', side: 'right' },
       },
       shelves: {
         ...initialStageState.shelves,
         right: {
-          tabs: ['notifications', 'search'],
-          activeId: 'notifications',
+          tabs: ['music', 'search'],
+          activeId: 'music',
           thickness: 400,
           collapsed: false,
         },
@@ -130,19 +130,19 @@ describe('toggle:<面> = 召唤,不是开关', () => {
     })
     const before = useStageStore.getState().placements
     layerEl.focus()
-    expect(focusTree.isOwnerActive('notifications')).toBe(true)
+    expect(focusTree.isOwnerActive('music')).toBe(true)
 
     const run = runner()
-    act(() => run.current(toggleCommandId('notifications')))
+    act(() => run.current(toggleCommandId('music')))
 
     const after = useStageStore.getState()
     expect(after.shelves.right.collapsed).toBe(true)
     // 这块面仍是那条架子的活动 tab —— 再召唤一下就展开回原样(与 shelf-expand 成一对)。
-    expect(after.shelves.right.activeId).toBe('notifications')
+    expect(after.shelves.right.activeId).toBe('music')
     // 反证:把 `case 'hide'` 的钉边支删掉(一律 closeToDock)→ 下面两句红:
     // sessions 从账上消失,activeId 被顶成 projects。
     expect(after.placements).toEqual(before)
-    expect(after.shelves.right.tabs).toEqual(['notifications', 'search'])
+    expect(after.shelves.right.tabs).toEqual(['music', 'search'])
   })
 
   it('看得见、焦点在它里面 → **把它收回 Dock**(09-04 改判),焦点由结构归还自己回去', () => {

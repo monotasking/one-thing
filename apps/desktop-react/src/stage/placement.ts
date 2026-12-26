@@ -1,8 +1,8 @@
 import { useWorkbenchStore } from '../workbench/store'
-import { parseRefId, refId } from '../workbench/kinds'
+import { contentFits, parseRefId, refId } from '../workbench/kinds'
 import { CENTER_REGION, edgeRegion, floatRegion } from '../workbench/regions'
 import { findLeaf, leavesOf } from '../workbench/tree'
-import { findItem } from './items'
+import { findItem, fixedPlacementOf } from './items'
 import { panelIdOf, panelRef } from './panel-ref'
 import { floatIdOfRegion, leafIndexForPanelIndex, regionOfPanel } from './residency'
 import {
@@ -63,7 +63,7 @@ function detachItem(id: string): void {
 }
 
 function remember(deps: PlacementDeps, id: string, m: PlacementMemory | null): void {
-  if (!m) return
+  if (!m || fixedPlacementOf(id)) return
   deps.patchStage({ memory: { ...deps.stage().memory, [id]: m } })
 }
 
@@ -75,7 +75,7 @@ function rememberLanding(deps: PlacementDeps, id: string): void {
     return
   }
   if (region.startsWith('float:')) {
-    const rect = state.floats[id] ?? freshFloatRect(deps, id)
+    const rect = state.floats[id] ?? freshFloatRect(deps)
     remember(deps, id, { kind: 'float', rect })
     return
   }
@@ -108,8 +108,8 @@ function panelIndexOf(region: RegionId, id: string): number {
   return seen
 }
 
-function freshFloatRect(deps: PlacementDeps, id: string): FloatRect {
-  return T_freshFloatRect(deps.stage(), deps.viewport(), findItem(id)?.floatSize)
+function freshFloatRect(deps: PlacementDeps): FloatRect {
+  return T_freshFloatRect(deps.stage(), deps.viewport())
 }
 
 export type PlacementOutcome =
@@ -120,10 +120,11 @@ export type PlacementOutcome =
 export function placeAs(
   deps: PlacementDeps,
   id: string,
-  placement: PlacementTarget,
+  wanted: PlacementTarget,
   edgeIndex?: number,
 ): PlacementOutcome {
   const viewport = deps.viewport()
+  const placement = wanted.kind === 'closed' ? wanted : (fixedPlacementOf(id) ?? wanted)
 
   if (placement.kind === 'closed') {
     closeItem(deps, id)
@@ -162,7 +163,7 @@ export function placeAs(
     return null
   }
 
-  const rect = clampFloatRect(deps.stage().floats[id] ?? freshFloatRect(deps, id), viewport)
+  const rect = clampFloatRect(deps.stage().floats[id] ?? freshFloatRect(deps), viewport)
   deps.patchStage({ floats: { ...deps.stage().floats, [id]: rect } })
   placeItemIn(id, floatRegion(id))
   rememberLanding(deps, id)
@@ -312,6 +313,7 @@ export function placeRefIn(
     if (region.startsWith('float:')) return placeAs(deps, id, { kind: 'float' })
     if (region === CENTER_REGION) return placeAs(deps, id, { kind: 'center' })
   }
+  if (!contentFits(ref, region)) return null
   const side = sideOfRegion(region)
   if (side && !canNailShelf(deps.stage(), side, deps.viewport())) {
     return { kind: 'refused', reason: 'shelf-budget', side }
@@ -326,7 +328,7 @@ export function placeRefIn(
   if (floatId === null) return null
   const viewport = deps.viewport()
   const rect = clampFloatRect(
-    opts.rect ?? deps.stage().floats[floatId] ?? freshFloatRect(deps, floatId),
+    opts.rect ?? deps.stage().floats[floatId] ?? freshFloatRect(deps),
     viewport,
   )
   deps.patchStage({ floats: { ...deps.stage().floats, [floatId]: rect } })
@@ -339,7 +341,7 @@ export function placeFloatIn(deps: PlacementDeps, winId: string, side: ShelfSide
   if (!tree) return null
   const leaves = leavesOf(tree)
   const refs = leaves.flatMap((leaf) => leaf.tabs)
-  if (refs.length === 0) return null
+  if (refs.length === 0 || !refs.every((ref) => contentFits(ref, edgeRegion(side)))) return null
   const first = leaves[0]
   const active = first?.tabs[first.active] ?? refs[0]
   if (!canNailShelf(deps.stage(), side, deps.viewport())) {

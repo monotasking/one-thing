@@ -192,10 +192,13 @@ describe('Tabs:键盘路', () => {
     expect(onSelect).toHaveBeenCalledWith('z')
   })
 
-  it('tab 是 tablist 的**直接**子元素 —— 中间不许再夹一层', () => {
+  it('tab 与 tablist 之间只隔一层不带语义的滑动容器', () => {
     render(<Tabs items={TABS} activeId="y" onSelect={() => {}} label="t" />)
     const list = screen.getByRole('tablist')
-    for (const tab of screen.getAllByRole('tab')) expect(tab.parentElement).toBe(list)
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab.parentElement?.getAttribute('role')).toBe('presentation')
+      expect(tab.parentElement?.parentElement).toBe(list)
+    }
   })
 
   it('× 住在 tab 里面、不进 Tab 序;点它不顺手切页', () => {
@@ -205,9 +208,7 @@ describe('Tabs:键盘路', () => {
       <Tabs items={TABS} activeId="y" onSelect={onSelect} onClose={onClose} label="t" />,
     )
     const list = screen.getByRole('tablist')
-    // tablist 的直接子元素**全部**是 tab —— 别的东西一个都不许露在外面
-    // (ARIA 只许 tablist 装 tab;× 露在外面 axe 判 critical)。
-    expect([...list.children].every((el) => el.getAttribute('role') === 'tab')).toBe(true)
+    expect([...list.querySelector('[data-tab-row]')!.children].every((el) => el.getAttribute('role') === 'tab')).toBe(true)
 
     /*
      * × 是鼠标的顺手路:装饰性、**连 <button> 都不是**。
@@ -216,9 +217,7 @@ describe('Tabs:键盘路', () => {
      * 这条断言钉的就是「这里不许再长回一个控件」。
      */
     expect(container.querySelectorAll('button').length).toBe(0)
-    const closes = [...list.querySelectorAll('[aria-hidden="true"]')].filter(
-      (el) => el.tagName === 'SPAN' && el.querySelector('svg'),
-    )
+    const closes = [...list.querySelectorAll('span[aria-hidden="true"][data-tab-close]')]
     expect(closes.length).toBe(TABS.length)
 
     fireEvent.click(closes[0])

@@ -1,4 +1,4 @@
-const APPS_ONLY = ['search', 'todo', 'music', 'memory']
+const APPS_ONLY = ['search', 'todo', 'music', 'memory', 'terminal', 'browser']
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function until(page, read, arg, timeoutMs = 10_000) {

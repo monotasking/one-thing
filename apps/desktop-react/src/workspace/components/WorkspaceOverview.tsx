@@ -5,7 +5,6 @@ import { Button } from '../../ui/Button'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { Field, useFieldControlProps } from '../../ui/Field'
 import { Input } from '../../ui/Input'
-import { HelpTip } from '../../ui/HelpTip'
 import { Select } from '../../ui/Select'
 import { useConfirm } from '../../ui/Dialog'
 import { useInlineEdit } from '../../ui/inline-edit'
@@ -175,14 +174,7 @@ export function WorkspaceOverview() {
 
   return (
     <div className={s.panel} data-testid="workspace-overview">
-      <div className={s.head}>
-        {/* 「每个工作区各有一套什么」是概念的解释:收进标题右上角的「?」,悬停才看到(10-26 文案规矩)。 */}
-        <div className={s.titleRow}>
-          <h2 className={s.title}>{t('item.workspace')}</h2>
-          <HelpTip content={t('workspace.scopeNote')} />
-        </div>
-        {status === 'error' && <p className={s.headError}>{error ?? t('workspace.loadFailed')}</p>}
-      </div>
+      {status === 'error' && <p className={s.headError}>{error ?? t('workspace.loadFailed')}</p>}
 
       <div className={s.cards}>
         {views.map((view) => {

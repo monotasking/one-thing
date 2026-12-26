@@ -125,16 +125,6 @@ export function NotificationsPanel() {
           onChange={setFilter}
           label={t('notify.filterLabel')}
         />
-        <span className={s.spacer} />
-        <Button variant="ghost" onClick={copyAll} disabled={items.length === 0}>
-          {copied === null ? t('notify.copyAll') : t(copied ? 'common.copied' : 'common.copyFailed')}
-        </Button>
-        <Button variant="ghost" onClick={markAllRead} disabled={items.length === 0}>
-          {t('notify.markAllRead')}
-        </Button>
-        <Button variant="ghost" onClick={clear} disabled={items.length === 0}>
-          {t('notify.clear')}
-        </Button>
       </div>
 
       <div className={s.body}>
@@ -166,10 +156,15 @@ export function NotificationsPanel() {
 
       
       <div className={s.foot}>
-        
-        <ButtonBase className={s.footLink} disabled>
-          {t('notify.openLog')}
-        </ButtonBase>
+        <Button variant="ghost" size="sm" onClick={copyAll} disabled={items.length === 0}>
+          {copied === null ? t('notify.copyAll') : t(copied ? 'common.copied' : 'common.copyFailed')}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={markAllRead} disabled={items.length === 0}>
+          {t('notify.markAllRead')}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={clear} disabled={items.length === 0}>
+          {t('notify.clear')}
+        </Button>
       </div>
     </div>
   )
@@ -198,14 +193,14 @@ const NotificationRow = memo(function NotificationRow({
       >
         
         <StatusDot tone={DOT_TONE[record.level]} className={s.levelDot} />
-        <span className={record.read ? s.rowTitle : `${s.rowTitle} ${s.unread}`}>
-          {record.title}
+        <span className={s.words}>
+          <span className={record.read ? s.rowTitle : `${s.rowTitle} ${s.unread}`}>{record.title}</span>
+          {record.body ? <span className={s.rowBody}>{record.body}</span> : null}
+          <span className={s.meta}>
+            <span className={s.source}>{record.source}</span>
+            {record.count > 1 && <span className={s.repeat}>{t('notify.repeat', { count: record.count })}</span>}
+          </span>
         </span>
-        {record.count > 1 && (
-          <span className={s.repeat}>{t('notify.repeat', { count: record.count })}</span>
-        )}
-        {record.body ? <span className={s.rowBody}>{record.body}</span> : null}
-        <span className={s.source}>{record.source}</span>
         <span className={s.time}>{timeOf(record.time)}</span>
       </ButtonBase>
       {open && record.detail ? <pre className={s.detail}>{record.detail}</pre> : null}

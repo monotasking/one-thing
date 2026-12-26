@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { focusTree } from '../focus/registry'
 import { useWorkbenchStore } from '../workbench/store'
-import { STAGE_ITEMS, findItem } from './items'
+import { STAGE_ITEMS, findItem, fixedPlacementOf } from './items'
 import { panelRef } from './panel-ref'
 import { refId, residencyLevelOf } from '../workbench/kinds'
 import {
@@ -121,6 +121,8 @@ export const stagePlacementDeps: P.PlacementDeps = {
 }
 
 function openMemoryFor(s: StageState, id: string) {
+  const fixed = fixedPlacementOf(id)
+  if (fixed) return T.completeMemory(s, fixed)
   return T.resolveOpen(s, id, findItem(id)?.defaultPlacement ?? { kind: 'float' })
 }
 
@@ -246,24 +248,6 @@ function refSummonTarget(id: ContentRefId, seat: RefSeat | null, floatId: string
   }
 }
 
-const PREFERRED_FLOATS = STAGE_ITEMS.flatMap((item) => (item.floatSize ? [{ id: item.id, size: item.floatSize }] : []))
-
-function growPreferredFloats(ledger: StageStore['byWorkspace']): StageStore['byWorkspace'] {
-  return Object.fromEntries(
-    Object.entries(ledger).map(([spaceId, furniture]) => {
-      const floats = { ...furniture.floats }
-      const memory = { ...furniture.memory }
-      for (const { id, size } of PREFERRED_FLOATS) {
-        const live = floats[id]
-        if (live) floats[id] = T.growUntouchedFloat(live, size)
-        const kept = memory[id]
-        if (kept?.kind === 'float' && kept.rect) memory[id] = { ...kept, rect: T.growUntouchedFloat(kept.rect, size) }
-      }
-      return [spaceId, { ...furniture, floats, memory }]
-    }),
-  )
-}
-
 export const useStageStore = create<StageStore>()(
   persist(
     (set, get) => {
@@ -282,6 +266,7 @@ export const useStageStore = create<StageStore>()(
       showRefOnStage: (ref) => orchestrate(() => P.showRefOnStage(stagePlacementDeps, ref)),
       rememberPlacement: (id, placement) =>
         set((s) => {
+          if (fixedPlacementOf(id)) return s
           const before = s.memory[id]
           const next = placement.kind === before?.kind && placement.kind === 'float'
             ? before
@@ -347,7 +332,7 @@ export const useStageStore = create<StageStore>()(
       ensureFloatRect: (id) =>
         set((st) => {
           if (st.floats[id]) return st
-          return { floats: { ...st.floats, [id]: T.freshFloatRect(st, viewport(), findItem(id)?.floatSize) } }
+          return { floats: { ...st.floats, [id]: T.freshFloatRect(st, viewport()) } }
         }),
       moveFloat: (id, x, y) => set((s) => T.moveFloat(s, id, x, y, viewport())),
       resizeFloat: (id, rect) => set((s) => T.resizeFloat(s, id, rect, viewport())),
@@ -372,7 +357,7 @@ export const useStageStore = create<StageStore>()(
         T.migrateStagePersisted(persisted, version, stashLegacyStageResidency),
       merge: (persisted, current) => {
         const merged = { ...current, ...(persisted as Partial<StageStore>) }
-        merged.byWorkspace = growPreferredFloats((merged.byWorkspace ?? {}) as StageStore['byWorkspace'])
+        merged.byWorkspace = merged.byWorkspace ?? {}
         Object.assign(merged, spreadSpace(merged.byWorkspace, STAGE_PER_SPACE))
         const vp = typeof window === 'undefined' ? null : viewport()
         if (vp && vp.w > 0 && vp.h > 0) Object.assign(merged, T.reclampAll(merged, vp))

@@ -224,7 +224,7 @@ describe('瓦这个入口与内容那个入口是同一台机器', () => {
  */
 describe('A9 全屏中召唤别的瓦', () => {
   it('先退全屏(原住处原样留着),那块瓦再按四态开出来', () => {
-    expect(stageLauncherOf('notifications')).toBeUndefined()
+    expect(stageLauncherOf('music')).toBeUndefined()
     seedStage({
       shelves: {
         ...initialStageState.shelves,
@@ -234,13 +234,13 @@ describe('A9 全屏中召唤别的瓦', () => {
     useWorkbenchStore.getState().enterFull(panelRef('diff'))
     expect(useWorkbenchStore.getState().full).not.toBeNull()
 
-    summonStageItem('notifications')
+    summonStageItem('music')
 
     expect(useWorkbenchStore.getState().full).toBeNull()
     // 裁定 2:全屏不摘树,所以 diff 的原住处(右架子)原样留着。
     expect(useStageStore.getState().shelves.right.tabs).toEqual(['diff'])
     expect(useStageStore.getState().memory.diff).toBeUndefined()
-    expect(useStageStore.getState().placements.notifications?.kind).toBe('float')
+    expect(useStageStore.getState().placements.music?.kind).toBe('float')
   })
 
   it('召唤的正是**正在全屏**的那一块 —— 收起来(第四态在全屏这一形上的样子)', () => {

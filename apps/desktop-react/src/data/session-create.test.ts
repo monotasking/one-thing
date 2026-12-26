@@ -8,7 +8,7 @@ import { chatSources, useChatSource } from './chat-source'
 import { openSessionIds } from '../expose/components/__fixtures__/open-sessions'
 import { useWorkbenchStore } from '../workbench/store'
 import { focusTree } from '../focus/registry'
-import { resetPendingNewSessionDraft, useExposeStore } from '../expose/store'
+import { chooseNewSessionDir, newSessionDirNow, resetPendingNewSessionDraft, useExposeStore } from '../expose/store'
 import { sessionRefOf } from '../content/session-ref'
 import { refId } from '../workbench/kinds'
 import { leavesOf } from '../workbench/tree'
@@ -334,5 +334,28 @@ describe('expose.newSessionDetached:⌘T 同样只占位', () => {
     expect(await useExposeStore.getState().newSessionDetached()).toBeUndefined()
     expect(create).not.toHaveBeenCalled()
     expect(placeholderSeats()).toBe(1)
+  })
+})
+
+describe('新会话页上选目录', () => {
+  it('选了就换,第一次发送建在那个目录里,建好之后不留给下一次', async () => {
+    await useExposeStore.getState().newSession(null)
+    expect(newSessionDirNow()).toBeNull()
+    chooseNewSessionDir(ONETHING_DIR)
+    expect(newSessionDirNow()).toBe(ONETHING_DIR)
+    expect(create).not.toHaveBeenCalled()
+    await useExposeStore.getState().materializeNewSession()
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(updateWorkingDirectory).toHaveBeenCalledWith(NEW_ID, ONETHING_DIR)
+    await useExposeStore.getState().newSession(null)
+    expect(newSessionDirNow()).toBeNull()
+  })
+
+  it('没建成:选好的目录还在', async () => {
+    create = vi.fn(async () => ({ success: false, error: 'x' }))
+    await useExposeStore.getState().newSession(null)
+    chooseNewSessionDir(ONETHING_DIR)
+    await useExposeStore.getState().materializeNewSession()
+    expect(newSessionDirNow()).toBe(ONETHING_DIR)
   })
 })

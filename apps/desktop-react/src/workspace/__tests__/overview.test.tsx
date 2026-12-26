@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { SpaceRecord } from '@shared/ipc/spaces'
+import { WorkspaceHeader } from '../components/WorkspaceHeader'
 import { renderContent } from '../../content'
 import { configureSpacesPort } from '../../data/spaces-port'
 import type { SpacesPort } from '../../data/spaces-port'
@@ -86,7 +87,7 @@ describe('卡的状态', () => {
   })
 
   it('那句注脚收进标题右上角的「?」(10-26 文案规矩)—— 悬停 / 聚焦才看到,不摆在面上', async () => {
-    await renderOverview()
+    render(<WorkspaceHeader />)
     expect(screen.queryByText(/每个工作区各有一套会话、模型服务与凭证/)).toBeNull()
     const tip = screen.getByRole('button', { name: '说明' })
     await act(async () => {

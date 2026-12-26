@@ -150,7 +150,7 @@ function CompareBoard({ source, owner, tabTitle }: { source: CompareSource; owne
   const setLiveTitle = useLiveTitleStore((state) => state.setLiveTitle)
   useEffect(() => {
     if (tabTitle === null || path === null) return
-    setLiveTitle(owner, { text: baseNameOf(path), ...(tabTitle ? { crumb: tabTitle } : {}) })
+    setLiveTitle(owner, { text: baseNameOf(path), ...(tabTitle ? { note: tabTitle } : {}) })
     return () => setLiveTitle(owner, null)
   }, [setLiveTitle, owner, path, tabTitle])
 

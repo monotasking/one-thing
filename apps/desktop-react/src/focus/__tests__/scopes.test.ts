@@ -197,6 +197,9 @@ describe('答哪些命令:查看器 / 文件树 / 检索面 / 会话总览 / 终
       'todoLists',
       'browser',
       'leaf',
+      'stage-layer',
+      'full-layer',
+      'popover',
     ])
   })
 

@@ -24,6 +24,7 @@
 
 .sideRight {
   --shelf-strip-h: var(--topbar-h);
+  --strip-grab-w: var(--sp-5);
   grid-area: shelfRight;
   align-items: flex-start;
   border-left-width: 1px;

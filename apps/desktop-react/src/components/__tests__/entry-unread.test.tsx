@@ -29,7 +29,7 @@ describe('入口上的未读点', () => {
     expect(dot()).toBeTruthy()
 
     fireEvent.click(tile())
-    expect(useStageStore.getState().placements[NOTIFICATIONS_ITEM_ID]).toEqual({ kind: 'float' })
+    expect(useStageStore.getState().placements[NOTIFICATIONS_ITEM_ID]).toEqual({ kind: 'stage' })
     expect(dot()).toBe(null)
   })
 

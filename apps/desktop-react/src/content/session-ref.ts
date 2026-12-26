@@ -1,5 +1,6 @@
 import { CENTER_REGION } from '../workbench/regions'
 import { flattenContent, refId } from '../workbench/kinds'
+import { lastHomeTabOf } from '../workbench/home-tab'
 import { findLeaf, leavesOf } from '../workbench/tree'
 import type { ContentRef } from '../workbench/kinds'
 import type { PaneLeafNode, PaneNode } from '../workbench/tree'
@@ -31,7 +32,8 @@ export function sessionIdOfRef(ref: ContentRef): string | null {
 export function leafSessionTabOf(leaf: PaneLeafNode): ContentRef | null {
   const inActive = activeSessionTabOf(leaf)
   if (inActive) return inActive
-  for (const tab of leaf.tabs) {
+  const last = lastHomeTabOf(leaf)
+  for (const tab of last ? [last, ...leaf.tabs] : leaf.tabs) {
     const found = flattenContent(tab).find((r) => sessionIdOfRef(r) !== null)
     if (found) return found
   }

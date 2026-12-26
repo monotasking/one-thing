@@ -3,8 +3,9 @@ import { TAB_SELECT_SLOTS, tabSelectCommandId } from '../keymap/tab-commands'
 import { canSpawnContent, refId, restoreContent, spawnContent } from './kinds'
 import { useCloseLeafTab } from './leaf-tabs'
 import { navigateBack, navigateForward, useCanBack, useCanForward } from './navigate-history'
+import { isAddableShelf, openNewTabMenu } from './new-tab'
 import { seatOfRefIn } from './tree'
-import { useWorkbenchStore } from './store'
+import { regionOfLeafIn, useWorkbenchStore } from './store'
 import type { CommandId } from '../keymap/types'
 import type { ContentRef } from './kinds'
 import type { PaneLeafNode } from './tree'
@@ -135,6 +136,7 @@ export function useLeafCommands(leaf: PaneLeafNode): LeafCommands {
   const reopenable = useWorkbenchStore((st) => (st.closedTabs[leaf.id]?.length ?? 0) > 0)
   const canBack = useCanBack()
   const canForward = useCanForward()
+  const addable = useWorkbenchStore((st) => isAddableShelf(regionOfLeafIn(st.regions, leaf.id)))
   const active = leaf.tabs[leaf.active] ?? null
   const count = leaf.tabs.length
   return useMemo(() => {
@@ -146,7 +148,7 @@ export function useLeafCommands(leaf: PaneLeafNode): LeafCommands {
       at === null ? undefined : () => useWorkbenchStore.getState().activateTab(leaf.id, at)
     const table: LeafCommands = {
       'tab.close': active ? () => void closeAt(leaf.active) : undefined,
-      'tab.new': newTab,
+      'tab.new': newTab ?? (addable ? () => openNewTabMenu(leaf.id) : undefined),
       'content.new': newTab,
       'tab.reopen': reopenable ? () => void reopenClosedTab(leaf.id) : undefined,
       'tab.next': activateAt(nextTabIndex(count, leaf.active)),
@@ -158,5 +160,5 @@ export function useLeafCommands(leaf: PaneLeafNode): LeafCommands {
       table[tabSelectCommandId(slot)] = activateAt(tabIndexForSlot(count, slot))
     }
     return table
-  }, [active, canBack, canForward, closeAt, count, leaf.active, leaf.id, reopenable])
+  }, [active, addable, canBack, canForward, closeAt, count, leaf.active, leaf.id, reopenable])
 }

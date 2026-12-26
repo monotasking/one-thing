@@ -16,8 +16,7 @@ import {
   summonNewSessionPlaceholder,
 } from '../content/session-open'
 import { sessionRefOf } from '../content/session-ref'
-import { sessionGroupsOf } from '../content/session-pairs'
-import { useSessionGroupsStore } from '../content/session-groups'
+import { sessionPairsOf } from '../content/session-pairs'
 import { activateScopeAfterCommit } from '../focus/after-commit'
 import { findSession } from './projection'
 import { notify } from '../services/notify'
@@ -87,7 +86,7 @@ function facts(): T.ListFacts {
     sessions: currentSessions(),
     now: Date.now(),
     // 分屏那一对在列表里只占一行(纯函数 `collapseSessionPairs`,渲染层读同一份)。
-    pairs: sessionGroupsOf(useWorkbenchStore.getState().regions, useSessionGroupsStore.getState().groups),
+    pairs: sessionPairsOf(useWorkbenchStore.getState().regions),
   }
 }
 
@@ -186,7 +185,7 @@ interface ExposeStore extends ExposeState, PerSpaceState<ExposeFurniture> {
   /**
    * **新建 = 只开一片空白页,不落库**(2026-12-25 用户裁定:空会话不进账本,
    * 侧栏不该堆一堆没人说过话的空行)。`projectId` = 首次发送兑现时落在哪个项目下
-   * (null = 不属于任何项目),那一刻先记在 `pendingDraft` 上 —— 家按**点新建
+   * (null = 不属于任何项目),那一刻先记在 `newSessionDraft` 上 —— 家按**点新建
    * 那一刻**算,不按发送那一刻算(人可能中间切去了别的项目的会话)。
    *
    * 空白页上已经打的字、贴的附件由 composer 草稿(键 `''`)收着,切走再切回都在;
@@ -203,13 +202,13 @@ interface ExposeStore extends ExposeState, PerSpaceState<ExposeFurniture> {
    * **空白页的首次发送:把草稿兑现成真会话**(composer/sink.startSession 唯一调用点)。
    * 落库那一半在模块级 `createSession` 上;座位三格里 bind 固定
    * `carryDraft: false` —— 那句话已经交给新会话了,再带回来就是发完又在框里留一份。
-   * 没建成时把 `pendingDraft` 记回去:人还在空白页里,下一发仍按点新建那一刻的家。
+   * 没建成时把 `newSessionDraft` 记回去:人还在空白页里,下一发仍按点新建那一刻的家。
    */
   materializeNewSession: () => Promise<string | undefined>
   /**
    * **⌘T:只占位,不摆**(K2 的「只建不摆」在空白页时代的对应物)。
    *
-   * 项目判据与 `newSessionInCurrentProject` 逐字相同,家记在 `pendingDraft` 上。
+   * 项目判据与 `newSessionInCurrentProject` 逐字相同,家记在 `newSessionDraft` 上。
    * 返回**保留键**(`session:new` 的 key)由叫它的那片叶摆成相邻一格(⌘T 的语义
    * 是「紧挨着当前那一格再来一格」);已经开着空白页时召唤那一片、返回
    * `undefined`(不再开第二片),首次发送同样由 `materializeNewSession` 兑现。
@@ -239,18 +238,38 @@ interface ExposeStore extends ExposeState, PerSpaceState<ExposeFurniture> {
  */
 let creating = false
 
-/**
- * **空白页的家**(点新建那一刻定下的项目与可选格),模块级一格。
- *
- * 空白页全屏只有一片(`session:` 保留键),所以它的归属也只有一份;
- * 它不是可渲染状态,不进 store。每次点新建都重写(再按新建 = 回到同一片,
- * 家以最新那一下为准);`materializeNewSession` 兑现时取走,没建成交还。
- */
-let pendingDraft: { readonly projectId: string | null; readonly options?: NewSessionOptions } | null = null
+interface NewSessionDraft {
+  readonly projectId: string | null
+  readonly options?: NewSessionOptions
+}
 
-/** 测试清口:模块级那一格不随 store.reset 走,用例之间要它归零。 */
+const newSessionDraft = create<{ readonly draft: NewSessionDraft | null }>()(() => ({ draft: null }))
+
+function setNewSessionDraft(draft: NewSessionDraft | null): void {
+  newSessionDraft.setState({ draft })
+}
+
 export function resetPendingNewSessionDraft(): void {
-  pendingDraft = null
+  setNewSessionDraft(null)
+}
+
+function newSessionDraftNow(): NewSessionDraft {
+  return newSessionDraft.getState().draft ?? { projectId: currentProjectIdOf(useExposeStore.getState().envSessionId) }
+}
+
+export function newSessionDirNow(): string | null {
+  return newSessionDraftNow().projectId
+}
+
+export function useNewSessionDir(): string | null {
+  const draft = newSessionDraft((st) => st.draft)
+  const env = useExposeStore((st) => st.envSessionId)
+  const envDir = useSessionsSource((st) => findSession(st.sessions, env)?.projectId ?? null)
+  return draft ? draft.projectId : envDir
+}
+
+export function chooseNewSessionDir(path: string): void {
+  setNewSessionDraft({ ...newSessionDraftNow(), projectId: path })
 }
 
 /**
@@ -537,7 +556,6 @@ export const useExposeStore = create<ExposeStore>()(
         useWorkbenchStore.getState().closeRef(sessionRefOf(sessionId))
         // 改名框正开在这一条上就顺手收掉:那条会话马上就不在了。
         if (get().renamingId === sessionId) set(T.stopRename)
-        useSessionGroupsStore.getState().forget(sessionId)
         return useSessionsSource.getState().remove(sessionId)
       },
       enterSession: (sessionId, options) => {
@@ -594,7 +612,7 @@ export const useExposeStore = create<ExposeStore>()(
        * 落焦与 enterSession 同一副队列:新建的下一秒就是打字。
        */
       newSession: async (projectId, options) => {
-        pendingDraft = { projectId, options }
+        setNewSessionDraft({ projectId, options })
         if (!summonNewSessionPlaceholder()) openNewSessionPlaceholder()
         focusComposerAfterCommit()
       },
@@ -603,8 +621,8 @@ export const useExposeStore = create<ExposeStore>()(
         get().newSession(currentProjectIdOf(get().envSessionId), options),
 
       materializeNewSession: async () => {
-        const pending = pendingDraft ?? { projectId: currentProjectIdOf(get().envSessionId), options: undefined }
-        pendingDraft = null
+        const pending = newSessionDraftNow()
+        setNewSessionDraft(pending)
         const sessionId = await createSession(pending.projectId, {
           reserve: openNewSessionPlaceholder,
           bind: (bound) => {
@@ -614,16 +632,16 @@ export const useExposeStore = create<ExposeStore>()(
             get().enterSession(bound)
           },
         }, { ...pending.options, carryDraft: false })
-        if (!sessionId) pendingDraft = pending
+        if (sessionId && newSessionDraft.getState().draft === pending) setNewSessionDraft(null)
         return sessionId
       },
 
       /*
-       * ⌘T 也只占位:家记在 pendingDraft 上,已开着空白页就召唤那一片(不再开
+       * ⌘T 也只占位:家记在 newSessionDraft 上,已开着空白页就召唤那一片(不再开
        * 第二片),否则把保留键交给调用方去摆相邻一格。落库在首次发送。
        */
       newSessionDetached: async () => {
-        pendingDraft = { projectId: currentProjectIdOf(get().envSessionId), options: undefined }
+        setNewSessionDraft({ projectId: currentProjectIdOf(get().envSessionId) })
         if (summonNewSessionPlaceholder()) return undefined
         return sessionRefOf('').key
       },

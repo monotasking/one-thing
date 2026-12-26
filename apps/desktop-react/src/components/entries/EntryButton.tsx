@@ -30,6 +30,7 @@ export const EntryButton = memo(function EntryButton({ item, size }: { item: Sta
       label={entry.title}
       pressed={entry.on}
       testId={`entry-${item.id}`}
+      data-entry={item.id}
       onClick={entry.press}
       onContextMenu={entry.onContextMenu}
       onPointerDown={entry.onPointerDown}

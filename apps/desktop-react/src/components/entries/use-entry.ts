@@ -4,7 +4,7 @@ import { useT } from '../../i18n'
 import { useBackendHas } from '../../platform/backend-capabilities'
 import { useUnreadCount } from '../../services/notify-store'
 import { useEntryVisible, pressStageItem } from '../../stage/entries'
-import { itemsOfEntry, NOTIFICATIONS_ITEM_ID } from '../../stage/items'
+import { fixedPlacementOf, itemsOfEntry, NOTIFICATIONS_ITEM_ID } from '../../stage/items'
 import { stageLauncherOf } from '../../stage/launchers'
 import { panelRef } from '../../stage/panel-ref'
 import { useTileDots } from '../../stage/tile-dots'
@@ -53,6 +53,7 @@ export function useEntry(item: StageItemSpec): EntryView {
   )
   const onPointerDown = useContentDrag({
     ref: () => {
+      if (fixedPlacementOf(item.id)) return null
       const launcher = stageLauncherOf(item.id)
       return launcher?.dragRef ? launcher.dragRef() : panelRef(item.id)
     },

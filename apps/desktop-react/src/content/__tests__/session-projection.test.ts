@@ -192,7 +192,7 @@ describe('引用账:树里 ∪ 隐藏表里的那些机器活着', () => {
     startSessionProjection()
     useWorkbenchStore.getState().openRef(sessionRefOf(B))
     const leaf = leaves()[0]
-    useWorkbenchStore.getState().hideTab(leaf.id, leaf.tabs.length - 1)
+    useWorkbenchStore.getState().hideTab(leaf.id, leaf.tabs.findIndex((t) => t.key === B))
 
     expect(useWorkbenchStore.getState().hidden.map((e) => e.ref.key)).toEqual([B])
     await Promise.resolve()
@@ -205,7 +205,7 @@ describe('引用账:树里 ∪ 隐藏表里的那些机器活着', () => {
     startSessionProjection()
     useWorkbenchStore.getState().openRef(sessionRefOf(B))
     const leaf = leaves()[0]
-    useWorkbenchStore.getState().closeTab(leaf.id, leaf.tabs.length - 1)
+    useWorkbenchStore.getState().closeTab(leaf.id, leaf.tabs.findIndex((t) => t.key === B))
 
     await Promise.resolve()
     await Promise.resolve()

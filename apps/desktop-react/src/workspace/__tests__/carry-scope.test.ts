@@ -35,6 +35,7 @@ const WORK: SpaceRecord = { id: 'ws-work', name: '工作', createdAt: 100 }
 
 /** §2.2 表上那三块 app 级的瓦之一 —— 用户点名的那一块。 */
 const APP_TILE = 'workspace'
+const APP_ITEM = 'browser'
 /** 一块普通的 space 级瓦。 */
 const SPACE_TILE = 'search'
 
@@ -177,23 +178,23 @@ describe('隐藏表里 app 级的 ref 同样携带', () => {
 
 describe('形态机那一半:浮窗 rect 与位置记忆', () => {
   it('float 连 rect 一起搬 —— 在 A 是那个角那么大,到 B 还是', () => {
-    stage().openAs(APP_TILE, { kind: 'float' })
-    const rect = { ...stage().floats[APP_TILE]! }
-    stage().resizeFloat(APP_TILE, { ...rect, w: rect.w + 77 })
-    const moved = { ...stage().floats[APP_TILE]! }
+    stage().openAs(APP_ITEM, { kind: 'float' })
+    const rect = { ...stage().floats[APP_ITEM]! }
+    stage().resizeFloat(APP_ITEM, { ...rect, w: rect.w + 77 })
+    const moved = { ...stage().floats[APP_ITEM]! }
 
     switchTo('ws-work')
-    expect(stage().floats[APP_TILE]).toEqual(moved)
-    expect(stage().floatOrder).toContain(APP_TILE)
+    expect(stage().floats[APP_ITEM]).toEqual(moved)
+    expect(stage().floatOrder).toContain(APP_ITEM)
   })
 
   it('memory 里 app 级那几条携带,space 级那几条留在原空间', () => {
-    stage().openAs(APP_TILE, { kind: 'float' })
+    stage().openAs(APP_ITEM, { kind: 'float' })
     stage().openAs(SPACE_TILE, { kind: 'float' })
-    expect(Object.keys(stage().memory).sort()).toEqual([APP_TILE, SPACE_TILE].sort())
+    expect(Object.keys(stage().memory).sort()).toEqual([APP_ITEM, SPACE_TILE].sort())
 
     switchTo('ws-work')
-    expect(stage().memory[APP_TILE]).toBeDefined()
+    expect(stage().memory[APP_ITEM]).toBeDefined()
     expect(stage().memory[SPACE_TILE]).toBeUndefined()
     expect(stage().floats[SPACE_TILE]).toBeUndefined()
 
@@ -202,22 +203,22 @@ describe('形态机那一半:浮窗 rect 与位置记忆', () => {
   })
 
   it('在 B 把它关掉,切回 A 它照旧收着(**先剥后携**在这一侧同样成立)', () => {
-    stage().openAs(APP_TILE, { kind: 'float' })
+    stage().openAs(APP_ITEM, { kind: 'float' })
     switchTo('ws-work')
-    stage().closeItem(APP_TILE)
+    stage().closeItem(APP_ITEM)
     // 「开着的浮窗有哪几扇」是树的投影(产地 `stage/residency.ts`),关回 Dock 就没了。
-    expect(stage().floatOrder).not.toContain(APP_TILE)
+    expect(stage().floatOrder).not.toContain(APP_ITEM)
 
     switchTo(DEFAULT_SPACE_ID)
     // A 账上那条置顶序是**旧影**,不剥的话它会在这里把窗子变回来。
-    expect(stage().floatOrder).not.toContain(APP_TILE)
-    expect(regionOf(panelRef(APP_TILE))).toBeNull()
+    expect(stage().floatOrder).not.toContain(APP_ITEM)
+    expect(regionOf(panelRef(APP_ITEM))).toBeNull()
     /*
      * `floats[id]` 那格矩形**留着是对的**:它是位置记忆(判词在
      * `store.ensureFloatRect` 上「收起来再开还在老位置」),不是「此刻开着几扇窗」。
      * 携带搬的正是这一份记忆 —— 下次在任何空间里再把它浮出来,还是那个身量。
      */
-    expect(stage().floats[APP_TILE]).toBeDefined()
+    expect(stage().floats[APP_ITEM]).toBeDefined()
   })
 })
 

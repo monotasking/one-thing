@@ -202,10 +202,6 @@ export function SessionMergeStateLab() {
           x={menuAt.x}
           y={menuAt.y}
           onClose={() => setMenuAt(null)}
-          onUnmerge={() => {
-            setMenuAt(null)
-            setMessage('已拆开：两条会话回到各自独立。')
-          }}
           actions={{
             togglePin: noop,
             rename: noop,

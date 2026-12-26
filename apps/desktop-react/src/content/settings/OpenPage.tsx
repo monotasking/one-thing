@@ -4,7 +4,7 @@ import { SESSION_OPEN_MODE_LABELS, SESSION_OPEN_MODES, useSessionOpenMode } from
 import { useT } from '../../i18n'
 import { useBackendHas } from '../../platform/backend-capabilities'
 import { openPlacementOf, setItemPlacement } from '../../stage/entries'
-import { APPS_ITEM_ID, SETTINGS_ITEM_ID, STAGE_ITEMS } from '../../stage/items'
+import { APPS_ITEM_ID, fixedPlacementOf, STAGE_ITEMS } from '../../stage/items'
 import { useStageStore } from '../../stage/store'
 import { OPEN_PLACEMENT_CHOICES, placementKey, type StageItemSpec } from '../../stage/types'
 import { ButtonBase } from '../../ui/ButtonBase'
@@ -14,7 +14,6 @@ import { Segmented } from '../../ui/Segmented'
 import { SettingsBlock, SettingsPage } from './SettingsPage'
 import s from './OpenPage.module.css'
 
-const FIXED: readonly string[] = [APPS_ITEM_ID, SETTINGS_ITEM_ID]
 const ROOM = ['edge:left', 'center', 'edge:right', 'edge:bottom']
 const OUTSIDE = ['float', 'stage', 'full']
 
@@ -50,13 +49,15 @@ function PlacementPlan() {
   const has = useBackendHas()
   const memory = useStageStore((st) => st.memory)
   const [dragging, setDragging] = useState<string | null>(null)
-  const items = useMemo(() => STAGE_ITEMS.filter((item) => !FIXED.includes(item.id) && has(item.requires, item.nextOnly)), [has])
+  const items = useMemo(() => STAGE_ITEMS.filter((item) => item.id !== APPS_ITEM_ID && !fixedPlacementOf(item.id) && has(item.requires, item.nextOnly)), [has])
 
+  const within = (key: string) => items.filter((item) => placementKey(openPlacementOf(memory, item.id)) === key)
+  const elsewhere = choicesOf(OUTSIDE).filter((choice) => within(choice.key).length > 0)
   const zone = (choice: Choice) => (
     <Zone
       key={choice.key}
       choice={choice}
-      items={items.filter((item) => placementKey(openPlacementOf(memory, item.id)) === choice.key)}
+      items={within(choice.key)}
       dragging={dragging}
       onDragging={setDragging}
     />
@@ -64,7 +65,7 @@ function PlacementPlan() {
   return (
     <RowGroup className={s.plan} data-testid="open-plan">
       <div className={s.room}>{choicesOf(ROOM).map(zone)}</div>
-      <div className={s.outside}>{choicesOf(OUTSIDE).map(zone)}</div>
+      {elsewhere.length > 0 && <div className={s.outside}>{elsewhere.map(zone)}</div>}
     </RowGroup>
   )
 }

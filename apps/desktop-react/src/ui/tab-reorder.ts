@@ -239,8 +239,11 @@ function tabById(list: HTMLElement, tabId: string): HTMLElement | null {
  * 把一条 tablist 变成可编舞的。**每次拖拽造一只**,它不留在别处 ——
  * 一次手势一条会话(裁定 5),编舞是那条会话的一部分,不是这条条的一格属性。
  */
+export const TAB_GAP_MAX_PX = 160
+
 export function tabStripChoreo(list: HTMLElement): TabStripChoreo {
   /** 抬起那一格,以及起手时量下来的那一份几何(条内的格在拖拽期间不增不减)。 */
+  const row = list.querySelector<HTMLElement>('[data-tab-row]') ?? list
   let lifted: LiftedState | null = null
   let torn: HTMLElement | null = null
   let ph: HTMLElement | null = null
@@ -306,7 +309,7 @@ export function tabStripChoreo(list: HTMLElement): TabStripChoreo {
        * 抓点记的是**偏移量**而不是坐标:整条条会横滚、会因为窗口变化而挪,
        * 而「手指按在这一格的哪儿」是这次手势里唯一不变的那个数。
        */
-      const strip = list.getBoundingClientRect()
+      const strip = row.getBoundingClientRect()
       lifted = {
         el,
         index,
@@ -383,9 +386,9 @@ export function tabStripChoreo(list: HTMLElement): TabStripChoreo {
       const before = tabs[index] ?? null
       // 已经在正确的位子上就**一个字都不改** —— 每帧重插会把 CSS 过渡从头再放
       // 一遍(§4.5 第 3 条,也是样例第二版「条上没手感」的病根)。
-      if (phAt === index && ph.parentElement === list) return
-      const fresh = ph.parentElement !== list
-      list.insertBefore(ph, before)
+      if (phAt === index && ph.parentElement === row) return
+      const fresh = ph.parentElement !== row
+      row.insertBefore(ph, before)
       phAt = index
       if (fresh) {
         /*
@@ -396,7 +399,7 @@ export function tabStripChoreo(list: HTMLElement): TabStripChoreo {
         ph.style.width = '0px'
         void ph.getBoundingClientRect()
       }
-      ph.style.width = `${Math.max(0, Math.round(width))}px`
+      ph.style.width = `${Math.min(TAB_GAP_MAX_PX, Math.max(0, Math.round(width)))}px`
     },
 
     gapRect: () => (ph && ph.isConnected ? ph.getBoundingClientRect() : null),
