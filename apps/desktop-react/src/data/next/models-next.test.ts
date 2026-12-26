@@ -163,10 +163,12 @@ describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
     expect(facts.catalog.fake).toEqual([
       {
         id: 'fake-1', contextLength: 8_000, pricing: { input: 0, output: 0 }, free: true,
+        capabilities: { vision: false, tools: null, reasoning: null, imageOutput: null, fileInput: false, embedding: null },
         thinkingLevels: null, thinkingToggleable: false, thinkingDefaultOn: false, thinkingDefaultLevel: null,
       },
       {
         id: 'fake-counted', contextLength: 16_000, pricing: { input: 3, output: 6 },
+        capabilities: { vision: true, tools: null, reasoning: null, imageOutput: null, fileInput: true, embedding: null },
         thinkingLevels: ['low', 'medium', 'high'], thinkingToggleable: true, thinkingDefaultOn: false, thinkingDefaultLevel: null,
       },
     ])

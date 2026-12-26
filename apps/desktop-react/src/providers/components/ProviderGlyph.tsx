@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef, CSSProperties } from 'react'
 import { initialOf } from '../projection'
-import { providerBrandColorOf, providerIconOf } from '../provider-icons'
+import { providerBrandColorOf, providerColorIconOf, providerIconOf } from '../provider-icons'
 import s from './ProviderGlyph.module.css'
 
 /**
@@ -40,24 +40,31 @@ export function ProviderGlyph({
   /** 这一家的显示名。只在没有图标时用,取它的首字母。 */
   label: string
   custom?: boolean
-  /** sm = 名册行那枚 22 方;md = 详情头那枚 36 方。 */
-  size?: 'sm' | 'md'
+  /** xs = 药丸里的裸图标;sm = 名册行那枚 22 方;md = 详情头那枚 36 方。 */
+  size?: 'xs' | 'sm' | 'md'
 } & Omit<ComponentPropsWithRef<'span'>, 'children'>) {
   const icon = providerIconOf(familyId)
+  const colorIcon = providerColorIconOf(familyId)
   const brand = providerBrandColorOf(familyId)
   return (
     <span
       {...rest}
-      className={[s.glyph, size === 'md' ? s.md : s.sm, custom ? s.custom : null, className]
+      className={[s.glyph, size === 'xs' ? s.xs : size === 'md' ? s.md : s.sm, custom ? s.custom : null, className]
         .filter(Boolean)
         .join(' ')}
       aria-hidden="true"
-      style={{ ...styleProp, ...(brand ? { color: brand } : {}) }}
+      style={{ ...styleProp, ...(!colorIcon && brand ? { color: brand } : {}) }}
       // 「这一枚此刻画的是图标还是首字母」—— 给门与单测的稳定判据
       // (CSS Modules 的类名构建后是哈希,而这是一格事实,不是一层皮)。
       data-glyph={icon ? 'icon' : 'initial'}
+      data-icon={colorIcon ? 'color' : icon ? 'mask' : undefined}
     >
-      {icon ? (
+      {colorIcon ? (
+        <span
+          className={[s.colorMark, colorIcon.invertInDark ? s.invert : null].filter(Boolean).join(' ')}
+          style={{ '--pv-glyph-icon': `url("${colorIcon.url}")` } as CSSProperties}
+        />
+      ) : icon ? (
         <span
           className={s.mark}
           // 资源 URL 走自定义属性进 CSS(mask 的产地在样式表里,这里只递地址)。

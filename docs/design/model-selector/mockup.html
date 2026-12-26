@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型选择器 · 样例</title>
+<style>
+:root {
+  --bg: #f0efea;
+  --stage: #fafaf8;
+  --panel: #ffffff;
+  --text-1: #1a1a18;
+  --text-2: #454541;
+  --text-3: #6f6e69;
+  --text-4: #94928b;
+  --line: #e6e6e2;
+  --line-2: #d8d8d3;
+  --hover: rgba(26, 26, 24, .055);
+  --sel: rgba(27, 98, 201, .085);
+  --accent: #1b62c9;
+  --shadow: 0 1px 2px rgba(26,26,24,.06), 0 8px 24px -6px rgba(26,26,24,.14), 0 24px 56px -12px rgba(26,26,24,.18);
+  --composer-border: #dcdbd5;
+}
+:root[data-theme="dark"] {
+  --bg: #1c1b1a;
+  --stage: #201f1e;
+  --panel: #2a2927;
+  --text-1: #f2f0e5;
+  --text-2: #cecdc3;
+  --text-3: #9f9d96;
+  --text-4: #77756e;
+  --line: #3b3936;
+  --line-2: #4a4844;
+  --hover: rgba(255, 255, 255, .065);
+  --sel: rgba(102, 160, 200, .16);
+  --accent: #66a0c8;
+  --shadow: 0 1px 2px rgba(0,0,0,.35), 0 8px 24px -6px rgba(0,0,0,.5), 0 24px 56px -12px rgba(0,0,0,.65);
+  --composer-border: #403e3c;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text-1);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1020px; margin: 0 auto; padding: 28px 24px 64px; }
+.head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.head h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: .01em; }
+.head .sub { font-size: 12px; color: var(--text-3); }
+.head .spacer { flex: 1; }
+.theme-btn {
+  font: inherit; font-size: 12px; color: var(--text-2); cursor: pointer;
+  border: 1px solid var(--line-2); background: transparent; border-radius: 7px;
+  padding: 4px 10px;
+}
+.theme-btn:hover { background: var(--hover); }
+
+.stage {
+  position: relative;
+  height: 640px;
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--stage);
+  overflow: hidden;
+}
+.stage-void { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.stage-scroll {
+  flex: 1; padding: 26px 32px; font-size: 13.5px; line-height: 1.75;
+  color: var(--text-3); overflow: hidden;
+}
+.stage-scroll p { margin: 0 0 10px; max-width: 60ch; }
+.stage-scroll .ghost-line { height: 9px; border-radius: 5px; background: var(--line); opacity: .55; margin-bottom: 10px; }
+
+.composer-wrap { position: relative; padding: 0 52px 28px; }
+.draft { font-size: 14px; color: var(--text-4); }
+.toolbar { display: flex; align-items: center; margin-top: 10px; min-height: 26px; }
+
+/* ── 常态药丸:图标原色 / 模型中性色 / 思考等级上一档色;无点、无箭头 ── */
+.pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  max-width: 100%; padding: 4px 9px; margin-left: -5px;
+  border: 0; border-radius: 999px; background: transparent;
+  font: inherit; font-size: 12.5px; line-height: 1.2; color: var(--text-2);
+  cursor: pointer; white-space: nowrap;
+  transition: background .12s ease;
+}
+.pill:hover, .pill[aria-expanded="true"] { background: var(--hover); }
+.pill .p-icon { width: 14px; height: 14px; flex: none; }
+.icon {
+  display: inline-block; flex: none;
+  background-size: contain; background-repeat: no-repeat; background-position: center;
+}
+:root[data-theme="dark"] .icon-invert { filter: invert(1); }
+.pill .p-model {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  color: var(--text-1); font-weight: 500;
+}
+.pill .p-effort { flex: none; font-size: 11.5px; font-weight: 400; color: var(--text-3); }
+
+/* ── 面板 ── */
+.pop {
+  position: fixed; z-index: 30;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  padding: 5px;
+}
+.pop-main { width: 344px; }
+.pop-sub { width: 188px; }
+#effort-pop { width: 132px; }
+.pop[hidden] { display: none; }
+
+.model-list { display: flex; flex-direction: column; }
+.model-row {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; min-height: 30px; padding: 5px 8px;
+  border: 0; border-radius: 6px; background: transparent;
+  font: inherit; font-size: 12.5px; color: var(--text-2);
+  text-align: left; cursor: pointer;
+}
+.model-row:hover { background: var(--hover); }
+.model-row.current { color: var(--text-1); background: var(--sel); }
+.model-row.current:hover { background: var(--sel); }
+.model-row .m-name {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 500;
+}
+.model-row.current .m-name { font-weight: 600; }
+.model-row .m-mark {
+  width: 12px; height: 12px; flex: none; color: var(--accent);
+  opacity: 0; display: inline-flex;
+}
+.model-row.current .m-mark { opacity: 1; }
+.m-mark svg { width: 12px; height: 12px; display: block; }
+.model-row .m-notes {
+  margin-left: auto; flex: none; display: flex; align-items: center; gap: 6px;
+  font-size: 10.5px; line-height: 1; white-space: nowrap;
+}
+.note-neg { color: var(--text-4); }
+.note-pos { color: var(--text-3); }
+.note-pos::before {
+  content: ""; display: inline-block; width: 4px; height: 4px; border-radius: 50%;
+  background: var(--accent); margin-right: 4px; vertical-align: 1.5px; opacity: .75;
+}
+
+.sep { height: 1px; background: var(--line); margin: 5px 4px; }
+
+.action-row {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; min-height: 30px; padding: 5px 8px;
+  border: 0; border-radius: 6px; background: transparent;
+  font: inherit; font-size: 12.5px; color: var(--text-2);
+  cursor: pointer; text-align: left;
+}
+.action-row:hover { background: var(--hover); }
+.action-row[aria-expanded="true"] { background: var(--sel); }
+.action-row:disabled { cursor: default; color: var(--text-4); }
+.action-row:disabled:hover { background: transparent; }
+.action-label { flex: 1; min-width: 0; }
+.action-value { flex: none; font-size: 11.5px; font-weight: 400; color: var(--text-3); }
+.action-value.small { font-size: 11.5px; color: var(--text-3); font-weight: 400; }
+
+.sub-title {
+  font-size: 10.5px; color: var(--text-4); letter-spacing: .04em;
+  padding: 5px 8px 4px;
+}
+
+.level-row {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 5px 8px; min-height: 30px;
+  border: 0; border-radius: 6px; background: transparent;
+  font: inherit; font-size: 12.5px; color: var(--text-2);
+  cursor: pointer; text-align: left;
+}
+.level-row:hover { background: var(--hover); }
+.level-row.current { background: var(--sel); color: var(--text-1); }
+.level-row.current:hover { background: var(--sel); }
+.level-name { flex: none; font-weight: 500; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+.level-note { margin-left: auto; font-size: 10.5px; color: var(--text-4); white-space: nowrap; }
+.level-row.current .level-name { font-weight: 600; color: var(--text-1); }
+
+.prov-row {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; padding: 5px 8px; min-height: 32px;
+  border: 0; border-radius: 6px; background: transparent;
+  font: inherit; font-size: 12.5px; color: var(--text-2);
+  cursor: pointer; text-align: left;
+}
+.prov-row:hover { background: var(--hover); }
+.prov-row.current { background: var(--sel); color: var(--text-1); }
+.prov-row .pr-icon { width: 15px; height: 15px; flex: none; }
+.prov-row .pr-name { font-weight: 500; }
+.prov-row .pr-meta { margin-left: auto; font-size: 10.5px; color: var(--text-4); }
+
+.captions {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;
+  margin-top: 22px; font-size: 12px; line-height: 1.7; color: var(--text-3);
+}
+.captions h2 { font-size: 11.5px; font-weight: 600; color: var(--text-2); margin: 0 0 4px; letter-spacing: .02em; }
+.captions p { margin: 0; }
+.captions code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; color: var(--text-2); }
+@media (max-width: 760px) { .captions { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="head">
+    <h1>模型选择器 · 样例</h1>
+    <span class="sub">点击药丸、Effort、More providers 可交互</span>
+    <span class="spacer"></span>
+    <button class="theme-btn" id="theme-btn">切到暗色</button>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="stage-void">
+      <div class="stage-scroll">
+        <p>帮我把这个模块的加载逻辑再看一遍，重点关注竞态和清理。</p>
+        <div class="ghost-line" style="width: 72%"></div>
+        <div class="ghost-line" style="width: 88%"></div>
+        <div class="ghost-line" style="width: 54%"></div>
+      </div>
+      <div class="composer-wrap">
+        <div class="draft">输入消息…</div>
+        <div class="toolbar">
+          <button class="pill" id="pill" aria-haspopup="menu" aria-expanded="false"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="captions">
+    <div>
+      <h2>常态</h2>
+      <p>供应商使用官方彩色图标（OpenAI / OpenRouter / 通义千问用官方黑白标志，随主题反色）；模型名用中性主文字色；思考等级用次级文字样式（更小、更淡），不带任何色阶。三段之间只有间距，没有圆点分隔，也没有下拉箭头。</p>
+    </div>
+    <div>
+      <h2>面板</h2>
+      <p>只列当前供应商在设置里已勾选的模型。每行右侧写它不具备的能力（无法看图、不支持工具……）；图像生成、向量嵌入模型另行标出它具备的能力。</p>
+    </div>
+    <div>
+      <h2>Effort 与供应商</h2>
+      <p>Effort 及各档位直接用原语（off / minimal / low / medium / high / xhigh / max）描述；右侧显示当前档，展开的二级面板浮在主面板外侧、贴着 Effort 行定位，切换档位时面板不移动。图像与嵌入模型不支持思考，Effort 行置灰。</p>
+    </div>
+  </div>
+</div>
+
+<div class="pop pop-main" id="main-pop" hidden></div>
+<div class="pop pop-sub" id="effort-pop" hidden></div>
+<div class="pop pop-sub" id="providers-pop" hidden></div>
+
+<script>
+const ICONS = {
+  openai: { uri: 'data:image/svg+xml;charset=utf-8,%3Csvg%20width%3D%22611%22%20height%3D%22611%22%20viewBox%3D%220%200%20611%20611%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20clip-rule%3D%22evenodd%22%20d%3D%22M252.794%20108.802C289.191%2099.0484%20326.265%20110.305%20351.148%20135.135C385.113%20126.072%20422.85%20134.862%20449.492%20161.505C476.136%20188.149%20484.925%20225.888%20475.862%20259.85V259.854C500.696%20284.735%20511.95%20321.81%20502.198%20358.207C492.447%20394.602%20464.161%20421.084%20430.215%20430.217C421.083%20464.162%20394.603%20492.448%20358.206%20502.199C321.812%20511.951%20284.734%20500.693%20259.852%20475.864C225.887%20484.927%20188.15%20476.137%20161.507%20449.495C134.864%20422.851%20126.073%20385.111%20135.136%20351.149C110.304%20326.266%2099.0496%20289.192%20108.801%20252.795C118.552%20216.4%20146.84%20189.918%20180.784%20180.785C189.917%20146.841%20216.396%20118.553%20252.794%20108.802ZM374.292%20407.145C374.292%20411.271%20372.092%20415.086%20368.517%20417.148L283.723%20466.102C302.487%20480.585%20327.555%20486.459%20352.217%20479.852C386.997%20470.532%20410.068%20439.312%20410.555%20405.006V317.717C410.555%20315.08%20409.125%20312.621%20406.843%20311.303L374.292%20292.509V407.145ZM251.868%20415.897C248.296%20417.959%20243.893%20417.959%20240.317%20415.897L155.526%20366.942C152.366%20390.436%20159.811%20415.08%20177.866%20433.136H177.863C203.325%20458.594%20241.896%20462.962%20271.85%20446.232L347.449%20402.586C349.735%20401.268%20351.148%20398.8%20351.148%20396.163V358.579L251.868%20415.897ZM368.602%20220.628C366.319%20219.309%20363.474%20219.318%20361.191%20220.637L328.641%20239.431L427.921%20296.749C431.496%20298.811%20433.697%20302.627%20433.697%20306.752V404.661C455.622%20395.654%20473.244%20376.881%20479.851%20352.218C489.169%20317.442%20473.668%20281.85%20444.201%20264.274L368.602%20220.628ZM177.303%20206.34C155.377%20215.348%20137.756%20234.122%20131.148%20258.783C121.832%20293.561%20137.331%20329.153%20166.799%20346.727L242.398%20390.373C244.68%20391.692%20247.525%20391.684%20249.807%20390.366L282.357%20371.572L183.078%20314.253C179.504%20312.189%20177.303%20308.375%20177.303%20304.251V206.34ZM259.849%20279.145V331.858L305.5%20358.213L351.15%20331.858V279.145L305.5%20252.789L259.849%20279.145ZM327.276%20144.9C308.512%20130.418%20283.445%20124.543%20258.782%20131.15C224.002%20140.471%20200.931%20171.691%20200.445%20205.995V293.286C200.445%20295.923%20201.875%20298.381%20204.158%20299.7L236.707%20318.493V203.856C236.707%20199.731%20238.909%20195.916%20242.483%20193.853L327.276%20144.9ZM433.137%20177.867C407.675%20152.407%20369.103%20148.038%20339.149%20164.769L263.55%20208.415C261.265%20209.734%20259.852%20212.202%20259.852%20214.838V252.423L359.132%20195.105C362.703%20193.041%20367.108%20193.041%20370.682%20195.105L455.473%20244.06C458.635%20220.567%20451.189%20195.922%20433.135%20177.867H433.137Z%22%20fill%3D%22black%22%2F%3E%3C%2Fsvg%3E', invertInDark: true },
+  claude: { uri: 'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22256%22%20height%3D%22257%22%20preserveAspectRatio%3D%22xMidYMid%22%20viewBox%3D%220%200%20256%20257%22%3E%3Cpath%20fill%3D%22%23D97757%22%20d%3D%22m50.228%20170.321%2050.357-28.257.843-2.463-.843-1.361h-2.462l-8.426-.518-28.775-.778-24.952-1.037-24.175-1.296-6.092-1.297L0%20125.796l.583-3.759%205.12-3.434%207.324.648%2016.202%201.101%2024.304%201.685%2017.629%201.037%2026.118%202.722h4.148l.583-1.685-1.426-1.037-1.101-1.037-25.147-17.045-27.22-18.017-14.258-10.37-7.713-5.25-3.888-4.925-1.685-10.758%207-7.713%209.397.649%202.398.648%209.527%207.323%2020.35%2015.75L94.817%2091.9l3.889%203.24%201.555-1.102.195-.777-1.75-2.917-14.453-26.118-15.425-26.572-6.87-11.018-1.814-6.61c-.648-2.723-1.102-4.991-1.102-7.778l7.972-10.823L71.42%200%2082.05%201.426l4.472%203.888%206.61%2015.101%2010.694%2023.786%2016.591%2032.34%204.861%209.592%202.592%208.879.973%202.722h1.685v-1.556l1.36-18.211%202.528-22.36%202.463-28.776.843-8.1%204.018-9.722%207.971-5.25%206.222%202.981%205.12%207.324-.713%204.73-3.046%2019.768-5.962%2030.98-3.889%2020.739h2.268l2.593-2.593%2010.499-13.934%2017.628-22.036%207.778-8.749%209.073-9.657%205.833-4.601h11.018l8.1%2012.055-3.628%2012.443-11.342%2014.388-9.398%2012.184-13.48%2018.147-8.426%2014.518.778%201.166%202.01-.194%2030.46-6.481%2016.462-2.982%2019.637-3.37%208.88%204.148.971%204.213-3.5%208.62-20.998%205.184-24.628%204.926-36.682%208.685-.454.324.519.648%2016.526%201.555%207.065.389h17.304l32.21%202.398%208.426%205.574%205.055%206.805-.843%205.184-12.962%206.611-17.498-4.148-40.83-9.721-14-3.5h-1.944v1.167l11.666%2011.406%2021.387%2019.314%2026.767%2024.887%201.36%206.157-3.434%204.86-3.63-.518-23.526-17.693-9.073-7.972-20.545-17.304h-1.36v1.814l4.73%206.935%2025.017%2037.59%201.296%2011.536-1.814%203.76-6.481%202.268-7.13-1.297-14.647-20.544-15.1-23.138-12.185-20.739-1.49.843-7.194%2077.448-3.37%203.953-7.778%202.981-6.48-4.925-3.436-7.972%203.435-15.749%204.148-20.544%203.37-16.333%203.046-20.285%201.815-6.74-.13-.454-1.49.194-15.295%2020.999-23.267%2031.433-18.406%2019.702-4.407%201.75-7.648-3.954.713-7.064%204.277-6.286%2025.47-32.405%2015.36-20.092%209.917-11.6-.065-1.686h-.583L44.07%20198.125l-12.055%201.555-5.185-4.86.648-7.972%202.463-2.593%2020.35-13.999-.064.065Z%22%2F%3E%3C%2Fsvg%3E', invertInDark: false },
+  gemini: { uri: 'data:image/svg+xml;charset=utf-8,%3Csvg%20viewBox%3D%220%200%20296%20298%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22296%22%20height%3D%22298%22%20fill%3D%22none%22%3E%3Cmask%20id%3D%22a%22%20width%3D%22296%22%20height%3D%22298%22%20x%3D%220%22%20y%3D%220%22%20maskUnits%3D%22userSpaceOnUse%22%20style%3D%22mask-type%3Aalpha%22%3E%3Cpath%20fill%3D%22%233186FF%22%20d%3D%22M141.201%204.886c2.282-6.17%2011.042-6.071%2013.184.148l5.985%2017.37a184.004%20184.004%200%200%200%20111.257%20113.049l19.304%206.997c6.143%202.227%206.156%2010.91.02%2013.155l-19.35%207.082a184.001%20184.001%200%200%200-109.495%20109.385l-7.573%2020.629c-2.241%206.105-10.869%206.121-13.133.025l-7.908-21.296a184%20184%200%200%200-109.02-108.658l-19.698-7.239c-6.102-2.243-6.118-10.867-.025-13.132l20.083-7.467A183.998%20183.998%200%200%200%20133.291%2026.28l7.91-21.394Z%22%2F%3E%3C%2Fmask%3E%3Cg%20mask%3D%22url%28%23a%29%22%3E%3Cg%20filter%3D%22url%28%23b%29%22%3E%3Cellipse%20cx%3D%22163%22%20cy%3D%22149%22%20fill%3D%22%233689FF%22%20rx%3D%22196%22%20ry%3D%22159%22%2F%3E%3C%2Fg%3E%3Cg%20filter%3D%22url%28%23c%29%22%3E%3Cellipse%20cx%3D%2233.5%22%20cy%3D%22142.5%22%20fill%3D%22%23F6C013%22%20rx%3D%2268.5%22%20ry%3D%2272.5%22%2F%3E%3C%2Fg%3E%3Cg%20filter%3D%22url%28%23d%29%22%3E%3Cellipse%20cx%3D%2219.5%22%20cy%3D%22148.5%22%20fill%3D%22%23F6C013%22%20rx%3D%2268.5%22%20ry%3D%2272.5%22%2F%3E%3C%2Fg%3E%3Cg%20filter%3D%22url%28%23e%29%22%3E%3Cpath%20fill%3D%22%23FA4340%22%20d%3D%22M194%2010.5C172%2082.5%2065.5%20134.333%2022.5%20135L144-66l50%2076.5Z%22%2F%3E%3C%2Fg%3E%3Cg%20filter%3D%22url%28%23f%29%22%3E%3Cpath%20fill%3D%22%23FA4340%22%20d%3D%22M190.5-12.5C168.5%2059.5%2062%20111.333%2019%20112L140.5-89l50%2076.5Z%22%2F%3E%3C%2Fg%3E%3Cg%20filter%3D%22url%28%23g%29%22%3E%3Cpath%20fill%3D%22%2314BB69%22%20d%3D%22M194.5%20279.5C172.5%20207.5%2066%20155.667%2023%20155l121.5%20201%2050-76.5Z%22%2F%3E%3C%2Fg%3E%3Cg%20filter%3D%22url%28%23h%29%22%3E%3Cpath%20fill%3D%22%2314BB69%22%20d%3D%22M196.5%20320.5C174.5%20248.5%2068%20196.667%2025%20196l121.5%20201%2050-76.5Z%22%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3Cdefs%3E%3Cfilter%20id%3D%22b%22%20width%3D%22464%22%20height%3D%22390%22%20x%3D%22-69%22%20y%3D%22-46%22%20color-interpolation-filters%3D%22sRGB%22%20filterUnits%3D%22userSpaceOnUse%22%3E%3CfeFlood%20flood-opacity%3D%220%22%20result%3D%22BackgroundImageFix%22%2F%3E%3CfeBlend%20in%3D%22SourceGraphic%22%20in2%3D%22BackgroundImageFix%22%20result%3D%22shape%22%2F%3E%3CfeGaussianBlur%20result%3D%22effect1_foregroundBlur_69_17998%22%20stdDeviation%3D%2218%22%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D%22c%22%20width%3D%22265%22%20height%3D%22273%22%20x%3D%22-99%22%20y%3D%226%22%20color-interpolation-filters%3D%22sRGB%22%20filterUnits%3D%22userSpaceOnUse%22%3E%3CfeFlood%20flood-opacity%3D%220%22%20result%3D%22BackgroundImageFix%22%2F%3E%3CfeBlend%20in%3D%22SourceGraphic%22%20in2%3D%22BackgroundImageFix%22%20result%3D%22shape%22%2F%3E%3CfeGaussianBlur%20result%3D%22effect1_foregroundBlur_69_17998%22%20stdDeviation%3D%2232%22%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D%22d%22%20width%3D%22265%22%20height%3D%22273%22%20x%3D%22-113%22%20y%3D%2212%22%20color-interpolation-filters%3D%22sRGB%22%20filterUnits%3D%22userSpaceOnUse%22%3E%3CfeFlood%20flood-opacity%3D%220%22%20result%3D%22BackgroundImageFix%22%2F%3E%3CfeBlend%20in%3D%22SourceGraphic%22%20in2%3D%22BackgroundImageFix%22%20result%3D%22shape%22%2F%3E%3CfeGaussianBlur%20result%3D%22effect1_foregroundBlur_69_17998%22%20stdDeviation%3D%2232%22%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D%22e%22%20width%3D%22299.5%22%20height%3D%22329%22%20x%3D%22-41.5%22%20y%3D%22-130%22%20color-interpolation-filters%3D%22sRGB%22%20filterUnits%3D%22userSpaceOnUse%22%3E%3CfeFlood%20flood-opacity%3D%220%22%20result%3D%22BackgroundImageFix%22%2F%3E%3CfeBlend%20in%3D%22SourceGraphic%22%20in2%3D%22BackgroundImageFix%22%20result%3D%22shape%22%2F%3E%3CfeGaussianBlur%20result%3D%22effect1_foregroundBlur_69_17998%22%20stdDeviation%3D%2232%22%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D%22f%22%20width%3D%22299.5%22%20height%3D%22329%22%20x%3D%22-45%22%20y%3D%22-153%22%20color-interpolation-filters%3D%22sRGB%22%20filterUnits%3D%22userSpaceOnUse%22%3E%3CfeFlood%20flood-opacity%3D%220%22%20result%3D%22BackgroundImageFix%22%2F%3E%3CfeBlend%20in%3D%22SourceGraphic%22%20in2%3D%22BackgroundImageFix%22%20result%3D%22shape%22%2F%3E%3CfeGaussianBlur%20result%3D%22effect1_foregroundBlur_69_17998%22%20stdDeviation%3D%2232%22%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D%22g%22%20width%3D%22299.5%22%20height%3D%22329%22%20x%3D%22-41%22%20y%3D%2291%22%20color-interpolation-filters%3D%22sRGB%22%20filterUnits%3D%22userSpaceOnUse%22%3E%3CfeFlood%20flood-opacity%3D%220%22%20result%3D%22BackgroundImageFix%22%2F%3E%3CfeBlend%20in%3D%22SourceGraphic%22%20in2%3D%22BackgroundImageFix%22%20result%3D%22shape%22%2F%3E%3CfeGaussianBlur%20result%3D%22effect1_foregroundBlur_69_17998%22%20stdDeviation%3D%2232%22%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D%22h%22%20width%3D%22299.5%22%20height%3D%22329%22%20x%3D%22-39%22%20y%3D%22132%22%20color-interpolation-filters%3D%22sRGB%22%20filterUnits%3D%22userSpaceOnUse%22%3E%3CfeFlood%20flood-opacity%3D%220%22%20result%3D%22BackgroundImageFix%22%2F%3E%3CfeBlend%20in%3D%22SourceGraphic%22%20in2%3D%22BackgroundImageFix%22%20result%3D%22shape%22%2F%3E%3CfeGaussianBlur%20result%3D%22effect1_foregroundBlur_69_17998%22%20stdDeviation%3D%2232%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3C%2Fsvg%3E', invertInDark: false },
+  deepseek: { uri: 'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20style%3D%22flex%3Anone%3Bline-height%3A1%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%234D6BFE%22%20d%3D%22M23.748%204.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434%201.202-.422%201.84.027%201.436.633%202.58%201.838%203.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526%205.526%200%200%201-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365%2011.365%200%200%200-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055%203.055%200%200%201-.465.137%209.597%209.597%200%200%200-2.883-.102c-1.885.21-3.39%201.102-4.497%202.623C.082%208.606-.231%2010.684.152%2012.85c.403%202.284%201.569%204.175%203.36%205.653%201.858%201.533%203.997%202.284%206.438%202.14%201.482-.085%203.133-.284%204.994-1.86.47.234.962.327%201.78.397.63.059%201.236-.03%201.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926%201.096-1.296%202.746-2.642%203.392-7.003.05-.347.007-.565%200-.845-.004-.17.035-.237.23-.256a4.173%204.173%200%200%200%201.545-.475c1.396-.763%201.96-2.015%202.093-3.517.02-.23-.004-.467-.247-.588zM11.581%2018c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696%204.696%200%200%201%201.529-.039c2.132.312%203.946%201.265%205.468%202.774.868.86%201.525%201.887%202.202%202.891.72%201.066%201.494%202.082%202.48%202.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306%200%200%201%20.415-.287.302.302%200%200%201%20.2.288.306.306%200%200%201-.31.307.303.303%200%200%201-.304-.308zm3.11%201.596c-.2.081-.399.151-.59.16a1.245%201.245%200%200%201-.798-.254c-.274-.23-.47-.358-.552-.758a1.73%201.73%200%200%201%20.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559%200%200%201-.254-.078.253.253%200%200%201-.114-.358c.028-.054.16-.186.192-.21.356-.202.767-.136%201.146.016.352.144.618.408%201.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z%22%2F%3E%3C%2Fsvg%3E', invertInDark: false },
+  qwen: { uri: 'data:image/svg+xml;charset=utf-8,%3Csvg%20fill%3D%22currentColor%22%20fill-rule%3D%22evenodd%22%20height%3D%221em%22%20style%3D%22flex%3Anone%3Bline-height%3A1%22%20viewBox%3D%220%200%2024%2024%22%20width%3D%221em%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ctitle%3EQwen%3C%2Ftitle%3E%3Cpath%20d%3D%22M12.604%201.34c.393.69.784%201.382%201.174%202.075a.18.18%200%2000.157.091h5.552c.174%200%20.322.11.446.327l1.454%202.57c.19.337.24.478.024.837-.26.43-.513.864-.76%201.3l-.367.658c-.106.196-.223.28-.04.512l2.652%204.637c.172.301.111.494-.043.77-.437.785-.882%201.564-1.335%202.34-.159.272-.352.375-.68.37-.777-.016-1.552-.01-2.327.016a.099.099%200%2000-.081.05%20575.097%20575.097%200%2001-2.705%204.74c-.169.293-.38.363-.725.364-.997.003-2.002.004-3.017.002a.537.537%200%2001-.465-.271l-1.335-2.323a.09.09%200%2000-.083-.049H4.982c-.285.03-.553-.001-.805-.092l-1.603-2.77a.543.543%200%2001-.002-.54l1.207-2.12a.198.198%200%20000-.197%20550.951%20550.951%200%2001-1.875-3.272l-.79-1.395c-.16-.31-.173-.496.095-.965.465-.813.927-1.625%201.387-2.436.132-.234.304-.334.584-.335a338.3%20338.3%200%20012.589-.001.124.124%200%2000.107-.063l2.806-4.895a.488.488%200%2001.422-.246c.524-.001%201.053%200%201.583-.006L11.704%201c.341-.003.724.032.9.34zm-3.432.403a.06.06%200%2000-.052.03L6.254%206.788a.157.157%200%2001-.135.078H3.253c-.056%200-.07.025-.041.074l5.81%2010.156c.025.042.013.062-.034.063l-2.795.015a.218.218%200%2000-.2.116l-1.32%202.31c-.044.078-.021.118.068.118l5.716.008c.046%200%20.08.02.104.061l1.403%202.454c.046.081.092.082.139%200l5.006-8.76.783-1.382a.055.055%200%2001.096%200l1.424%202.53a.122.122%200%2000.107.062l2.763-.02a.04.04%200%2000.035-.02.041.041%200%20000-.04l-2.9-5.086a.108.108%200%20010-.113l.293-.507%201.12-1.977c.024-.041.012-.062-.035-.062H9.2c-.059%200-.073-.026-.043-.077l1.434-2.505a.107.107%200%20000-.114L9.225%201.774a.06.06%200%2000-.053-.031zm6.29%208.02c.046%200%20.058.02.034.06l-.832%201.465-2.613%204.585a.056.056%200%2001-.05.029.058.058%200%2001-.05-.029L8.498%209.841c-.02-.034-.01-.052.028-.054l.216-.012%206.722-.012z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E', invertInDark: true },
+  openrouter: { uri: 'data:image/svg+xml;charset=utf-8,%3Csvg%0A%20%20width%3D%22512%22%0A%20%20height%3D%22512%22%0A%20%20viewBox%3D%220%200%20512%20512%22%0A%20%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%0A%20%20fill%3D%22%23111111%22%0A%20%20stroke%3D%22%23111111%22%0A%3E%3Cg%20clip-path%3D%22url%28%23clip0_205_3%29%22%3E%3Cpath%0A%20%20%20%20%20%20d%3D%22M3%20248.945C18%20248.945%2076%20236%20106%20219C136%20202%20136%20202%20198%20158C276.497%20102.293%20332%20120.945%20423%20120.945%22%0A%20%20%20%20%20%20stroke-width%3D%2290%22%0A%20%20%20%20%2F%3E%3Cpath%20d%3D%22M511%20121.5L357.25%20210.268L357.25%2032.7324L511%20121.5Z%22%20%2F%3E%3Cpath%0A%20%20%20%20%20%20d%3D%22M0%20249C15%20249%2073%20261.945%20103%20278.945C133%20295.945%20133%20295.945%20195%20339.945C273.497%20395.652%20329%20377%20420%20377%22%0A%20%20%20%20%20%20stroke-width%3D%2290%22%0A%20%20%20%20%2F%3E%3Cpath%20d%3D%22M508%20376.445L354.25%20287.678L354.25%20465.213L508%20376.445Z%22%20%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E', invertInDark: true },
+};
+
+const LEVELS = [
+  { id: 'off',     label: 'off' },
+  { id: 'minimal', label: 'minimal' },
+  { id: 'low',     label: 'low' },
+  { id: 'medium',  label: 'medium' },
+  { id: 'high',    label: 'high' },
+  { id: 'xhigh',   label: 'xhigh' },
+  { id: 'max',     label: 'max' },
+];
+const levelById = (id) => LEVELS.find((l) => l.id === id) || LEVELS[0];
+
+const PROVIDERS = {
+  openai: {
+    name: 'OpenAI',
+    models: [
+      { id: 'gpt-5.1', name: 'GPT-5.1', caps: { vision: true, tools: true, file: true, thinking: true }, effort: 'high' },
+      { id: 'gpt-5-mini', name: 'GPT-5 mini', caps: { vision: true, tools: true, file: false, thinking: true }, effort: 'medium' },
+      { id: 'o4-mini', name: 'o4-mini', caps: { vision: false, tools: true, file: true, thinking: true }, effort: 'high' },
+      { id: 'gpt-image-1', name: 'gpt-image-1', caps: { vision: false, tools: false, file: false, imageOut: true, thinking: false } },
+      { id: 'text-embedding-3-large', name: 'text-embedding-3-large', caps: { vision: false, tools: false, file: false, embedding: true, thinking: false } },
+    ],
+  },
+  claude: {
+    name: 'Claude',
+    models: [
+      { id: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5', caps: { vision: true, tools: true, file: true, thinking: true }, effort: 'medium' },
+      { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', caps: { vision: true, tools: true, file: false, thinking: true }, effort: 'low' },
+      { id: 'claude-opus-4-1', name: 'Claude Opus 4.1', caps: { vision: true, tools: true, file: true, thinking: true }, effort: 'high' },
+    ],
+  },
+  gemini: {
+    name: 'Gemini',
+    models: [
+      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', caps: { vision: true, tools: true, file: true, thinking: true }, effort: 'medium' },
+      { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', caps: { vision: true, tools: true, file: false, thinking: true }, effort: 'low' },
+      { id: 'imagen-4', name: 'Imagen 4', caps: { vision: false, tools: false, file: false, imageOut: true, thinking: false } },
+    ],
+  },
+  deepseek: {
+    name: 'DeepSeek',
+    models: [
+      { id: 'deepseek-chat', name: 'DeepSeek V3.2', caps: { vision: false, tools: true, file: true, thinking: true }, effort: 'medium' },
+      { id: 'deepseek-reasoner', name: 'DeepSeek R1', caps: { vision: false, tools: false, file: true, thinking: true }, effort: 'high' },
+    ],
+  },
+  qwen: {
+    name: '通义千问',
+    models: [
+      { id: 'qwen3-max', name: 'Qwen3-Max', caps: { vision: true, tools: true, file: true, thinking: true }, effort: 'medium' },
+      { id: 'qwen3-coder-plus', name: 'Qwen3-Coder-Plus', caps: { vision: false, tools: true, file: true, thinking: true }, effort: 'high' },
+      { id: 'qwen-image', name: 'Qwen-Image', caps: { vision: false, tools: false, file: false, imageOut: true, thinking: false } },
+      { id: 'text-embedding-v4', name: 'text-embedding-v4', caps: { vision: false, tools: false, file: false, embedding: true, thinking: false } },
+    ],
+  },
+  openrouter: {
+    name: 'OpenRouter',
+    models: [
+      { id: 'openrouter/auto', name: 'Auto', caps: { vision: true, tools: true, file: true, thinking: true }, effort: 'medium' },
+      { id: 'anthropic/claude-sonnet-4.5', name: 'Claude Sonnet 4.5', caps: { vision: true, tools: true, file: true, thinking: true }, effort: 'high' },
+    ],
+  },
+};
+
+const state = {
+  provider: 'openai',
+  model: 'gpt-5.1',
+  open: false,
+  sub: null, // 'effort' | 'providers' | null
+};
+
+const currentModel = () => PROVIDERS[state.provider].models.find((m) => m.id === state.model) || PROVIDERS[state.provider].models[0];
+const thinkingSupported = (m) => m.caps.thinking !== false;
+
+function iconSvg(providerId, sizeClass) {
+  const ic = ICONS[providerId];
+  return `<span class="${sizeClass} icon ${ic.invertInDark ? 'icon-invert' : ''}" style="background-image:url(${ic.uri})"></span>`;
+}
+
+function notesOf(m) {
+  if (m.caps.imageOut) return [{ kind: 'pos', text: '图像生成' }];
+  if (m.caps.embedding) return [{ kind: 'pos', text: '向量嵌入' }];
+  const out = [];
+  if (!m.caps.vision) out.push({ kind: 'neg', text: '无法看图' });
+  if (!m.caps.tools) out.push({ kind: 'neg', text: '不支持工具' });
+  if (!m.caps.file) out.push({ kind: 'neg', text: '不支持文件' });
+  if (m.caps.thinking === false) out.push({ kind: 'neg', text: '不思考' });
+  return out;
+}
+
+function renderPill() {
+  const p = PROVIDERS[state.provider];
+  const m = currentModel();
+  const effort = thinkingSupported(m)
+    ? `<span class="p-effort">${levelById(m.effort).label}</span>`
+    : '';
+  const pill = document.getElementById('pill');
+  pill.innerHTML = `
+    ${iconSvg(state.provider, 'p-icon')}
+    <span class="p-model">${m.name}</span>
+    ${effort}`;
+  pill.setAttribute('aria-expanded', state.open ? 'true' : 'false');
+}
+
+function renderMain() {
+  const p = PROVIDERS[state.provider];
+  const m = currentModel();
+  const rows = p.models.map((entry) => {
+    const notes = notesOf(entry).map((n) => `<span class="note-${n.kind}">${n.text}</span>`).join('');
+    return `<button class="model-row ${entry.id === m.id ? 'current' : ''}" data-model="${entry.id}">
+      <span class="m-mark"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.3l2.3 2.2 4.7-5"/></svg></span>
+      <span class="m-name" title="${entry.name}">${entry.name}</span>
+      <span class="m-notes">${notes}</span>
+    </button>`;
+  }).join('');
+
+  const supported = thinkingSupported(m);
+  const value = supported
+    ? `<span class="action-value">${levelById(m.effort).label}</span>`
+    : `<span class="action-value small">不支持思考</span>`;
+
+  document.getElementById('main-pop').innerHTML = `
+    <div class="model-list">${rows}</div>
+    <div class="sep"></div>
+    <button class="action-row" id="effort-row" ${supported ? '' : 'disabled'} aria-expanded="${state.sub === 'effort'}">
+      <span class="action-label">Effort</span>
+      ${value}
+    </button>
+    <div class="sep"></div>
+    <button class="action-row" id="providers-row" aria-expanded="${state.sub === 'providers'}">
+      <span class="action-label">More providers</span>
+    </button>`;
+}
+
+function renderEffort() {
+  const m = currentModel();
+  const rows = LEVELS.map((l) => {
+    const current = l.id === m.effort;
+    return `<button class="level-row ${current ? 'current' : ''}" data-level="${l.id}">
+      <span class="level-name">${l.label}</span>
+    </button>`;
+  }).join('');
+  document.getElementById('effort-pop').innerHTML = `
+    <div class="sub-title">思考等级</div>
+    ${rows}`;
+}
+
+function renderProviders() {
+  const rows = Object.entries(PROVIDERS).map(([id, p]) => {
+    const current = id === state.provider;
+    return `<button class="prov-row ${current ? 'current' : ''}" data-provider="${id}">
+      ${iconSvg(id, 'pr-icon')}
+      <span class="pr-name">${p.name}</span>
+      <span class="pr-meta">${p.models.length} 个模型</span>
+    </button>`;
+  }).join('');
+  document.getElementById('providers-pop').innerHTML = `
+    <div class="sub-title">选择供应商</div>
+    ${rows}`;
+}
+
+function place() {
+  const pill = document.getElementById('pill');
+  const main = document.getElementById('main-pop');
+  const effortPop = document.getElementById('effort-pop');
+  const providersPop = document.getElementById('providers-pop');
+  const gap = 8;
+  const pillRect = pill.getBoundingClientRect();
+
+  if (!state.open) {
+    main.hidden = true; effortPop.hidden = true; providersPop.hidden = true;
+    return;
+  }
+  main.hidden = false;
+  main.style.left = Math.round(pillRect.left) + 'px';
+  main.style.top = '0px';
+  const mainRect = main.getBoundingClientRect();
+  main.style.top = Math.round(pillRect.top - gap - mainRect.height) + 'px';
+
+  effortPop.hidden = true; providersPop.hidden = true;
+  if (state.sub === 'effort') {
+    const row = document.getElementById('effort-row');
+    const r = row.getBoundingClientRect();
+    effortPop.hidden = false;
+    effortPop.style.left = Math.round(mainRect.right + gap) + 'px';
+    effortPop.style.top = '0px';
+    const h = effortPop.getBoundingClientRect().height;
+    effortPop.style.top = Math.round(Math.max(8, Math.min(r.top - 4, window.innerHeight - h - 8))) + 'px';
+  }
+  if (state.sub === 'providers') {
+    const row = document.getElementById('providers-row');
+    const r = row.getBoundingClientRect();
+    providersPop.hidden = false;
+    providersPop.style.left = Math.round(mainRect.right + gap) + 'px';
+    providersPop.style.top = '0px';
+    const h = providersPop.getBoundingClientRect().height;
+    providersPop.style.top = Math.round(Math.min(r.top - 4, window.innerHeight - h - 8)) + 'px';
+  }
+}
+
+function draw() {
+  if (!thinkingSupported(currentModel()) && state.sub === 'effort') state.sub = null;
+  renderPill();
+  if (state.open) {
+    renderMain();
+    if (state.sub === 'effort') renderEffort();
+    if (state.sub === 'providers') renderProviders();
+  }
+  place();
+}
+
+const pillEl = document.getElementById('pill');
+pillEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  state.open = !state.open;
+  state.sub = null;
+  draw();
+});
+
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.closest('#pill')) return;
+
+  const modelRow = t.closest('[data-model]');
+  if (modelRow) {
+    state.model = modelRow.dataset.model;
+    state.open = false; state.sub = null;
+    draw();
+    return;
+  }
+  const levelRow = t.closest('[data-level]');
+  if (levelRow) {
+    currentModel().effort = levelRow.dataset.level;
+    state.open = false; state.sub = null;
+    draw();
+    return;
+  }
+  const provRow = t.closest('[data-provider]');
+  if (provRow) {
+    state.provider = provRow.dataset.provider;
+    state.model = PROVIDERS[state.provider].models[0].id;
+    state.sub = null;
+    draw();
+    return;
+  }
+  const effortRow = t.closest('#effort-row');
+  if (effortRow && !effortRow.disabled) {
+    state.sub = state.sub === 'effort' ? null : 'effort';
+    draw();
+    return;
+  }
+  const providersRow = t.closest('#providers-row');
+  if (providersRow) {
+    state.sub = state.sub === 'providers' ? null : 'providers';
+    draw();
+    return;
+  }
+  if (state.open && !t.closest('.pop')) {
+    state.open = false; state.sub = null;
+    draw();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.open) {
+    state.open = false; state.sub = null;
+    draw();
+  }
+});
+window.addEventListener('resize', place);
+
+const themeBtn = document.getElementById('theme-btn');
+themeBtn.addEventListener('click', () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme === 'dark';
+  root.dataset.theme = dark ? 'light' : 'dark';
+  themeBtn.textContent = dark ? '切到暗色' : '切到亮色';
+});
+
+draw();
+</script>
+</body>
+</html>

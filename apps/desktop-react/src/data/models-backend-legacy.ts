@@ -16,7 +16,7 @@ import { t } from '../i18n'
 import { currentSpaceId, subscribeCurrentSpace, useCurrentSpaceId } from '../workspace/current'
 import { resolveSpaceProviderSettings } from '../providers/space-settings'
 import { buildProviderGroups, EMPTY_PREFS } from './models-view'
-import type { CatalogModel, ModelSelection, ProviderOption, ProviderPrefs } from './models-view'
+import type { CatalogModel, ModelCapabilities, ModelSelection, ProviderOption, ProviderPrefs } from './models-view'
 import type { ModelsBackend, ModelsReads, SessionModelFact } from './models-backend'
 
 
@@ -56,11 +56,34 @@ export function catalogKindOf(model: OpenRouterModel): 'agent' | 'model' {
   return acp?.agent === true ? 'agent' : 'model'
 }
 
+const FILE_INPUT_MODALITIES = ['pdf', 'file']
+
+export function capabilitiesOf(model: OpenRouterModel): ModelCapabilities {
+  const effective = model.effective?.capabilities
+  const input = model.architecture?.input_modalities ?? []
+  const output = model.architecture?.output_modalities ?? []
+  const params = model.supported_parameters ?? []
+  const pick = (key: 'vision' | 'tools' | 'reasoning' | 'imageOutput' | 'fileInput', derived: boolean | null): boolean | null =>
+    effective ? effective[key] ?? null : derived
+  return {
+    vision: pick('vision', input.length ? input.includes('image') : null),
+    tools: pick('tools', params.length ? params.includes('tools') : null),
+    reasoning: pick('reasoning', params.length ? params.includes('reasoning') : null),
+    imageOutput: pick('imageOutput', output.length ? output.includes('image') : null),
+    fileInput: pick(
+      'fileInput',
+      input.length ? input.some((m) => FILE_INPUT_MODALITIES.includes(m.toLowerCase())) : null,
+    ),
+    embedding: output.length ? output.includes('embeddings') || output.includes('embedding') : null,
+  }
+}
+
 export function toCatalogModels(models: readonly OpenRouterModel[]): CatalogModel[] {
   return models.map((model) => ({
     id: model.id,
     contextLength: contextLengthOf(model),
     pricing: priceOf(model),
+    capabilities: capabilitiesOf(model),
     ...toThinking(model),
     ...(catalogKindOf(model) === 'agent' ? { kind: 'agent' as const } : {}),
   }))

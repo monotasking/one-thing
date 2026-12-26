@@ -426,7 +426,7 @@ describe('一份读数', () => {
       ),
     }
     const models = buildProviderGroups([{ id: 'my-llm', name: '自建' }], prefs, catalog, null)[0].models
-    expect(models).toEqual([modelOption('qwen-max', 262_144)])
+    expect(models).toMatchObject([modelOption('qwen-max', 262_144)])
   })
 })
 
@@ -486,7 +486,7 @@ describe('取数:设置热,名册与目录都冷', () => {
     await Promise.all([ensureCatalog('xai'), ensureCatalog('xai')])
     await ensureCatalog('xai')
     expect(calls.models).toEqual(['xai'])
-    expect(toCatalogModels(catalogQuery.get(catalogKey('xai')).get().data ?? [])).toEqual([
+    expect(toCatalogModels(catalogQuery.get(catalogKey('xai')).get().data ?? [])).toMatchObject([
       catalogModel('grok-4', 500_000),
     ])
   })

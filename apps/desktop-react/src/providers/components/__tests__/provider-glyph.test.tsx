@@ -17,18 +17,26 @@ function glyph() {
 }
 
 describe('ProviderGlyph', () => {
-  it('有图标:画 mask 那一层,一个字都不画', () => {
+  it('有官方彩色图标:画原色那一层,一个字都不画', () => {
     render(<ProviderGlyph familyId="deepseek" label="DeepSeek" data-testid="glyph" />)
     const box = glyph()
     expect(box.dataset.glyph).toBe('icon')
+    expect(box.dataset.icon).toBe('color')
     // 「没有字」是这一条的正题:报障那一形就是这里剩着一个 'D'。
     expect(box.textContent).toBe('')
     const mark = box.firstElementChild as HTMLElement
-    expect(mark.classList.contains(css.mark)).toBe(true)
-    // 图标地址走自定义属性进 CSS —— mask 的配方在样式表里,这里只递地址。
+    expect(mark.classList.contains(css.colorMark)).toBe(true)
     expect(mark.getAttribute('style')).toContain(providerIconOf('deepseek'))
-    // 官方品牌色（数据节 --fb-provider-*），不是随主题走的 --text-*。
-    expect(box.getAttribute('style')).toContain('--fb-provider-deepseek')
+  })
+
+  it('没有官方彩色图标的家:仍走品牌色 mask', () => {
+    render(<ProviderGlyph familyId="zhipu" label="智谱" data-testid="glyph" />)
+    const box = glyph()
+    expect(box.dataset.glyph).toBe('icon')
+    expect(box.dataset.icon).toBe('mask')
+    const mark = box.firstElementChild as HTMLElement
+    expect(mark.classList.contains(css.mark)).toBe(true)
+    expect(box.getAttribute('style')).toContain('--fb-provider-zhipu')
   })
 
   it('没图标:回落首字母', () => {

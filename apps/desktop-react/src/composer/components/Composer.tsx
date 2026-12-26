@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ClipboardEvent, DragEvent } from 'react'
 import { useT } from '../../i18n'
-import { ChevronDown, resolveIcon } from '../../components/icons'
+import { resolveIcon } from '../../components/icons'
 import { DEV_COMMANDS } from '../data'
 import { mergeCommands, useBuiltinCommands, useCommandsSource } from '../../data/commands-source'
 import { useMeterSource } from '../../data/meter-source'
@@ -16,6 +16,7 @@ import {
   modelMutation,
   selectKey,
   useCurrentModelSelection,
+  useProviderOptions,
   useThinkingState,
 } from '../../data/models-source'
 import { useAsyncPending } from '../../data/kernel'
@@ -26,7 +27,7 @@ import type { ComposerDraft } from '../drafts'
 import { composerStoreFor, revokeAllAttachments, useComposerStoreOf } from '../store'
 import { ComposerSessionContext } from '../session-context'
 import { configureComposerReferenceSink } from '../references'
-import { isTypingTarget, thinkingLabel, thinkingRungOf } from '../transitions'
+import { isTypingTarget, thinkingRungOf } from '../transitions'
 import { useComposerSend } from '../useComposerSend'
 import { transferFiles } from '../transfer-files'
 import { useEscStop } from '../useEscStop'
@@ -46,6 +47,8 @@ import { DrawerModelPicker } from './DrawerModelPicker'
 import { DrawerPickList } from './DrawerPickList'
 import { ContextRing, MeterCard, MeterPop } from './MeterCard'
 import { PermissionPill } from './PermissionPill'
+import { ProviderGlyph } from '../../providers/components/ProviderGlyph'
+import { providerIconOf } from '../../providers/provider-icons'
 import { StripBar } from './StripBar'
 import { findComposerStrip, useComposerStripBars } from '../strips'
 import { isStripDrawer } from '../types'
@@ -93,14 +96,16 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
   const thinkingRung = thinkingRungOf(thinking)
   const agentState = useAcpSessionState(sessionId)
   const agentClaims = useMemo(() => claimsOfState(agentState), [agentState])
+  const providers = useProviderOptions(sessionId)
+  const providerOption = selection?.provider
+    ? providers.find((p) => p.id === selection.provider)
+    : undefined
   const pillName = agentClaims?.model ? choiceNameOf(agentClaims.model) : selection?.model
   const pillLevel = agentClaims
     ? agentClaims.thought
       ? choiceNameOf(agentClaims.thought)
       : null
     : thinkingRung
-      ? thinkingLabel(t, thinkingRung, thinking.levelLabels)
-      : null
   const agentMode = agentClaims?.mode ?? null
   const openMeter = useMeterSource((st) => st.open)
   const closeMeter = useMeterSource((st) => st.close)
@@ -176,6 +181,19 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
   )
 
   useFloatDismiss(panelRef, closeDrawer, drawerKind === 'model', { outside: 'capture' })
+
+  useEffect(() => {
+    if (drawerKind !== 'model') return
+    const onDown = (e: PointerEvent) => {
+      const target = e.target
+      if (!(target instanceof Element)) return
+      if (target.closest('[data-testid="composer-model-pill"], [data-testid="composer-mode-pill"]')) return
+      if (target.closest('[data-model-picker], [data-menu-surface]')) return
+      closeDrawer()
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
+  }, [drawerKind, closeDrawer])
 
   const shown = useRef<string | null>(null)
   const snapshotDraft = useCallback((at: string): ComposerDraft => {
@@ -292,7 +310,12 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
         >
           
           <div
-            className={[s.drawer, drawerKind ? s.drawerOpen : '', pick.picking ? s.drawerFixed : '']
+            className={[
+              s.drawer,
+              drawerKind ? s.drawerOpen : '',
+              pick.picking ? s.drawerFixed : '',
+              drawerKind === 'model' ? s.drawerModel : '',
+            ]
               .filter(Boolean)
               .join(' ')}
             data-testid="composer-drawer"
@@ -408,12 +431,17 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
                 data-testid="composer-model-pill"
               >
                 
+                {selection && providerIconOf(providerOption?.family?.id ?? selection.provider) !== undefined && (
+                  <ProviderGlyph
+                    familyId={providerOption?.family?.id ?? selection.provider}
+                    label={providerOption?.name ?? selection.provider}
+                    size="xs"
+                  />
+                )}
                 <span className={s.modelPillLabel}>
                   {selection ? pillName : t('composer.modelUnset')}
                 </span>
-                
                 {pillLevel && <span className={s.modelPillLevel}>{pillLevel}</span>}
-                <ChevronDown className={s.pillChev} strokeWidth={2} aria-hidden="true" />
               </ButtonBase>
 
               <PermissionPill sessionId={sessionId} />

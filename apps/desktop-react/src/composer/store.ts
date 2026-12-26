@@ -54,7 +54,7 @@ export interface ComposerStore extends ComposerState {
   setPickIndex: (i: number) => void
   toggleModelDrawer: () => void
   setModelQuery: (q: string) => void
-  chooseModel: (sessionId: string | null, provider: string, model: string) => void
+  chooseModel: (sessionId: string | null, provider: string, model: string, opts?: { keepOpen?: boolean }) => void
   toggleStripDrawer: (id: string) => void
   closeDrawer: () => void
 
@@ -95,10 +95,10 @@ function createComposerStore(sessionId: string): ComposerStoreApi {
       ),
     setModelQuery: (q) => set({ modelQuery: q }),
 
-    chooseModel: (target, provider, model) => {
+    chooseModel: (target, provider, model, opts) => {
       void useModelsSource.getState().selectModel(target, provider, model)
       void useModelsSource.getState().rememberDefault(provider, model)
-      set({ drawerKind: null })
+      if (!opts?.keepOpen) set({ drawerKind: null })
     },
 
     toggleStripDrawer: (id) =>

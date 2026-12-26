@@ -109,6 +109,13 @@ export const zh = {
   'composer.thinkLabel': '思考',
   /* 这一型压根没有思考这回事 —— 说实话,不画一个禁用的控件冒充。 */
   'composer.thinkNone': '不支持思考',
+  'composer.effort': 'Effort',
+  'composer.moreProviders': 'More providers',
+  'composer.modelNoVision': '无法看图',
+  'composer.modelNoTools': '不支持工具',
+  'composer.modelNoFile': '不支持文件',
+  'composer.modelImageGen': '图像生成',
+  'composer.modelEmbedding': '向量嵌入',
   /* 右栏那张卡上的两行读数。价格单位写死「每 1M token」,与目录的单位一致。 */
   'composer.modelWindow': '上下文',
   'composer.modelPrice': '价格 / 1M',

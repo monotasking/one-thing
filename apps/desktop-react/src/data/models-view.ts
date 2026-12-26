@@ -16,11 +16,21 @@ export function isFreePrice(price: { readonly input: number; readonly output: nu
   return price.input === 0 && price.output === 0
 }
 
+export interface ModelCapabilities {
+  vision: boolean | null
+  tools: boolean | null
+  reasoning: boolean | null
+  imageOutput: boolean | null
+  fileInput: boolean | null
+  embedding: boolean | null
+}
+
 export interface CatalogModel {
   id: string
   contextLength: number | null
   pricing: { input: number; output: number } | null
   free?: boolean
+  capabilities?: ModelCapabilities
   thinkingLevels: ThinkingEffort[] | null
   thinkingToggleable: boolean
   thinkingDefaultOn: boolean
@@ -118,6 +128,7 @@ export function readingsOf(entry: CatalogModel | undefined): Omit<CatalogModel, 
     contextLength: entry.contextLength,
     pricing: entry.pricing,
     ...(entry.free ? { free: true } : {}),
+    ...(entry.capabilities ? { capabilities: entry.capabilities } : {}),
     thinkingLevels: entry.thinkingLevels,
     thinkingToggleable: entry.thinkingToggleable,
     thinkingDefaultOn: entry.thinkingDefaultOn,
