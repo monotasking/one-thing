@@ -153,10 +153,20 @@ export function promoteSessionSeat(sessionId: string): void {
 
 export function openNewSessionPlaceholder(): (() => void) | null {
   const store = useWorkbenchStore.getState()
+  const placeholder = sessionRefOf('')
   const host = focusSessionLeafOf(store.regions, store.focusLeafId, takesOrdinarySession)
   const current = host ? leafSessionTabOf(host) : null
-  if (!host || !current) return null
-  const placeholder = sessionRefOf('')
+  /*
+   * **没有宿主叶(启动后一片会话都没有)也要开得出来**:空白页现在就是「新建」
+   * 的全部 —— 首次发送才落库,没有后面那次真建来兜底开叶,这里不开人就只能
+   * 对着不动弹的屏幕。 undo = 把这片再收掉(兑现失败时「换回去」那一口)。
+   */
+  if (!host || !current) {
+    store.openRef(placeholder, { region: CENTER_REGION })
+    return () => {
+      useWorkbenchStore.getState().closeRef(placeholder)
+    }
+  }
   if (current.kind === placeholder.kind && current.key === placeholder.key) return null
   parkSessionSwap(host.id, current, placeholder)
   store.replaceRef(host.id, current, placeholder)
@@ -165,6 +175,18 @@ export function openNewSessionPlaceholder(): (() => void) | null {
     const seat = wholeTabSeatOf(now.regions, placeholder)
     if (seat) now.replaceRef(seat.leafId, placeholder, current)
   }
+}
+
+/**
+ * **空白页已经开着 → 切过去,答 true**。
+ *
+ * 「新建」不落库之后,空白页可能长期活在某片叶的 tab 里(或架子 / 浮窗里)。
+ * 再按一次新建该回到**那一片** —— 里面的草稿(键 `''`)还等人接着写;
+ * 再开一片就是两个 `session:` 同 ref 的座位,兑现那一口只找得到第一个。
+ * 走召唤(与 enterSession 同一台四态机器):露架子 / 置顶浮窗 / 点名 tab 都由它。
+ */
+export function summonNewSessionPlaceholder(): boolean {
+  return useStageStore.getState().summonRef(sessionRefOf(''), 'reveal') !== null
 }
 
 export function bindNewSessionRef(

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { createFileToken } from '@shared/prompts/prompt-references'
 import type { FilesListRequest } from '@shared/ipc/files'
@@ -8,7 +9,7 @@ import { FocusDispatchHarness } from '../../test/focus-harness'
 import { composerStoreFor, resetComposerStore } from '../store'
 import type { ComposerState } from '../types'
 import { pickDrawer } from '../types'
-import { composerDraftKeys, readComposerDraft } from '../drafts'
+import { composerDraftKeys, readComposerDraft, saveComposerDraft } from '../drafts'
 import { configureComposerSink } from '../sink'
 import { ASK_DEMO_SPEC } from '../data'
 import { configureInteractionPort, type InteractionPort } from '../../data/interaction-port'
@@ -2166,6 +2167,34 @@ describe('B2:一条会话一份草稿', () => {
     expect(readComposerDraft('A').html).toBe('')
   })
 
+  it('恢复草稿后光标落在末尾(接着写,不是从头改)', () => {
+    renderComposer('A')
+    act(() => type(inputBox(), '前半句'))
+    switchTo('B')
+    switchTo('A')
+    const box = inputBox()
+    const sel = window.getSelection()
+    expect(sel?.anchorNode).toBe(box)
+    expect(sel?.anchorOffset).toBe(box.childNodes.length)
+    expect(sel?.isCollapsed).toBe(true)
+  })
+
+  it('StrictMode 模拟卸载重挂:带附件的稿恢复后附件还在(真机:空白页切走再切回,字在、附件丢)', () => {
+    saveComposerDraft('', { html: '<p>稿</p>', attachments: [{ id: 'a1', name: 'a.png' }], attOpen: false })
+    rendered?.unmount()
+    shown = ''
+    rendered = render(
+      <StrictMode>
+        <FocusDispatchHarness />
+        <Composer sessionId="" owner="session:new" />
+      </StrictMode>,
+    )
+    /*
+     * 病灶:模拟卸载那句 cleanup 存完稿顺手清了 store,而重挂时恢复 effect 因
+     * `prev === sessionId` 提前返回 —— 清了就没有人把附件写回去。存稿不该清 store。
+     */
+    expect(composerStoreFor('').getState().attachments.map((a) => a.id)).toEqual(['a1'])
+  })
 })
 
 describe('A2-c:agent 会话的药丸 / 思考档 / 模式粒 / 命令抽屉', () => {

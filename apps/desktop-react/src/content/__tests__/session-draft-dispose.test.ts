@@ -4,7 +4,7 @@ import { contentKindOf } from '../../workbench/kinds'
 import { NEW_SESSION_KEY, SESSION_KIND, sessionRefOf } from '../session-ref'
 import '../kinds'
 
-describe('会话那一种:关掉 = 丢掉它那份稿', () => {
+describe('会话那一种:关掉 = 丢掉它那份稿(空白页例外)', () => {
   afterEach(() => resetComposerDrafts())
 
   it('绑了会话的那一格:按会话 id 丢', () => {
@@ -13,10 +13,10 @@ describe('会话那一种:关掉 = 丢掉它那份稿', () => {
     expect(composerDraftKeys()).not.toContain('s-1')
   })
 
-  it('还没绑会话的那一格(保留键 `new`):空串是一格键,不是缺席', () => {
+  it('还没绑会话的那一格(保留键 `new`):**不收** —— 空白页不落库,草稿活着等人回来(2026-12-25 用户裁定)', () => {
     saveComposerDraft('', { html: '<p>首开就打的字</p>', attachments: [], attOpen: false })
     expect(composerDraftKeys()).toContain('')
     contentKindOf(SESSION_KIND)?.dispose?.({ kind: SESSION_KIND, key: NEW_SESSION_KEY })
-    expect(composerDraftKeys()).not.toContain('')
+    expect(composerDraftKeys()).toContain('')
   })
 })

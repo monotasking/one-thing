@@ -216,12 +216,19 @@ registerContentKind(
       },
     },
     spawn: async () => {
-      const id = await useExposeStore.getState().newSessionDetached()
-      return id ? { kind: SESSION_KIND, key: id } : null
+      /* ⌘T 也只占位:拿回保留键就摆一片空白页(首次发送才落库),已开着则召唤过了、不摆。 */
+      const key = await useExposeStore.getState().newSessionDetached()
+      return key ? { kind: SESSION_KIND, key } : null
     },
     dispose: (ref) => {
       const id = sessionIdOfRef(ref)
-      if (id === null) return
+      /*
+       * **空白页(`''`)不收**:它的草稿与 composer store 要活着等人回来 ——
+       * 切走去别的会话(这一格被顶掉)再点新建,字与附件都还在。
+       * 兑现时草稿已由 handOverComposerDraft 转给真 id,这里再收只会误伤
+       * 那批附件的 objectURL。真会话照旧:关格即丢草稿。
+       */
+      if (!id) return
       dropComposerDraft(id)
       disposeComposerStore(id)
     },

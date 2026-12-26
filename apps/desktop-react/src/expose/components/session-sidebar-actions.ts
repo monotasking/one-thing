@@ -29,7 +29,8 @@ export interface SidebarActionEnv {
   readonly t: TFn
   readonly notify: (draft: NotifyDraft) => void
   readonly announce: (text: string) => void
-  readonly newSession: (workdir: string | null, options?: NewSessionOptions) => Promise<string | undefined>
+  /** 一切新建 = 只开一片空白页(不落库,首次发送才建;判词在 `expose/store.newSession` 上)。 */
+  readonly newSession: (workdir: string | null, options?: NewSessionOptions) => Promise<void>
   /** 删之前先把这条会话从开着它的格子里摘掉(判词在 `expose/store.deleteSession` 上)。 */
   readonly closeSession: (sessionId: string) => void
   readonly pickDirectory: (title: string) => Promise<PickDirectoryOutcome>
@@ -128,18 +129,15 @@ export function createSidebarActions(backend: SessionSidebarBackend, env: Sideba
     },
     newCodingIn: async (dir) => {
       /*
-       * **不展开那一组**(2026-11-14 用户:「新建会话的时候不用展开 group」)。
-       * 新建出来的那条由收起组自己的粘住规则留在组里(「收起期间新建的会话」,见 `SectionWindow`),
-       * 于是按一下新建不会把人已经收好的列表整组撑开;目录确实不在清单上时,那一组由下面那一发重拉带出来。
+       * 只占位,不落库(2026-12-26 起一切新建同一路):那一行要等首次发送兑现后才出现,
+       * 由列表那一头的 live 规则摊出来 —— **不展开那一组**(2026-11-14 用户),
+       * 目录清单也不必重拉(没建没有新事实)。
        */
-      const id = await env.newSession(dir)
-      // 建在一个清单里还没有的目录(「其他位置…」)时,那一组要等清单重拉才出现。
-      if (id) backend.refreshDirs()
+      await env.newSession(dir)
     },
     newProjectIn: async (dir) => {
       useSessionSidebarUi.getState().setCollapsed(PROJECTS_HEAD_ID, false)
-      const id = await env.newSession(dir, { sessionKind: 'project' })
-      if (id) backend.refreshDirs()
+      await env.newSession(dir, { sessionKind: 'project' })
     },
     addDir: async (spaceId, path) => {
       const ok = settle('addDir', await backend.addDir(spaceId, path))

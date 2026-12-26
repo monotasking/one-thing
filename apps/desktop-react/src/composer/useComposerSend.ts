@@ -16,6 +16,7 @@ import { notify } from '../services/notify'
 import { ASK_DEMO_SPEC, DEV_COMMANDS } from './data'
 import { composerSink } from './sink'
 import { composerStoreFor } from './store'
+import { dropComposerDraft } from './drafts'
 import type { ComposerInputHandle } from './components/ComposerInput'
 import type { ResolvedSegment } from '../references/segment'
 import type { AskSpec } from './types'
@@ -123,6 +124,14 @@ export function useComposerSend({
         try {
           const created = await composerSink().startSession()
           if (created && send(text, created, segments)) {
+            /*
+             * 兑现发出去的那一份稿要顺手丢掉:建会话那一拍(bind)输入面板换到
+             * 真 id 时把框里的话原样存了一份到保留键上(carryDraft:false 只是
+             * 不搬过去,不是丢掉),不清的话下次新建空白页它连字带附件整个复活 ——
+             * 真机:连发几轮,每轮框里都带着前几轮已发出的话。
+             * 只在真的发出去了才丢;没发出去草稿留着,人可以接着改。
+             */
+            dropComposerDraft(sessionId)
             promoteSessionSeat(created)
             inputRef.current?.clear()
           }

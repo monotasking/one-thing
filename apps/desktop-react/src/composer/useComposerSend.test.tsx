@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useComposerSend } from './useComposerSend'
+import { configureComposerSink } from './sink'
+import { hasComposerDraft, resetComposerDrafts, saveComposerDraft } from './drafts'
 import { useCommandsSource } from '../data/commands-source'
 import { useSessionOpenMode } from '../data/session-open-mode'
 import '../content/kinds'
@@ -48,6 +50,8 @@ describe('发送的第二把闸:命令在飞时的第二下', () => {
 
   afterEach(() => {
     useCommandsSource.getState().reset()
+    configureComposerSink(undefined)
+    resetComposerDrafts()
   })
 
   it('在飞时后来的那一下当没按:补拉只发一次,话也只交出去一次', async () => {
@@ -81,6 +85,71 @@ describe('发送的第二把闸:命令在飞时的第二下', () => {
     })
     expect(sent).toEqual([UNKNOWN])
     expect(input.clears()).toBe(1)
+  })
+
+  it('空白页首次发送:兑现成功顺手丢掉保留键上的稿,下次新建不复活;没发出去稿留着', async () => {
+    saveComposerDraft('', { html: '<p>第一句话</p>', attachments: [], attOpen: false })
+    const input = fakeInput()
+    const sent: (string | undefined)[] = []
+    configureComposerSink({
+      send: () => false,
+      notice: () => {},
+      abort: () => {},
+      startSession: async () => 'created-1',
+    })
+    const { result } = renderHook(() =>
+      useComposerSend({
+        allCommands: [],
+        sessionId: '',
+        inputRef: input.ref,
+        openAsk: () => {},
+        closeDrawer: () => {},
+        send: (_text, toSession) => {
+          sent.push(toSession)
+          return toSession === 'created-1'
+        },
+      }),
+    )
+
+    await act(async () => {
+      result.current('第一句话')
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(sent).toEqual([undefined, 'created-1'])
+    expect(input.clears()).toBe(1)
+    expect(hasComposerDraft('')).toBe(false)
+  })
+
+  it('兑现没发出去(后端拒了那句话):草稿留着,人可以接着改', async () => {
+    saveComposerDraft('', { html: '<p>第一句话</p>', attachments: [], attOpen: false })
+    const input = fakeInput()
+    configureComposerSink({
+      send: () => false,
+      notice: () => {},
+      abort: () => {},
+      startSession: async () => 'created-1',
+    })
+    const { result } = renderHook(() =>
+      useComposerSend({
+        allCommands: [],
+        sessionId: '',
+        inputRef: input.ref,
+        openAsk: () => {},
+        closeDrawer: () => {},
+        send: () => false,
+      }),
+    )
+
+    await act(async () => {
+      result.current('第一句话')
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(input.clears()).toBe(0)
+    expect(hasComposerDraft('')).toBe(true)
   })
 
   it('这一发落定之后闸就拆了:下一次照常进得去', async () => {

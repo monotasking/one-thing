@@ -13,6 +13,7 @@ import {
   enterSessionInWorkbench,
   openNewSessionPlaceholder,
   openSessionAtHome,
+  summonNewSessionPlaceholder,
 } from '../content/session-open'
 import { sessionRefOf } from '../content/session-ref'
 import { sessionGroupsOf } from '../content/session-pairs'
@@ -183,26 +184,35 @@ interface ExposeStore extends ExposeState, PerSpaceState<ExposeFurniture> {
    */
   enterSession: (sessionId: string, options?: { quiet?: boolean }) => void
   /**
-   * 建一条会话并进去。`projectId` = 落在哪个项目下(null = 不属于任何项目)。
+   * **新建 = 只开一片空白页,不落库**(2026-12-25 用户裁定:空会话不进账本,
+   * 侧栏不该堆一堆没人说过话的空行)。`projectId` = 首次发送兑现时落在哪个项目下
+   * (null = 不属于任何项目),那一刻先记在 `pendingDraft` 上 —— 家按**点新建
+   * 那一刻**算,不按发送那一刻算(人可能中间切去了别的项目的会话)。
    *
-   * 这是**唯一**的建会话入口:组头的 `+`、⌘N、首开草稿态发送都走它,
-   * 不许谁再开第二条路。
+   * 空白页上已经打的字、贴的附件由 composer 草稿(键 `''`)收着,切走再切回都在;
+   * 已经开着空白页时再按新建 = 回到那一片,不再开第二片。
    *
-   * 返回新会话 id;`undefined` = 没建成(后端拒了)**或**这一下被单飞闸挡住了。
-   * 「没建成」与「当没按」在调用方那里是同一件事:接下来什么都别做。
-   * 从前它返回 void,现在多这一格是因为惰性建会话那条路要拿着这个 id
-   * 接着把那句话发出去 —— 让调用方回头去 store 里捞「当前会话」是在猜。
+   * 首次发送由 `materializeNewSession` 兑现成真会话 —— **所有新建入口同一路**
+   * (2026-12-26 用户裁定:编程模式新建、目录右键开编程 / 开项目、⌘T 也一样,
+   * 点多少下都不该有 Untitled 空行进账本)。
    */
-  newSession: (projectId: string | null, options?: NewSessionOptions) => Promise<string | undefined>
+  newSession: (projectId: string | null, options?: NewSessionOptions) => Promise<void>
   /** ⌘N 那一条:落在**当前会话所属的项目**下;没有当前会话就不属于任何项目。 */
-  newSessionInCurrentProject: (options?: NewSessionOptions) => Promise<string | undefined>
+  newSessionInCurrentProject: (options?: NewSessionOptions) => Promise<void>
   /**
-   * **只建,不摆**(K2:⌘T 在一片会话叶上那条路)。
+   * **空白页的首次发送:把草稿兑现成真会话**(composer/sink.startSession 唯一调用点)。
+   * 落库那一半在模块级 `createSession` 上;座位三格里 bind 固定
+   * `carryDraft: false` —— 那句话已经交给新会话了,再带回来就是发完又在框里留一份。
+   * 没建成时把 `pendingDraft` 记回去:人还在空白页里,下一发仍按点新建那一刻的家。
+   */
+  materializeNewSession: () => Promise<string | undefined>
+  /**
+   * **⌘T:只占位,不摆**(K2 的「只建不摆」在空白页时代的对应物)。
    *
-   * 与 `newSessionInCurrentProject` 同一条创建路、同一个项目判据,差的只是
-   * **摆放那一半**:那一条在焦点会话叶上原位换会话(⌘N 的语义是「在这一片开
-   * 一条新的」),这一条什么都不摆 —— 摆到哪儿由叫它的那片叶说了算(⌘T 的
-   * 语义是「紧挨着当前那一格再来一格」)。拆法见下面的 `NewSessionSeat`。
+   * 项目判据与 `newSessionInCurrentProject` 逐字相同,家记在 `pendingDraft` 上。
+   * 返回**保留键**(`session:new` 的 key)由叫它的那片叶摆成相邻一格(⌘T 的语义
+   * 是「紧挨着当前那一格再来一格」);已经开着空白页时召唤那一片、返回
+   * `undefined`(不再开第二片),首次发送同样由 `materializeNewSession` 兑现。
    */
   newSessionDetached: () => Promise<string | undefined>
 }
@@ -228,6 +238,20 @@ interface ExposeStore extends ExposeState, PerSpaceState<ExposeFurniture> {
  * 一次一条,飞着的时候后来的那几下当没按 —— 而不是排队(排队等于延迟发作)。
  */
 let creating = false
+
+/**
+ * **空白页的家**(点新建那一刻定下的项目与可选格),模块级一格。
+ *
+ * 空白页全屏只有一片(`session:` 保留键),所以它的归属也只有一份;
+ * 它不是可渲染状态,不进 store。每次点新建都重写(再按新建 = 回到同一片,
+ * 家以最新那一下为准);`materializeNewSession` 兑现时取走,没建成交还。
+ */
+let pendingDraft: { readonly projectId: string | null; readonly options?: NewSessionOptions } | null = null
+
+/** 测试清口:模块级那一格不随 store.reset 走,用例之间要它归零。 */
+export function resetPendingNewSessionDraft(): void {
+  pendingDraft = null
+}
 
 /**
  * **「开会话 → 焦点进输入面板」排在召唤那条落焦之后**(§3.5 规则 2;W7-p 裁定 6 的接缝)。
@@ -308,12 +332,12 @@ export interface NewSessionOptions {
   /**
    * **绑真 id 时把保留键那格的草稿交给它**(缺省 true)。
    *
-   * 「新会话」是先在屏幕上摆一格 `session:new` 再去建,人当场就能打字;建成之后
-   * 那一格换成 `session:<id>`,输入面板重挂一次 —— 缺省要把那份稿带过去,否则
-   * 刚打的字当场消失(用户报的「新建会话后,之前的数据变为空数据」)。
+   * 空白页上人当场就能打字;落库建成之后那一格换成 `session:<id>`,输入面板
+   * 重挂一次 —— 缺省要把那份稿带过去,否则刚打的字当场消失(用户报的
+   * 「新建会话后,之前的数据变为空数据」)。
    *
-   * **首开草稿态发送那一路传 false**:那句话已经交给新会话了,再带回来就是
-   * 发完又在框里留一份同样的字(`composer/sink.startSession` 是唯一调用点)。
+   * **空白页首次发送兑现那一路固定 false**:那句话已经交给新会话了,再带回来
+   * 就是发完又在框里留一份同样的字(`materializeNewSession` 自己钉死,不看这一格)。
    */
   readonly carryDraft?: boolean
 }
@@ -563,48 +587,46 @@ export const useExposeStore = create<ExposeStore>()(
         void useSessionsSource.getState().ensureChapters(sessionId)
       },
 
-      /**
-       * 建会话的**唯一**编排点。它落在这层壳里的理由与 enterSession 逐字相同:
-       * 这件事要同时碰数据源(建 + 重拉)、agent 名册(兑现 pendingAgentId)、
-       * 形态机(进会话)和输入框(交出键盘)—— 四个谁也不该认识谁,
-       * 而这层壳本来就是那个唯一的接缝。
-       *
-       * 次序不是随手排的:
-       *  1. 建 + 重拉(数据源里等完)—— 列表里有了它,后面两步才有事实可依;
-       *  2. 兑现 pendingAgentId —— **不 await**:它是「顺手落一笔」,
-       *     没道理让用户多等一次往返才看见新会话;写失败它自己 notify(warn),
-       *     那时会话已经在屏幕上了,一句提示比一次卡顿诚实;
-       *  3. 进会话 + 把光标交给输入框 —— 新建的下一秒就是打字;
-       *  4. **等聊天面真的开在这条会话上**(见下方那段理由),再把 id 交出去。
-       *
-       * 失败:notify(error)(error 档**不自动消失**,人回头还能看见),
-       * 形态一格不动 —— 尤其**不碰输入框**:那句还没发出去的话还在人手里。
+      /*
+       * 只开空白页:已开着就切过去(召唤那一台四态机器),没开着就在焦点会话叶
+       * 原位换一片(没有宿主叶时它自己开到中央区)。**不碰 expose 形态机** ——
+       * 空白页不在账本里,环境会话仍是人最后干活的那条真会话。
+       * 落焦与 enterSession 同一副队列:新建的下一秒就是打字。
        */
-      newSession: (projectId, options) =>
-        /*
-         * ⌘N 那条路的座位:**在焦点会话叶原位换成新的**。三格落点分别是
-         * `openNewSessionPlaceholder`(占位 + 一口换回去)、`bindNewSessionRef`
-         * (原位绑真 id)、`enterSession`(成为当前会话 + 焦点进输入面板)。
-         * 创建那一半在模块级的 `createSession` 上,判词在它头上。
-         */
-        createSession(projectId, {
-          reserve: openNewSessionPlaceholder,
-          bind: (sessionId, carryDraft) => {
-            bindNewSessionRef(sessionId, { carryDraft })
-          },
-          enter: (sessionId) => {
-            get().enterSession(sessionId)
-          },
-        }, options),
+      newSession: async (projectId, options) => {
+        pendingDraft = { projectId, options }
+        if (!summonNewSessionPlaceholder()) openNewSessionPlaceholder()
+        focusComposerAfterCommit()
+      },
 
       newSessionInCurrentProject: (options) =>
         get().newSession(currentProjectIdOf(get().envSessionId), options),
 
+      materializeNewSession: async () => {
+        const pending = pendingDraft ?? { projectId: currentProjectIdOf(get().envSessionId), options: undefined }
+        pendingDraft = null
+        const sessionId = await createSession(pending.projectId, {
+          reserve: openNewSessionPlaceholder,
+          bind: (bound) => {
+            bindNewSessionRef(bound, { carryDraft: false })
+          },
+          enter: (bound) => {
+            get().enterSession(bound)
+          },
+        }, { ...pending.options, carryDraft: false })
+        if (!sessionId) pendingDraft = pending
+        return sessionId
+      },
+
       /*
-       * 只建不摆(K2)。**项目判据与上面那一条逐字相同** —— 它们是同一句话的
-       * 两种摆法,不是两条不同的「新建」。
+       * ⌘T 也只占位:家记在 pendingDraft 上,已开着空白页就召唤那一片(不再开
+       * 第二片),否则把保留键交给调用方去摆相邻一格。落库在首次发送。
        */
-      newSessionDetached: () => createSession(currentProjectIdOf(get().envSessionId), null),
+      newSessionDetached: async () => {
+        pendingDraft = { projectId: currentProjectIdOf(get().envSessionId), options: undefined }
+        if (summonNewSessionPlaceholder()) return undefined
+        return sessionRefOf('').key
+      },
     }),
     {
       name: 'onething.expose',
