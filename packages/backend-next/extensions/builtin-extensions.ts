@@ -34,6 +34,7 @@ import { skillsExtension } from './skills/skills-extension.js'
 import { threadsExtension } from './threads/threads-extension.js'
 import { terminalExtension } from './terminal/terminal-extension.js'
 import { themeExtension } from './theme/theme-extension.js'
+import { runResumeExtension } from './run-resume/run-resume-extension.js'
 import { timerExtension } from './timer/timer-extension.js'
 import { toolCallExtension } from './tool-call/tool-call-extension.js'
 import { toolReviewExtension } from './tool-review/tool-review-extension.js'
@@ -117,6 +118,7 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   agentExtension,
   threadsExtension,
   timerExtension,
+  runResumeExtension,
   translateReviewExtension,
   modelCompareExtension,
   mcpExtension,

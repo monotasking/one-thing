@@ -32,7 +32,7 @@ export type TimerCard = z.infer<typeof timerCardSchema>
 export const timerContract = defineContract('timer', '定时器(扩展 timer 的):设置里每条五段 cron 到点就往收件账本记一条 fired(来源 ext:timer);停机期间错过的到点不补发,只记一条 missed(载荷 { timerId })。设置里配了 workflow 的定时器,每条 fired 落账后起一个 Job(输入是设置里的 input 加 timerId、scheduledAt),同一条 fired 只起一个;missed 不起。;定时器按空间分(设置 timer.timers 每个空间一份,fired / missed 的载荷带 spaceId),list 列一个空间的(spaceId 不给是 default)', {
   commands: {
     create: {
-      description: '建一条自动化:到点往一个会话里发 text 那句话,让它跑一轮。给 sessionId 就用那个会话(已经有自动化的整条换掉);不给就新建一个会话(有 workdir 是 coding,没有是 chat),title 不给就取 text 开头那一句,settings 与 session.create 的同义。cron 五段,timezone 不给 = 本机时区。一个会话最多一条自动化,它的 id 就是会话 id。proposal 是 AI 摆的那张卡(哪个会话的哪次工具调用),从卡上建的带上它',
+      description: '建一条自动化:到点往一个会话里发 text 那句话,让它跑一轮。给 sessionId 就用那个会话(已经有自动化的整条换掉);不给就新建一个会话(coding;不给 workdir 就在家目录的 onething 文件夹里给它建一个以标题命名的空文件夹当工作目录,取消自动化或删会话时文件夹留着),title 不给就取 text 开头那一句,settings 与 session.create 的同义。cron 五段,timezone 不给 = 本机时区。一个会话最多一条自动化,它的 id 就是会话 id。proposal 是 AI 摆的那张卡(哪个会话的哪次工具调用),从卡上建的带上它',
       input: z.strictObject({
         text: z.string(), cron: z.string(), timezone: z.string().min(1).optional(), sessionId: z.string().min(1).optional(),
         spaceId: z.string().min(1).optional(), workdir: z.string().optional(), title: z.string().optional(), settings: z.record(z.string().min(1), z.unknown()).optional(),

@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import { agentContract, agentKindSchema } from '@onething/contract/agent'
 import { ContractError } from '@onething/contract/contract-define'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
-import type { TaskIdentity } from '@onething/contract/stages'
+import { READS_HANDLES_ONLY, type TaskIdentity } from '@onething/contract/stages'
 import { defineExtension, invalidInput, type ExtensionApi } from '@onething/backend-next/extension'
 import { BUILTIN_AGENT_NAMES, BUILTIN_AGENT_TEXTS, builtinAgents } from './agent-builtin-definitions.js'
 import { AGENT_FILE_PATTERN, cardOf, parseAgentFile, withBuiltinClash, type AgentDefinition } from './agent-definition.js'
@@ -64,7 +64,7 @@ export const agentExtension = defineExtension({
     id: 'agent',
     name: 'agent 定义',
     version: '0.0.0',
-    description: '决定每个会话用哪只 agent。agent 分五种,由会话的渠道、种类与有没有父定:渠道会话(channel 不为空,接聊天软件的那种,不论种类)→ channel,其余 chat 会话 → chat,不带父的 coding 会话 → coding,project 会话 → project,带父的 coding 会话(项目里的线程)→ thread。扩展内置五只缺省:chat(聊天规矩,工具挑选为空)、coding(编码规矩,工具挑 local 集合)、project(项目主聊天的规矩:是指挥台不是工人,动手就开线程,线程做完叫醒它,要补充就 write #T<n>,工具挑 project 集合、read、write、stop,不带 bash;write 在 project 会话里只能写 #名字,不能写文件)、thread(编码规矩加线程规矩:每一轮停下项目就被叫醒、拿到的是最后那条回复,成果写在那里,write #项目 只用来中途交代与交文件,卡住在最后那条回复里说清、等回话,工具挑 local 集合,核心的 exit 由线程扩展补上)、channel(聊天软件里的指挥台:回复用户看不到,对用户说话一律 write #微信,简单的自己答,读改文件跑命令或费时的事开线程、开完告诉用户就停,线程卡住转述给用户;工具与 project 相同)。五只内置的指令原文各是扩展目录里一份 agent-<种类>.md(清单 texts),改了文件下一轮请求就是新字,不用重新打包。挑选里没有 bash 的会话用不了 MCP(它在 bash 里用 mcp-call 叫),MCP 的环境块也不出现。用户的 agent 写成文件 store/ext/agent/truth/<名字>.md:frontmatter 写 name / kind(chat、coding、project、thread、channel,逗号分开,不写 = 五种都能用;不认识的词记进卡片的 problems)/ provider / model / thinking(off、low、medium、high)/ skills(只列这几只 skill 给模型看,逗号分开)/ tools,正文是指令;权限与工作目录不能写在这里;tools 一行是挑选,集合名与工具 id 混写都行(经 api.tools.resolve 展开、去重、按 id 排序),挑了登记表里没有的不进面、卡片的 unknown 里列出来、日志一行;写了 mcp:<服务器 id> 就只能用写到的那几台 MCP;不写 tools = 沿用这一种内置那只的挑选;名字与五只内置之一相同的(比如 chat.md 不写 name),卡片的名字改用文件名(chat.md)、problems 记「与内置 agent 同名」,所以 list 里没有两张同名卡,它也激活不了。设置 agent.active(按空间分,每个空间一份;会话用它所在空间的那一份,agent.list / agent.activate 入参 spaceId 不给是 default)按 agent 种类五格 { chat, coding, project, thread, channel },null = 用内置那只(版本 1 的一个名字迁成 chat 与 coding 两格相同,版本 2 的两格照旧、project 与 thread 补 null,版本 3 的四格照旧,channel 补 null);agent.activate 拒有问题的定义(AGENT_INVALID)与 kind 不含那一格的(AGENT_KIND_MISMATCH)。按会话定出的种类取那一格:settings 变换把它的模型、思考等级、工具、skill 作为预设交给核心(会话自己填的优先),memory 变换在 system 最前面加一段指令;会话的设置多两格:agent(这个会话用哪只,写文件 agent 的名字或这种会话的内置那只)与 system(换掉指令那一段,项目说明与 skill 清单照旧);会话选的那只用不了就回到空间激活的那只,来源里写明;激活的那只后来文件没了、有了问题或 kind 不再含这一格,回退内置那只并记一行日志。agent.list 先列五只内置(带指令原文)再列目录里的。已有文件改了自动重读,新加文件经 agent.reload。',
+    description: '决定每个会话用哪只 agent。agent 分五种,由会话的渠道、种类与有没有父定:渠道会话(channel 不为空,接聊天软件的那种,不论种类)→ channel,其余 chat 会话 → chat,不带父的 coding 会话 → coding,project 会话 → project,带父的 coding 会话(项目里的线程)→ thread。扩展内置五只缺省:chat(聊天规矩,工具是上网那几只、摆自动化卡片与 read;它的 read 只能读 #号,不能读文件,会话自己挑了工具、或用的 agent 写了 tools 就不受这条管)、coding(编码规矩,工具挑 local 集合)、project(项目主聊天的规矩:是指挥台不是工人,动手就开线程,线程做完叫醒它,要补充就 write #T<n>,工具挑 project 集合、read、write、stop,不带 bash;write 在 project 会话里只能写 #名字,不能写文件)、thread(编码规矩加线程规矩:每一轮停下项目就被叫醒、拿到的是最后那条回复,成果写在那里,write #项目 只用来中途交代与交文件,卡住在最后那条回复里说清、等回话,工具挑 local 集合,核心的 exit 由线程扩展补上)、channel(聊天软件里的指挥台:回复用户看不到,对用户说话一律 write #微信,简单的自己答,读改文件跑命令或费时的事开线程、开完告诉用户就停,线程卡住转述给用户;工具与 project 相同)。五只内置的指令原文各是扩展目录里一份 agent-<种类>.md(清单 texts),改了文件下一轮请求就是新字,不用重新打包。挑选里没有 bash 的会话用不了 MCP(它在 bash 里用 mcp-call 叫),MCP 的环境块也不出现。用户的 agent 写成文件 store/ext/agent/truth/<名字>.md:frontmatter 写 name / kind(chat、coding、project、thread、channel,逗号分开,不写 = 五种都能用;不认识的词记进卡片的 problems)/ provider / model / thinking(off、low、medium、high)/ skills(只列这几只 skill 给模型看,逗号分开)/ tools,正文是指令;权限与工作目录不能写在这里;tools 一行是挑选,集合名与工具 id 混写都行(经 api.tools.resolve 展开、去重、按 id 排序),挑了登记表里没有的不进面、卡片的 unknown 里列出来、日志一行;写了 mcp:<服务器 id> 就只能用写到的那几台 MCP;不写 tools = 沿用这一种内置那只的挑选;名字与五只内置之一相同的(比如 chat.md 不写 name),卡片的名字改用文件名(chat.md)、problems 记「与内置 agent 同名」,所以 list 里没有两张同名卡,它也激活不了。设置 agent.active(按空间分,每个空间一份;会话用它所在空间的那一份,agent.list / agent.activate 入参 spaceId 不给是 default)按 agent 种类五格 { chat, coding, project, thread, channel },null = 用内置那只(版本 1 的一个名字迁成 chat 与 coding 两格相同,版本 2 的两格照旧、project 与 thread 补 null,版本 3 的四格照旧,channel 补 null);agent.activate 拒有问题的定义(AGENT_INVALID)与 kind 不含那一格的(AGENT_KIND_MISMATCH)。按会话定出的种类取那一格:settings 变换把它的模型、思考等级、工具、skill 作为预设交给核心(会话自己填的优先),memory 变换在 system 最前面加一段指令;会话的设置多两格:agent(这个会话用哪只,写文件 agent 的名字或这种会话的内置那只)与 system(换掉指令那一段,项目说明与 skill 清单照旧);会话选的那只用不了就回到空间激活的那只,来源里写明;激活的那只后来文件没了、有了问题或 kind 不再含这一格,回退内置那只并记一行日志。agent.list 先列五只内置(带指令原文)再列目录里的。已有文件改了自动重读,新加文件经 agent.reload。',
     storage: { kinds: ['truth'] },
     texts: Object.values(BUILTIN_AGENT_TEXTS),
     memory: { system: { [AGENT_SYSTEM_SEGMENT]: '对话规则' } },
@@ -89,7 +89,9 @@ export const agentExtension = defineExtension({
       const from = { kind: 'preset', label: `agent ${definition.name} 带的` }
       const modelOfAgent = { providerId: definition.providerId ?? model.providerId, modelId: definition.modelId ?? model.modelId }
       const presetsModel = definition.providerId !== null || definition.modelId !== null
+      const readsHandlesOnly = kind === 'chat' && own.tools === undefined && (definition.file === null || definition.tools === null)
       return {
+        ...(readsHandlesOnly ? { flags: { [READS_HANDLES_ONLY]: true } } : {}),
         presets: {
           [AGENT_SETTING]: {
             value: definition.name, from: pick.from === 'builtin' ? { kind: 'default', label: '缺省' } : { kind: 'space', label: '空间的缺省' },

@@ -129,7 +129,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     for (const n of [1, 2]) {
       world.fake.script([{ parts: [{ kind: 'text', text: `分支答${n}` }] }])
       world.clock.advance(60_000)
-      await session.send({ text: `分支第${n}轮\n${'x'.repeat(300)}`, branchId })
+      await session.send({ text: `分支第${n}轮\n${'x'.repeat(300)}`, source: 'job:1', branchId })
       expect((await session.idle())?.outcome).toBe('completed')
     }
     await chat(session, 3, 9)

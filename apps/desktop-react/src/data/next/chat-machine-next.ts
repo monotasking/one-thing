@@ -5,7 +5,8 @@ import { sessionContract, type PermissionCard, type SessionContract } from '@one
 import { taskContract, type TaskContract } from '@onething/contract/task'
 import { fold as foldRecord, type FoldedPart, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
 import { onChain } from '@onething/contract/session-branch'
-import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
+import type { SealedSessionRecord } from '@onething/contract/session-records'
+import { runningBranchesOf } from '@onething/contract/session-status'
 import type { SessionPage } from '@onething/contract/session-turns'
 import type { Ref } from '@onething/contract/shapes'
 import type { PermissionResponse } from '@shared/ipc/permissions'
@@ -14,17 +15,17 @@ import { t, type MessageKey } from '../../i18n'
 import { notify } from '../../services/notify'
 import { backendHas } from '../../platform/backend-capabilities'
 import { filePathOf } from '../../platform/host'
-import { selectEngineBusy, type ChatRegistryHooks, type ChatSource, type ChatSourceState } from '../chat-backend'
-import { reconcileOverlay, userMessageIds, type PendingSend } from '../chat-fold'
+import { selectEngineBusy, type ChatRegistryHooks, type ChatSource, type ChatSourceState, type OldVersion } from '../chat-backend'
+import { reconcileOverlay, userMessageIds, type OverlayEntry, type PendingSend } from '../chat-fold'
+import type { ProjectedMessage } from '../chat-view-types'
 import { fileMimeType, readBase64 } from '../file-attachments'
 import { markFirstScreenLanded, markFirstScreenPending } from '../first-screen'
 import { messageOf } from '../kernel'
 import { pageResultKey, type PageResultReference } from '../page-results'
 import { NO_PERMISSION_ASKS, type PermissionAsk } from '../permission-ask'
-import { readSessionBranch, saveSessionBranch } from '../session-view-state'
 import { foldedView, shownRefOf, type BlobBody, type FullOutput, type LivePart } from './folded-view'
 import { LiveParts } from './live-parts'
-import { cursorOf, derivedCursor, latestBranchAmong, mergeOlderPage, withOlder, type PageCursor } from './session-pages'
+import { cursorOf, derivedCursor, mergeOlderPage, withOlder, type PageCursor } from './session-pages'
 import { nextDecisionOf, permissionLane, respondFailureText, waitingPermissions } from './permission-lane'
 import {
   needsModelInputs,
@@ -102,14 +103,6 @@ function chunkOf(payload: unknown, at: number): ChunkFrame | undefined {
   }
 }
 
-function streamingBranches(fold: FoldedSession): string[] {
-  const branches = new Set<string>()
-  for (const message of fold.messages) {
-    if (message.role === 'assistant' && message.status === 'streaming' && !message.deleted) branches.add(message.branchId)
-  }
-  return [...branches].sort((a, b) => Number(b === ROOT_BRANCH_ID) - Number(a === ROOT_BRANCH_ID))
-}
-
 export function createNextChatMachine(
   sessionId: string,
   registry: ChatRegistryHooks,
@@ -154,12 +147,11 @@ export function createNextChatMachine(
   let askCovering: ReadonlySet<string> | undefined
   let askWanted = false
   const answering = new Map<string, PermissionResponse>()
-  let wantBranch: string | undefined
+  let viewing: string | undefined
   let shownBranch: string | undefined
   let retrySending = false
   let retryTarget: { branchId: string; runId: string } | undefined
   let retryWatch: ReturnType<typeof setTimeout> | undefined
-  const entryBranches = new Map<string, string>()
   const entryRefs = new Map<string, readonly { path: string }[]>()
   let forkPoints: ReadonlyMap<string, string | null> = new Map()
   const branchWaiters = new Map<string, Array<() => void>>()
@@ -191,8 +183,9 @@ export function createNextChatMachine(
       const branchId = branchToShow(fold)
       const range = rangeOf(fold, branchId)
       const view = foldedView(fold, live.values(), { tails: tails.map, blobs: blobBodies, fullOutputs, branchId, ...(range ? { loaded: range } : {}) })
-      noteShownBranch(fold, branchId)
-      const retryLanded = retryTarget !== undefined && branchId === retryTarget.branchId && view.shownRuns.has(retryTarget.runId)
+      shownBranch = branchId
+      const oldVersion = oldVersionOf(fold, branchId)
+      const retryLanded = retryTarget !== undefined && fold.messages.some((message) => message.id === retryTarget?.runId)
       if (retryLanded) {
         retryTarget = undefined
         clearRetryWatch()
@@ -215,7 +208,8 @@ export function createNextChatMachine(
         activeMessageId,
         lastDeltaAt: activeRunId !== undefined && lastDelta?.messageId === activeRunId ? lastDelta.at : undefined,
         lastActivityAt: activeRunId !== undefined && lastActivity?.messageId === activeRunId ? lastActivity.at : undefined,
-        overlay: reconcileOverlay(get().overlay, view.messages),
+        overlay: overlayNow(fold, view.messages, oldVersion !== undefined),
+        oldVersion,
         ledgerNotices: prevNotices !== undefined && sameItems(prevNotices, view.ledgerNotices) ? prevNotices : view.ledgerNotices,
         permissions,
         retryHidden: fold.meta.channel !== undefined,
@@ -232,23 +226,29 @@ export function createNextChatMachine(
 
 
     function branchToShow(current: FoldedSession): string {
-      wantBranch ??= cursor?.branchId ?? ROOT_BRANCH_ID
-      if (wantBranch in current.branches) {
-        if (rangeOf(current, wantBranch)) return wantBranch
-        if (branchWanted !== wantBranch && branchLoading !== wantBranch) {
-          branchWanted = wantBranch
-          queueMicrotask(pump)
-        }
+      if (viewing !== undefined && (viewing === current.currentBranchId || !(viewing in current.branches))) viewing = undefined
+      const wanted = viewing ?? current.currentBranchId
+      if (rangeOf(current, wanted)) return wanted
+      if (branchWanted !== wanted && branchLoading !== wanted) {
+        branchWanted = wanted
+        queueMicrotask(pump)
       }
       if (shownBranch !== undefined && shownBranch in current.branches && rangeOf(current, shownBranch)) return shownBranch
-      return cursor?.branchId ?? ROOT_BRANCH_ID
+      return cursor?.branchId ?? wanted
     }
 
-    function noteShownBranch(current: FoldedSession, branchId: string): void {
-      if (branchId === shownBranch) return
-      const first = shownBranch === undefined
-      shownBranch = branchId
-      if (!first || Object.keys(current.branches).length > 1) saveSessionBranch(sessionId, branchId)
+    function oldVersionOf(current: FoldedSession, branchId: string): OldVersion | undefined {
+      if (viewing === undefined || branchId === current.currentBranchId) return undefined
+      const currentRunning = runningBranchesOf(current).includes(current.currentBranchId)
+      const shown = get().oldVersion
+      return shown?.branchId === branchId && shown.currentRunning === currentRunning ? shown : { branchId, currentRunning }
+    }
+
+    function overlayNow(current: FoldedSession, messages: readonly ProjectedMessage[], old: boolean): OverlayEntry[] {
+      const { overlay } = get()
+      if (!old) return reconcileOverlay(overlay, messages)
+      const landed = new Set(current.messages.map((message) => message.id))
+      return overlay.filter((entry) => entry.kind !== 'pending' || entry.status !== 'sending' || entry.messageId === undefined || !landed.has(entry.messageId))
     }
 
     function clearRetryWatch(): void {
@@ -258,7 +258,6 @@ export function createNextChatMachine(
 
     function retryAnswered(clickedId: string, answer: { branchId: string; runId: string }): void {
       retryTarget = answer
-      wantBranch = answer.branchId
       compose()
       if (!retryTarget) return
       set({ retryPending: { messageId: clickedId, at: now() } })
@@ -311,7 +310,7 @@ export function createNextChatMachine(
 
     function turnSource(messageId: string, busyKey: MessageKey): FoldedUserMessage | undefined {
       if (!sessionId || !fold || disposed) return undefined
-      if (get().retryHidden) return undefined
+      if (get().retryHidden || get().oldVersion) return undefined
       if (selectEngineBusy(get())) {
         notify({ level: 'warn', source: 'chat.branch', title: t(busyKey) })
         return undefined
@@ -349,7 +348,6 @@ export function createNextChatMachine(
       }
       await whenBranchFolded(branchId)
       if (disposed) return false
-      wantBranch = branchId
       const refs = source.attachments.map((attachment) => ({ path: attachment.path }))
       const entry: PendingSend = {
         id: nextEntryId(),
@@ -360,12 +358,34 @@ export function createNextChatMachine(
         status: 'sending',
         seenUserIds: userMessageIds(get().messages),
       }
-      entryBranches.set(entry.id, branchId)
       if (refs.length > 0) entryRefs.set(entry.id, refs)
       set((prev) => ({ overlay: [...prev.overlay, entry], sentTick: prev.sentTick + 1 }))
       compose()
       void dispatch(entry.id, body, entry.messageId)
       return true
+    }
+
+    async function restoreBranch(branchId: string): Promise<boolean> {
+      if (!fold || disposed || !(branchId in fold.branches) || get().restoring !== undefined) return false
+      set({ restoring: branchId })
+      try {
+        await (await api()).commands.restore({ sessionId, branchId })
+        return true
+      } catch (error) {
+        if (!disposed) restoreRefused(error)
+        return false
+      } finally {
+        if (!disposed) set({ restoring: undefined })
+      }
+    }
+
+    function restoreRefused(error: unknown): void {
+      if ((error as { code?: unknown } | null)?.code === 'SESSION_RUNNING') {
+        notify({ level: 'warn', source: 'chat.version', title: t('notify.restoreBusy') })
+        return
+      }
+      const failure = messageOf(error)
+      notify({ level: 'error', source: 'chat.version', title: t('notify.restoreFailed'), body: failure, detail: failure })
     }
 
     async function compareTurn(messageId: string, models: readonly { providerId: string; modelId: string }[]): Promise<boolean> {
@@ -590,13 +610,13 @@ export function createNextChatMachine(
     }
 
 
-    async function fetchPage(branchId: string, options: { readonly before?: string; readonly limit?: number } = {}): Promise<SessionPage> {
+    async function fetchPage(branchId?: string, before?: string): Promise<SessionPage> {
       const client = await api()
       return client.queries.page({
         sessionId,
-        ...(branchId !== ROOT_BRANCH_ID ? { branchId } : {}),
-        ...(options.before ? { before: options.before } : {}),
-        limit: options.limit ?? NEXT_PAGE_LIMIT,
+        ...(branchId !== undefined ? { branchId } : {}),
+        ...(before !== undefined ? { before } : {}),
+        limit: NEXT_PAGE_LIMIT,
       })
     }
 
@@ -610,44 +630,19 @@ export function createNextChatMachine(
       return pending.length > 0 ? 'gap' : 'ok'
     }
 
-    async function fetchPages(token: number, branchId: string, cover?: string): Promise<{ fold: FoldedSession; cursor: PageCursor } | undefined> {
+    async function fetchPages(token: number, branchId: string | undefined, cover?: string): Promise<{ fold: FoldedSession; cursor: PageCursor } | undefined> {
       const first = await fetchPage(branchId)
       if (token !== openSeq || disposed) return undefined
       let merged = first.fold
       let at = cursorOf(first)
       for (let hunted = 0; cover !== undefined && hunted < NEXT_PAGE_HUNT_LIMIT; hunted += 1) {
         if (merged.messages.some((m) => m.id === cover) || !at.hasMoreBefore || !at.before) break
-        const older = await fetchPage(at.branchId, { before: at.before })
+        const older = await fetchPage(at.branchId, at.before)
         if (token !== openSeq || disposed) return undefined
         merged = mergeOlderPage(merged, older.fold)
         at = withOlder(at, older)
       }
       return { fold: merged, cursor: at }
-    }
-
-    async function openingPage(token: number): Promise<SessionPage | undefined> {
-      const remembered = readSessionBranch(sessionId)
-      if (remembered !== undefined && remembered !== ROOT_BRANCH_ID) {
-        try {
-          const page = await fetchPage(remembered)
-          return token === openSeq && !disposed ? page : undefined
-        } catch (error) {
-          if ((error as { code?: unknown } | null)?.code !== 'BRANCH_NOT_FOUND') throw error
-        }
-      }
-      const root = await fetchPage(ROOT_BRANCH_ID)
-      if (token !== openSeq || disposed) return undefined
-      const others = Object.keys(root.fold.branches).filter((id) => id !== ROOT_BRANCH_ID)
-      if (remembered !== undefined || others.length === 0) return root
-      const probes = [root]
-      for (const branchId of others) {
-        probes.push(await fetchPage(branchId, { limit: 1 }))
-        if (token !== openSeq || disposed) return undefined
-      }
-      const latest = latestBranchAmong(probes, ROOT_BRANCH_ID)
-      if (latest === ROOT_BRANCH_ID) return root
-      const page = await fetchPage(latest)
-      return token === openSeq && !disposed ? page : undefined
     }
 
     function oldestHeld(): string | undefined {
@@ -665,7 +660,7 @@ export function createNextChatMachine(
       set({ loadingOlder: true })
       olderInFlight = (async () => {
         try {
-          const page = await fetchPage(at.branchId, { before })
+          const page = await fetchPage(at.branchId, before)
           if (token !== openSeq || disposed || !fold || cursor !== at) return false
           fold = mergeOlderPage(fold, page.fold)
           cursor = withOlder(at, page)
@@ -704,11 +699,12 @@ export function createNextChatMachine(
         if (token !== openSeq || disposed) return
         const outcome = adoptPages(page.fold, cursorOf(page))
         if (outcome === 'gap') needLedger = true
-        if (streamingBranches(fold!).length > 0) wantInFlight = true
+        if (runningBranchesOf(fold!).length > 0) wantInFlight = true
         compose()
       } catch (error) {
         if (token !== openSeq || disposed) return
-        if (wantBranch === branchId) wantBranch = shownBranch
+        viewing = shownBranch
+        compose()
         const failure = messageOf(error)
         notify({ level: 'warn', source: 'chat.branch', title: t('chat.branch.loadFailed'), body: failure, detail: failure })
       } finally {
@@ -724,12 +720,11 @@ export function createNextChatMachine(
       const token = openSeq
       ledgerBusy = true
       try {
-        const page = await openingPage(token)
-        if (!page) return
+        const page = await fetchPage()
+        if (token !== openSeq || disposed) return
         const outcome = adoptPages(page.fold, cursorOf(page))
         if (outcome === 'gap') needLedger = true
-        wantBranch = page.branchId
-        if (streamingBranches(fold!).length > 0) wantInFlight = true
+        if (runningBranchesOf(fold!).length > 0) wantInFlight = true
         compose()
       } catch (error) {
         if (token !== openSeq || disposed) return
@@ -757,11 +752,11 @@ export function createNextChatMachine(
           compose()
           return
         }
-        const refetched = await fetchPages(token, cursor?.branchId ?? ROOT_BRANCH_ID, oldestHeld())
+        const refetched = await fetchPages(token, viewing, oldestHeld())
         if (!refetched) return
         const outcome = adoptPages(refetched.fold, refetched.cursor)
         if (outcome === 'gap') pending = []
-        if (streamingBranches(fold!).length > 0) wantInFlight = true
+        if (runningBranchesOf(fold!).length > 0) wantInFlight = true
         compose()
       } catch (error) {
         if (token !== openSeq || disposed) return
@@ -797,7 +792,7 @@ export function createNextChatMachine(
       const token = openSeq
       askBusy = true
       const listed = new Set<string>()
-      const branches = streamingBranches(fold!)
+      const branches = runningBranchesOf(fold!)
       try {
         const client = await api()
         for (const branchId of branches) {
@@ -972,7 +967,6 @@ export function createNextChatMachine(
     }
 
     async function dispatch(entryId: string, text: string, messageId: string | undefined, segments?: PendingSend['segments'], files?: readonly File[]): Promise<void> {
-      const branchId = entryBranches.get(entryId) ?? shownBranch ?? ROOT_BRANCH_ID
       try {
         const client = await api()
         const attachments = await outgoingAttachments(segments, files, attachmentIo)
@@ -986,7 +980,6 @@ export function createNextChatMachine(
           sessionId,
           text,
           ...(messageId ? { messageId } : {}),
-          ...(branchId !== ROOT_BRANCH_ID ? { branchId } : {}),
           ...(inputs.length > 0 ? { attachments: inputs } : {}),
         })
       } catch (error) {
@@ -1047,12 +1040,11 @@ export function createNextChatMachine(
       lastActivity = undefined
       activeRunId = undefined
       shownRuns = new Set()
-      wantBranch = undefined
+      viewing = undefined
       shownBranch = undefined
       retrySending = false
       retryTarget = undefined
       clearRetryWatch()
-      entryBranches.clear()
       entryRefs.clear()
       forkPoints = new Map()
       for (const waiters of branchWaiters.values()) for (const wake of waiters) wake()
@@ -1085,7 +1077,7 @@ export function createNextChatMachine(
       send: (text, attachments = 0, segments, files) => {
         const body = text.trim()
         if (!body && !files?.length) return false
-        if (!sessionId) return false
+        if (!sessionId || get().oldVersion) return false
         const entry: PendingSend = {
           id: nextEntryId(),
           kind: 'pending',
@@ -1097,7 +1089,6 @@ export function createNextChatMachine(
           status: 'sending',
           seenUserIds: userMessageIds(get().messages),
         }
-        entryBranches.set(entry.id, shownBranch ?? ROOT_BRANCH_ID)
         set((prev) => ({ overlay: [...prev.overlay, entry], sentTick: prev.sentTick + 1 }))
         void dispatch(entry.id, body, entry.messageId, entry.segments, entry.files)
         return true
@@ -1139,7 +1130,7 @@ export function createNextChatMachine(
       },
 
       regenerate: (messageId) => {
-        if (!sessionId || !fold || !messageId || get().retryHidden) return false
+        if (!sessionId || !fold || !messageId || get().retryHidden || get().oldVersion) return false
         if (selectEngineBusy(get())) {
           notify({ level: 'warn', source: 'chat.retry', title: t('notify.retryBusy') })
           return false
@@ -1167,10 +1158,16 @@ export function createNextChatMachine(
       editMessage: (messageId, text) => editTurn(messageId, text),
       ...(backendHas('modelCompare') ? { compareModels: (messageId: string, models: readonly { providerId: string; modelId: string }[]) => compareTurn(messageId, models) } : {}),
       showBranch: (branchId) => {
-        if (!fold || disposed || !(branchId in fold.branches) || branchId === wantBranch) return
-        wantBranch = branchId
+        if (!fold || disposed || !(branchId in fold.branches) || branchId === viewing) return
+        viewing = branchId
         compose()
       },
+      backToCurrent: () => {
+        if (!fold || disposed) return
+        viewing = undefined
+        compose()
+      },
+      restoreBranch: (branchId) => restoreBranch(branchId),
       respondPermission: (key, decision) => {
         const ask = get().permissions[key]
         if (!sessionId || !ask || !ask.canRespond || ask.answered) return
@@ -1200,7 +1197,6 @@ export function createNextChatMachine(
       fetchToolResult: (ref) => internals?.fetchResult(ref),
 
       dismiss: (entryId) => {
-        entryBranches.delete(entryId)
         entryRefs.delete(entryId)
         set((prev) => ({ overlay: prev.overlay.filter((entry) => entry.id !== entryId) }))
       },

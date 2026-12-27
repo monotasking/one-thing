@@ -3,7 +3,7 @@ import { DEFAULT_SPACE_ID } from './spaces.js'
 import type { TurnBlock } from './stages.js'
 import {
   ROOT_BRANCH_ID, extIdOf,
-  type HandleOpened, type NoticeAttachment, type NoticeFrom, type NoticeKind, type PartKind, type PermissionDecision, type RequestFinish, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionCreated, type SessionKind,
+  type BranchCreated, type HandleOpened, type NoticeAttachment, type NoticeFrom, type NoticeKind, type PartKind, type PermissionDecision, type RequestFinish, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionCreated, type SessionKind,
   type SessionOrigin, type SettingBy, type ToolResult, type Usage,
 } from './session-records.js'
 
@@ -62,6 +62,7 @@ export interface FoldedBranch {
   readonly parentBranchId: string | null
   readonly fromMessageId: string | null
   readonly title?: string
+  readonly aside?: true
 }
 
 export type FoldedPart =
@@ -106,7 +107,7 @@ export interface FoldedAssistantMessage {
   readonly finish?: RequestFinish
   readonly requests: number
   readonly readThrough: readonly number[]
-  readonly error: { readonly name: string; readonly message: string } | null
+  readonly error: { readonly name: string; readonly message: string; readonly time?: number } | null
   readonly rejectedReason: string | null
   readonly deleted: boolean
 }
@@ -148,6 +149,7 @@ export interface FoldedCompaction {
 export interface FoldedSession {
   readonly meta: FoldedMeta
   readonly branches: Readonly<Record<string, FoldedBranch>>
+  readonly currentBranchId: string
   readonly messages: readonly FoldedMessage[]
   readonly notices: readonly FoldedNotice[]
   readonly permissions: readonly FoldedPermission[]
@@ -175,6 +177,7 @@ export function emptyFold(sessionId: string): FoldedSession {
       archived: false, deleted: false, createdAt: null, updatedAt: null, lastUserMessageAt: null, ledgerVersion: 0,
     },
     branches: { [ROOT_BRANCH_ID]: { id: ROOT_BRANCH_ID, parentBranchId: null, fromMessageId: null } },
+    currentBranchId: ROOT_BRANCH_ID,
     messages: [],
     notices: [],
     permissions: [],
@@ -211,6 +214,10 @@ function withSettings(state: FoldedSession, set: Readonly<Record<string, unknown
   const kept = Object.entries(state.meta.settings).filter(([key]) => !clear.includes(key))
   const written = Object.entries(set).map(([key, value]) => [key, { value, by }] as const)
   return { ...state, meta: { ...state.meta, settings: Object.fromEntries([...kept, ...written]) } }
+}
+
+function withKindOfWorkdir(state: FoldedSession): FoldedSession {
+  return state.meta.kind === 'chat' && ownWorkdir(state.meta) !== null ? { ...state, meta: { ...state.meta, kind: 'coding' } } : state
 }
 
 function createdSettings(created: SessionCreated['data']): FoldedSettings {
@@ -264,7 +271,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'session/yolo-changed':
       return withSettings(state, { yolo: record.data.yolo }, [], 'user')
     case 'session/configured':
-      return withSettings(state, record.data.set ?? {}, record.data.clear ?? [], record.data.by)
+      return withKindOfWorkdir(withSettings(state, record.data.set ?? {}, record.data.clear ?? [], record.data.by))
     case 'session/pinned':
       return { ...state, meta: { ...state.meta, pinned: record.data.pinned } }
     case 'session/exited':
@@ -273,13 +280,18 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, meta: withoutExit(state.meta) }
     case 'session/compacted':
       return { ...state, compactions: [...state.compactions, { throughMessageId: record.data.throughMessageId, summary: record.data.summary, seq: record.seq, time: record.time }] }
-    case 'branch/created':
-      return { ...state, branches: { ...state.branches, [record.data.branchId]: {
+    case 'branch/created': {
+      const created = { ...state, branches: { ...state.branches, [record.data.branchId]: {
         id: record.data.branchId, parentBranchId: record.data.parentBranchId, fromMessageId: record.data.fromMessageId,
         ...(record.data.title === undefined ? {} : { title: record.data.title }),
+        aside: true as const,
       } } }
+      return becomesCurrent(record.data) ? withCurrent(created, record.data.branchId) : created
+    }
+    case 'branch/restored':
+      return withCurrent(state, record.data.branchId)
     case 'message/user':
-      return { ...state, messages: [...state.messages, {
+      return { ...(record.data.source === 'user' ? withCurrent(state, record.data.branchId) : state), messages: [...state.messages, {
         role: 'user', id: record.data.id, seq: record.seq, time: record.time, branchId: record.data.branchId,
         content: record.data.content, attachments: record.data.attachments, source: record.data.source,
         origin: originOrRoot(record.data.origin, state.meta.id, record.data.id),
@@ -300,7 +312,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'run/rejected':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, status: 'rejected', rejectedReason: record.data.reason }))
     case 'run/end':
-      return patchAssistant(state, record.data.runId, (m) => ({ ...m, status: statusOf(record.data.outcome), error: record.data.error ?? null }))
+      return patchAssistant(state, record.data.runId, (m) => ({ ...m, status: statusOf(record.data.outcome), error: record.data.error === undefined ? null : { ...record.data.error, time: record.time } }))
     case 'run/stage-changed':
       return state
     case 'request/recipe':
@@ -345,6 +357,18 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, ext: { ...state.ext, [extId]: nextNode } }
     }
   }
+}
+
+function becomesCurrent({ current, title }: BranchCreated['data']): boolean {
+  const oldLedgerRetryOrEdit = current === undefined && title === undefined
+  return current ?? oldLedgerRetryOrEdit
+}
+
+function withCurrent(state: FoldedSession, branchId: string): FoldedSession {
+  const branch = state.branches[branchId]
+  if (branch === undefined || (branch.aside === undefined && state.currentBranchId === branchId)) return state
+  const { aside: _aside, ...own } = branch
+  return { ...state, currentBranchId: branchId, branches: { ...state.branches, [branchId]: own } }
 }
 
 export function foldMeta(sessionId: string, records: readonly SealedSessionRecord[]): FoldedMeta {

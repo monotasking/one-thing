@@ -4,7 +4,6 @@ import { ContractError } from '@onething/contract/contract-define'
 import { HISTORY_COMPACT_MANUAL_REASON, historyCompactContract } from '@onething/contract/history-compact'
 import { branchTimeline } from '@onething/contract/session-branch'
 import type { ModelMessage } from '@onething/contract/stages'
-import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { defineExtension, invalidInput } from '@onething/backend-next/extension'
 import { compactByIndex, compactByIndexNow } from './history-compact-index.js'
 import { HISTORY_COMPACT_SETTINGS_VERSION, historyCompactSettingsSchema, indexLines, migrateHistoryCompactSettings, type CompactStrategy, type HistoryCompactSettings, type IndexLines } from './history-compact-settings.js'
@@ -101,7 +100,7 @@ export const historyCompactExtension = defineExtension({
       const sizing = await sizingOf(ctx.sessionId, { spaceId: ctx.spaceId })
       if (sizing === null) return undefined
       const folded = await api.sessions.get(ctx.sessionId)
-      const branchId = folded.messages.find((m) => m.role === 'assistant' && m.id === view.runId)?.branchId ?? ROOT_BRANCH_ID
+      const branchId = folded.messages.find((m) => m.role === 'assistant' && m.id === view.runId)?.branchId ?? folded.currentBranchId
       const target = { sessionId: ctx.sessionId, branchId, messages: view.messages, signal: ctx.signal, ...sizing }
       const result = sizing.strategy === 'index' ? await compactByIndex(api, target) : await compactBySummary(api, target)
       return result === undefined ? undefined : { compact: result }
@@ -122,7 +121,7 @@ export const historyCompactExtension = defineExtension({
     const routes = new Hono()
     routes.post('/api/historyCompact/compact', zValidator('json', historyCompactContract.commands.compact.input, invalidInput), async (c) => {
       const { sessionId, branchId } = c.req.valid('json')
-      return c.json(await oneAtATime(sessionId, () => compactNow(sessionId, branchId ?? ROOT_BRANCH_ID)))
+      return c.json(await oneAtATime(sessionId, async () => compactNow(sessionId, branchId ?? (await api.sessions.get(sessionId)).currentBranchId)))
     })
     api.http.mount(routes, [historyCompactContract])
   },

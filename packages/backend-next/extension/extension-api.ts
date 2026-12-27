@@ -3,7 +3,7 @@ import path from 'node:path'
 import type { ExtensionStorageKind } from '@onething/contract/extension-manifest'
 import type { SessionCard, SessionContract, SessionStatus } from '@onething/contract/session'
 import {
-  NOTICE_ATTACHMENT_MAX_BYTES, ROOT_BRANCH_ID,
+  NOTICE_ATTACHMENT_MAX_BYTES,
   type ExtRecord, type NoticeAttachment, type NoticeFrom, type NoticeKind, type PermissionDecision, type SealedSessionRecord, type SessionChannel, type SessionChannelPeer, type SessionOrigin,
 } from '@onething/contract/session-records'
 import type { FoldedAssistantMessage, FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
@@ -217,9 +217,9 @@ export interface SessionFacts {
   invalidate(sessionId?: string): void
   registerSetting<Value>(setting: SessionSetting<Value>): () => void
   fold(sessionId: string): Promise<FoldedSession>
-  messagesOnBranch(sessionId: string, branchId: string): Promise<readonly FoldedMessage[]>
+  messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
   task(sessionId: string): Promise<SessionTask>
-  history(sessionId: string, branchId: string): Promise<SessionHistory>
+  history(sessionId: string, branchId?: string): Promise<SessionHistory>
   compact(sessionId: string, compaction: SessionCompaction & { readonly branchId: string; readonly by: `ext:${string}` }): Promise<void>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
   create(input: SessionCreateInput & { readonly fork?: SessionForkPoint; readonly channel?: SessionChannel; readonly origin?: SessionOrigin }): Promise<{ readonly id: string }>
@@ -729,7 +729,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     sessions: {
       get: (sessionId) => wiring.collections().sessions.fold(sessionId),
-      messagesOnBranch: (sessionId, branchId) => wiring.collections().sessions.messagesOnBranch(sessionId, branchId ?? ROOT_BRANCH_ID),
+      messagesOnBranch: (sessionId, branchId) => wiring.collections().sessions.messagesOnBranch(sessionId, branchId),
       task: (sessionId) => wiring.collections().sessions.task(sessionId),
       invalidate: (sessionId) => { wiring.collections().sessions.invalidate(sessionId) },
       registerSetting: (setting) => {
@@ -739,11 +739,12 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       },
       history: async (sessionId, branchId) => {
         requireStageOpen(wiring, 'view')
-        return wiring.collections().sessions.history(sessionId, branchId ?? ROOT_BRANCH_ID)
+        return wiring.collections().sessions.history(sessionId, branchId)
       },
       compact: async (sessionId, { branchId, ...compaction }) => {
         requireStageOpen(wiring, 'view')
-        await wiring.collections().sessions.compact(sessionId, { ...compaction, branchId: branchId ?? ROOT_BRANCH_ID, by: `ext:${wiring.id}` })
+        const { sessions } = wiring.collections()
+        await sessions.compact(sessionId, { ...compaction, branchId: branchId ?? (await sessions.fold(sessionId)).currentBranchId, by: `ext:${wiring.id}` })
       },
       rename: (sessionId, title) => wiring.collections().sessions.rename(sessionId, title, `ext:${wiring.id}`),
       create: async ({ channel, ...input }) => {

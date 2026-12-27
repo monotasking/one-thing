@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { t } from '../../i18n'
 import { useAsyncPending } from '../../data/kernel'
 import { sessionCwdOf } from '../../data/files-source'
-import { canAddWorkdirLater, sessionMutation, useSessionsSource, workdirKey } from '../../data/sessions-source'
+import { sessionMutation, useSessionsSource, workdirKey } from '../../data/sessions-source'
 import { notify } from '../../services/notify'
 import { chooseNewSessionDir, useNewSessionDir } from '../../expose/store'
 import { requestDirectory } from './open-dir-hub'
@@ -31,7 +31,7 @@ export function useBindWorkdir(sessionId: string) {
     void requestDirectory(choose, { title: t('composer.workdirUnset'), defaultPath: cwd ?? undefined })
   }, [sessionId, pending, cwd, choose])
 
-  return { cwd, pending, pick, choose, canPick: cwd !== null || canAddWorkdirLater() }
+  return { cwd, pending, pick, choose }
 }
 
 export function useNewSessionWorkdir() {
@@ -42,5 +42,5 @@ export function useNewSessionWorkdir() {
       defaultPath: cwd ?? undefined,
     })
   }, [cwd])
-  return { cwd, pending: false, pick, choose: chooseNewSessionDir, canPick: true }
+  return { cwd, pending: false, pick, choose: chooseNewSessionDir }
 }

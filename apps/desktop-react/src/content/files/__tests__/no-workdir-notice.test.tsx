@@ -108,13 +108,13 @@ describe('NoWorkdirNotice · 「绑定…」先开系统目录选择器', () => 
   })
 })
 
-describe('NoWorkdirNotice · 连着的后端不许后补工作目录(S4-d)', () => {
+describe('NoWorkdirNotice · 新后端', () => {
   afterEach(() => settleBackendKind('legacy'))
 
-  it('新后端下只说事实,不画「绑定…」', () => {
+  it('没有目录的会话可以后补,有「绑定…」', () => {
     settleBackendKind('next')
     render(<NoWorkdirNotice sessionId={SESSION} t={t} />)
     expect(screen.getByTestId('files-no-workdir').textContent).toContain(t('files.rootFallback'))
-    expect(screen.queryByRole('button', { name: t('files.bind') })).toBeNull()
+    expect(screen.getByRole('button', { name: t('files.bind') })).toBeTruthy()
   })
 })

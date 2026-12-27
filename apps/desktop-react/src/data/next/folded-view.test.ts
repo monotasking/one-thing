@@ -11,7 +11,7 @@ import { defaultToolPresenter } from '../../content/tools/presenter'
 import { toolResultReference } from '../../content/tools/result'
 import { formatBytes } from '../../format/quantity'
 import { t } from '../../i18n'
-import { COMPACT_SEAM_ID_PREFIX, foldedView, latestBranchOf, projectFoldedMessage, RESULT_PREVIEW_CHARS, shownRefOf, type LivePart, type ToolTail } from './folded-view'
+import { COMPACT_SEAM_ID_PREFIX, foldedView, projectFoldedMessage, RESULT_PREVIEW_CHARS, shownRefOf, type LivePart, type ToolTail } from './folded-view'
 
 
 const FIXTURES = path.resolve(__dirname, '../../../../../packages/contract/__fixtures__/ledger-v1')
@@ -68,11 +68,13 @@ describe('folded-view:金样的形', () => {
     expect(byId.get('r2')?.isStreaming).toBeUndefined()
     expect(byId.get('r2')?.errorDetails).toBeUndefined()
     expect(byId.get('r2')?.content).toBe('写到一半')
-    expect(byId.get('r3')).toMatchObject({ errorDetails: 'boom' })
+    expect(byId.get('r3')).toMatchObject({ errorDetails: 'boom', failedRun: { runId: 'r3', fault: { kind: 'other', message: 'boom' } } })
+    expect(byId.get('r1')).toMatchObject({ failedRun: { fault: { kind: 'refused' } } })
+    expect(byId.get('r2')?.failedRun).toBeUndefined()
   })
 
   it('只取根分支,删了的不画(分支上的「第二句改」与删掉的「第二句」都不在)', () => {
-    const view = foldedView(folded('compact-branch-meta'))
+    const view = foldedView(folded('compact-branch-meta'), [], { branchId: 'main' })
     expect(view.messages.filter((m) => m.role !== 'system').map((m) => m.content)).toEqual(['第一句'])
   })
 
@@ -81,7 +83,7 @@ describe('folded-view:金样的形', () => {
     expect(names.length).toBeGreaterThan(5)
     for (const name of names) {
       const session = folded(name)
-      const view = foldedView(session)
+      const view = foldedView(session, [], { branchId: 'main' })
       const ids = new Set(view.messages.map((m) => m.id))
       for (const message of session.messages) {
         if (message.deleted || message.branchId !== 'main') expect(ids.has(message.id)).toBe(false)
@@ -356,7 +358,7 @@ const steeringUpTo = (seq: number) => foldAll('steer', records('steering').filte
 
 describe('folded-view:压缩折痕(笔 6b)', () => {
   it('落点在这条分支上的压缩摆成一条旧形的压缩标记(段表的压缩那一型认得出):completed、摘要、条数 = 到落点为止的可见消息数', () => {
-    const view = foldedView(folded('compact-branch-meta'))
+    const view = foldedView(folded('compact-branch-meta'), [], { branchId: 'main' })
     expect(idsOf(view)).toEqual(['m1', `${COMPACT_SEAM_ID_PREFIX}10`])
     const seam = byId(view, `${COMPACT_SEAM_ID_PREFIX}10`)
     expect(seam).toMatchObject({ role: 'system', timestamp: 3009, eventSeq: 10 })
@@ -601,9 +603,9 @@ describe('folded-view:在屏上的那几轮(笔 10,权限卡只画这几轮的)'
       rec(9, 'permission/asked', { runId: 'r2', requestId: 'p2', title: '分支上那一问', effects: ['fs_read'] }),
     ]
     const session = foldAll('tool', branched)
-    const view = foldedView(session)
+    const view = foldedView(session, [], { branchId: 'main' })
     expect([...view.shownRuns]).toEqual(['r1'])
-    expect(foldedView(session).shownRuns).toBe(view.shownRuns)
+    expect(foldedView(session, [], { branchId: 'main' }).shownRuns).toBe(view.shownRuns)
     expect(foldedView(folded('basic-turn')).shownRuns.has('r1')).toBe(true)
   })
 })
@@ -625,21 +627,33 @@ function retried(done = true) {
 }
 
 describe('folded-view:分支(笔 7)', () => {
+  it('不点名分支就是当前对话;当前对话在更早处就分走了的那一处,没有哪个版本算「当前」', () => {
+    expect(foldedView(retried()).messages.map((m) => m.id)).toEqual(['m1', 'r2'])
+    const session = foldAll('basic', [
+      ...twoTurns(),
+      rec(14, 'branch/created', { branchId: 'late', parentBranchId: 'main', fromMessageId: 'm2' }),
+      rec(15, 'branch/created', { branchId: 'early', parentBranchId: 'main', fromMessageId: 'm1' }),
+    ])
+    const onMain = foldedView(session, [], { branchId: 'main' })
+    expect(onMain.messages.find((m) => m.id === 'm1')?.branches).toEqual({ index: 0, ids: ['main', 'early'], current: 1 })
+    expect(onMain.messages.find((m) => m.id === 'm2')?.branches).toEqual({ index: 0, ids: ['main', 'late'] })
+  })
+
   it('摆哪条分支就是那条分支链:根分支是原回答,b1 是同一条用户消息 + 重答;分叉那条用户消息挂着「几条、看的第几条」', () => {
     const session = retried()
-    const onMain = foldedView(session)
+    const onMain = foldedView(session, [], { branchId: 'main' })
     expect(onMain.messages.map((m) => [m.id, m.content])).toEqual([['m1', '你好'], ['r1', '你好!']])
-    expect(onMain.messages[0]?.branches).toEqual({ index: 0, ids: ['main', 'b1'] })
+    expect(onMain.messages[0]?.branches).toEqual({ index: 0, ids: ['main', 'b1'], current: 1 })
     const onB1 = foldedView(session, [], { branchId: 'b1' })
     expect(onB1.messages.map((m) => [m.id, m.content])).toEqual([['m1', '你好'], ['r2', '再答一次']])
-    expect(onB1.messages[0]?.branches).toEqual({ index: 1, ids: ['main', 'b1'] })
+    expect(onB1.messages[0]?.branches).toEqual({ index: 1, ids: ['main', 'b1'], current: 1 })
     expect(onB1.messages[1]?.branches).toBeUndefined()
     expect(foldedView(folded('basic-turn')).messages.some((m) => m.branches !== undefined)).toBe(false)
   })
 
   it('忙不忙、在屏上的轮都按这条分支:b1 上那一轮在跑,看根分支不忙、看 b1 忙;权限卡只画这条分支上的轮', () => {
     const session = retried(false)
-    const onMain = foldedView(session)
+    const onMain = foldedView(session, [], { branchId: 'main' })
     expect(onMain.activeMessageId).toBeUndefined()
     expect([...onMain.shownRuns]).toEqual(['r1'])
     const onB1 = foldedView(session, [], { branchId: 'b1' })
@@ -649,20 +663,12 @@ describe('folded-view:分支(笔 7)', () => {
 
   it('身份稳定:同一份折账同一条分支交同一批对象;切过去再切回来还是原来那几个(摆放按 (折账, 分支) 记)', () => {
     const session = retried()
-    const first = foldedView(session).messages
+    const first = foldedView(session, [], { branchId: 'main' }).messages
     foldedView(session, [], { branchId: 'b1' })
-    const again = foldedView(session).messages
+    const again = foldedView(session, [], { branchId: 'main' }).messages
     expect(again[0]).toBe(first[0])
     expect(again[1]).toBe(first[1])
     expect(foldedView(session, [], { branchId: 'b1' }).messages[0]).toBe(foldedView(session, [], { branchId: 'b1' }).messages[0])
-  })
-
-  it('打开会话落在最近有动静的分支:没分过叉是根分支;重试之后是新分支;之后根分支上又说了一句就回到根分支', () => {
-    expect(latestBranchOf(folded('basic-turn'))).toBe('main')
-    const session = retried()
-    expect(latestBranchOf(session)).toBe('b1')
-    const later = fold(session, rec(14, 'message/user', { id: 'm2', branchId: 'main', content: '接着聊', attachments: [], source: 'user' }))
-    expect(latestBranchOf(later)).toBe('main')
   })
 })
 
@@ -717,13 +723,13 @@ describe('folded-view:改了再发(10-26)', () => {
       rec(14, 'branch/created', { branchId: 'e1', parentBranchId: 'main', fromMessageId: 'r1' }),
       ...turnOn(15, 'e1', 'm2b', 'r3', '第二句改'),
     ])
-    const onMain = foldedView(session)
+    const onMain = foldedView(session, [], { branchId: 'main' })
     expect(onMain.messages.map((m) => m.id)).toEqual(['m1', 'r1', 'm2', 'r2'])
-    expect(onMain.messages[2]?.branches).toEqual({ index: 0, ids: ['main', 'e1'] })
+    expect(onMain.messages[2]?.branches).toEqual({ index: 0, ids: ['main', 'e1'], current: 1 })
     expect(onMain.messages[0]?.branches).toBeUndefined()
     const onEdit = foldedView(session, [], { branchId: 'e1' })
     expect(onEdit.messages.map((m) => [m.id, m.content])).toEqual([['m1', '你好'], ['r1', '你好!'], ['m2b', '第二句改'], ['r3', '答:第二句改']])
-    expect(onEdit.messages[2]?.branches).toEqual({ index: 1, ids: ['main', 'e1'] })
+    expect(onEdit.messages[2]?.branches).toEqual({ index: 1, ids: ['main', 'e1'], current: 1 })
     expect(onEdit.forkPoints.get('m2b')).toBe('r1')
   })
 
@@ -736,11 +742,11 @@ describe('folded-view:改了再发(10-26)', () => {
       rec(17, 'branch/created', { branchId: 'e1', parentBranchId: 'main', fromMessageId: null }),
       ...turnOn(18, 'e1', 'm1b', 'r3', '你好呀'),
     ])
-    expect(foldedView(session).messages[0]?.branches).toEqual({ index: 0, ids: ['main', 'b1', 'e1'] })
-    expect(foldedView(session, [], { branchId: 'b1' }).messages[0]?.branches).toEqual({ index: 1, ids: ['main', 'b1', 'e1'] })
+    expect(foldedView(session, [], { branchId: 'main' }).messages[0]?.branches).toEqual({ index: 0, ids: ['main', 'b1', 'e1'], current: 2 })
+    expect(foldedView(session, [], { branchId: 'b1' }).messages[0]?.branches).toEqual({ index: 1, ids: ['main', 'b1', 'e1'], current: 2 })
     const onEdit = foldedView(session, [], { branchId: 'e1' })
     expect(onEdit.messages.map((m) => m.id)).toEqual(['m1b', 'r3'])
-    expect(onEdit.messages[0]?.branches).toEqual({ index: 2, ids: ['main', 'b1', 'e1'] })
+    expect(onEdit.messages[0]?.branches).toEqual({ index: 2, ids: ['main', 'b1', 'e1'], current: 2 })
   })
 
   it('从根分支最后一条开、根分支那一处后面什么都没有的(对比的缺省分叉点):根分支不算一个版本', () => {
@@ -751,8 +757,8 @@ describe('folded-view:改了再发(10-26)', () => {
       ...turnOn(12, 'c1', 'q1', 'a1', '再问'),
       ...turnOn(16, 'c2', 'q2', 'a2', '再问'),
     ])
-    expect(foldedView(session, [], { branchId: 'c2' }).messages[2]?.branches).toEqual({ index: 1, ids: ['c1', 'c2'] })
-    expect(foldedView(session).messages.some((m) => m.branches !== undefined)).toBe(false)
+    expect(foldedView(session, [], { branchId: 'c2' }).messages[2]?.branches).toEqual({ index: 1, ids: ['c1', 'c2'], current: 1 })
+    expect(foldedView(session, [], { branchId: 'main' }).messages.some((m) => m.branches !== undefined)).toBe(false)
   })
 })
 
@@ -791,7 +797,7 @@ describe('folded-view:扩展记在账本里的记录(10-26)', () => {
         ],
       }],
     })
-    expect(slot?.branches).toEqual({ index: 0, ids: ['main', 'c1', 'c2'] })
+    expect(slot?.branches).toEqual({ index: 0, ids: ['main', 'c1', 'c2'], current: 0 })
     const done = foldAll('basic', [
       ...base,
       rec(20, 'run/end', { runId: 'a1', outcome: 'completed' }),

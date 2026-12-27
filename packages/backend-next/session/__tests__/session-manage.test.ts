@@ -225,18 +225,16 @@ describe('删除', () => {
 })
 
 describe('换工作目录', () => {
-  it('规矩各拒一例、都不落账:chat、线程、有没删线程的项目、相对路径、不存在、不是目录、正在跑;项目的线程都删了就能换,之后开的线程继承新目录', async () => {
+  it('规矩各拒一例、都不落账:线程、有没删线程的项目、相对路径、不存在、不是目录、正在跑;项目的线程都删了就能换,之后开的线程继承新目录', async () => {
     world = await buildWorld({ http: true })
     const other = path.join(world.root, 'other')
     await fs.mkdir(other)
     const aFile = path.join(world.root, 'a-file.txt')
     await fs.writeFile(aFile, 'x')
-    const chat = await world.sessions.create({})
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     const thread = await world.sessions.create({ parentSessionId: project.id })
     const coding = await world.sessions.create({ workdir: world.workdir })
     const set = async (session: Session, workdir: string) => valueOf(await overHttp().commands.configure({ sessionId: session.id, set: { workdir } }), 'workdir')
-    await expect(set(chat, other)).rejects.toMatchObject({ code: 'CHAT_WITH_WORKDIR' })
     await expect(set(thread, other)).rejects.toMatchObject({ code: 'WORKDIR_FOLLOWS_PROJECT' })
     await expect(set(project, other)).rejects.toMatchObject({ code: 'SESSION_HAS_CHILDREN', details: { threads: [thread.id] } })
     await expect(set(coding, 'relative/dir')).rejects.toMatchObject({ code: 'WORKDIR_NOT_ABSOLUTE' })
@@ -247,13 +245,34 @@ describe('换工作目录', () => {
     await expect(set(coding, other)).rejects.toMatchObject({ code: 'SESSION_RUNNING' })
     coding.abort('user')
     await coding.idle()
-    for (const session of [chat, project, thread, coding]) expect(ofType(await session.records(), 'session/configured')).toEqual([])
+    for (const session of [project, thread, coding]) expect(ofType(await session.records(), 'session/configured')).toEqual([])
 
     await world.sessions.delete(thread.id)
     expect(await set(project, other)).toBe(other)
     const later = await world.sessions.create({ parentSessionId: project.id })
     expect(ownWorkdir(later.fold().meta)).toBe(other)
     expect(await set(coding, other)).toBe(other)
+  }, 20_000)
+
+  it('chat 会话选了工作目录就是 coding 会话:历史照旧,目录列表里也变,重开之后还是;关着的轮跑完才能选', async () => {
+    world = await buildWorld({ http: true })
+    const chat = await world.sessions.create({})
+    await chat.send({ text: '先聊一句' })
+    await chat.idle()
+    const before = chat.fold().messages.length
+    await chat.send({ text: '!hang' })
+    await waitFor(() => chat.status().running)
+    await expect(overHttp().commands.configure({ sessionId: chat.id, set: { workdir: world.workdir } })).rejects.toMatchObject({ code: 'SESSION_RUNNING' })
+    expect(chat.task().identity.kind).toBe('chat')
+    chat.abort('user')
+    await chat.idle()
+    expect(valueOf(await overHttp().commands.configure({ sessionId: chat.id, set: { workdir: world.workdir } }), 'workdir')).toBe(world.workdir)
+    expect(chat.task().identity.kind).toBe('coding')
+    expect(chat.fold().messages.length).toBeGreaterThanOrEqual(before)
+    const { items } = await overHttp().queries.list({})
+    expect(items.find((card) => card.id === chat.id)?.kind).toBe('coding')
+    world = await world.reopen()
+    expect((await world.sessions.fold(chat.id)).meta.kind).toBe('coding')
   }, 20_000)
 
   it('换完设置与内存重算(发 task.changed);之后的轮按新目录判:新目录里写不问、旧目录里写要问,旧目录记下的 bash 命令规则在新目录不算,换回去又算', async () => {

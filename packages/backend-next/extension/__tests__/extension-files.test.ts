@@ -46,6 +46,22 @@ describe('rename:不覆盖的改名原语', () => {
   })
 })
 
+describe('makeFreshDir:建一个新的空目录', () => {
+  it('上级不在就一起建;重名加序号,原来的目录不动', async () => {
+    const parent = path.join(root, 'own')
+    expect(await nodeFileAccess.makeFreshDir(parent, '早报')).toBe(path.join(parent, '早报'))
+    await fs.writeFile(path.join(parent, '早报', 'a'), 'A')
+    expect(await nodeFileAccess.makeFreshDir(parent, '早报')).toBe(path.join(parent, '早报 2'))
+    expect(await nodeFileAccess.makeFreshDir(parent, '早报')).toBe(path.join(parent, '早报 3'))
+    expect(await fs.readdir(path.join(parent, '早报'))).toEqual(['a'])
+  })
+
+  it('上级是个文件:抛出系统的错误', async () => {
+    await fs.writeFile(path.join(root, 'taken'), '')
+    await expect(nodeFileAccess.makeFreshDir(path.join(root, 'taken'), 'x')).rejects.toThrow()
+  })
+})
+
 describe('watchDir:监听一层目录', () => {
   it('这一层增、改、删都回调;停掉之后不再回调;目录不在时答一个什么都不做的停止函数', async () => {
     await fs.writeFile(path.join(root, 'existing.txt'), 'x')

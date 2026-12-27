@@ -141,7 +141,7 @@ const attachmentInputSchema = z.union([
   z.object({ name: z.string().min(1), mime: z.string().min(1), data: z.base64() }).strict(),
 ])
 
-export const sessionContract = defineContract('session', '会话:建(落在某个空间里,建时定下、不能挪)、开分支、发消息、重试(从一条用户消息开新分支再答一次)、中止、答权限卡、改设置(模型、思考、权限、工作目录、工具……),改名、归档、置顶、删除;读会话列表(可按空间筛)、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复、进了 blobs/ 的大内容。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
+export const sessionContract = defineContract('session', '会话:建(落在某个空间里,建时定下、不能挪)、开分支、发消息、重试(从一条用户消息开新分支再答一次)、把旧版本恢复成当前对话、中止、答权限卡、改设置(模型、思考、权限、工作目录、工具……),改名、归档、置顶、删除;读会话列表(可按空间筛)、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复、进了 blobs/ 的大内容。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。一个会话只有一条当前对话(整份折账里的 currentBranchId),其余的分支是旧版本或旁支;不写 branchId 的消息(人发的、线程的回话、定时器的、后台命令的结果)都进当前对话。', {
   commands: {
     create: {
       description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir(线程除外),chat 不许带;project 可以不带 workdir(没有目录的项目只读,它的线程也没有目录),不许有父。带 parentSessionId 的是线程:只能是 coding,父必须是存在、没删的 project 会话,或者自己不是线程的 coding 会话,workdir 不写就继承父会话的、写了必须相同,父会话内的序号 ordinal 由后端按建立顺序排(删了的也占号)。spaceId 是会话落在哪个空间(spaces.list 里的 id),不给就是缺省空间 default;不在清单里拒(SPACE_NOT_FOUND),正在删的拒(SPACE_DELETING)。线程的空间跟父会话走:spaceId 不写就是父会话的,写了必须相同(THREAD_SPACE_MISMATCH)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)。settings 是建时就填好的设置,格子与 session.configure 的 set 相同(workdir 除外,它有自己的参数):有一格不合法就整个不建。没填 yolo 又不是线程的,设置 permissions.defaultYolo 开着就记成开,来源写明是新建时的缺省;之后再改那个缺省,不影响已经建好的会话',
@@ -149,19 +149,24 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: z.object({ id: z.string() }),
     },
     branch: {
-      description: '从一条消息处开一条分支:记 branch/created,父分支是那条消息所在的分支。分支里的模型历史 = 父分支链上到这条消息为止(含)的部分 + 分支自己的消息;父分支之后的消息看不到。消息必须是这个会话里存在、没删的(MESSAGE_NOT_FOUND)。fromMessageId 写 null 是从会话开头开:父分支是根分支 main,记的 fromMessageId 也是 null,分支的历史是空的,之后往它 send 就是从头另起(第一条用户消息「改了再发」就这样:从开头开分支、发改过的那句);fromMessageId 必须写,不写不算从开头。消息所在的那条分支(从开头开的看根分支 main)正有一轮在跑时答 SESSION_RUNNING、什么都不记,不管消息是那一轮的还是更早的,先等它收场或先中止;别的分支在跑不影响。带渠道的会话(卡片 channel 不为 null,接微信这类 IM 的)不能开分支,答 CHANNEL_NO_BRANCH',
+      description: '从一条消息处开一条分支,它立刻成为当前对话,原来那条变成旧版本:记 branch/created(current: true),父分支是那条消息所在的分支。分支里的模型历史 = 父分支链上到这条消息为止(含)的部分 + 分支自己的消息;父分支之后的消息看不到。消息必须是这个会话里存在、没删的(MESSAGE_NOT_FOUND)。fromMessageId 写 null 是从会话开头开:父分支是根分支 main,记的 fromMessageId 也是 null,分支的历史是空的,之后往它 send 就是从头另起(第一条用户消息「改了再发」就这样:从开头开分支、发改过的那句);fromMessageId 必须写,不写不算从开头。消息所在的那条分支(从开头开的看根分支 main)正有一轮在跑时答 SESSION_RUNNING、什么都不记,不管消息是那一轮的还是更早的,先等它收场或先中止;当前对话正有一轮在跑时也一样。带渠道的会话(卡片 channel 不为 null,接微信这类 IM 的)不能开分支,答 CHANNEL_NO_BRANCH',
       input: z.object({ sessionId: z.string().min(1), fromMessageId: z.string().min(1).nullable(), title: z.string().optional() }),
       output: z.object({ branchId: z.string() }),
     },
     send: {
-      description: '发一条用户消息到一条分支(branchId 不给 = 根分支)。每条消息有来源 origin(最初是谁在哪个会话说的):经这里发的来源就是这个会话自己,入参里没有 origin(带了也被丢掉);扩展在一次工具调用里替那一轮发的消息,来源照抄那一轮的。这条分支正忙时:来源与正在跑的这一轮来自同一个会话就并入它(插话,steered true);来自别的会话就排队(queued true,消息照样先落账),这一轮结束后按到达顺序单独起一轮,runId 是预先铸好的那一轮的;起那一轮时队列里与它来自同一个会话的后续消息一起并进去。别的分支在跑不影响。attachments 每项是 { path }(绝对路径,记成引用)或 { name, mime, data }(data 是 base64,写一次进会话的 files/ 再记成引用);任何一项不合格整条拒,不记消息、不开轮',
+      description: '发一条用户消息到当前对话。branchId 不用写;写了就必须是当前对话那条,旧版本只能看,往上面发答 BRANCH_NOT_CURRENT、什么都不记(要接着它聊,先 session.restore)。每条消息有来源 origin(最初是谁在哪个会话说的):经这里发的来源就是这个会话自己,入参里没有 origin(带了也被丢掉);扩展在一次工具调用里替那一轮发的消息,来源照抄那一轮的。这条分支正忙时:来源与正在跑的这一轮来自同一个会话就并入它(插话,steered true);来自别的会话就排队(queued true,消息照样先落账),这一轮结束后按到达顺序单独起一轮,runId 是预先铸好的那一轮的;起那一轮时队列里与它来自同一个会话的后续消息一起并进去。别的分支在跑不影响。attachments 每项是 { path }(绝对路径,记成引用)或 { name, mime, data }(data 是 base64,写一次进会话的 files/ 再记成引用);任何一项不合格整条拒,不记消息、不开轮',
       input: z.object({ sessionId: z.string().min(1), text: z.string(), messageId: z.string().min(1).optional(), attachments: z.array(attachmentInputSchema).optional(), branchId: z.string().min(1).optional() }),
       output: z.object({ messageId: z.string(), runId: z.string(), steered: z.boolean(), queued: z.boolean() }),
     },
     retry: {
-      description: '重试:让模型对一条用户消息再答一次。从这条消息处(含)开一条新分支(记 branch/created,父分支是这条消息所在的分支,没有标题),不加新的用户消息,直接在新分支上跑一轮:run/start 记新分支、userMessageId 是这条消息;这一轮模型看到的历史到这条消息为止(含它),原来的回答和之后的消息都留在原分支上,切回原分支照旧接着聊(「改了再发」是同一套分支:从这条消息之前那条开分支、往新分支 send 新文字)。只收用户消息:不在这个会话里或已删答 MESSAGE_NOT_FOUND,是模型的回答答 NOT_A_USER_MESSAGE。这条消息所在的分支正有一轮在跑时答 SESSION_RUNNING、什么都不记,不管这条消息是那一轮在答的、插进那一轮的还是更早的,先等它收场或先中止;别的分支在跑不影响,新分支是新的槽、各跑各的。带渠道的会话(卡片 channel 不为 null)不能重试,答 CHANNEL_NO_BRANCH。这一轮的来源是这个会话自己(重试是用户在这里做的),回答不往别的会话推。这条消息带的图片或 PDF 会话现在的模型看不了答 ATTACHMENT_UNSUPPORTED_BY_MODEL,不开分支。之后这一轮与 send 起的一样:流式块、账本记录、信号都照常,在这条新分支上 send 就是接着它聊,abort / inFlight 给这条分支的 id;turnSetup 被扩展拒发答 RUN_REJECTED(分支与 run/rejected 已落账)。答新分支 branchId、被重答的这条消息 messageId 与这一轮的 runId',
+      description: '重试:让模型对一条用户消息再答一次。从这条消息处(含)开一条新分支(记 branch/created,父分支是这条消息所在的分支,没有标题),不加新的用户消息,直接在新分支上跑一轮,新分支立刻成为当前对话(current: true):run/start 记新分支、userMessageId 是这条消息;这一轮模型看到的历史到这条消息为止(含它),原来的回答和之后的消息都留在原分支上,那条变成旧版本,用 session.restore 换回去照旧接着聊(「改了再发」是同一套分支:从这条消息之前那条开分支、往新分支 send 新文字)。只收用户消息:不在这个会话里或已删答 MESSAGE_NOT_FOUND,是模型的回答答 NOT_A_USER_MESSAGE。这条消息所在的分支正有一轮在跑时答 SESSION_RUNNING、什么都不记,不管这条消息是那一轮在答的、插进那一轮的还是更早的,先等它收场或先中止;当前对话正有一轮在跑时也一样。带渠道的会话(卡片 channel 不为 null)不能重试,答 CHANNEL_NO_BRANCH。这一轮的来源是这个会话自己(重试是用户在这里做的),回答不往别的会话推。这条消息带的图片或 PDF 会话现在的模型看不了答 ATTACHMENT_UNSUPPORTED_BY_MODEL,不开分支。之后这一轮与 send 起的一样:流式块、账本记录、信号都照常,在这条新分支上 send 就是接着它聊,abort / inFlight 给这条分支的 id;turnSetup 被扩展拒发答 RUN_REJECTED(分支与 run/rejected 已落账)。答新分支 branchId、被重答的这条消息 messageId 与这一轮的 runId',
       input: z.object({ sessionId: z.string().min(1), messageId: z.string().min(1) }),
       output: z.object({ branchId: z.string(), messageId: z.string(), runId: z.string() }),
+    },
+    restore: {
+      description: '把一条分支恢复成当前对话:记 branch/restored,原来的当前对话变成旧版本,两边的消息都不动,随时能再换回去。对比模型时「用这个」也是它。之后不写 branchId 的消息都进这一条。已经是当前对话就什么都不记。当前对话正有一轮在跑时答 SESSION_RUNNING、什么都不记,先等它收场或先中止;要恢复的那条自己在跑不影响',
+      input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1) }),
+      output: z.object({ branchId: z.string() }),
     },
     abort: {
       description: '中止正在跑的一轮:给 branchId 只停那条分支的,不给就停这个会话所有分支的。只停正在跑的这一轮;排队等着的轮照常按顺序起(它们来自别的会话,这里的中止不替它们做主)',
@@ -204,7 +209,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: z.object({ deleted: z.literal(true), aborted: z.boolean() }),
     },
     configure: {
-      description: '改会话的设置:set 是要填的格子,clear 是要清掉的格子(回到 agent 带的或缺省的值)。一次可以改几格,要么全成、要么全不改:有一格不合法就整条拒,账本一条不记。核心的格子:model { providerId, modelId },只收 models.list 里列着的(MODEL_NOT_FOUND);thinking 思考等级 用厂商自己的档名(off、on、minimal、low、medium、high、xhigh、max 里的几个),只收模型声明过的(THINKING_LEVEL_NOT_DECLARED),只影响这个会话,改模型的缺省用 models.setThinking;yolo 是不是直接动手,true 之后的工具调用一律不问人直接做(本该问的那些记 permission/waived,by yolo),false 照规矩问:表内的读写不问,表外的问一次 —— 表 = 读除敏感区(~/.ssh 这类、本后端的 store)以外的全部,写工作目录(它 .git 下的钩子与配置除外),bash 先问、用户放过的那类不问;workdir 工作目录的绝对路径,不能清掉(SETTING_REQUIRED),有轮在跑时不能换(SESSION_RUNNING),还有没删的线程的会话不能换(SESSION_HAS_CHILDREN),chat 会话不带(CHAT_WITH_WORKDIR);tools 工具的挑选,工具 id 与集合名的数组(TOOL_NOT_FOUND)。扩展会另加格子(agent、指令、skill 这类),有哪些看 task.describe 的 settingRows。线程的 yolo 与 workdir 跟父会话走,不能单独改(YOLO_FOLLOWS_PROJECT、WORKDIR_FOLLOWS_PROJECT)。生效:yolo 当场,正在等的卡照旧等人答;其余从下一轮起,正在跑的这一轮从头到尾用它开始时的。换模型、工具或指令之后,服务商的缓存对不上,下一次请求要按全价重算整段历史。记一条 session/configured,只记真变了的格子,什么都没变就不记;答改完之后每一格的值与来源',
+      description: '改会话的设置:set 是要填的格子,clear 是要清掉的格子(回到 agent 带的或缺省的值)。一次可以改几格,要么全成、要么全不改:有一格不合法就整条拒,账本一条不记。核心的格子:model { providerId, modelId },只收 models.list 里列着的(MODEL_NOT_FOUND);thinking 思考等级 用厂商自己的档名(off、on、minimal、low、medium、high、xhigh、max 里的几个),只收模型声明过的(THINKING_LEVEL_NOT_DECLARED),只影响这个会话,改模型的缺省用 models.setThinking;yolo 是不是直接动手,true 之后的工具调用一律不问人直接做(本该问的那些记 permission/waived,by yolo),false 照规矩问:表内的读写不问,表外的问一次 —— 表 = 读除敏感区(~/.ssh 这类、本后端的 store)以外的全部,写工作目录(它 .git 下的钩子与配置除外),bash 先问、用户放过的那类不问;workdir 工作目录的绝对路径,不能清掉(SETTING_REQUIRED),有轮在跑时不能换(SESSION_RUNNING),还有没删的线程的会话不能换(SESSION_HAS_CHILDREN);chat 会话选了工作目录就变成 coding 会话,历史照旧,从下一轮起用 coding 的指令与工具;tools 工具的挑选,工具 id 与集合名的数组(TOOL_NOT_FOUND)。扩展会另加格子(agent、指令、skill 这类),有哪些看 task.describe 的 settingRows。线程的 yolo 与 workdir 跟父会话走,不能单独改(YOLO_FOLLOWS_PROJECT、WORKDIR_FOLLOWS_PROJECT)。生效:yolo 当场,正在等的卡照旧等人答;其余从下一轮起,正在跑的这一轮从头到尾用它开始时的。换模型、工具或指令之后,服务商的缓存对不上,下一次请求要按全价重算整段历史。记一条 session/configured,只记真变了的格子,什么都没变就不记;答改完之后每一格的值与来源',
       input: z.strictObject({ sessionId: z.string().min(1), set: z.record(z.string().min(1), z.unknown()).optional(), clear: z.array(z.string().min(1)).optional() }),
       output: z.object({ settingRows: z.array(settingRowSchema) }),
     },
@@ -221,7 +226,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: z.custom<FoldedSession>(),
     },
     page: {
-      description: '一页消息(冷载与往上翻用,不读盘,从后端内存里那份折账切):在一条分支(branchId 不给 = 根分支 main)的时间线上(契约 branchTimeline,与模型历史、界面摆放同一个函数)按轮切 —— 一轮 = 起头的用户消息加那一轮的各步,插在步之间的话归这一轮(契约 turnsOf)。不给 before 是最新那一页:从最新的轮往前,一轮一轮凑,凑够 limit 条消息就停,轮不拆开(所以一页可能比 limit 多出半轮,至少一轮);给 before(一条消息 id,通常是上一页答的 before)是它所在那一轮之前的那一页,before 不在这条分支的时间线上(不在、删了、在别的分支)答 MESSAGE_NOT_FOUND。limit 封顶 200。答 SessionPage:fold 是一份部分折账 —— meta、branches、lastSeq 与整份一样(往下按 seq 接 session.ledger / GET /api/stream 的增量,契约 fold 对手里没有的消息是恒等的);messages 是这一页的消息(按 seq 排,与整份折账里那一条逐字相等;最新那一页另带为它预铸的那一轮还没起的排队消息);notices(这条分支链上的)、compactions(全部分支的,界面按落点在不在手里的消息里自己筛)与 ext 里各扩展的原始记录按 seq 归页:一条归到整份时间线上第一个摆放位置(条目的 at)大于它 seq 的那一格所在的页,也就是界面在整份上把它画在哪一格之前;比最后一格还晚的归最新那一页 —— 所以一页页拼起来不重不漏,画出来与整份一样;permissions 是这一页里那几轮的卡。另答:hasMoreBefore(更早还有轮)、before(翻下一页用的游标 = 这一页最早那一轮的第一条消息 id,没有更早的为 null)、messagesBefore(这条分支上这一页之前还有几条消息,压缩折痕数「压了几条」时加上它)、blocksBefore(这一页之前最后一轮的环境块 run/start.environment.blocks,第一轮的上下文更新折痕跟它比;之前没有轮为 null)、chain(这条分支的链:每一环的分支 id 与截到哪条 seq,null 是不截;后来经流到的通知按它判在不在这条分支上,部分折账里缺分叉点那条消息时 onBranchChain 判不准)。会话不在答 SESSION_NOT_FOUND,分支不在答 BRANCH_NOT_FOUND',
+      description: '一页消息(冷载与往上翻用,不读盘,从后端内存里那份折账切):在一条分支(branchId 不给 = 当前对话)的时间线上(契约 branchTimeline,与模型历史、界面摆放同一个函数)按轮切 —— 一轮 = 起头的用户消息加那一轮的各步,插在步之间的话归这一轮(契约 turnsOf)。不给 before 是最新那一页:从最新的轮往前,一轮一轮凑,凑够 limit 条消息就停,轮不拆开(所以一页可能比 limit 多出半轮,至少一轮);给 before(一条消息 id,通常是上一页答的 before)是它所在那一轮之前的那一页,before 不在这条分支的时间线上(不在、删了、在别的分支)答 MESSAGE_NOT_FOUND。limit 封顶 200。答 SessionPage:fold 是一份部分折账 —— meta、branches、currentBranchId、lastSeq 与整份一样(往下按 seq 接 session.ledger / GET /api/stream 的增量,契约 fold 对手里没有的消息是恒等的);messages 是这一页的消息(按 seq 排,与整份折账里那一条逐字相等;最新那一页另带为它预铸的那一轮还没起的排队消息);notices(这条分支链上的)、compactions(全部分支的,界面按落点在不在手里的消息里自己筛)与 ext 里各扩展的原始记录按 seq 归页:一条归到整份时间线上第一个摆放位置(条目的 at)大于它 seq 的那一格所在的页,也就是界面在整份上把它画在哪一格之前;比最后一格还晚的归最新那一页 —— 所以一页页拼起来不重不漏,画出来与整份一样;permissions 是这一页里那几轮的卡。另答:hasMoreBefore(更早还有轮)、before(翻下一页用的游标 = 这一页最早那一轮的第一条消息 id,没有更早的为 null)、messagesBefore(这条分支上这一页之前还有几条消息,压缩折痕数「压了几条」时加上它)、blocksBefore(这一页之前最后一轮的环境块 run/start.environment.blocks,第一轮的上下文更新折痕跟它比;之前没有轮为 null)、chain(这条分支的链:每一环的分支 id 与截到哪条 seq,null 是不截;后来经流到的通知按它判在不在这条分支上,部分折账里缺分叉点那条消息时 onBranchChain 判不准)。会话不在答 SESSION_NOT_FOUND,分支不在答 BRANCH_NOT_FOUND',
       input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional(), before: z.string().min(1).optional(), limit: z.number().int().positive() }),
       output: z.custom<SessionPage>(),
     },
@@ -236,7 +241,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: z.custom<MemorySources>(),
     },
     requestPreview: {
-      description: '下一次请求开头那一截的成品,和发出去的逐字相同:system 是拼好的整段;tools 是工具面上每只工具发给模型的名字、说明与参数 schema,按发出去的次序;environment 是挂在下一条用户消息前面的环境块(<system-reminder>):轮级块里和这条分支(branchId 不给 = 根分支 main)上一次发给模型的相比变了的格,消失的格写 (removed),第一轮与压缩之后第一轮全发;没有块是 null;providerId / modelId / thinking 是谁来答;text 是把这几样按发送次序连成的一份,给人看、复制、导出用。对话历史不在这里。只在发送那一刻才定的也不在这里:turnSetup 临时换的 system、临时加的块(promptEphemeral)、按发言人换的模型,request.before 改的请求参数',
+      description: '下一次请求开头那一截的成品,和发出去的逐字相同:system 是拼好的整段;tools 是工具面上每只工具发给模型的名字、说明与参数 schema,按发出去的次序;environment 是挂在下一条用户消息前面的环境块(<system-reminder>):轮级块里和这条分支(branchId 不给 = 当前对话)上一次发给模型的相比变了的格,消失的格写 (removed),第一轮与压缩之后第一轮全发;没有块是 null;providerId / modelId / thinking 是谁来答;text 是把这几样按发送次序连成的一份,给人看、复制、导出用。对话历史不在这里。只在发送那一刻才定的也不在这里:turnSetup 临时换的 system、临时加的块(promptEphemeral)、按发言人换的模型,request.before 改的请求参数',
       input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional() }),
       output: z.custom<RequestPreview>(),
     },
@@ -251,12 +256,12 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: z.array(permissionCardSchema),
     },
     statuses: {
-      description: '一批会话此刻的状态(会话列表每一行那一格用):running 是「有一条分支正在跑这一轮」,pendingPermissions 是「几张授权卡在等你」,lastRunOutcome 是上一轮的结局(completed / failed / aborted;从没跑过为 null)。status 方法与它逐字同源(session-commands 的 status()),批量只为省请求:一条会话一发的版本见扩展 api 的 sessions.status。查不到的 id 不在结果里(不报错 —— 列表里刚删掉的那条不该让整页失败)。上限 200 条',
+      description: '一批会话此刻的状态(会话列表每一行那一格用):running 是「有一条分支正在跑这一轮」,pendingPermissions 是「几张授权卡在等你」,lastRunOutcome 是当前对话上一轮的结局(completed / failed / aborted;从没跑过为 null)。status 方法与它逐字同源(session-commands 的 status()),批量只为省请求:一条会话一发的版本见扩展 api 的 sessions.status。查不到的 id 不在结果里(不报错 —— 列表里刚删掉的那条不该让整页失败)。上限 200 条',
       input: z.object({ sessionIds: z.array(z.string().min(1)).max(200) }),
       output: z.custom<Record<string, SessionStatus>>(),
     },
     inFlight: {
-      description: '一条分支(branchId 不给 = 根分支)在飞那一轮还没结束的块(断线重连补半截回复):每块的 text 是已经经 part.chunk 发出去的文字(还攒在 16ms 批里没发的不算),seq 是最后发出的那一批的 seq;之后到的 part.chunk 帧 seq 不大于它的丢掉、正好大一的接上,拼起来就是全文。还没发出过一批的块不列;块结束后不再列(全文在账本里:文字与思考在 part/end,工具参数在 toolCall/call)',
+      description: '一条分支(branchId 不给 = 当前对话)在飞那一轮还没结束的块(断线重连补半截回复):每块的 text 是已经经 part.chunk 发出去的文字(还攒在 16ms 批里没发的不算),seq 是最后发出的那一批的 seq;之后到的 part.chunk 帧 seq 不大于它的丢掉、正好大一的接上,拼起来就是全文。还没发出过一批的块不列;块结束后不再列(全文在账本里:文字与思考在 part/end,工具参数在 toolCall/call)',
       input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional() }),
       output: inFlightSchema,
     },
@@ -284,7 +289,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
   errors: {
     SESSION_NOT_FOUND: '没有这个会话;命令对已删除的会话也答这个(查询照旧读得到)',
     SESSION_HAS_CHILDREN: '会话还有没删的线程:删会话、换会话的工作目录都要先删线程',
-    SESSION_RUNNING: '有轮在跑,要等它收场或先中止:换工作目录时是这个会话的任何一轮;重试与开分支时是那条消息所在分支(从开头开的看根分支)上的那一轮,details 带 branchId 与 runId',
+    SESSION_RUNNING: '有轮在跑,要等它收场或先中止:换工作目录时是这个会话的任何一轮;重试与开分支时是那条消息所在分支(从开头开的看根分支)上的那一轮,或当前对话上的那一轮;恢复旧版本时是当前对话上的那一轮,details 带 branchId 与 runId',
     CHANNEL_NO_BRANCH: '带渠道的会话(卡片 channel 不为 null,接微信这类 IM 的)不能重试、不能开分支:渠道里只有一条对话,另开分支的回答不知道该不该发回去',
     TITLE_EMPTY: '标题去掉首尾空白后是空的',
     NOT_A_THREAD: '这个会话不是线程(没有父会话),没有退出这回事',
@@ -295,6 +300,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
     MESSAGE_NOT_FOUND: '这个会话里没有这条消息,或它已删除',
     NOT_A_USER_MESSAGE: '这条消息是模型的回答;重试只收用户消息',
     BRANCH_NOT_FOUND: '这个会话里没有这条分支',
+    BRANCH_NOT_CURRENT: '这条分支不是当前对话,不能往上面接着说;先用 session.restore 恢复它。details 带 branchId 与 currentBranchId',
     RUN_REJECTED: '这一轮被扩展拒发',
     NO_PENDING_PERMISSION: '没有这张待答的卡',
     ALWAYS_NOT_OFFERED: '这张卡没有「以后不再问」这一项(alwaysLabel 为 null),只能答 allow 或 deny',
@@ -304,7 +310,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
     THINKING_LEVEL_NOT_DECLARED: '这个模型没有声明这一档思考',
     YOLO_FOLLOWS_PROJECT: '线程没有自己的 YOLO 开关,永远跟父会话的;要切就切父会话',
     CODING_WITHOUT_WORKDIR: 'coding 会话必须带工作目录(线程除外:它跟父会话,父会话没有工作目录它也没有)',
-    CHAT_WITH_WORKDIR: 'chat 会话不带工作目录;要工作目录就建 coding 会话',
+    CHAT_WITH_WORKDIR: '建 chat 会话时不带工作目录;要工作目录就建 coding 会话,或建好之后用 session.configure 选',
     PROJECT_WITH_PARENT: 'project 会话不能有父会话',
     PARENT_NOT_ALLOWED: '只有 coding 会话能带 parentSessionId(线程是 coding 会话)',
     PARENT_NOT_FOUND: '父会话不存在或已删除',

@@ -116,7 +116,7 @@
 
 ### 笔 7 重试与分支
 
-`session-view-state.ts` 每条会话多记「看哪条分支」(本机);机器按分支取消息,忙不忙看这条分支;重试调 `session.retry({messageId: 这条回答的 userMessageId})` 并当场切到新分支,`retryPending` 闩保留;发送带当前分支的 `branchId`;停止照旧停整条会话;分支控件按 §4 ①。门:点重试 → 出现 ‹2/2› → 切回 1 看到原回答 → 在 1 上接着聊。
+(12-27 改:本机不再记看哪条分支,打开总是当前对话,发送不带 `branchId`,旧版本只能看、要先「恢复这一版」;正本 `request-composition.md` §5.1。以下是当时的写法。)`session-view-state.ts` 每条会话多记「看哪条分支」(本机);机器按分支取消息,忙不忙看这条分支;重试调 `session.retry({messageId: 这条回答的 userMessageId})` 并当场切到新分支,`retryPending` 闩保留;发送带当前分支的 `branchId`;停止照旧停整条会话;分支控件按 §4 ①。门:点重试 → 出现 ‹2/2› → 切回 1 看到原回答 → 在 1 上接着聊。
 
 ### 笔 8 模型、思考、读数
 

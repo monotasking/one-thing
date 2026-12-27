@@ -37,6 +37,7 @@ import {
   AUTOMATIONS_HEAD_ID,
   NEW_AUTOMATION_NODE_ID,
   NO_AUTOMATION_SECTION,
+  withoutAutomationDirs,
   withoutAutomations,
   type AutomationSection,
   activityOf,
@@ -208,7 +209,10 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     [canAutomate, cards, automations, spaceId, query],
   )
   const automationById = useMemo(() => new Map(automations.map((one) => [one.sessionId, one])), [automations])
-  const listedDirs = dirs !== null && dirs.spaceId === spaceId ? dirs.items : null
+  const listedDirs = useMemo(
+    () => (dirs !== null && dirs.spaceId === spaceId ? withoutAutomationDirs(dirs.items, cards, automations) : null),
+    [dirs, spaceId, cards, automations],
+  )
   const dirOrder = useMemo(
     () => (listedDirs ? orderDirs(listedDirs, remembered, cards.values()) : []),
     [listedDirs, remembered, cards],
@@ -223,12 +227,18 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     if (complete && listedDirs) useSessionSidebarUi.getState().rememberDirOrder(spaceId, dirOrder)
   }, [complete, listedDirs, spaceId, dirOrder])
 
+  const openCard = useRef<{ readonly id: string; readonly mode: SidebarMode } | null>(null)
   useEffect(() => {
     if (!currentSessionId) return
     const card = cards.get(currentSessionId)
     if (!card) return
     const of: SidebarMode | null = card.parentId !== null ? 'coding' : sidebarModeOf(card)
-    if (of) useSessionSidebarUi.getState().rememberOpen(of, card.parentId ?? currentSessionId)
+    if (!of) return
+    const ui = useSessionSidebarUi.getState()
+    ui.rememberOpen(of, card.parentId ?? currentSessionId)
+    const before = openCard.current
+    openCard.current = { id: currentSessionId, mode: of }
+    if (before?.id === currentSessionId && before.mode !== of && ui.mode === before.mode) ui.setMode(of)
   }, [currentSessionId, cards])
 
   const selectedId = useMemo(() => {

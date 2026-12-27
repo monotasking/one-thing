@@ -6,7 +6,6 @@ export interface FollowState {
   mode: FollowMode
   unseen: FollowUnseen
   far: boolean
-  canReturn: boolean
 }
 
 export type FollowEvent =
@@ -15,32 +14,24 @@ export type FollowEvent =
   | { type: 'grew' }
   | { type: 'sent' }
   | { type: 'reply' }
-  | { type: 'jumpToBottom'; canReturn: boolean }
-  | { type: 'returned' }
-  | { type: 'returnExpired' }
+  | { type: 'jumpToBottom' }
 
-export type FollowFace = 'far' | 'sent' | 'reply' | 'streaming' | 'return'
+export type FollowFace = 'far' | 'sent' | 'reply' | 'streaming'
 
 export const AT_BOTTOM_EPS = 2
 
 export const FAR_VIEW_SHARE = 0.5
 
-export const FOLLOW_PINNED: FollowState = { mode: 'pinned', unseen: 'none', far: false, canReturn: false }
-
-const FOLLOW_RETURNABLE: FollowState = { ...FOLLOW_PINNED, canReturn: true }
+export const FOLLOW_PINNED: FollowState = { mode: 'pinned', unseen: 'none', far: false }
 
 function browsing(unseen: FollowUnseen, far: boolean): FollowState {
-  return { mode: 'browsing', unseen, far, canReturn: false }
-}
-
-function pinnedFrom(state: FollowState): FollowState {
-  return state.mode === 'pinned' && !state.canReturn ? state : FOLLOW_PINNED
+  return { mode: 'browsing', unseen, far }
 }
 
 export function reduceFollow(state: FollowState, event: FollowEvent): FollowState {
   switch (event.type) {
     case 'enter':
-      return pinnedFrom(state)
+      return FOLLOW_PINNED
 
     case 'scrolled': {
       if (event.gap <= AT_BOTTOM_EPS) return state.mode === 'pinned' ? state : FOLLOW_PINNED
@@ -55,7 +46,7 @@ export function reduceFollow(state: FollowState, event: FollowEvent): FollowStat
     }
 
     case 'sent': {
-      if (state.mode === 'pinned') return pinnedFrom(state)
+      if (state.mode === 'pinned') return state
       return state.unseen === 'sent' ? state : browsing('sent', state.far)
     }
 
@@ -65,13 +56,7 @@ export function reduceFollow(state: FollowState, event: FollowEvent): FollowStat
     }
 
     case 'jumpToBottom':
-      return event.canReturn ? FOLLOW_RETURNABLE : pinnedFrom(state)
-
-    case 'returned':
-      return browsing('none', true)
-
-    case 'returnExpired':
-      return state.canReturn ? FOLLOW_PINNED : state
+      return FOLLOW_PINNED
   }
 }
 
@@ -80,7 +65,7 @@ export function followShouldStick(state: FollowState): boolean {
 }
 
 export function followFace(state: FollowState, streaming: boolean): FollowFace | undefined {
-  if (state.mode === 'pinned') return state.canReturn ? 'return' : undefined
+  if (state.mode === 'pinned') return undefined
   if (streaming) return 'streaming'
   if (state.unseen !== 'none') return state.unseen
   return state.far ? 'far' : undefined

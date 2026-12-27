@@ -28,7 +28,6 @@ export class ViewportAnchor {
   readonly #intents: IntentWindow
   readonly #slide: Slide
   readonly #glide: Glide
-  readonly #homing: Slide
   readonly #returnMs: () => number
   readonly #restore: EntryRestore
   readonly #recorder: AnchorRecorder
@@ -46,8 +45,6 @@ export class ViewportAnchor {
   #lastClientHeight = 0
 
   #pendingRestore: number | undefined = undefined
-
-  #readingSpot: ScrollAnchor | undefined = undefined
 
   readonly #ledger: GeometryLedger | undefined
 
@@ -75,12 +72,6 @@ export class ViewportAnchor {
       vanishingPx: () => this.#vanishingPx(),
       returnMs: this.#returnMs,
       onStep: () => void (this.#lastGap = port.gapNow()),
-    })
-    this.#homing = new Slide(port, {
-      durationOf: this.#returnMs,
-      onSettle: () => this.#settleOnReadingSpot(),
-      frames: options.frames,
-      cause: 'jump',
     })
     this.#recorder = new AnchorRecorder({
       hasLayout: () => port.hasLayout(),
@@ -160,36 +151,9 @@ export class ViewportAnchor {
   }
 
   jumpToBottom(): void {
-    this.#homing.cancel()
-    const m = this.#port.measure()
-    this.#readingSpot = m && m.gap > m.clientHeight ? this.#port.measureAnchor() : undefined
+    this.#intents.clear()
     this.#glide.returnToBottom()
-    this.dispatch({ type: 'jumpToBottom', canReturn: this.#readingSpot !== undefined })
-  }
-
-  returnToReading(): void {
-    const from = this.#port.top
-    this.#glide.stop()
-    if (!this.#readingSpot || !this.#port.applyAnchor(this.#readingSpot)) {
-      this.forgetReading()
-      return
-    }
-    const target = this.#port.top
-    this.dispatch({ type: 'returned' })
-    this.#port.setTop(Math.min(from, target + this.#port.clientHeight() * HOMING_SCREENS), 'jump')
-    this.#homing.to(target)
-  }
-
-  forgetReading(): void {
-    this.#readingSpot = undefined
-    this.dispatch({ type: 'returnExpired' })
-  }
-
-  #settleOnReadingSpot(): void {
-    if (this.#readingSpot) this.#port.applyAnchor(this.#readingSpot)
-    this.#readingSpot = undefined
-    this.#lastGap = this.#port.gapNow()
-    this.#noteScrolled(this.#lastGap)
+    this.dispatch({ type: 'jumpToBottom' })
   }
 
   #noteScrolled(gap: number): void {
@@ -199,8 +163,6 @@ export class ViewportAnchor {
 
   enter(sessionId: string, facts: { hasElement: boolean; hasMessages: boolean }): void {
     this.dispatch({ type: 'enter' })
-    this.#readingSpot = undefined
-    this.#homing.cancel()
     this.#glide.stop()
     this.#intents.clear()
     this.#ledger?.reset()
@@ -238,13 +200,11 @@ export class ViewportAnchor {
 
   cancelLanding(): void {
     this.#slide.cancel()
-    this.#homing.cancel()
     this.#glide.stop()
   }
 
   dispose(): void {
     this.#slide.cancel()
-    this.#homing.cancel()
     this.#glide.stop()
     this.#recorder.cancel()
     this.#pad.dispose()
@@ -254,7 +214,6 @@ export class ViewportAnchor {
   reportUserToggle(change: UserToggleReport): void {
     const now = this.#now()
     const block = change.block
-    this.#homing.cancel()
     this.#glide.stop()
     this.#intents.clear()
     if (!block) {
@@ -284,7 +243,6 @@ export class ViewportAnchor {
   }
 
   reportJump(jump: { top: number; behavior?: ScrollBehavior }): void {
-    this.#homing.cancel()
     this.#glide.stop()
     const m = this.#port.measure()
     if (!m) return
@@ -477,8 +435,6 @@ export class ViewportAnchor {
 const COLUMN_SOURCE = 'content-column'
 
 const TAIL_DRAIN_MS = 1000
-
-const HOMING_SCREENS = 2
 
 export interface ReportedBlock {
   readonly height: number

@@ -17,7 +17,7 @@ export const BUILTIN_AGENT_TEXTS: Readonly<Record<AgentKind, string>> = {
 }
 
 const BUILTIN_AGENT_TOOLS: Readonly<Record<AgentKind, readonly string[]>> = {
-  chat: ['web_search', 'web_fetch', 'deep_search', TIMER_PROPOSE_TOOL],
+  chat: ['read', 'web_search', 'web_fetch', 'deep_search', TIMER_PROPOSE_TOOL],
   coding: ['local', 'project', 'web_search', 'web_fetch', 'deep_search', TIMER_PROPOSE_TOOL],
   project: ['project', 'read', 'write', 'stop', 'web_search', 'web_fetch', 'deep_search', TIMER_PROPOSE_TOOL],
   thread: ['local', 'web_search', 'web_fetch', 'deep_search'],

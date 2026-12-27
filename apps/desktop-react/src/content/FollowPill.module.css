@@ -44,18 +44,9 @@
   }
 }
 
-.arrow svg,
-.leavingArrow {
-  transition: transform var(--dur-icon-move) var(--ease-icon-move);
-}
-
 .leavingArrow {
   width: var(--icon-btn-glyph);
   height: var(--icon-btn-glyph);
-}
-
-[data-face='return'] svg {
-  transform: rotate(180deg);
 }
 
 .arc {

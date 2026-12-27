@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { foldJob, type JobState, type JobStartedNode, type JobWaitingNode } from '@onething/contract/job-fold'
 import type { FanoutBranchOutput, JobNodeEnded, JobWaitCondition, WorkflowCallNode, WorkflowFanoutNode, WorkflowFanoutRun, WorkflowRunNode, WorkflowWaitNode } from '@onething/contract/job-records'
 import type { SealedInboxRecord } from '@onething/contract/inbox-records'
-import { messagesOnBranch } from '@onething/contract/session-branch'
-import { ROOT_BRANCH_ID, type RunEnd, type SealedSessionRecord } from '@onething/contract/session-records'
+import type { RunEnd, SealedSessionRecord } from '@onething/contract/session-records'
 import { contentText } from '@onething/contract/session-turns'
 import type { Inbox } from '@onething/backend-next/inbox'
 import type { Logger } from '@onething/backend-next/logging'
@@ -114,8 +113,8 @@ function fanoutEndingOf(node: JobStartedNode, records: readonly SealedSessionRec
   return { nodeId: node.nodeId, outcome: 'completed', output: branches.map((branch) => branch.output) }
 }
 
-function runsOf(node: JobStartedNode): Array<{ readonly branchId: string; readonly runId: string }> {
-  if (node.kind === 'run') return node.runId === null ? [] : [{ branchId: ROOT_BRANCH_ID, runId: node.runId }]
+function runsOf(node: JobStartedNode, currentBranchId: string): Array<{ readonly branchId: string; readonly runId: string }> {
+  if (node.kind === 'run') return node.runId === null ? [] : [{ branchId: currentBranchId, runId: node.runId }]
   const branchIds = node.branchIds ?? []
   return (node.runIds ?? []).map((runId, index) => ({ branchId: branchIds[index], runId }))
 }
@@ -203,10 +202,8 @@ export class JobInterpreter {
     this.calls.get(jobId)?.abort()
     this.calls.delete(jobId)
     if (startedNode === null || startedNode.sessionId === null || !this.options.sessions.exists(startedNode.sessionId)) return
-    const runs = runsOf(startedNode)
-    if (runs.length === 0) return
     const session = await this.options.sessions.open(startedNode.sessionId)
-    for (const { branchId, runId } of runs) {
+    for (const { branchId, runId } of runsOf(startedNode, session.fold().currentBranchId)) {
       if (session.inFlight(branchId)?.runId === runId) session.abort('system', branchId)
     }
   }
@@ -296,8 +293,8 @@ export class JobInterpreter {
   private async forkPointOf(sessionId: string, from: NonNullable<WorkflowFanoutNode['from']>): Promise<string | null> {
     if (!this.options.sessions.exists(sessionId)) throw new Error(`会话 ${sessionId} 不存在`)
     if (from !== 'latest') return from.messageId
-    const latest = messagesOnBranch(await this.options.sessions.fold(sessionId), ROOT_BRANCH_ID).filter((message) => !message.deleted).at(-1)
-    if (latest === undefined) throw new Error(`会话 ${sessionId} 的根分支还没有消息,没处分叉`)
+    const latest = (await this.options.sessions.messagesOnBranch(sessionId)).filter((message) => !message.deleted).at(-1)
+    if (latest === undefined) throw new Error(`会话 ${sessionId} 的当前对话还没有消息,没处分叉`)
     return latest.id
   }
 
@@ -334,7 +331,7 @@ export class JobInterpreter {
       try {
         if (!this.options.sessions.exists(started.sessionId)) throw new Error(`会话 ${started.sessionId} 不存在`)
         session = await this.options.sessions.open(started.sessionId)
-        await session.idle(ROOT_BRANCH_ID)
+        await session.idle(session.fold().currentBranchId)
       } catch (err) {
         await this.failOpenNode(jobId, started.runId, messageOf(err))
         return

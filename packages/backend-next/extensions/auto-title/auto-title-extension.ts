@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import type { ModelMessage } from '@onething/contract/stages'
 import { defineExtension, type ExtensionApi, type ExtensionTexts } from '@onething/backend-next/extension'
 
@@ -197,7 +196,7 @@ export const autoTitleExtension = defineExtension({
       if (pending !== undefined) await pending.catch(() => undefined)
       const folded = await api.sessions.get(ctx.sessionId)
       if (folded.meta.title !== null) return
-      const branchId = folded.messages.find((m) => m.role === 'assistant' && m.id === ctx.runId)?.branchId ?? ROOT_BRANCH_ID
+      const branchId = folded.messages.find((m) => m.role === 'assistant' && m.id === ctx.runId)?.branchId ?? folded.currentBranchId
       const messages = await api.sessions.messagesOnBranch(ctx.sessionId, branchId)
       const firstUser = messages.find((m) => m.role === 'user')
       if (firstUser === undefined || firstUser.role !== 'user' || typeof firstUser.content !== 'string') return

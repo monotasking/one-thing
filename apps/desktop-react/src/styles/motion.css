@@ -6,6 +6,7 @@
 
 :root {
   --kf-label-in: labelIn;
+  --kf-run-notice-in: runNoticeIn;
   --kf-word-in: wordIn;
   --kf-float-in: floatIn;
   --kf-film-in: filmIn;
@@ -64,6 +65,12 @@
   --kf-music-eq: musicEq;
 }
 
+@keyframes runNoticeIn {
+  from {
+    opacity: 0;
+    transform: translateY(var(--run-notice-rise));
+  }
+}
 @keyframes labelIn {
   from {
     opacity: 0;

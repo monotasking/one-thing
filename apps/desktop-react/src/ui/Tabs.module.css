@@ -133,24 +133,33 @@
 }
 
 .tab[data-tab-shrink] {
+  --tab-covered: 0px;
   flex: 0 1 auto;
-  min-width: var(--tab-shrink-min);
-  max-width: var(--tab-shrink-max);
+  width: var(--tab-shrink-w);
+  min-width: calc(var(--tab-pad-start) * 2 + var(--tab-icon));
+  padding-inline-end: var(--sp-2);
 }
 
-.bar[data-tight] .tab[data-tab-shrink] {
-  flex: none;
-  width: var(--tab-tight-w);
+.tab[data-tab-shrink] .main {
+  overflow-x: clip;
+}
+
+.tab[data-tab-shrink] .label {
+  flex: 1;
   min-width: 0;
-  padding: 0;
+  max-width: none;
+  text-overflow: clip;
+  mask-image: linear-gradient(
+    to left,
+    transparent var(--tab-covered),
+    #000 calc(var(--tab-covered) + var(--tab-pad-start))
+  );
+  padding-block: var(--tab-name-underline-room);
+  margin-block: calc(-1 * var(--tab-name-underline-room));
 }
 
-.bar[data-tight] .tab[data-tab-shrink] .main {
-  justify-content: center;
-}
-
-.bar[data-tight] .tab[data-tab-shrink] :is(.label, .note) {
-  display: none;
+.bar:not([data-tight]) .tab[data-tab-shrink]:has(.close):is(:hover, :focus-visible) {
+  --tab-covered: calc(var(--tab-close-inset) + var(--tab-close-hit) - var(--sp-2));
 }
 
 .close {
@@ -213,8 +222,7 @@
 }
 
 .bar[data-tight] .tab[data-tab-shrink] .close {
-  inset-inline-end: 50%;
-  margin-inline-end: calc(var(--tab-close-hit) / -2);
+  inset-inline: calc(var(--tab-pad-start) + (var(--tab-icon) - var(--tab-close-hit)) / 2) auto;
 }
 
 .bar[data-tight] .tab[data-tab-shrink]:is([aria-selected='false'], [data-tab-fresh]) .close {
@@ -224,7 +232,7 @@
   rotate: -45deg;
 }
 
-.bar[data-tight] .tab[data-tab-shrink][aria-selected='true']:not([data-tab-fresh]):is(:hover, :focus-visible) .icon {
+.bar[data-tight] .tab[data-tab-shrink][aria-selected='true']:not([data-tab-fresh]):has(.close):is(:hover, :focus-visible) .icon {
   opacity: 0;
   scale: 0.5;
 }

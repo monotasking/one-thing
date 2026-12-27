@@ -15,6 +15,7 @@ import { SessionDirTab, useSessionDir } from '../SessionDirTab'
 import { useLiveTitleStore } from '../../stage/live-title'
 import { t, useT } from '../../i18n'
 import { useExposeStore } from '../../expose/store'
+import { BookingLine, RunNotices } from '../../expose/components/RunNotices'
 import { sidebarErrorText } from '../../expose/sidebar-errors'
 import { sessionSidebar } from '../../data/sessions-sidebar'
 import { notify } from '../../services/notify'
@@ -24,6 +25,7 @@ import { useAutomationOf } from '../../data/automations-source'
 import { dropComposerDraft } from '../../composer/drafts'
 import { disposeComposerStore } from '../../composer/store'
 import { Composer } from '../../composer/components/Composer'
+import { OldVersionBar } from '../message/OldVersionBar'
 import { SessionAsideFrame } from '../session-asides-index'
 import type { ContentRef } from '../../workbench/kinds'
 import s from './ChatLeaf.module.css'
@@ -39,6 +41,7 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
   const summaryCount = useSessionsSource((st) => findSession(st.sessions, sessionId)?.messageCount ?? null)
   const justCreated = useSessionsSource((st) => st.justCreatedIds.has(sessionId))
   const status = useChatSourceOf(sessionId, (state) => state.status)
+  const viewingOld = useChatSourceOf(sessionId, (state) => state.oldVersion !== undefined)
   const automated = useAutomationOf(sessionId) !== undefined
   const blank = useChatSourceOf(sessionId, (state) =>
     composerStageOf({
@@ -91,10 +94,14 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
           data-composer-empty={composerStage || undefined}
           data-testid="composer-dock"
         >
+          <ErrorBoundary where="run-notices">
+            <RunNotices sessionId={sessionId} />
+          </ErrorBoundary>
           <ErrorBoundary where="composer">
-            <Composer sessionId={sessionId} owner={refId(contentRef)} />
+            {viewingOld ? <OldVersionBar sessionId={sessionId} /> : <Composer sessionId={sessionId} owner={refId(contentRef)} />}
           </ErrorBoundary>
           
+          <BookingLine sessionId={sessionId} />
           <ComposerCompanion />
         </div>
       </div>
@@ -106,7 +113,8 @@ function composerReserveOf(dock: HTMLElement): number {
   const dockRect = dock.getBoundingClientRect()
   const rest = dock.querySelector('[data-composer-rest]')
   if (!rest) return dockRect.height
-  return dockRect.bottom - rest.getBoundingClientRect().top
+  const above = dock.querySelector<HTMLElement>('[data-composer-above]')?.offsetHeight ?? 0
+  return dockRect.bottom - rest.getBoundingClientRect().top + above
 }
 
 function useComposerGeometry(
@@ -184,6 +192,7 @@ registerContentKind(
       return { text: named ?? t('topbar.newSession') }
     },
     tabLead: SessionDirTab,
+    tabShrink: true,
     icon: (ref) => (isNewAutomationRef(ref) ? 'Clock' : 'MessagesSquare'),
     render: (ref) => (isNewAutomationRef(ref) ? <NewAutomation owner={refId(ref)} /> : <SessionLeaf contentRef={ref} />),
     focusInto: 'composer',

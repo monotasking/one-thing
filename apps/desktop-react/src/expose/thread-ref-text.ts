@@ -4,6 +4,7 @@ import type { SidebarThreadDoing } from '../data/sessions-sidebar'
 import type { MessageKey, TFn } from '../i18n'
 import type { BuddyMood } from '../ui/buddy-pose'
 import { firstSentence } from './project-board-model'
+import { runFaultTitle } from './run-fault-text'
 import { statusWord, untitledThread } from './components/ProjectView'
 import { doingAct, wantedAct, type ThreadAct, type ThreadActKind } from './thread-phrase'
 import type { ThreadRefCounts, ThreadRefItem, ThreadRefStatus } from './thread-refs-model'
@@ -43,6 +44,7 @@ const MOOD: Readonly<Record<ThreadRefStatus, BuddyMood>> = {
   blocked: 'call',
   failed: 'fail',
   opening: 'look',
+  unopened: 'fail',
   running: 'work',
   idle: 'rest',
   unknown: 'rest',
@@ -73,32 +75,43 @@ export function threadTitle({ title }: ThreadRefItem, t: TFn): string {
 
 export function threadWord(status: ThreadRefStatus, t: TFn): string | null {
   if (status === 'unknown') return null
+  if (status === 'unopened') return t('threadRefs.unopened')
   return status === 'opening' ? t('threadRefs.opening') : statusWord(status, t)
 }
 
-export interface ThreadRefLine {
-  readonly text: string | null
-  readonly original: string | null
+function stoppedText({ row }: ThreadRefItem, t: TFn): string {
+  const fault = row?.ending?.fault
+  if (fault == null) return row?.reason?.trim() || t('threadRefs.stopped')
+  return fault.kind === 'other' ? t('threadRefs.stoppedBy', { why: fault.message }) : t('threadRefs.stoppedBy', { why: runFaultTitle(fault.kind, t) })
 }
 
-const plain = (text: string | null): ThreadRefLine => ({ text, original: null })
+function unopenedText({ unopened }: ThreadRefItem, t: TFn): string {
+  if (unopened?.why === 'refused') return t('threadRefs.unopenedRefused')
+  if (unopened?.why === 'cancelled' || unopened?.reason == null) return t('threadRefs.unopened')
+  return t('threadRefs.unopenedBy', { why: unopened.reason })
+}
 
-export function threadLine({ row, status }: ThreadRefItem, t: TFn): ThreadRefLine {
-  const word = threadWord(status, t)
-  switch (row?.status) {
+export function threadLine(item: ThreadRefItem, t: TFn): string | null {
+  const { row, status } = item
+  switch (status) {
+    case 'unopened':
+      return unopenedText(item, t)
+    case 'opening':
+      return t(item.reopening ? 'threadRefs.reopening' : 'threadRefs.opening')
     case 'running':
-      return plain(doingText(row.doing, t) ?? word)
+      return doingText(row?.doing ?? null, t) ?? threadWord(status, t)
     case 'waiting-approval': {
-      const act = row.wants === null ? null : wantedAct(row.wants)
-      return { text: act === null ? null : actText(act, 'wants', t), original: row.wants }
+      const act = row?.wants == null ? null : wantedAct(row.wants)
+      return act === null ? row?.wants ?? threadWord(status, t) : actText(act, 'wants', t)
     }
     case 'blocked':
+      return row?.reason?.trim() || threadWord(status, t)
     case 'failed':
-      return plain(row.reason?.trim() || null)
+      return stoppedText(item, t)
     case 'completed':
-      return plain(firstSentence(row.summary) ?? word)
+      return firstSentence(row?.summary ?? null) || threadWord(status, t)
     default:
-      return plain(word)
+      return threadWord(status, t)
   }
 }
 

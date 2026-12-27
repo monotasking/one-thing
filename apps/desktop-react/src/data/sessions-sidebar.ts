@@ -1,6 +1,7 @@
 import type { StoreApi } from 'zustand/vanilla'
 import { chooseBackend } from './backends'
 import { NextSessionSidebar } from './next/session-sidebar-next'
+import type { RunFault } from './run-fault'
 
 
 export type SidebarCardKind = 'chat' | 'coding' | 'project'
@@ -36,6 +37,12 @@ export type SidebarThreadDoing =
   | { readonly kind: 'answering' }
   | { readonly kind: 'tool'; readonly tool: string; readonly detail: string | null }
 
+export interface SidebarThreadEnding {
+  readonly outcome: 'completed' | 'failed' | 'stopped'
+  readonly runId: string | null
+  readonly fault: RunFault | null
+}
+
 export interface SidebarThreadRow {
   readonly id: string
   readonly ordinal: number
@@ -46,6 +53,7 @@ export interface SidebarThreadRow {
   readonly reason: string | null
   readonly summary: string | null
   readonly since: number | null
+  readonly ending?: SidebarThreadEnding | null
 }
 
 export interface SessionSidebarState {

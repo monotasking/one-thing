@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProjectedToolCall } from '../../model/segments'
 import { resolveToolPresenter } from '../presenter'
-import { threadMentionOf, threadRefKeyOf } from '../presenters/threads'
+import { notOpenedReason, threadMentionOf, threadRefKeyOf, threadRefKeyOfSent } from '../presenters/threads'
 import '../presenters'
 
 
@@ -61,16 +61,31 @@ describe('呈现器:没开成的那一次照旧是工具卡里的一行', () => 
   })
 })
 
-describe('threadRefKeyOf:这次调用让消息带上哪个线程', () => {
-  it('开线程与写给它是同一把钥匙(短号)', () => {
+describe('threadRefKeyOf:只有开线程那一次带卡片', () => {
+  it('开成了按短号认;还在开、没开成、没让开都按这次调用认', () => {
     expect(threadRefKeyOf(opened('c1', 3, 's3'))).toBe('T3')
-    expect(threadRefKeyOf(call('c2', 'write', { arguments: { path: '#T3', content: '用 8080' } }))).toBe('T3')
+    for (const status of ['executing', 'failed', 'cancelled']) expect(threadRefKeyOf(call('c1', 'thread_open', { status }))).toBe('call:c1')
   })
 
-  it('还在开:按这次调用认;没开成、写失败、别的工具:不带', () => {
-    expect(threadRefKeyOf(call('c1', 'thread_open', { status: 'executing' }))).toBe('call:c1')
-    expect(threadRefKeyOf(call('c1', 'thread_open', { status: 'failed' }))).toBeNull()
-    expect(threadRefKeyOf(call('c1', 'write', { status: 'failed', arguments: { path: '#T3' } }))).toBeNull()
+  it('建好了但指令没发出去:认得出那个短号', () => {
+    expect(threadRefKeyOf(call('c1', 'thread_open', { status: 'failed', error: '线程 #T4 已建(会话 id s4),指令没发出去:x' }))).toBe('T4')
+  })
+
+  it('写给线程不带,卡片因此不搬家;别的工具也不带', () => {
+    expect(threadRefKeyOf(call('c2', 'write', { arguments: { path: '#T3', content: '用 8080' } }))).toBeNull()
     expect(threadRefKeyOf(call('c1', 'bash'))).toBeNull()
+  })
+})
+
+describe('没开成的原因与回话的短号', () => {
+  it('只留原因那一句,不带可选模型的清单', () => {
+    const failed = call('c1', 'thread_open', { status: 'failed', error: '没有叫「sonnet」的模型,线程没开。能用的有:\n- a/b' })
+    expect(notOpenedReason(failed)).toBe('没有叫「sonnet」的模型')
+  })
+
+  it('回话抬头里的短号', () => {
+    expect(threadRefKeyOfSent('[#T12「查资料」做完了;下面是它最后的回复]\n好')).toBe('T12')
+    expect(threadRefKeyOfSent('[#T1 写给你]\n好')).toBe('T1')
+    expect(threadRefKeyOfSent('#T1 好')).toBeNull()
   })
 })

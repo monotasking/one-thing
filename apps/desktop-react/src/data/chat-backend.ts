@@ -10,6 +10,11 @@ import type { PageResultReference } from './page-results'
 
 export type ChatSourceStatus = 'idle' | 'loading' | 'ready' | 'error'
 
+export interface OldVersion {
+  readonly branchId: string
+  readonly currentRunning: boolean
+}
+
 export interface ChatSourceState {
   sessionId: string
   status: ChatSourceStatus
@@ -40,7 +45,11 @@ export interface ChatSourceState {
   retry: (entryId: string) => void
   regenerate: (messageId: string) => boolean
   retryHidden?: boolean
+  oldVersion?: OldVersion
+  restoring?: string
   showBranch?: (branchId: string) => void
+  backToCurrent?: () => void
+  restoreBranch?: (branchId: string) => Promise<boolean>
   editMessage?: (messageId: string, text: string) => Promise<boolean>
   compareModels?: (messageId: string, models: readonly { providerId: string; modelId: string }[]) => Promise<boolean>
   respondPermission: (toolCallId: string, decision: PermissionResponse) => void
@@ -53,6 +62,10 @@ export interface ChatSourceState {
 
 export function selectEngineBusy(state: ChatSourceState): boolean {
   return state.activeMessageId !== undefined
+}
+
+export function selectCurrentRunning(state: ChatSourceState): boolean {
+  return state.oldVersion ? state.oldVersion.currentRunning : selectEngineBusy(state)
 }
 
 export interface ChatSource {

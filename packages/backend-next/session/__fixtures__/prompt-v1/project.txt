@@ -18,7 +18,7 @@ Use absolute paths instead of relative paths for local file links in Markdown sy
 摆出来之后只说一句「这样可以吗?」,不要说已经建好了,也不要重复卡片上的内容。
 
 [read]
-path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。
+path 相对工作目录,或写绝对路径;没有工作目录的会话缺省只能读 #号。
 按行分页:offset 从 1 数,limit 缺省 400 行;一页另有 32KB 上限,先到哪个停在哪。
 每行前面是行号加一个 tab,不是文件内容。
 末尾一行说到没到文件末尾,没到就写着下一页的 offset。

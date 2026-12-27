@@ -284,7 +284,7 @@ async function main() {
       const one = read?.refs.find((r) => r.id === threadC)
       return one?.status === 'blocked' ? one : undefined
     }, 20_000, 30)
-    check(msg('projectView.state.blocked').some((w) => blockedRow.text.includes(w)) && blockedRow.text.includes('要你定用哪个端口'), `写状态与缺什么(${blockedRow.text})`)
+    check(blockedRow.text.includes('要你定用哪个端口'), `第二行写着缺什么(${blockedRow.text})`)
     check(await page.evaluate((id) => document.querySelector(`[data-testid="thread-ref-${id}"]`) === window.__gateCardRow, threadC), '那一行是就地变的(同一个 DOM 节点)')
     check(await mainChatSame(page), '主聊天没被换掉(开线程不跳转)')
     await shot(page, '04-thread-card')
@@ -303,7 +303,7 @@ async function main() {
     check(onThread.refCurrent.join() === `thread-ref-open-${threadC}`, `消息底下那一行标着正开着(${onThread.refCurrent.join()})`)
     const openFaces = await page.evaluate((id) => {
       const face = (selector) => getComputedStyle([...document.querySelectorAll(selector)].find((el) => !el.closest('[inert]'))).backgroundColor
-      return { row: face(`[data-testid="thread-ref-open-${id}"]`), toggle: face('[data-testid="topbar"] [data-shelf-toggle="right"][aria-pressed="true"]') }
+      return { row: face(`[data-testid="thread-ref-${id}"]`), toggle: face('[data-testid="topbar"] [data-shelf-toggle="right"][aria-pressed="true"]') }
     }, threadC)
     check(Object.values(openFaces).every((color) => color === 'rgba(0, 0, 0, 0)'), `打开着不垫悬停底色:线程那一行与顶带的右架子钮(${JSON.stringify(openFaces)})`)
     await page.keyboard.type('用 8080')
@@ -317,9 +317,9 @@ async function main() {
       const read = await readProject(page)
       const card = read?.refs.find((r) => r.id === threadC)
       const row = read?.rows.find((r) => r.id === threadC)
-      return titled(read, '项目 · 己') && row && row.status !== 'blocked' && card?.status === row.status ? row : undefined
+      return titled(read, '项目 · 己') && row && row.status !== 'blocked' && (row.status === 'idle' ? card?.status === 'completed' : card?.status === row.status) ? row : undefined
     }, 20_000, 30)
-    check(true, `回复进了丙;点看板最上面那一行回到主聊天,丙在两处都换成「${replied.text}」`)
+    check(true, `回复进了丙;点看板最上面那一行回到主聊天,看板上是「${replied.text}」,卡片上是它的回话`)
 
     process.stdout.write('\n[8/12] ⑤ 一次开三个、另写给丙一句\n')
     const before = (await readProject(page)).refs.find((r) => r.id === threadC).messageId
@@ -332,14 +332,16 @@ async function main() {
     ].join('\n')
     await nextCall(record, 'session', 'send', { sessionId: project, text: groupText })
     const asking = await waitFor('要同意的那个线程自己露出来', async () => (await readProject(page))?.refs.find((r) => r.status === 'waiting-approval'), 20_000, 30)
-    check(asking.text.includes('curl'), `不用展开就看得见它想做什么(${asking.text})`)
+    const askLine = await waitFor('输入框上方出授权那一行', () => page.evaluate((id) => [...document.querySelectorAll(`[data-testid="thread-ask-${id}"]`)].find((el) => !el.closest('[inert]'))?.textContent ?? undefined, asking.id), 5000, 30)
+    check(askLine.includes('curl -s http://127.0.0.1:9/') && askLine.includes('要同意的'), `不用展开就看得见是哪个线程、要跑的原命令(${askLine})`)
+    check(await page.evaluate(() => [...document.querySelectorAll('[data-ledger-notice]')].filter((el) => !el.closest('[inert]')).length) === 0, '对话里不再留一行「需要批准」')
     const finished = await waitFor('做完的停下来', async () => (await nextCall(record, 'task', 'list', { parentId: project })).items.find((t) => t.state === 'sleeping' && ![threadA, threadB, threadC].includes(t.id) && t.end?.outcome === 'completed')?.id, 20_000, 50)
     await nextCall(record, 'session', 'exit', { sessionId: finished, ok: true, summary: '都过了。' })
-    const grouped = await waitFor('四个线程一行一个都在', async () => {
+    const grouped = await waitFor('四个线程一人一张都在', async () => {
       const refs = (await readProject(page))?.refs ?? []
       return refs.length === 4 && refs.some((r) => r.status === 'running') && refs.some((r) => r.status === 'completed') ? refs : undefined
     }, 20_000, 30)
-    check(new Set(grouped.map((r) => r.messageId)).size === 1 && grouped[0].messageId !== before && grouped.some((r) => r.id === threadC), '丙挪到最近写给它的那条消息底下,旧消息不留')
+    check(new Set(grouped.map((r) => r.messageId)).size === 2 && grouped.find((r) => r.id === threadC).messageId === before, '后来又写给丙一句,丙的卡片还在原来那条消息底下,不搬家')
     check(grouped[0].id === threadC, `按开的先后排:先开的丙在最上(${grouped.map((r) => r.status).join(' / ')})`)
     await delay(600)
     await shot(page, '06-ref-group')
@@ -410,10 +412,8 @@ async function main() {
     const axeBoard = await new AxeBuilder({ page }).setLegacyMode(true).include(BOARD).withTags(axeTags).analyze()
     check(axeBoard.violations.length === 0, '看板 axe 零违例', axeDetail(axeBoard))
     const firstSent = await sentRowsOf(page, threadC)
-    check(firstSent[0]?.role === 'session' && firstSent[0].open && firstSent[0].text.includes('线程 · 丙') && !/T3/.test(firstSent[0].text), `线程写来的消息单独一种样子、点得开,不露出给模型看的来路行(${firstSent[0]?.text})`)
+    check(firstSent.length === 0, '线程的回话写回它自己那张卡,不再另起一块')
     await shot(page, '09-thread-report')
-    const axeSent = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="sent-message"]').withTags(axeTags).analyze()
-    check(axeSent.violations.length === 0, '线程消息 axe 零违例', axeDetail(axeSent))
     const axeCard = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="thread-refs"]').withTags(axeTags).analyze()
     check(axeCard.violations.length === 0, '消息底下的线程 axe 零违例', axeDetail(axeCard))
 
@@ -507,7 +507,7 @@ async function main() {
     await delay(400)
     await shot(page, '13-coding-board')
     check(codingBoard.boardOwner === coding && codingBoard.rows.length === 1 && codingBoard.boardShelf === 'right', '看板换成这条会话的线程,仍在右架子')
-    check((await sentRowsOf(page, codingThread)).length === 1, '编程会话的线程写来的消息也是单独一种样子')
+    check((await sentRowsOf(page, codingThread)).length === 0, '编程会话的线程也一样:回话在卡上')
     await page.evaluate((id) => {
       const row = [...document.querySelectorAll(`[data-testid="session-row-${id}"]`)].find((el) => !el.closest('[inert]'))
       const r = row.getBoundingClientRect()

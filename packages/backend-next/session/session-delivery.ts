@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { ContractError } from '@onething/contract/contract-define'
 import type { FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID, type NoticePosted, type SessionOrigin } from '@onething/contract/session-records'
+import type { NoticePosted, SessionOrigin } from '@onething/contract/session-records'
 import type { Attachment, Inline } from '@onething/contract/shapes'
 import type { Logger } from '@onething/backend-next/logging'
 import type { SignalBus } from '@onething/backend-next/signal'
@@ -108,9 +108,10 @@ export class SessionDelivery {
     return next
   }
 
-  startOrJoin(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[], givenRunId: string | undefined): Promise<Arrival> {
+  startOrJoin(message: UserMessageDraft, asked: string | undefined, attachments: readonly Attachment[], givenRunId: string | undefined): Promise<Arrival> {
     return this.exclusively(async () => {
       if (!this.deps.isLive()) throw new ContractError('SESSION_NOT_FOUND', `会话 ${this.deps.sessionId} 已删除`)
+      const branchId = this.branchFor(message, asked)
       const holder = this.places.get(branchId)
       if (givenRunId !== undefined) {
         if (holder !== undefined) throw new SessionBusyError(this.deps.sessionId, branchId, givenRunId)
@@ -126,9 +127,22 @@ export class SessionDelivery {
     })
   }
 
-  wake(message: UserMessageDraft, branchId: string): Promise<Arrival | null> {
+  private branchFor(message: UserMessageDraft, asked: string | undefined): string {
+    const { currentBranchId } = this.deps.state()
+    if (asked === undefined || asked === currentBranchId) return currentBranchId
+    if (message.source === 'user') throw new ContractError('BRANCH_NOT_CURRENT', `会话 ${this.deps.sessionId} 的分支 ${asked} 不是当前对话,不能往上面接着说;先用 session.restore 恢复它`, { branchId: asked, currentBranchId })
+    return asked
+  }
+
+  private landingOf(branchId: string | undefined): string {
+    const { branches, currentBranchId } = this.deps.state()
+    return branchId !== undefined && branches[branchId]?.aside === true ? branchId : currentBranchId
+  }
+
+  wake(message: UserMessageDraft, startedOn: string): Promise<Arrival | null> {
     return this.exclusively(async () => {
       if (!this.deps.isLive()) return null
+      const branchId = this.landingOf(startedOn)
       const holder = this.places.get(branchId)
       if (holder === undefined) return { start: await this.start(message, branchId, [], undefined) }
       await this.appendUserMessage(message, branchId, [], null)
@@ -136,10 +150,10 @@ export class SessionDelivery {
     })
   }
 
-  hold(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[]): Promise<HeldMessage> {
+  hold(message: UserMessageDraft, asked: string | undefined, attachments: readonly Attachment[]): Promise<HeldMessage> {
     return this.exclusively(async () => {
       if (!this.deps.isLive()) throw new ContractError('SESSION_NOT_FOUND', `会话 ${this.deps.sessionId} 已删除`)
-      await this.appendUserMessage(message, branchId, attachments, null, true)
+      await this.appendUserMessage(message, this.branchFor(message, asked), attachments, null, true)
       return { messageId: message.id, held: true }
     })
   }
@@ -155,7 +169,7 @@ export class SessionDelivery {
       if (givenId !== undefined && this.deps.state().notices.some((posted) => posted.id === givenId)) return
       const about = aboutMessageId === undefined ? null : this.userMessage(aboutMessageId)
       const id = givenId ?? randomUUID()
-      await this.deps.ledger.append({ type: 'notice/posted', data: { id, branchId: about?.branchId ?? ROOT_BRANCH_ID, ...rest } })
+      await this.deps.ledger.append({ type: 'notice/posted', data: { id, branchId: this.landingOf(about?.branchId), ...rest } })
       this.deps.signals.emit(NOTICE_SIGNAL, { sessionId, id, kind: notice.kind })
     })
   }

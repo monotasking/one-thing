@@ -37,6 +37,7 @@
       "fromMessageId": "m1"
     }
   },
+  "currentBranchId": "b1",
   "messages": [
     {
       "role": "user",

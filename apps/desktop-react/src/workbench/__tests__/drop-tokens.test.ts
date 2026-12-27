@@ -120,15 +120,16 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
     expect(tokens.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--tab-joined-|--tab-shoulder|--tab-sep-inset|--strip-face-[02]/)
   })
 
-  it('文字档:按内容定宽,不拉长;只有能缩的格许变窄', () => {
+  it('文字档:按内容定宽,不拉长;能缩的格有默认宽,只许变窄,最窄剩图标', () => {
     const css = readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui/Tabs.module.css'),
       'utf-8',
     )
     expect(/\n\.tab \{[^}]*\}/.exec(css)?.[0]).toMatch(/flex:\s*none/)
-    expect(/\n\.tab\[data-tab-shrink\] \{[^}]*\}/.exec(css)?.[0]).toMatch(/flex:\s*0 1 auto;\s*min-width:\s*var\(--tab-shrink-min\)/)
-    expect(pxOf('tab-shrink-min')).toBeGreaterThan(0)
-    expect(pxOf('tab-tight-w')).toBeGreaterThan(0)
+    expect(/\n\.tab\[data-tab-shrink\] \{[^}]*\}/.exec(css)?.[0]).toMatch(/flex:\s*0 1 auto;\s*width:\s*var\(--tab-shrink-w\);\s*min-width:\s*calc\(var\(--tab-pad-start\) \* 2 \+ var\(--tab-icon\)\)/)
+    expect(css).toMatch(/\.tab\[data-tab-shrink\] \.label \{[^}]*text-overflow:\s*clip;[^}]*mask-image/)
+    expect(css).not.toMatch(/\[data-tight\][^{]*\{[^}]*(?:padding|justify-content|display:\s*none)/)
+    expect(pxOf('tab-shrink-w')).toBeGreaterThan(pxOf('tab-shrink-close-min') ?? 0)
   })
 
   /** **图标档那一格**(32):定了档就得在 tokens 里登记,不然它悄悄退回文字档的宽。 */

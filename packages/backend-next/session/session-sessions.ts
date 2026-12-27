@@ -5,7 +5,7 @@ import { messagesOnBranch } from '@onething/contract/session-branch'
 import { ownSettings, ownWorkdir, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
 import type { Inline } from '@onething/contract/shapes'
 import { ContractError } from '@onething/contract/contract-define'
-import { ROOT_BRANCH_ID, type ExtRecord, type PermissionDecision, type SealedSessionRecord, type SessionChannel, type SessionKind, type SessionOrigin } from '@onething/contract/session-records'
+import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { ModelChoice, ModelMessage, SessionTask, TaskIdentity } from '@onething/contract/stages'
 import type { Spaces } from '@onething/backend-next/space'
@@ -164,8 +164,9 @@ export class Sessions implements NoticeBoard {
     return (await this.require(id)).fold()
   }
 
-  async messagesOnBranch(id: string, branchId: string): Promise<FoldedMessage[]> {
+  async messagesOnBranch(id: string, asked?: string): Promise<FoldedMessage[]> {
     const fold = await this.fold(id)
+    const branchId = asked ?? fold.currentBranchId
     if (!Object.hasOwn(fold.branches, branchId)) throw new ContractError('BRANCH_NOT_FOUND', `会话 ${id} 里没有分支 ${branchId}`)
     return messagesOnBranch(fold, branchId)
   }
@@ -174,7 +175,7 @@ export class Sessions implements NoticeBoard {
     return (await this.require(id)).task()
   }
 
-  async history(id: string, branchId: string): Promise<{ readonly messages: ModelMessage[]; readonly seq: number }> {
+  async history(id: string, branchId?: string): Promise<{ readonly messages: ModelMessage[]; readonly seq: number }> {
     return (await this.require(id)).history(branchId)
   }
 
@@ -220,7 +221,7 @@ export class Sessions implements NoticeBoard {
     const [sender, target] = await Promise.all([this.require(from), this.require(id)])
     const call = currentToolCall()
     const writingBranch = call?.sessionId === from ? branchOfRun(sender.fold(), call.runId) : null
-    return target.relay(input, hopsInto(sender.standing(writingBranch ?? ROOT_BRANCH_ID), target.standing(input.branchId ?? ROOT_BRANCH_ID)))
+    return target.relay(input, hopsInto(sender.standing(writingBranch ?? undefined), target.standing(input.branchId)))
   }
 
   async textOf(id: string, content: Inline): Promise<string> {

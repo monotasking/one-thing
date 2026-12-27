@@ -83,6 +83,8 @@ export interface SettingPresets {
   readonly [key: string]: SettingPreset | undefined
 }
 
+export const READS_HANDLES_ONLY = 'reads-handles-only'
+
 export interface TaskSettings {
   readonly workdir: string | null
   readonly yolo: boolean

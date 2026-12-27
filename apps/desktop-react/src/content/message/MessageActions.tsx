@@ -28,7 +28,7 @@ export function MessageActions({
   const busy = useChatSourceOf(sessionId, selectEngineBusy)
   const retryPending = useChatSourceOf(sessionId, (st) => st.retryPending !== undefined)
   const retryDisabled = busy || retryPending
-  const retryHidden = useChatSourceOf(sessionId, (st) => st.retryHidden === true)
+  const retryHidden = useChatSourceOf(sessionId, (st) => st.retryHidden === true || st.oldVersion !== undefined)
   const [copied, setCopied] = useState<boolean | null>(null)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 

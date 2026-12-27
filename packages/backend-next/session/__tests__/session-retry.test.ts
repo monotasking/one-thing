@@ -77,7 +77,7 @@ async function chat(session: Session, ...texts: string[]): Promise<void> {
 }
 
 describe('重试', () => {
-  it('从一条用户消息(含)开新分支、不加新消息直接跑一轮:模型看到的历史到这条为止;原分支的回答与之后的消息都不动、切回去照旧接着聊;新分支上 send 接着重答的那一轮;流式块照常发', async () => {
+  it('从一条用户消息(含)开新分支、不加新消息直接跑一轮:模型看到的历史到这条为止;原分支的回答与之后的消息都不动、恢复回去照旧接着聊;新分支上 send 接着重答的那一轮;流式块照常发', async () => {
     const session = await world.sessions.create({ id: 'retry' })
     await chat(session, '一', '二', '三')
     const [, second] = usersOf(session)
@@ -94,7 +94,7 @@ describe('重试', () => {
     expect(textsOf(world.fake.requests.at(-1)!.messages, 'assistant')).toEqual(['echo(1): 一'])
     const added = (await session.records()).slice(before.length)
     expect(added.map((r) => r.type).filter((type) => type === 'message/user')).toEqual([])
-    expect(ofType(added, 'branch/created').map((r) => r.data)).toEqual([{ branchId: retried.branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: second.id }])
+    expect(ofType(added, 'branch/created').map((r) => r.data)).toEqual([{ branchId: retried.branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: second.id, current: true }])
     expect(ofType(added, 'run/start').map((r) => r.data)).toEqual([expect.objectContaining({ runId: retried.runId, branchId: retried.branchId, userMessageId: second.id, origin: { sessionId: 'retry', messageId: second.id } })])
     expect(chunks.some((chunk) => chunk.runId === retried.runId && chunk.text.length > 0)).toBe(true)
 
@@ -103,9 +103,11 @@ describe('重试', () => {
     expect(assistantsOf(session).find((m) => m.id === originalAnswer.id)).toEqual(originalAnswer)
     expect(messagesOnBranch(session.fold(), ROOT_BRANCH_ID).map((m) => m.id)).toEqual(before.flatMap((r) => (r.type === 'message/user' ? [r.data.id] : r.type === 'run/start' ? [r.data.runId] : [])))
 
+    await session.restore(ROOT_BRANCH_ID)
     await chat(session, '四')
     expect(lastRequestUsers()).toEqual(['一', '二', '三', '四'])
-    await session.send({ text: '接着重答的聊', branchId: retried.branchId })
+    await session.restore(retried.branchId)
+    await session.send({ text: '接着重答的聊' })
     expect((await session.idle(retried.branchId))?.outcome).toBe('completed')
     expect(lastRequestUsers()).toEqual(['一', '二', '接着重答的聊'])
     expect(textsOf(world.fake.requests.at(-1)!.messages, 'assistant')).toEqual(['echo(1): 一', 'echo(2): 二'])
@@ -153,13 +155,12 @@ describe('重试', () => {
     expect(lastRequestUsers()).toEqual(['一', '!hang', '插一句'])
   })
 
-  it('别的分支在跑不受影响:根分支空闲时重试根分支上的消息照起,新分支与在跑的那条各跑各的、runningBranches 两条;在跑那条分支上的消息照样答 SESSION_RUNNING', async () => {
+  it('旁支在跑不受影响:当前对话空闲时重试上面的消息照起,新分支与在跑的旁支各跑各的、runningBranches 两条;在跑那条旁支上的消息、当前对话在跑时的任何消息都答 SESSION_RUNNING', async () => {
     const session = await world.sessions.create({ id: 'retry-other-branch' })
     await chat(session, '一', '二')
     const [first, second] = usersOf(session)
-    const side = await session.retry(second.id)
-    await session.idle(side.branchId)
-    const hung = await session.send({ text: '!hang', branchId: side.branchId })
+    const side = await session.branch({ fromMessageId: second.id })
+    const hung = await session.send({ text: '!hang', source: 'job:1', branchId: side.branchId })
     const sideMessage = usersOf(session).find((m) => m.branchId === side.branchId)!
 
     const fromRoot = await session.retry(first.id)
@@ -172,6 +173,10 @@ describe('重试', () => {
     expect(refused.details).toEqual({ branchId: side.branchId, runId: hung.runId })
     expect(session.abort('user', side.branchId)).toBe(true)
     await session.idle(side.branchId)
+    const current = await session.send({ text: '!hang' })
+    expect((await rejection(() => session.retry(sideMessage.id))).details).toEqual({ branchId: fromRoot.branchId, runId: current.runId })
+    session.abort('user')
+    await session.idle()
     const later = await session.retry(sideMessage.id)
     expect(later).toEqual({ branchId: expect.any(String), messageId: sideMessage.id, runId: expect.any(String) })
     session.abort('user', later.branchId)
@@ -251,22 +256,22 @@ describe('从会话开头开分支(第一条用户消息改了再发)', () => {
     const rootBefore = messagesOnBranch(session.fold(), ROOT_BRANCH_ID).map((m) => m.id)
 
     const { branchId } = await session.branch({ fromMessageId: null, title: '改第一句' })
-    expect(session.fold().branches[branchId]).toEqual({ id: branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: null, title: '改第一句' })
-    expect(ofType(await session.records(), 'branch/created').at(-1)?.data).toEqual({ branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: null, title: '改第一句' })
+    expect(session.fold().branches[branchId]).toEqual({ id: branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: null, title: '改第一句', aside: true })
+    expect(ofType(await session.records(), 'branch/created').at(-1)?.data).toEqual({ branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: null, title: '改第一句', current: false })
     expect(messagesOnBranch(session.fold(), branchId)).toEqual([])
     expect(modelHistoryOf(session.fold(), branchId, texts)).toEqual([])
 
-    await session.send({ text: '改过的第一句', branchId })
+    await session.send({ text: '改过的第一句', source: 'job:1', branchId })
     expect((await session.idle(branchId))?.outcome).toBe('completed')
     expect(lastRequestUsers()).toEqual(['改过的第一句'])
     expect(textsOf(world.fake.requests.at(-1)!.messages, 'assistant')).toEqual([])
-    await session.send({ text: '接着', branchId })
+    await session.send({ text: '接着', source: 'job:1', branchId })
     await session.idle(branchId)
     expect(lastRequestUsers()).toEqual(['改过的第一句', '接着'])
     expect(messagesOnBranch(session.fold(), ROOT_BRANCH_ID).map((m) => m.id)).toEqual(rootBefore)
 
     const nested = await session.branch({ fromMessageId: usersOf(session).find((m) => m.branchId === branchId)!.id })
-    await session.send({ text: '再改', branchId: nested.branchId })
+    await session.send({ text: '再改', source: 'job:1', branchId: nested.branchId })
     await session.idle(nested.branchId)
     expect(lastRequestUsers()).toEqual(['改过的第一句', '再改'])
     await chat(session, '第三句')
@@ -284,7 +289,7 @@ describe('从会话开头开分支(第一条用户消息改了再发)', () => {
     const session = await world.sessions.create({ id: 'branch-busy' })
     await chat(session, '一')
     const side = (await session.branch({ fromMessageId: assistantsOf(session)[0].id })).branchId
-    await session.send({ text: '旁支一句', branchId: side })
+    await session.send({ text: '旁支一句', source: 'job:1', branchId: side })
     await session.idle(side)
     const hung = await session.send({ text: '!hang' })
     await requested(session, hung.runId)
@@ -310,8 +315,8 @@ describe('从会话开头开分支(第一条用户消息改了再发)', () => {
 
   it('空会话也能从开头开分支;会话删了答 SESSION_NOT_FOUND', async () => {
     const empty = await world.sessions.create({ id: 'from-start-empty' })
-    const { branchId } = await empty.branch({ fromMessageId: null })
-    await empty.send({ text: '头一句', branchId })
+    const { branchId } = await empty.branch({ fromMessageId: null, current: true })
+    await empty.send({ text: '头一句' })
     expect((await empty.idle(branchId))?.outcome).toBe('completed')
     expect(lastRequestUsers()).toEqual(['头一句'])
     await world.sessions.delete('from-start-empty')
@@ -378,7 +383,7 @@ describe('会话外压一次(给扩展的 compact / history)', () => {
     const a4 = assistantsOf(session)[3]
     const retried = await session.retry(third.id)
     await session.idle(retried.branchId)
-    await session.send({ text: '分支上又一句', branchId: retried.branchId })
+    await session.send({ text: '分支上又一句' })
     await session.idle(retried.branchId)
     const branchAnswer = assistantsOf(session).at(-1)!
 
@@ -389,6 +394,7 @@ describe('会话外压一次(给扩展的 compact / history)', () => {
     await session.compact({ branchId: retried.branchId, throughMessageId: branchAnswer.id, summary: '分支独有的摘要', by: 'ext:probe', reason: 'manual', historySeq: session.fold().lastSeq })
     expect(summaryOf(modelHistoryOf(session.fold(), retried.branchId, texts))).toBe('分支独有的摘要')
     expect(summaryOf(modelHistoryOf(session.fold(), ROOT_BRANCH_ID, texts))).toBe('根分支独有的摘要')
+    await session.restore(ROOT_BRANCH_ID)
     await chat(session, '五')
     expect(lastRequestUsers()[0]).toBe('根分支独有的摘要')
 
@@ -433,9 +439,9 @@ describe('会话外压一次(给扩展的 compact / history)', () => {
     })
     landingPlan.set(x, { through: a1.id, summary: 'X 的摘要', entered: xEntered, after: compactedElsewhere })
     landingPlan.set(y, { through: a2.id, summary: 'Y 的摘要' })
-    const xRun = await session.send({ text: '甲', branchId: x })
+    const xRun = await session.send({ text: '甲', source: 'job:1', branchId: x })
     await entered
-    const yRun = await session.send({ text: '乙', branchId: y })
+    const yRun = await session.send({ text: '乙', source: 'job:1', branchId: y })
     await session.idle()
     const ends = ofType(await session.records(), 'run/end')
     expect(ends.find((r) => r.data.runId === xRun.runId)?.data).toMatchObject({ outcome: 'failed', error: { message: expect.stringMatching(/^会话刚有新动静,再压一次/) } })

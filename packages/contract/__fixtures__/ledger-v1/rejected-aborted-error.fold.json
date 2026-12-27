@@ -20,6 +20,7 @@
       "fromMessageId": null
     }
   },
+  "currentBranchId": "main",
   "messages": [
     {
       "role": "user",
@@ -140,7 +141,8 @@
       "readThrough": [],
       "error": {
         "name": "ProviderError",
-        "message": "boom"
+        "message": "boom",
+        "time": 4013
       },
       "rejectedReason": null,
       "deleted": false

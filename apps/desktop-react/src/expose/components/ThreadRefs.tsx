@@ -3,48 +3,54 @@ import { ChevronDown } from '../../components/icons'
 import { CARD_FLIP_MS, currentMotionTier } from '../../components/motion'
 import { useGeometryReport } from '../../content/geometry-report'
 import type { MessageRefsProps } from '../../content/message-ref-kinds'
+import { useRunBookings, type RunBooking } from '../../data/run-resume'
 import { useT, type TFn } from '../../i18n'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { useFlipHeight } from '../../ui/flip-height'
 import { Tooltip } from '../../ui/Tooltip'
-import { openThread } from '../open-thread'
+import { useClosedNotices } from '../closed-notices'
+import { toggleThread } from '../open-thread'
+import { clockText } from '../run-fault-text'
+import { useThreadReplies } from '../thread-replies'
 import { useShownSession } from '../use-shown-session'
 import { squadText, threadLine, threadTitle, threadWord } from '../thread-ref-text'
-import {
-  requestShown,
-  threadRefClass,
-  threadRefCounts,
-  threadRefItems,
-  threadRefLayout,
-  type ThreadRefItem,
-} from '../thread-refs-model'
+import { closedKeyOf, isClosed, threadRefCounts, threadRefItems, threadRefLayout, threadRefTone, type ThreadRefItem } from '../thread-refs-model'
 import { useSidebar, useSidebarStarted } from './ProjectView'
 import { ThreadFace, ThreadRefRow } from './ThreadRefRow'
 import s from './ThreadRefs.module.css'
+
+const shortModel = (model: string | null | undefined) => model?.split('/').at(-1) || null
 
 export function ThreadRefs({ sessionId, refs, streaming }: MessageRefsProps) {
   const t = useT()
   useSidebarStarted()
   const rows = useSidebar((st) => st.threads.get(sessionId))
+  const cards = useSidebar((st) => st.cards)
+  const replies = useThreadReplies(sessionId)
+  const closed = useClosedNotices((st) => st.cards)
+  const bookings = useRunBookings()
+  const now = Date.now()
   const isShown = useShownSession()
   const report = useGeometryReport()
   const rootRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
-  const [held, setHeld] = useState<string | null>(null)
-  const items = useMemo(() => threadRefItems(refs, rows, streaming), [refs, rows, streaming])
+  const items = useMemo(
+    () => threadRefItems(refs, rows, streaming, replies).filter((item) => bookedAt(bookings, item) !== null || !isClosed(item, closed)),
+    [refs, rows, streaming, replies, closed, bookings],
+  )
   const layout = useMemo(() => threadRefLayout(items, open), [items, open])
-  const asking = requestShown(items, held)
-  if (asking !== null && asking !== held) setHeld(asking)
-  useFlipHeight(rootRef, structureOf(layout.rows, asking), { durVar: '--dur-card-flip', durMs: CARD_FLIP_MS })
+  useFlipHeight(rootRef, layout.rows.map(({ key }) => key).join('|'), { durVar: '--dur-card-flip', durMs: CARD_FLIP_MS })
 
   const reported = useCallback(
     (next: boolean) => report.toggle({ el: rootRef.current, open: next, durationMs: currentMotionTier() === 'none' ? 0 : CARD_FLIP_MS }),
     [report],
   )
-  const ask = useCallback(
-    (key: string) => {
-      reported(true)
-      setHeld(key)
+  const close = useCallback(
+    (item: ThreadRefItem) => {
+      reported(false)
+      const { closeCard, closeFaults } = useClosedNotices.getState()
+      closeCard(closedKeyOf(item))
+      if (item.row?.ending?.runId != null) closeFaults([item.row.ending.runId])
     },
     [reported],
   )
@@ -58,7 +64,7 @@ export function ThreadRefs({ sessionId, refs, streaming }: MessageRefsProps) {
         <>
           <div className={s.squad}>
             {layout.squad.map((item) => (
-              <SquadMember key={item.key} item={item} asking={item.key === asking} t={t} onAsk={ask} />
+              <SquadMember key={item.key} item={item} t={t} />
             ))}
             {layout.unseen > 0 && <span className={s.unseen}>{t('threadRefs.unseen', { n: layout.unseen })}</span>}
           </div>
@@ -74,13 +80,13 @@ export function ThreadRefs({ sessionId, refs, streaming }: MessageRefsProps) {
           {layout.rows.map((item) => (
             <ThreadRefRow
               key={item.key}
-              projectId={sessionId}
               item={item}
-              asking={item.key === asking}
+              model={shortModel((item.row === null ? null : cards.get(item.row.id)?.modelId) ?? item.model)}
+              waiting={waitingText(bookings, item, now, t)}
               lively={!crowded}
               current={item.row !== null && isShown(item.row.id)}
               t={t}
-              onAsk={ask}
+              onClose={close}
             />
           ))}
         </div>
@@ -89,34 +95,19 @@ export function ThreadRefs({ sessionId, refs, streaming }: MessageRefsProps) {
   )
 }
 
-function structureOf(rows: readonly ThreadRefItem[], asking: string | null): string {
-  return rows
-    .map(({ key, status, row }) => (key === asking ? `${key}:${status}:${row?.wants}:${row?.reason}` : key))
-    .join('|')
+const bookedAt = (bookings: readonly RunBooking[], { row }: ThreadRefItem): number | null =>
+  bookings.find((booking) => booking.sessionId === row?.id)?.at ?? null
+
+function waitingText(bookings: readonly RunBooking[], item: ThreadRefItem, now: number, t: TFn): string | null {
+  const at = bookedAt(bookings, item)
+  return at === null ? null : t('runNotice.booked', { time: clockText(at, now) })
 }
 
-function SquadMember({
-  item,
-  asking,
-  t,
-  onAsk,
-}: {
-  item: ThreadRefItem
-  asking: boolean
-  t: TFn
-  onAsk: (key: string) => void
-}) {
+function SquadMember({ item, t }: { item: ThreadRefItem; t: TFn }) {
   const { row, status } = item
-  const needs = threadRefClass(status) === 'needs'
   const title = threadTitle(item, t)
   const word = threadWord(status, t)
-  const { text, original } = threadLine(item, t)
-  const line = text ?? original
-  const press = () => {
-    if (row === null) return
-    if (needs && !asking) onAsk(item.key)
-    else openThread(row.id)
-  }
+  const line = threadLine(item, t)
   return (
     <Tooltip content={line === null ? title : `${title} · ${line}`}>
       <ButtonBase
@@ -124,9 +115,11 @@ function SquadMember({
         data-testid={`thread-squad-${row?.id ?? item.key}`}
         aria-label={word === null ? title : `${title} ${word}`}
         aria-disabled={row === null || undefined}
-        onClick={press}
+        onClick={() => {
+          if (row !== null) toggleThread(row.id)
+        }}
       >
-        <ThreadFace status={status} still={needs && !asking} />
+        <ThreadFace status={status} tone={threadRefTone(item)} still={false} />
       </ButtonBase>
     </Tooltip>
   )

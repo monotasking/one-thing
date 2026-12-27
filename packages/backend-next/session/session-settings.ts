@@ -97,7 +97,6 @@ export function registerCoreSettings(settings: SessionSettings, sources: CoreSet
     key: 'workdir', label: '工作目录', required: true,
     check: async (value, { identity }) => {
       if (identity.parentId !== null) throw new ContractError('WORKDIR_FOLLOWS_PROJECT', `会话 ${identity.id} 是会话 ${identity.parentId} 的线程,工作目录跟父会话走,不能单独换`)
-      if (identity.kind === 'chat') throw new ContractError('CHAT_WITH_WORKDIR', `会话 ${identity.id} 是 chat 会话,不带工作目录;要工作目录就建 coding 会话`)
       const workdir = parsed('workdir', '工作目录', z.string(), value)
       await requireWorkdir(workdir)
       return workdir

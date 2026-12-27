@@ -1,0 +1,22 @@
+[
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "第一句"
+      }
+    ]
+  },
+  {
+    "id": "m3",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "恢复旧版本接着聊"
+      }
+    ]
+  }
+]

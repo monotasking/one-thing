@@ -18,6 +18,8 @@ export const NO_WORKDIR_REFUSAL = '这个会话没有工作目录,工具不能�
 
 export const FILE_WRITES_REFUSAL = '这个会话只读,不能写文件;要改文件请开线程去做'
 
+export const FILE_READS_REFUSAL = '这个会话没有工作目录,只能读 #号,不能读文件;要读文件请用户先给会话选工作目录'
+
 export const COMMAND_TITLE_LIMIT = 200
 
 export interface AlwaysOption {
@@ -60,6 +62,7 @@ export interface ToolGateOptions {
   readonly touches: ToolTouches
   readonly workdir: string | null
   readonly fileWrites: boolean
+  readonly fileReads: boolean
   readonly yolo: () => boolean
   readonly table: PermissionTable
   readonly desk: PermissionDesk
@@ -91,9 +94,10 @@ export class ToolGate implements ToolSystem {
   }
 
   open(file: string, access: 'read' | 'write'): Promise<OpenedFile> {
-    const { workdir, fileWrites, table, life } = this.options
+    const { workdir, fileWrites, fileReads, table, life } = this.options
     return life.held(async () => {
       if (access === 'write' && !fileWrites) throw new ToolRefusedError(FILE_WRITES_REFUSAL)
+      if (access === 'read' && !fileReads) throw new ToolRefusedError(FILE_READS_REFUSAL)
       const absolute = resolveToolPath(workdir, file)
       const real = await canonicalPath(absolute)
       this.requireDeclared(access, [absolute, real], file)

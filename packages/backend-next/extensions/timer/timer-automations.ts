@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { ContractError, type CommandInput } from '@onething/contract/contract-define'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { TimerCard, TimerContract } from '@onething/contract/timer'
@@ -6,6 +7,7 @@ import { nextCronAt } from './timer-cron.js'
 import { planTimers, type TimerEntry, type TimerSettings } from './timer-settings.js'
 
 const TITLE_CHARS = 24
+const OWN_FOLDERS_DIR = 'onething'
 
 export interface AutomationSpace {
   readonly settings: ExtensionSpace['settings']
@@ -32,10 +34,14 @@ export function automationTitle(text: string): string {
   return clause.length > TITLE_CHARS ? `${clause.slice(0, TITLE_CHARS - 1)}…` : clause
 }
 
+export function automationFolderName(title: string): string {
+  return title.replace(/[\\/:*?"<>|\s]+/g, ' ').replace(/^[. ]+|[. …]+$/g, '') || '自动化'
+}
+
 export class TimerAutomations {
   private queue: Promise<unknown> = Promise.resolve()
 
-  constructor(private readonly api: ExtensionApi, private readonly spaceOf: AutomationSpaceOf) {}
+  constructor(private readonly api: ExtensionApi, private readonly spaceOf: AutomationSpaceOf, private readonly home: () => string) {}
 
   create(input: CommandInput<TimerContract, 'create'>): Promise<TimerCard> {
     return this.inTurn(async () => {
@@ -102,11 +108,12 @@ export class TimerAutomations {
   }
 
   private async newSession(input: CommandInput<TimerContract, 'create'>, text: string): Promise<string> {
+    const title = input.title ?? automationTitle(text)
     const { id } = await this.api.sessions.create({
-      kind: input.workdir === undefined ? 'chat' : 'coding',
+      kind: 'coding',
       spaceId: input.spaceId ?? DEFAULT_SPACE_ID,
-      title: input.title ?? automationTitle(text),
-      ...(input.workdir === undefined ? {} : { workdir: input.workdir }),
+      title,
+      workdir: input.workdir ?? await this.api.files.makeFreshDir(path.join(this.home(), OWN_FOLDERS_DIR), automationFolderName(title)),
       ...(input.settings === undefined ? {} : { settings: input.settings }),
     })
     return id

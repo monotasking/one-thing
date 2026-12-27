@@ -6,8 +6,8 @@ import { fold as foldRecord, foldAll, type FoldedSession } from '@onething/contr
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
 import { pageOf, type SessionPage } from '@onething/contract/session-turns'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { COMPACT_SEAM_ID_PREFIX, foldedView, latestBranchOf } from './folded-view'
-import { cursorOf, derivedCursor, latestBranchAmong, mergeOlderPage, withOlder, type PageCursor } from './session-pages'
+import { COMPACT_SEAM_ID_PREFIX, foldedView } from './folded-view'
+import { cursorOf, derivedCursor, mergeOlderPage, withOlder, type PageCursor } from './session-pages'
 
 
 const FIXTURES = path.resolve(__dirname, '../../../../../packages/contract/__fixtures__/ledger-v1')
@@ -156,16 +156,6 @@ describe('session-pages:借游标(那一页之后才开出来的分支)', () => 
     expect(derivedCursor(after, base, 'b1', new Set([...Object.keys(page.fold.branches), 'b1']))).toBeUndefined()
     const lost = { ...after, messages: [] }
     expect(derivedCursor(lost, base, 'b1', new Set(Object.keys(page.fold.branches)))).toBeUndefined()
-  })
-})
-
-describe('session-pages:打开落在最近有动静的分支', () => {
-  it('每条分支一页最新的一轮,seq 最大的那条消息所在的分支 —— 与整份上的 latestBranchOf 相同', () => {
-    for (const name of NAMES) {
-      const whole = foldAll(name, recordsOf(path.join(FIXTURES, `${name}.jsonl`)))
-      const pages = Object.keys(whole.branches).map((branchId) => wire(pageOf(whole, branchId, { limit: 1 })!))
-      expect(latestBranchAmong(pages, ROOT_BRANCH_ID), name).toBe(latestBranchOf(whole))
-    }
   })
 })
 

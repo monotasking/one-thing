@@ -1,4 +1,5 @@
 import { promises as fs, readFileSync } from 'node:fs'
+import { READS_HANDLES_ONLY } from '@onething/contract/stages'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -60,7 +61,7 @@ describe('agent 定义扩展', () => {
     await fs.rm(root, { recursive: true, force: true })
   })
 
-  it('两只内置缺省:coding 会话 system 以编码规矩开头、请求的工具是 local 集合 bash / edit / read / stop / write;chat 会话 system 就是聊天规矩、请求不带工具、没有 <tool-usage>', async () => {
+  it('两只内置缺省:coding 会话 system 以编码规矩开头、请求的工具是 local 集合 bash / edit / read / stop / write;chat 会话 system 就是聊天规矩、请求只带 read(只能读 #号)', async () => {
     const coding = await backend.sessions.create({ workdir: root })
     expect(coding.task().settings.tools).toEqual(CODING_TOOLS)
     expect(coding.task().memory.system.map((s) => [s.id, s.text, s.order])).toEqual([['agent', CODING_INSTRUCTIONS, -100]])
@@ -71,12 +72,32 @@ describe('agent 定义扩展', () => {
 
     const chat = await backend.sessions.create({})
     expect(chat.task().identity.kind).toBe('chat')
-    expect(chat.task().settings.tools).toEqual([])
+    expect(chat.task().settings.tools).toEqual(['read'])
     await chat.send({ text: '你好' })
     await chat.idle()
-    expect(fake.requests[1].system).toBe(CHAT_INSTRUCTIONS)
-    expect(fake.requests[1].system).not.toContain('<tool-usage>')
-    expect(fake.requests[1].tools).toEqual([])
+    expect(fake.requests[1].system.startsWith(`${CHAT_INSTRUCTIONS}\n\n<tool-usage>\n[read]\n`)).toBe(true)
+    expect(fake.requests[1].tools.map((t) => t.name)).toEqual(['read'])
+    expect([chat.task().settings.flags[READS_HANDLES_ONLY], coding.task().settings.flags[READS_HANDLES_ONLY]]).toEqual([true, undefined])
+  })
+
+  it('chat 会话的 read 读得到 #号、读不了文件;选了工作目录之后读文件与跑命令都行,对话还在', async () => {
+    const file = path.join(root, 'note.txt')
+    await fs.writeFile(file, '文件里的字')
+    const chat = await backend.sessions.create({})
+    const resultOf = async (tool: string, args: Record<string, unknown>): Promise<string> => {
+      const id = `t${chat.fold().messages.length}`
+      fake.script([{ toolCalls: [{ id, name: tool, args }] }, { parts: [{ kind: 'text', text: '好' }] }])
+      await chat.send({ text: '读一下' })
+      await chat.idle()
+      const results = (await chat.records()).filter((record) => record.type === 'toolCall/result')
+      return JSON.stringify(results[results.length - 1])
+    }
+    expect(await resultOf('read', { path: '#0' })).toContain('读一下')
+    expect(await resultOf('read', { path: file })).toContain('只能读 #号')
+    await chat.configure({ set: { workdir: root } })
+    expect(chat.task().settings.tools).toEqual(CODING_TOOLS)
+    expect(await resultOf('read', { path: 'note.txt' })).toContain('文件里的字')
+    expect(chat.fold().messages.filter((message) => message.role === 'user')).toHaveLength(3)
   })
 
   it('agent.list 先列五只内置(builtin 为真、file 为空、带模型拿到的指令原文)再列目录里的;五格 active 都是 null;没装 threads 扩展时 project 集合进 unknown', async () => {
@@ -84,7 +105,7 @@ describe('agent 定义扩展', () => {
       dir: agentsDir(),
       active: { chat: null, coding: null, project: null, thread: null, channel: null },
       agents: [
-        { name: 'chat', builtin: true, file: null, kinds: ['chat'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['web_search', 'web_fetch', 'deep_search', 'automation_propose'], unknown: ['automation_propose', 'deep_search', 'web_fetch', 'web_search'], instructions: CHAT_INSTRUCTIONS, problems: [] },
+        { name: 'chat', builtin: true, file: null, kinds: ['chat'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['read', 'web_search', 'web_fetch', 'deep_search', 'automation_propose'], unknown: ['automation_propose', 'deep_search', 'web_fetch', 'web_search'], instructions: CHAT_INSTRUCTIONS, problems: [] },
         { name: 'coding', builtin: true, file: null, kinds: ['coding'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'project', 'web_search', 'web_fetch', 'deep_search', 'automation_propose'], unknown: ['automation_propose', 'deep_search', 'project', 'web_fetch', 'web_search'], instructions: CODING_INSTRUCTIONS, problems: [] },
         { name: 'project', builtin: true, file: null, kinds: ['project'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['project', 'read', 'write', 'stop', 'web_search', 'web_fetch', 'deep_search', 'automation_propose'], unknown: ['automation_propose', 'deep_search', 'project', 'web_fetch', 'web_search'], instructions: PROJECT_INSTRUCTIONS, problems: [] },
         { name: 'thread', builtin: true, file: null, kinds: ['thread'], providerId: null, modelId: null, thinking: null, skills: null, tools: ['local', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: THREAD_INSTRUCTIONS, problems: [] },
@@ -214,7 +235,7 @@ describe('agent 定义扩展', () => {
     expect((await backend.sessions.create({ workdir: root })).task().memory.system.map((s) => s.text)).toEqual([CODING_INSTRUCTIONS])
   })
 
-  it('用户定义不写 tools 沿用这种会话内置那只的挑选:kind: chat 的激活到 chat 那一格,请求不带 tools;不写 kind 也不写 tools 的激活到 coding 那一格,请求的工具是 local 与 deliver', async () => {
+  it('用户定义不写 tools 沿用这种会话内置那只的挑选:kind: chat 的激活到 chat 那一格,请求只带 read、也只能读 #号;不写 kind 也不写 tools 的激活到 coding 那一格,请求的工具是 local 与 deliver', async () => {
     await fs.writeFile(path.join(agentsDir(), 'talker.md'), '---\nname: talker\nkind: chat\n---\n你是陪聊的。\n')
     await fs.writeFile(path.join(agentsDir(), 'bare.md'), '只有正文的编码助手。\n')
     const agent = client.of(agentContract)
@@ -223,11 +244,17 @@ describe('agent 定义扩展', () => {
     await agent.commands.activate({ kind: 'coding', name: 'bare' })
 
     const chat = await backend.sessions.create({})
-    expect(chat.task().settings.tools).toEqual([])
+    expect(chat.task().settings.tools).toEqual(['read'])
     await chat.send({ text: '你好' })
     await chat.idle()
-    expect(fake.requests[0].system).toBe('你是陪聊的。')
-    expect(fake.requests[0].tools).toEqual([])
+    expect(fake.requests[0].system.startsWith('你是陪聊的。\n\n<tool-usage>\n[read]\n')).toBe(true)
+    expect(fake.requests[0].tools.map((t) => t.name)).toEqual(['read'])
+    expect(chat.task().settings.flags[READS_HANDLES_ONLY]).toBe(true)
+    await fs.writeFile(path.join(agentsDir(), 'reader.md'), '---\nname: reader\nkind: chat\ntools: read\n---\n你帮忙读文件。\n')
+    await agent.commands.reload({})
+    await agent.commands.activate({ kind: 'chat', name: 'reader' })
+    await waitFor(() => chat.task().settings.values.agent === 'reader')
+    expect(chat.task().settings.flags[READS_HANDLES_ONLY]).toBeUndefined()
 
     const coding = await backend.sessions.create({ workdir: root })
     await coding.send({ text: '看看仓库' })
@@ -366,7 +393,7 @@ describe('agent 定义扩展', () => {
     const threadPick = ['local', 'web_search', 'web_fetch', 'deep_search']
     expect(pick('coding', 'mine')).toEqual({ definition: mine, tools: codingPick, from: 'space', refusedOwn: null, fallback: null })
     expect(pick('coding', null)).toEqual({ definition: BUILTIN_AGENTS.coding, tools: codingPick, from: 'builtin', refusedOwn: null, fallback: null })
-    expect(pick('chat', 'mine')).toEqual({ definition: BUILTIN_AGENTS.chat, tools: ['web_search', 'web_fetch', 'deep_search', 'automation_propose'], from: 'builtin', refusedOwn: null, fallback: { name: 'mine', reason: 'kind-mismatch' } })
+    expect(pick('chat', 'mine')).toEqual({ definition: BUILTIN_AGENTS.chat, tools: ['read', 'web_search', 'web_fetch', 'deep_search', 'automation_propose'], from: 'builtin', refusedOwn: null, fallback: { name: 'mine', reason: 'kind-mismatch' } })
     expect(pick('coding', 'broken')).toEqual({ definition: BUILTIN_AGENTS.coding, tools: codingPick, from: 'builtin', refusedOwn: null, fallback: { name: 'broken', reason: 'invalid' } })
     expect(pick('coding', 'gone')).toEqual({ definition: BUILTIN_AGENTS.coding, tools: codingPick, from: 'builtin', refusedOwn: null, fallback: { name: 'gone', reason: 'missing' } })
     expect(pick('thread', null)).toEqual({ definition: BUILTIN_AGENTS.thread, tools: threadPick, from: 'builtin', refusedOwn: null, fallback: null })
@@ -440,13 +467,13 @@ describe('agent 扩展的项目两只内置:project 给主聊天、thread 给线
     expect(CHANNEL_INSTRUCTIONS).toContain('thread_open')
     expect(im.task().settings.tools).toEqual(PROJECT_REQUEST_TOOLS)
     expect(plain.task().memory.system.map((s) => s.text)).toEqual([CHAT_INSTRUCTIONS])
-    expect(plain.task().settings.tools).toEqual([])
+    expect(plain.task().settings.tools).toEqual(['read'])
     await expect(agent.commands.activate({ kind: 'chat', name: 'relay' })).rejects.toMatchObject({ code: 'AGENT_KIND_MISMATCH' })
     expect(await agent.commands.activate({ kind: 'channel', name: 'relay' })).toEqual({ active: { chat: null, coding: null, project: null, thread: null, channel: 'relay' } })
     expect(im.task().memory.system.map((s) => s.text)).toEqual(['转发的。'])
     expect(im.task().settings.tools).toEqual(['read', 'thread_open'])
     expect(plain.task().memory.system.map((s) => s.text)).toEqual([CHAT_INSTRUCTIONS])
-    expect(plain.task().settings.tools).toEqual([])
+    expect(plain.task().settings.tools).toEqual(['read'])
   })
 
   it('project 会话:system 以项目规矩开头,请求的工具是 project 集合加 read 与 write(只能写 #名字),不带 bash', async () => {

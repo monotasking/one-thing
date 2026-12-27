@@ -49,10 +49,14 @@ function revoke(atts: readonly Attachment[]): void {
 
 configureDraftRevoke(revoke)
 
+export type ModelPick = (provider: string, model: string) => void
+
 export interface ComposerStore extends ComposerState {
   showPick: (trigger: ReferenceTrigger, query: string) => void
   setPickIndex: (i: number) => void
+  modelPick: ModelPick | null
   toggleModelDrawer: () => void
+  pickModelFor: (pick: ModelPick) => void
   setModelQuery: (q: string) => void
   chooseModel: (sessionId: string | null, provider: string, model: string, opts?: { keepOpen?: boolean }) => void
   toggleStripDrawer: (id: string) => void
@@ -87,15 +91,23 @@ function createComposerStore(sessionId: string): ComposerStoreApi {
       set({ drawerKind: pickDrawer(trigger), pickQuery: query, pickIndex: 0 }),
     setPickIndex: (i) => set({ pickIndex: i }),
 
+    modelPick: null,
     toggleModelDrawer: () =>
       set((s) =>
         s.drawerKind === 'model'
-          ? { drawerKind: null as DrawerKind }
-          : { drawerKind: 'model' as DrawerKind, modelQuery: '' },
+          ? { drawerKind: null as DrawerKind, modelPick: null }
+          : { drawerKind: 'model' as DrawerKind, modelQuery: '', modelPick: null },
       ),
+    pickModelFor: (pick) => set({ drawerKind: 'model', modelQuery: '', modelPick: pick }),
     setModelQuery: (q) => set({ modelQuery: q }),
 
     chooseModel: (target, provider, model, opts) => {
+      const pick = get().modelPick
+      if (pick !== null) {
+        set({ drawerKind: null, modelPick: null })
+        pick(provider, model)
+        return
+      }
       void useModelsSource.getState().selectModel(target, provider, model)
       void useModelsSource.getState().rememberDefault(provider, model)
       if (!opts?.keepOpen) set({ drawerKind: null })

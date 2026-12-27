@@ -23,8 +23,8 @@ export function useSessionDir(sessionId: string) {
   const known = useSessionsSource((st) => findSession(st.sessions, sessionId) !== undefined)
   const bound = useBindWorkdir(sessionId)
   const fresh = useNewSessionWorkdir()
-  const { canPick, ...dir } = sessionId === '' ? fresh : bound
-  return { ...dir, choosable: sessionHomeOf(sessionId) === null && (sessionId === '' || known) && canPick }
+  const dir = sessionId === '' ? fresh : bound
+  return { ...dir, choosable: sessionHomeOf(sessionId) === null && (sessionId === '' || known) }
 }
 
 export function SessionDirTab({ contentRef }: { contentRef: ContentRef }) {

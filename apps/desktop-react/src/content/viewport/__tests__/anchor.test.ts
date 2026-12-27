@@ -717,47 +717,31 @@ describe('出字期间的跟随缓冲', () => {
   })
 })
 
-describe('点完能返回', () => {
-  const SPOT = { messageId: 'm1', offset: -12 }
-
+describe('点回到底', () => {
   function jumpedFrom(top: number) {
     const all = setup({ geometry: { scrollHeight: 3000, clientHeight: 300, scrollTop: top } })
     all.anchor.dispatch({ type: 'scrolled', gap: all.port.gapNow(), view: 300 })
-    all.port.anchor = SPOT
     all.anchor.jumpToBottom()
     return all
   }
 
-  it('跳过超过一屏才能返回', () => {
-    expect(jumpedFrom(400).follows.at(-1)).toMatchObject({ mode: 'pinned', canReturn: true })
-    expect(jumpedFrom(2500).follows.at(-1)).toMatchObject({ mode: 'pinned', canReturn: false })
-  })
-
-  it('返回落在刚才那一行,并且进入浏览', () => {
+  it('落在底部并回到贴底,不留「返回」那一档', () => {
     const { port, anchor, follows } = jumpedFrom(400)
-    port.scrollTo(2700)
-    port.applyTo = 400
-    anchor.returnToReading()
-    expect(port.top).toBe(400)
-    expect(follows.at(-1)).toMatchObject({ mode: 'browsing', far: true, canReturn: false })
-  })
-
-  it('那一行已经不在了就只收掉「返回」,不动位置', () => {
-    const { port, anchor, follows } = jumpedFrom(400)
-    port.scrollTo(2700)
-    port.applyAnswer = false
-    anchor.returnToReading()
     expect(port.top).toBe(2700)
-    expect(follows.at(-1)).toMatchObject({ mode: 'pinned', canReturn: false })
+    expect(follows.at(-1)).toMatchObject({ mode: 'pinned', unseen: 'none', far: false })
+    expect(anchor.follow).toMatchObject({ mode: 'pinned', unseen: 'none', far: false })
   })
 
-  it('过期之后不能再返回', () => {
-    const { port, anchor, follows } = jumpedFrom(400)
-    port.scrollTo(2700)
-    port.applyTo = 400
-    anchor.forgetReading()
-    anchor.returnToReading()
-    expect(port.top).toBe(2700)
-    expect(follows.at(-1)).toMatchObject({ mode: 'pinned', canReturn: false })
+  it('刚收起过一块、内容还在长时点回到底,不被那一块拉回去', () => {
+    const { port, anchor } = setup({ geometry: { scrollHeight: 3000, clientHeight: 300, scrollTop: 400 } })
+    anchor.beginObserving()
+    anchor.dispatch({ type: 'scrolled', gap: port.gapNow(), view: 300 })
+    port.foldAnchor = fakeAnchorEl([100, -2200])
+    anchor.reportUserToggle({ open: false, durationMs: 180 })
+    anchor.onResize(grew(2900), 's1')
+    anchor.jumpToBottom()
+    anchor.onResize(grew(3000), 's1')
+    expect(port.gapNow()).toBe(0)
+    expect(anchor.follow.mode).toBe('pinned')
   })
 })

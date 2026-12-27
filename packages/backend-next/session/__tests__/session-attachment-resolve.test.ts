@@ -6,7 +6,7 @@ import { INLINE_LIMIT_BYTES } from '@onething/contract/shapes'
 import type { RequestBudget } from '@onething/contract/session-records'
 import type { HistoryMessage, ModelMessage } from '@onething/contract/stages'
 import { historyCompactExtension } from '../../extensions/history-compact/history-compact-extension.js'
-import { TOOL_IMAGES_LIMIT, resolveAttachments } from '../session-attachment-resolve.js'
+import { resolveAttachments } from '../session-attachment-resolve.js'
 import { ATTACHMENT_OTHER_TEXT_MAX_BYTES } from '../session-attachments.js'
 import { buildWorld, type World } from './session-world.js'
 import { sessionCoreTexts } from './session-core-texts.js'
@@ -233,7 +233,7 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
   it('工具读的 PDF:看得了的模型收到整份,只看得了图片的收到一句说明;总页数、总字节、半个上下文窗口都是上限,留最新的', async () => {
     const pdf = (id: string, pages: number, bytes = 1_000): HistoryMessage['content'][number] => ({ kind: 'tool_result', toolUseId: id, content: id, isError: false, media: [{ name: `${id}.pdf`, ref: { hash: id, bytes, mime: 'application/pdf' }, pages }] })
     const resolved = async (parts: HistoryMessage['content'], contextWindow = 1_000_000, document = true): Promise<ModelMessage['content']> =>
-      (await resolveAttachments([{ id: 'a', role: 'assistant', content: parts }], { readFile: async () => null, readBlob: async () => PDF, inputs: { image: true, document }, contextWindow, reference: null, texts }))[0].content
+      (await resolveAttachments([{ id: 'a', role: 'assistant', content: parts }], { readFile: async () => null, readBlob: async () => PDF, inputs: { image: true, document }, contextWindow, maxImages: Number.POSITIVE_INFINITY, reference: null, texts }))[0].content
     const shown = (content: ModelMessage['content']): readonly boolean[] => content.map((part) => part.kind === 'tool_result' && part.media !== undefined)
 
     expect(await resolved([pdf('x', 2)])).toEqual([{ kind: 'tool_result', toolUseId: 'x', content: 'x', isError: false, media: [{ kind: 'document', mime: 'application/pdf', name: 'x.pdf', data: PDF.toString('base64') }] }])
@@ -244,19 +244,78 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
     expect(shown(await resolved([pdf('x', 50)], 200_000))).toEqual([true])
   })
 
-  it('一次请求带的工具图片有上限:超了从最早的起成批换成一句说明,最新的都在', async () => {
-    const io = { readFile: async () => null, readBlob: async () => PNG, inputs: { image: true, document: true }, contextWindow: 8_000, reference: null, texts }
-    const reads = (count: number, bytes: number): HistoryMessage[] => [{ id: 'a', role: 'assistant', content: Array.from({ length: count }, (_, i) => ({ kind: 'tool_result' as const, toolUseId: `c${i}`, content: 'x', isError: false, media: [{ name: `${i}.png`, ref: { hash: `h${i}`, bytes, mime: 'image/png' } }] })) }]
-    const shown = async (count: number, bytes: number): Promise<readonly boolean[]> => (await resolveAttachments(reads(count, bytes), io))[0].content.map((part) => part.kind === 'tool_result' && part.media !== undefined)
-    expect((await shown(TOOL_IMAGES_LIMIT, 10)).every(Boolean)).toBe(true)
-    expect((await shown(TOOL_IMAGES_LIMIT + 1, 10)).map((on) => (on ? 1 : 0)).join('')).toBe(`00000${'1'.repeat(16)}`)
-    expect(await shown(7, 3.75 * 1024 * 1024)).toEqual([false, false, false, false, false, true, true])
-    expect((await resolveAttachments(reads(TOOL_IMAGES_LIMIT + 1, 10), io))[0].content[0]).toMatchObject({ content: 'x\n[图片 0.png 是早先读的,图太多,没有再带上;还要看就再读一次]' })
+  describe('一次请求带多少张工具读的图', () => {
+    const ANSWERED = { kind: 'text', text: '看过了' } as const
+    const pngOf = (hash: string): Buffer => {
+      const [width, height] = hash.split('#')[0].split('x').map(Number)
+      const head = Buffer.alloc(24)
+      PNG.copy(head, 0, 0, 16)
+      head.writeUInt32BE(width, 16)
+      head.writeUInt32BE(height, 20)
+      return head
+    }
+    const io = { readFile: async () => null, readBlob: async (hash: string) => pngOf(hash), inputs: { image: true, document: true }, contextWindow: 1_000_000, maxImages: Number.POSITIVE_INFINITY, reference: null, texts }
+    const reads = (count: number, size = '100x100', bytes = 10): HistoryMessage['content'] => Array.from({ length: count }, (_, i) => ({ kind: 'tool_result' as const, toolUseId: `c${i}`, content: 'x', isError: false, media: [{ name: `${i}.png`, ref: { hash: `${size}#${i}`, bytes, mime: 'image/png' } }] }))
+    const sent = async (content: HistoryMessage['content'], over: Partial<typeof io> = {}, before: HistoryMessage[] = []): Promise<ModelMessage['content']> =>
+      (await resolveAttachments([...before, { id: 'a', role: 'assistant', content }], { ...io, ...over })).at(-1)?.content.filter((part) => part.kind === 'tool_result') ?? []
+    const marks = (content: ModelMessage['content']): string => content.map((part) => (part.kind === 'tool_result' && part.media !== undefined ? '1' : '0')).join('')
+    const missing = (count: number, shown: number): string => `${'0'.repeat(count)}${'1'.repeat(shown)}`
+
+    it('刚读回来、模型还没答过的图一张不少地带上:一次读 32 张,下一次请求 32 张都在', async () => {
+      expect(marks(await sent(reads(32, '540x540')))).toBe('1'.repeat(32))
+    })
+
+    it('超过 100 张:先让位的是答过的旧图,从最早的起一次让 5 张;刚读回来的只在自己就超了时才少,少到刚好', async () => {
+      expect(marks(await sent([...reads(100), ANSWERED]))).toBe('1'.repeat(100))
+      expect(marks(await sent([...reads(101), ANSWERED]))).toBe(missing(5, 96))
+      expect(marks(await sent([...reads(3), ANSWERED, ...reads(99)]))).toBe(missing(3, 99))
+      expect(marks(await sent(reads(101)))).toBe(missing(1, 100))
+    })
+
+    it('合计 20MB 与半个上下文窗口也是上限', async () => {
+      expect(marks(await sent([...reads(7, '100x100', 3.75 * 1024 * 1024), ANSWERED]))).toBe(missing(5, 2))
+      expect(marks(await sent(reads(7, '100x100', 3.75 * 1024 * 1024)))).toBe(missing(2, 5))
+      expect(marks(await sent(reads(50, '1568x1568'), { contextWindow: 128_000 }))).toBe(missing(10, 40))
+    })
+
+    it('带着单边超过 3000 像素或量不出尺寸的图时最多 20 张(Claude 超过 20 张就拒收这么大的);大图让位之后恢复 100 张', async () => {
+      expect(marks(await sent(reads(30, '3000x100')))).toBe('1'.repeat(30))
+      expect(marks(await sent(reads(30, '3001x100')))).toBe(missing(10, 20))
+      expect(marks(await sent(reads(30, '0x0')))).toBe(missing(10, 20))
+      expect(marks(await sent([...reads(1, '100x4000'), ...reads(29), ANSWERED]))).toBe(missing(5, 25))
+    })
+
+    it('用户附的图占同一份张数,尺寸也一起看', async () => {
+      const asked = (size: string): HistoryMessage[] => [{ id: 'u', role: 'user', content: [{ kind: 'image_ref', ref: { hash: size, bytes: 10, mime: 'image/png' } }] }]
+      expect(marks(await sent(reads(100), {}, asked('100x100')))).toBe(missing(1, 99))
+      expect(marks(await sent(reads(20), {}, asked('4000x100')))).toBe(missing(1, 19))
+    })
+
+    it('模型自己声明的张数更小就按它的', async () => {
+      expect(marks(await sent(reads(5), { maxImages: 3 }))).toBe(missing(2, 3))
+    })
+
+    it('没带上的图换成一句说明:只说带不下的界限和谁先让位,不叫模型再读一次', async () => {
+      const said = (limit: number): string => `x\n[图片 0.png 没有随这次请求带上。一次请求最多带 ${limit} 张图,工具读的图合计不超过 20MB、不超过上下文的一半;带不下时早先看过的先让位]`
+      expect((await sent(reads(101)))[0]).toMatchObject({ content: said(100) })
+      expect((await sent(reads(21, '4000x100')))[0]).toMatchObject({ content: said(20) })
+      expect((await sent(reads(5), { maxImages: 3 }))[0]).toMatchObject({ content: said(3) })
+    })
+
+    it('走一遍真会话:一轮里 read 32 张图,紧接着那次请求 32 张都在', async () => {
+      world = await buildWorld()
+      const files = await Promise.all(Array.from({ length: 32 }, (_, i) => writeFile(world as World, `f_${i}.png`, PNG)))
+      const session = await world.sessions.create({ ...SEES_ATTACHMENTS, workdir: path.dirname(files[0]) })
+      world.fake.script([{ toolCalls: files.map((file, i) => ({ id: `c${i}`, name: 'read', args: { path: path.basename(file) } })) }, { parts: [{ kind: 'text', text: '都看到了' }] }])
+      await session.send({ text: '看这些帧' })
+      expect((await session.idle())?.outcome).toBe('completed')
+      expect(marks((world.fake.requests[1]?.messages ?? []).flatMap(({ content }) => content).filter((part) => part.kind === 'tool_result'))).toBe('1'.repeat(32))
+    })
   })
 
   it('解析步单测:text_blob、reasoning_blob(签名原样带上)与 tool_result_blob 按 hash 读回正文,别的段原样', async () => {
     const blobs = new Map([['h1', Buffer.from('外置的正文')], ['h2', Buffer.from('外置的工具输出')], ['h3', Buffer.from('外置的思考')]])
-    const io = { readFile: async () => null, readBlob: async (hash: string) => blobs.get(hash) ?? Buffer.alloc(0), inputs: { image: false, document: false }, contextWindow: 8_000, reference: null, texts }
+    const io = { readFile: async () => null, readBlob: async (hash: string) => blobs.get(hash) ?? Buffer.alloc(0), inputs: { image: false, document: false }, contextWindow: 8_000, maxImages: Number.POSITIVE_INFINITY, reference: null, texts }
     const messages: HistoryMessage[] = [
       { id: 'u', role: 'user', content: [{ kind: 'text_blob', ref: { hash: 'h1', bytes: 15 } }] },
       { id: 'a', role: 'assistant', content: [{ kind: 'reasoning_blob', ref: { hash: 'h3', bytes: 15 }, signature: 'sig' }, { kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result_blob', toolUseId: 't', ref: { hash: 'h2', bytes: 21 }, isError: false }, { kind: 'text', text: '好' }] },
@@ -281,7 +340,7 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
   })
 
   it('解析步单测:助手产的 image_ref 按 hash 读回 blob,变成 image 字节段(mime 取 ref 的,名字是 hash);ref 没写 mime 时是 application/octet-stream', async () => {
-    const io = { readFile: async () => null, readBlob: async (hash: string) => (hash === 'png' ? PNG : Buffer.from('raw')), inputs: { image: false, document: false }, contextWindow: 8_000, reference: null, texts }
+    const io = { readFile: async () => null, readBlob: async (hash: string) => (hash === 'png' ? PNG : Buffer.from('raw')), inputs: { image: false, document: false }, contextWindow: 8_000, maxImages: Number.POSITIVE_INFINITY, reference: null, texts }
     const messages: HistoryMessage[] = [
       { id: 'a', role: 'assistant', content: [{ kind: 'text', text: '画好了' }, { kind: 'image_ref', ref: { hash: 'png', bytes: PNG.length, mime: 'image/png' } }, { kind: 'image_ref', ref: { hash: 'raw', bytes: 3 } }] },
     ]

@@ -138,7 +138,6 @@ const PILL_FACE = {
   sent: ['已发送,回到最新', 'Sent — jump to latest'],
   reply: ['有新回复,回到最新', 'New reply — jump to latest'],
   streaming: ['正在生成,回到最新', 'Generating — jump to latest'],
-  return: ['返回刚才的位置', 'Return to where you were'],
 }
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -687,28 +686,7 @@ async function main() {
     await delay(400)
     const jumped = await readGeometry(page)
     assert(jumped.gap <= 2, `点丸回到底(离底 ${jumped.gap?.toFixed(1)}px)`)
-    const jumpedFar = beforeSend.gap > beforeSend.scrollRect.height
-    assert(
-      jumpedFar ? PILL_FACE.return.includes(jumped.pillLabel) : jumped.pillLabel === null,
-      `回底之后按钮${jumpedFar ? '换成「返回刚才的位置」' : '收起'}(实测「${jumped.pillLabel}」)`,
-    )
-    if (jumpedFar) {
-      await clickTestId(page, 'chat-follow-pill')
-      await delay(600)
-      const returned = await readGeometry(page)
-      assert(
-        Math.abs(returned.scrollTop - afterSend.scrollTop) < 2,
-        `再点一次回到刚才读的位置(${afterSend.scrollTop} → ${returned.scrollTop})`,
-      )
-      assert(PILL_FACE.far.includes(returned.pillLabel), `回去之后按钮又是「回到底部」(实测「${returned.pillLabel}」)`)
-      await clickTestId(page, 'chat-follow-pill')
-      await delay(400)
-    }
-    const offerGone = await waitFor('「返回」过期收起', async () => {
-      const geo = await readGeometry(page)
-      return geo.pillLabel === null ? geo : undefined
-    })
-    assert(offerGone.gap <= 2, `过期收起时仍然贴底(离底 ${offerGone.gap?.toFixed(1)}px)`)
+    assert(jumped.pillLabel === null, `回底之后按钮收起(实测「${jumped.pillLabel}」)`)
 
     /* ── ⑧ 会话多开(W5-b):**非焦点叶在流式,不抢滚动、不抢焦点** ────────
      *

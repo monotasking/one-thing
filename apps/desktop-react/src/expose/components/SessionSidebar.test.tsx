@@ -132,6 +132,17 @@ describe('SessionSidebar', () => {
     expect(screen.getByTestId('session-row-code-1')).toBe(row)
   })
 
+  it('开着的聊天选了工作目录:左栏跟着切到编程那一侧;别的会话变了不切', () => {
+    const backend = fakeBackend(CARDS, ['/w/alpha'])
+    useExposeStore.setState({ currentSessionId: 'chat-a' })
+    render(<SessionSidebar backend={backend} />)
+    const become = (changed: SidebarCard) => act(() => void backend.store.setState((state) => ({ cards: new Map(state.cards).set(changed.id, changed) })))
+    become(card('chat-b', { kind: 'coding', workdir: '/w/alpha' }))
+    expect(useSessionSidebarUi.getState().mode).toBe('chat')
+    become(card('chat-a', { title: '聊天甲', kind: 'coding', workdir: '/w/alpha' }))
+    expect(useSessionSidebarUi.getState().mode).toBe('coding')
+  })
+
   /** 一组编程会话(`/w/alpha`),时刻从旧到新排好。 */
   const groupCards = (...specs: { id: string; ago: number }[]) =>
     specs.map((spec) => card(spec.id, { kind: 'coding', workdir: '/w/alpha', updatedAt: now - spec.ago, lastUserMessageAt: now - spec.ago }))

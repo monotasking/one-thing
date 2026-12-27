@@ -95,8 +95,10 @@ function markEdges(row: HTMLElement, tab: HTMLElement | null): void {
 
 function fitShrinkable(bar: HTMLElement, row: HTMLElement): void {
   bar.removeAttribute('data-tight')
-  if (!row.querySelector('[data-tab-shrink]')) return
-  if (row.scrollWidth > row.clientWidth + EDGE_SLACK_PX) bar.setAttribute('data-tight', '')
+  const tab = row.querySelector<HTMLElement>('[data-tab-shrink]:not([data-tab-untitled])')
+  if (!tab) return
+  const closeMin = Number.parseFloat(getComputedStyle(bar).getPropertyValue('--tab-shrink-close-min'))
+  if (tab.offsetWidth < closeMin) bar.setAttribute('data-tight', '')
 }
 
 export function Tabs({

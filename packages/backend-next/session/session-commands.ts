@@ -5,8 +5,9 @@ import { ContractError } from '@onething/contract/contract-define'
 import type { SettingRow } from '@onething/contract/task'
 import type { MemorySources, RequestPreview, SessionBlob, SessionBudget, SessionStatus, ToolCatalogItem } from '@onething/contract/session'
 import { isRef, type Attachment, type Inline, type Ref } from '@onething/contract/shapes'
+import { sessionStatusOf, streamingAssistantsOf } from '@onething/contract/session-status'
 import { emptyFold, fold as foldRecord, ownSettings, ownWorkdir, ownYolo, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID, type ExtRecord, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type ExtRecord, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
 import { appendable, type CallFact, type ModelChoice, type ModelMessage, type OpenName, type TurnOverride, type TurnSetup, type SessionTask } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { HandleGift, HandleSources } from '@onething/backend-next/handle'
@@ -90,6 +91,7 @@ export interface BranchInput {
   readonly fromMessageId: string | null
   readonly title?: string
   readonly branchId?: string
+  readonly current?: boolean
 }
 
 export interface RetryResult {
@@ -198,7 +200,7 @@ export class Session {
     }
   }
 
-  requestPreview(branchId: string = ROOT_BRANCH_ID): RequestPreview {
+  requestPreview(branchId: string = this.state.currentBranchId): RequestPreview {
     this.requireBranch(branchId)
     const task = this.task()
     const blocks = changedBlocks(lastShownEnvironment(this.state, branchId), task.memory.turn)
@@ -246,7 +248,7 @@ export class Session {
 
   private modelAfter(set: Readonly<Record<string, unknown>>, clear: readonly string[]): ModelChoice | null {
     if (set.model !== undefined) return set.model as ModelChoice
-    const modelMayChange = clear.includes('model') || (ownSettings(this.state.meta).model === undefined && [...Object.keys(set), ...clear].some((key) => !KEYS_THAT_KEEP_MODEL.has(key)))
+    const modelMayChange = clear.includes('model') || (ownSettings(this.state.meta).model === undefined && [...Object.keys(set), ...clear].some((key) => !KEYS_THAT_KEEP_MODEL.has(key) || (key === 'workdir' && this.state.meta.kind === 'chat')))
     if (modelMayChange) return null
     const { providerId, modelId } = this.task().settings
     return { providerId, modelId }
@@ -352,7 +354,8 @@ export class Session {
       this.requireLive()
       const from = input.fromMessageId === null ? null : this.state.messages.find((m) => m.id === input.fromMessageId && !m.deleted)
       if (from === undefined) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${this.id} 里没有消息 ${input.fromMessageId},或它已删除`)
-      this.requireBranchIdle(from?.branchId ?? ROOT_BRANCH_ID, '开分支')
+      this.requireBranchIdle(from?.branchId ?? ROOT_BRANCH_ID, '从这里开分支')
+      if (input.current === true) this.requireBranchIdle(this.state.currentBranchId, '换下当前对话')
       return this.appendBranch(from, input)
     })
   }
@@ -362,9 +365,21 @@ export class Session {
     if (Object.hasOwn(this.state.branches, branchId)) throw new Error(`分支 ${branchId} 在会话 ${this.id} 里已经有了`)
     await this.ledger.append({ type: 'branch/created', data: {
       branchId, parentBranchId: from?.branchId ?? ROOT_BRANCH_ID, fromMessageId: from?.id ?? null,
-      ...(input.title === undefined ? {} : { title: input.title }),
+      ...(input.title === undefined ? {} : { title: input.title }), current: input.current === true,
     } })
     return { branchId }
+  }
+
+  restore(branchId: string): Promise<{ branchId: string }> {
+    return this.delivery.exclusively(async () => {
+      this.requireLive()
+      this.requireBranch(branchId)
+      if (branchId !== this.state.currentBranchId) {
+        this.requireBranchIdle(this.state.currentBranchId, '换下当前对话')
+        await this.ledger.append({ type: 'branch/restored', data: { branchId } })
+      }
+      return { branchId }
+    })
   }
 
   private requireNoChannel(doing: string): void {
@@ -374,7 +389,7 @@ export class Session {
 
   private requireBranchIdle(branchId: string, doing: string): void {
     const place = this.delivery.placeOn(branchId)
-    if (place !== null) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 的分支 ${branchId} 正有一轮 ${place.runId} 在跑,不能从这条分支上的消息${doing};等它收场或先中止`, { branchId, runId: place.runId })
+    if (place !== null) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 的分支 ${branchId} 正有一轮 ${place.runId} 在跑,不能${doing};等它收场或先中止`, { branchId, runId: place.runId })
   }
 
   async send(input: SendInput): Promise<SendResult> {
@@ -383,7 +398,7 @@ export class Session {
     return 'start' in placed ? this.startTurn(placed.start, message, override) : placed.joined
   }
 
-  standing(branchId: string): Standing {
+  standing(branchId: string = this.state.currentBranchId): Standing {
     return this.delivery.standing(branchId)
   }
 
@@ -394,10 +409,10 @@ export class Session {
     return this.delivery.hold({ ...message, content: typeof message.content === 'string' ? `${message.content}\n${note}` : message.content }, branchId, attachments)
   }
 
-  private async drafted(input: SendInput): Promise<{ readonly message: UserMessageDraft; readonly branchId: string; readonly attachments: readonly Attachment[]; readonly override: Pick<TurnOverride, 'providerId' | 'modelId'> }> {
-    const branchId = input.branchId ?? ROOT_BRANCH_ID
+  private async drafted(input: SendInput): Promise<{ readonly message: UserMessageDraft; readonly branchId: string | undefined; readonly attachments: readonly Attachment[]; readonly override: Pick<TurnOverride, 'providerId' | 'modelId'> }> {
+    const { branchId } = input
     this.requireLive()
-    this.requireBranch(branchId)
+    if (branchId !== undefined) this.requireBranch(branchId)
     const override = input.override ?? {}
     const attachments = await prepareAttachments(input.attachments ?? [], path.join(this.ledger.dir, SESSION_FILES_DIR))
     this.requireModelSees(attachments, override)
@@ -437,7 +452,7 @@ export class Session {
     if (calls.length === 0) return
     const id = randomUUID()
     const message: UserMessageDraft = { id, content: wakeText(this.deps.texts, calls), source: 'task', origin: { sessionId: this.id, messageId: id } }
-    const placed = await this.delivery.wake(message, Object.hasOwn(this.state.branches, branchId) ? branchId : ROOT_BRANCH_ID)
+    const placed = await this.delivery.wake(message, branchId)
     if (placed !== null && 'start' in placed) await this.startTurn(placed.start, message, {})
   }
 
@@ -451,14 +466,15 @@ export class Session {
     const place = await this.delivery.exclusively(async () => {
       this.requireLive()
       this.requireBranchIdle(message.branchId, '重试')
-      const { branchId } = await this.appendBranch(message, {})
+      this.requireBranchIdle(this.state.currentBranchId, '重试')
+      const { branchId } = await this.appendBranch(message, { current: true })
       return this.delivery.occupy(branchId, message.id, { sessionId: this.id, messageId: message.id })
     })
     const started = await this.startTurn(place, message, {})
     return { branchId: place.branchId, messageId: message.id, runId: started.runId }
   }
 
-  async history(branchId: string): Promise<{ readonly messages: ModelMessage[]; readonly seq: number }> {
+  async history(branchId: string = this.state.currentBranchId): Promise<{ readonly messages: ModelMessage[]; readonly seq: number }> {
     this.requireBranch(branchId)
     const fold = this.state
     const task = this.task()
@@ -572,11 +588,10 @@ export class Session {
   }
 
   status(): SessionStatus {
-    const runningBranches = runningBranchesOf(this.state)
-    return { running: runningBranches.length > 0, runningBranches, pendingPermissions: unansweredPermissionsOf(this.state), lastRunOutcome: lastRunOutcomeOf(this.state) }
+    return sessionStatusOf(this.state)
   }
 
-  inFlight(branchId: string = ROOT_BRANCH_ID): { runId: string; parts: readonly InFlightPart[] } | null {
+  inFlight(branchId: string = this.state.currentBranchId): { runId: string; parts: readonly InFlightPart[] } | null {
     const place = this.delivery.placeOn(branchId)
     if (place === null) return null
     return { runId: place.runId, parts: this.deps.models.inFlight(place.runId) }
@@ -617,35 +632,6 @@ export class Session {
     await this.idle()
     await this.ledger.close()
   }
-}
-
-function lastAssistantByBranchOf(state: FoldedSession): Map<string, FoldedAssistantMessage> {
-  const last = new Map<string, FoldedAssistantMessage>()
-  for (const message of state.messages) {
-    if (message.role === 'assistant') last.set(message.branchId, message)
-  }
-  return last
-}
-
-function streamingAssistantsOf(state: FoldedSession): FoldedAssistantMessage[] {
-  return [...lastAssistantByBranchOf(state).values()].filter((message) => message.status === 'streaming')
-}
-
-function runningBranchesOf(state: FoldedSession): string[] {
-  return streamingAssistantsOf(state).map((message) => message.branchId)
-}
-
-function unansweredPermissionsOf(state: FoldedSession): number {
-  return state.permissions.filter((permission) => permission.decision === null).length
-}
-
-function lastRunOutcomeOf(state: FoldedSession): RunOutcome | null {
-  for (let i = state.messages.length - 1; i >= 0; i--) {
-    const message = state.messages[i]
-    if (message.role !== 'assistant') continue
-    if (message.status === 'completed' || message.status === 'failed' || message.status === 'aborted') return message.status
-  }
-  return null
 }
 
 function lastBudgetIn(records: readonly SealedSessionRecord[]): SessionBudget | null {
