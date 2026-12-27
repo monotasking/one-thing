@@ -29,10 +29,17 @@ public struct ActVerdict: Equatable {
 /// 这句话告诉它别这么做、改用什么。
 public let dragUnchangedNote = "这个 app 在后台多半不接拖拽(它要窗口在前台才认第一下按下)。选字用 select;别自己把 app 切到前台(osascript、open 都不行),要拖别的东西就请用户把它切到前台,再试一次"
 
-/// 动作之后交给模型的核对结果:拖拽没变化时换成上面那句。
+/// 带 ⌘ 的快捷键在后台没生效时换上的那句话:菜单命令多数要作用在「当前窗口」上,app 不在前台时找不到它。
+public let commandKeyUnchangedNote = "这个快捷键在后台多半没人接(app 不在前台时,菜单里很多命令找不到要作用的窗口)。改按界面上对应的按钮;别自己把 app 切到前台,需要时请用户切过去"
+
+/// 动作之后交给模型的核对结果:拖拽、带 ⌘ 的快捷键没变化时换成上面那两句。
 public func explainVerdict(_ verdict: ActVerdict, for action: ActAction) -> ActVerdict {
-    guard case .drag = action, verdict.effect == .unchanged else { return verdict }
-    return ActVerdict(.unchanged, dragUnchangedNote)
+    guard verdict.effect == .unchanged else { return verdict }
+    switch action {
+    case .drag: return ActVerdict(.unchanged, dragUnchangedNote)
+    case .key(let combo, _) where combo.command: return ActVerdict(.unchanged, commandKeyUnchangedNote)
+    default: return verdict
+    }
 }
 
 /// 元素少于这么多就当这扇窗口没交出像样的无障碍信息(和后端的 SPARSE_ELEMENTS 一致)。

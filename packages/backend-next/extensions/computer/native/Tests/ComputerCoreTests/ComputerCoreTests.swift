@@ -148,6 +148,18 @@ final class ComputerCoreTests: XCTestCase {
         XCTAssertEqual(explainVerdict(ActVerdict(.changed), for: drag), ActVerdict(.changed))
         let click = ActAction.click(target: .element(1), button: .left, count: 1)
         XCTAssertEqual(explainVerdict(ActVerdict(.unchanged, "x"), for: click), ActVerdict(.unchanged, "x"))
+        let save = ActAction.key(combo: try! XCTUnwrap(parseKeyCombo("cmd+s")), text: "cmd+s")
+        XCTAssertEqual(explainVerdict(ActVerdict(.unchanged, "x"), for: save), ActVerdict(.unchanged, commandKeyUnchangedNote))
+        let enter = ActAction.key(combo: try! XCTUnwrap(parseKeyCombo("return")), text: "return")
+        XCTAssertEqual(explainVerdict(ActVerdict(.unchanged, "x"), for: enter), ActVerdict(.unchanged, "x"))
+    }
+
+    func testRecognizesCloseWindowShortcut() {
+        XCTAssertEqual(parseKeyCombo("cmd+w")?.isCloseWindow, true)
+        XCTAssertEqual(parseKeyCombo("⌘W")?.isCloseWindow, true)
+        XCTAssertEqual(parseKeyCombo("cmd+shift+w")?.isCloseWindow, false)
+        XCTAssertEqual(parseKeyCombo("cmd+alt+w")?.isCloseWindow, false)
+        XCTAssertEqual(parseKeyCombo("w")?.isCloseWindow, false)
     }
 
     func testParsesActions() throws {

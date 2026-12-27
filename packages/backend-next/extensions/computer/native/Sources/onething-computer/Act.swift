@@ -107,6 +107,7 @@ enum Act {
         case .type(let text):
             return try await type(text, context)
         case .key(let combo, _):
+            if combo.isCloseWindow, let close = closeButton(context) { return try axPerform(close, "AXPress") }
             focusForKeyboard(context)
             try Events.key(pid: context.pid, combo)
             return Done(method: "events")
@@ -192,7 +193,8 @@ enum Act {
         focusForKeyboard(context)
         let role = focused.flatMap { AXTreeReader.attribute($0, kAXRoleAttribute) as? String }
         try Events.type(pid: context.pid, text, perCharacter: !acceptsTextChunks(focusedRole: role))
-        guard let focused else { return Done(method: "events") }
+        // 焦点元素读不出值(计算器的键盘、自绘控件):不在这里下结论,交给「比一比整扇窗口变没变」。
+        guard let focused, before != nil else { return Done(method: "events") }
         try await Task.sleep(nanoseconds: 200_000_000)
         let after = AXTreeReader.text(AXTreeReader.attribute(focused, kAXValueAttribute))
         return Done(method: "events", verdict: verdictByTyping(typed: text, before: before, after: after))
@@ -214,6 +216,14 @@ enum Act {
     }
 
     // MARK: 小工具
+
+    /// 这扇窗口自己的关闭钮(AXCloseButton);按它等于点窗口左上角的红点,在后台也作用在这扇窗口上。
+    private static func closeButton(_ context: Context) -> AXUIElement? {
+        guard let window = AXTreeReader().window(pid: context.pid, matching: context.window),
+              let raw = AXTreeReader.attribute(window, kAXCloseButtonAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID()
+        else { return nil }
+        return (raw as! AXUIElement)
+    }
 
     private static func axPerform(_ element: AXUIElement, _ name: String) throws -> Done {
         let status = AXUIElementPerformAction(element, name as CFString)

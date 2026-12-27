@@ -18,6 +18,10 @@ public struct KeyCombo: Equatable {
         self.function = function
     }
 
+    /// 只按了 ⌘W(不带别的修饰键):关这扇窗口。app 不在前台时,菜单里「关闭」这类没有固定目标的命令找不到要作用的窗口
+    /// (AppKit 的 key 窗口只在 app 在前台时才有),按键事件掉进了焦点控件里;驱动改按这扇窗口自己的关闭钮。
+    public var isCloseWindow: Bool { keyCode == 0x0D && command && !shift && !option && !control && !function }
+
     /// 回车一类会直接把东西发出去的键(后端判敏感时也认这几个,这里只给门和日志用)。
     public var isSubmit: Bool { keyCode == KeyCodes.returnKey || keyCode == KeyCodes.keypadEnter }
 }
