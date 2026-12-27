@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { parseClientAction, runClientAction, type ClientActionPorts } from '../client-action'
+import { parseClientAction, runClientAction, SYSTEM_SETTINGS_URLS, type ClientActionPorts } from '../client-action'
 
 /**
  * `host:client-action` 的主进程那一半(第④步批 1,决策 D5 / D278)。载荷来自渲染进程,所以判据住在收件
@@ -20,6 +20,8 @@ function ports(): ClientActionPorts & { calls: string[] } {
     restartBackend: vi.fn(async () => { calls.push('backend:restart'); return { ok: true as const } }),
     revealBackendLog: vi.fn(() => { calls.push('backend:log') }),
     setWindowBackground: vi.fn(color => { calls.push(`background:${color}`) }),
+    openSystemSettings: vi.fn(async url => { calls.push(`system:${url}`) }),
+    setComputerStopHotkey: vi.fn(active => { calls.push(`hotkey:${String(active)}`); return { ok: true as const } }),
   }
 }
 
@@ -103,5 +105,24 @@ describe('后端那三个动词(第④步批 2b)', () => {
     p.restartBackend = async () => { throw new Error('nope') }
     await expect(runClientAction({ kind: 'backendStatus' }, p)).resolves.toEqual({ phase: 'idle', error: 'boom' })
     await expect(runClientAction({ kind: 'restartBackend' }, p)).resolves.toEqual({ ok: false, error: 'nope' })
+  })
+})
+
+describe('电脑操控的两个动词', () => {
+  it('openSystemSettings 只收两个词,地址由主进程拼;别的平台没有这一口就答做不了', async () => {
+    expect(parseClientAction({ kind: 'openSystemSettings', pane: 'accessibility' })).toEqual({ kind: 'openSystemSettings', pane: 'accessibility' })
+    expect(parseClientAction({ kind: 'openSystemSettings', pane: 'x-apple.systempreferences:evil' })).toEqual({ error: 'pane must be accessibility or screenRecording' })
+    const p = ports()
+    await expect(runClientAction({ kind: 'openSystemSettings', pane: 'screenRecording' }, p)).resolves.toEqual({ ok: true })
+    expect(p.calls).toEqual([`system:${SYSTEM_SETTINGS_URLS.screenRecording}`])
+    delete p.openSystemSettings
+    await expect(runClientAction({ kind: 'openSystemSettings', pane: 'accessibility' }, p)).resolves.toEqual({ ok: false, error: 'system settings are only on macOS' })
+  })
+
+  it('setComputerStopHotkey 只收布尔', async () => {
+    expect(parseClientAction({ kind: 'setComputerStopHotkey', active: 'yes' })).toEqual({ error: 'active must be a boolean' })
+    const p = ports()
+    await expect(runClientAction({ kind: 'setComputerStopHotkey', active: true }, p)).resolves.toEqual({ ok: true })
+    expect(p.calls).toEqual(['hotkey:true'])
   })
 })

@@ -5,7 +5,7 @@ import { ToolDeniedError, type ToolQuestion } from '@onething/backend-next/exten
 import { appRuleOf, appVerdictOf } from '../computer-apps.js'
 import { parse } from '../computer-command.js'
 import { CodexComputerDriver, mentionsApp, parseApps, xdotoolKeys } from '../computer-codex-driver.js'
-import { CuaComputerDriver, cuaKeys, findApp, pickWindow } from '../computer-cua-driver.js'
+import { CuaComputerDriver, cuaKeys, cuaPermissionsOf, findApp, pickWindow } from '../computer-cua-driver.js'
 import { OpenAsks } from '../computer-extension.js'
 import type { ComputerAction, ComputerAppState, ComputerDriver, ComputerElement } from '../computer-driver.js'
 import { ElementMemory, elementsFromText, renderElements } from '../computer-elements.js'
@@ -281,6 +281,12 @@ describe('Codex 驱动', () => {
 })
 
 describe('Cua 驱动', () => {
+  it('check_permissions:两项权限照答;常驻进程记在 CuaDriver.app 名下,attribution 为 caller 时记在拉起它的那只 app 名下', () => {
+    expect(cuaPermissionsOf({ content: [], structuredContent: { accessibility: true, screen_recording: false, source: { attribution: 'driver-daemon' } } })).toEqual({ grantee: 'CuaDriver.app', accessibility: true, screenRecording: false })
+    expect(cuaPermissionsOf({ content: [{ type: 'text', text: JSON.stringify({ accessibility: false, source: { attribution: 'caller', responsible_executable: '/Applications/onething.app/Contents/MacOS/onething' } }) }] })).toEqual({ grantee: 'onething.app', accessibility: false, screenRecording: null })
+    expect(cuaPermissionsOf({ content: [{ type: 'text', text: '不是 JSON' }] })).toEqual({ grantee: 'CuaDriver.app', accessibility: null, screenRecording: null })
+  })
+
   it('cmd+shift+s 拆成一个键加修饰键;按名字或 bundle id 找 app,优先运行中的;挑最前面的普通窗口', () => {
     expect(cuaKeys('cmd+shift+S')).toEqual({ key: 's', modifiers: ['cmd', 'shift'] })
     expect(cuaKeys('Return')).toEqual({ key: 'return', modifiers: [] })

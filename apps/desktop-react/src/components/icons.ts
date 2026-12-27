@@ -159,6 +159,7 @@ import {
   KeyRound,
   Power,
   Wallet,
+  MousePointerClick,
   createLucideIcon,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -280,6 +281,7 @@ export function resolveIcon(name: string): LucideIcon {
 }
 
 export {
+  MousePointerClick,
   Palette,
   Keyboard,
   Plug,

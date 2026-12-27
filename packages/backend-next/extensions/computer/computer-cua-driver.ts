@@ -2,13 +2,16 @@ import type { CallToolResult, ElicitRequest, ElicitResult, Tool as McpRemoteTool
 import { imageFactsOf } from '@onething/contract/image-size'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 import type { McpClientExports, McpOpenedClient, McpStdioServerSettings } from '../mcp/mcp-extension.js'
-import type { ComputerAction, ComputerAppInfo, ComputerAppState, ComputerCallFacts, ComputerDriver, ComputerDriverAvailability, ComputerDriverProvider, ComputerElement, ComputerLookOptions, ComputerTarget } from './computer-driver.js'
+import type { ComputerAction, ComputerAppInfo, ComputerAppState, ComputerCallFacts, ComputerDriver, ComputerDriverAvailability, ComputerDriverProvider, ComputerElement, ComputerLookOptions, ComputerPermissions, ComputerTarget } from './computer-driver.js'
 import { ComputerMcpLink, mcpImageOf, mcpTextOf } from './computer-mcp-link.js'
 
 export const CUA_DRIVER_ID = 'cua'
 
 /** Cua Driver 的安装脚本把 app 放在 /Applications;辅助功能与录屏权限给的是这只 app。 */
 export const CUA_DRIVER_BINARY = '/Applications/CuaDriver.app/Contents/MacOS/cua-driver'
+
+/** 系统设置的列表里那一项叫什么(权限记在这只 app 名下)。 */
+export const CUA_DRIVER_APP = 'CuaDriver.app'
 
 /** 值太长(文本框里的整篇字)时元素表里只留开头。 */
 const VALUE_PREVIEW = 120
@@ -107,6 +110,16 @@ export class CuaComputerDriver implements ComputerDriver {
     const effect = (result.structuredContent as { effect?: unknown } | undefined)?.effect
     this.deps.log.info('cua action', { app: call.app, tool: toolName, effect: typeof effect === 'string' ? effect : null })
     return null
+  }
+
+  /**
+   * 两项系统权限:问 Cua 的 check_permissions(只读,prompt 恒为 false,不弹系统的授权框)。
+   * 权限记在「负责的那只 app」名下:常驻进程是 CuaDriver.app;Cua 报 attribution 为 caller 时记在拉起它的那只 app 名下。
+   */
+  async permissions(signal: AbortSignal): Promise<ComputerPermissions> {
+    const facts: ComputerCallFacts = { sessionId: '', app: '', approved: false, signal }
+    const result = await this.link.call(facts, 'check_permissions', (tool) => ('prompt' in propertiesOf(tool) ? { prompt: false } : {}))
+    return cuaPermissionsOf(result)
   }
 
   async close(): Promise<void> {
@@ -213,6 +226,31 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const isAppRow = (value: unknown): value is CuaAppRow => isObject(value) && typeof value.pid === 'number' && typeof value.name === 'string'
 const isWindowRow = (value: unknown): value is CuaWindowRow => isObject(value) && typeof value.window_id === 'number'
 const isElementRow = (value: unknown): value is CuaElementRow => isObject(value) && typeof value.element_index === 'number' && typeof value.role === 'string'
+
+/** check_permissions 的结构化结果(文字里也是同一份 JSON)→ 两项权限与记在谁名下。 */
+export function cuaPermissionsOf(result: CallToolResult): ComputerPermissions {
+  const raw = isObject(result.structuredContent) ? result.structuredContent : parsedJson(mcpTextOf(result))
+  const flag = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null)
+  const source = isObject(raw.source) ? raw.source : {}
+  const caller = source.attribution === 'caller' ? appNameOf(source.responsible_executable) : null
+  return { grantee: caller ?? CUA_DRIVER_APP, accessibility: flag(raw.accessibility), screenRecording: flag(raw.screen_recording) }
+}
+
+function parsedJson(text: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(text)
+    return isObject(value) ? value : {}
+  } catch {
+    return {}
+  }
+}
+
+/** /Applications/Foo.app/Contents/MacOS/foo → Foo.app;不在 .app 里的可执行文件说不出系统设置里那一项,答 null。 */
+function appNameOf(executable: unknown): string | null {
+  if (typeof executable !== 'string') return null
+  const match = /([^/]+\.app)\/Contents\//.exec(executable)
+  return match?.[1] ?? null
+}
 
 export function findApp(apps: readonly CuaAppRow[], wanted: string): CuaAppRow | null {
   const name = wanted.trim().toLowerCase()

@@ -24,6 +24,19 @@ export const computerStatusSchema = z.object({
 
 export type ComputerStatus = z.infer<typeof computerStatusSchema>
 
+export const computerPermissionsSchema = z.object({
+  driver: z.string(),
+  driverName: z.string(),
+  /** 权限记在系统设置列表里的哪一项(如 CuaDriver.app);这家驱动自己管权限时为 null。 */
+  grantee: z.string().nullable(),
+  accessibility: z.boolean().nullable(),
+  screenRecording: z.boolean().nullable(),
+  /** 问不出来时那一句为什么(驱动没起来、超时、它没有查权限的工具)。 */
+  problem: z.string().nullable(),
+})
+
+export type ComputerPermissions = z.infer<typeof computerPermissionsSchema>
+
 export const computerContract = defineContract('computer', '电脑操控(扩展 computer 的):模型经 onething 自己的一套操作看、点、输入用户 Mac 上的 app,背后的驱动可换(今天有 Cua Driver 与 Codex 电脑操控)。按 app 授权,发送、付款、删除这类敏感动作每次都问,YOLO 下也问;一次只许一个会话操控。', {
   commands: {
     revoke: {
@@ -37,6 +50,11 @@ export const computerContract = defineContract('computer', '电脑操控(扩展 
       description: '开关、设置里选的驱动(auto 或驱动 id)、当前在用的驱动、每家驱动的检测结果(按优先级从高到低)、谁占着电脑(会话 id、app、从何时起)、「以后不再问」的 app、提示(比如 mcp.servers 里也配了 Codex 电脑操控)',
       input: z.object({}),
       output: z.object({ status: computerStatusSchema }),
+    },
+    permissions: {
+      description: '此刻会用的那家驱动(按设置挑,与 computer 命令挑的是同一家)要的两项系统权限:辅助功能与屏幕录制给没给、记在系统设置列表里的哪一项名下。只读,不弹系统的授权框;会拉起驱动(Cua 是问它的 check_permissions)。没有可用的驱动答 null;驱动自己管权限(Codex 电脑操控)时 grantee 与两项都是 null;问不出来时 problem 说为什么',
+      input: z.object({}),
+      output: z.object({ permissions: computerPermissionsSchema.nullable() }),
     },
   },
   signals: {

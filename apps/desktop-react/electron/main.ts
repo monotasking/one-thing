@@ -48,7 +48,7 @@
  * 自己拉起的那台)。
  * ──────────────────────────────────────────────────────────────────────
  */
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeTheme, safeStorage, screen, shell } from 'electron'
 import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
@@ -68,6 +68,7 @@ import { backendNextSelected, NEXT_BACKEND_PROFILE, resolveNextStoreRoot } from 
 import { resolveStoreRoot } from './discovery.js'
 import { installProxySettingsWatcher } from './proxy-settings.js'
 import { runClientAction } from './client-action.js'
+import { ComputerStopHotkey } from './computer-stop-hotkey.js'
 import { createWindowBackgroundMemory } from './window-background.js'
 import { createCoreClientGetter, createSettingsFeed } from './core-client.js'
 import { readLegacySafeStorageForHandOver, type LegacyHandOverEntry } from './legacy-credentials.js'
@@ -492,6 +493,18 @@ function backendLogPath(): string {
   return backendProfile.logPath(backendStoreRoot)
 }
 
+/**
+ * 「停止电脑操控」的全局快捷键(判词在 `./computer-stop-hotkey.ts`):有会话占着电脑时由渲染层经 client action 开,
+ * 按下时自己问后端谁占着、中止那一轮。地址每次现取:新后端崩溃重拉之后端口与 token 会换。
+ */
+const computerStopHotkey = new ComputerStopHotkey({
+  register: (accelerator, onPress) => globalShortcut.register(accelerator, onPress),
+  unregister: accelerator => globalShortcut.unregister(accelerator),
+  address: () => backendProcess.connection,
+  fetch: (input, init) => fetch(input, init),
+  log: getLogger('shell.computer'),
+})
+
 /*
  * 渲染层的第三条口:**只在用户屏幕上发生的事**(第④步批 1,决策 D5 / D278;契约
  * `@shared/contracts/client-action`),第④步批 2b 起再加三个只有拉起后端的宿主答得出的动词
@@ -541,6 +554,8 @@ ipcMain.handle(CLIENT_ACTION_CHANNEL, (event, action: unknown) => runClientActio
     BrowserWindow.fromWebContents(event.sender)?.setBackgroundColor(color)
     windowBackground.remember(color)
   },
+  ...(process.platform === 'darwin' ? { openSystemSettings: (url: string) => shell.openExternal(url) } : {}),
+  setComputerStopHotkey: active => computerStopHotkey.setActive(active),
 }))
 
 /** 页面整个重载了:让每格终端勾销欠着的流控账。发出去不等回执(判词在 `./terminal-reload.ts`)。 */
@@ -664,6 +679,7 @@ app.on('window-all-closed', () => {
 
 /* `will-quit` 不等 Promise,所以先拦一次、收完尾(停后端或放它走)再真退。 */
 app.on('will-quit', event => {
+  computerStopHotkey.dispose()
   event.preventDefault()
   void requestShutdown('quit')
 })
