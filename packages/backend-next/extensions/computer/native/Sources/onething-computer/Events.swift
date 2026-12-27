@@ -40,7 +40,7 @@ enum Events {
     static var canFocusWindow: Bool { postRecord != nil && processForPid != nil }
 
     static func availability() -> [String: Any] {
-        ["postToPid": postToPid != nil, "postEventRecord": postRecord != nil, "delivery": delivery]
+        ["postToPid": postToPid != nil, "postEventRecord": postRecord != nil, "windowLocation": canStampWindowLocation, "delivery": delivery]
     }
 
     /// 事件源用私有状态:修饰键的按下状态只属于这一串事件,不和你此刻按着的键混在一起。
@@ -54,12 +54,35 @@ enum Events {
 
     // MARK: 鼠标
 
-    /// 点一下(count 为 2 是双击)。windowId 写进事件,app 按它把点击交给那扇窗口,即使它被别的窗口挡着。
-    static func click(pid: pid_t, windowId: UInt32, at point: CGPoint, button: MouseButton, count: Int) throws {
+    private typealias SetWindowLocationFn = @convention(c) (CGEvent, CGPoint) -> Void
+    private typealias SetIntegerFieldFn = @convention(c) (CGEvent, UInt32, Int64) -> Void
+
+    /// 私有的 CGEventSetWindowLocation:给事件盖上「窗口内的坐标」。经窗口服务器派发的真点击会带这一格,
+    /// 按进程投递的事件没有它,AppKit 就找不到该交给哪扇窗口,点击被丢掉。
+    private static let setWindowLocation: SetWindowLocationFn? = {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation") else { return nil }
+        return unsafeBitCast(symbol, to: SetWindowLocationFn.self)
+    }()
+
+    /// 写事件的整数字段。用 C 函数直接写编号,因为 51、58 这两格没有公开的名字,Swift 的枚举里没有它们。
+    private static let setIntegerField: SetIntegerFieldFn? = {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetIntegerValueField") else { return nil }
+        return unsafeBitCast(symbol, to: SetIntegerFieldFn.self)
+    }()
+
+    /// 事件记录里的窗口编号(51)与「这是给某扇窗口的事件」标记(58)。真机上第一版只盖了公开的 91、92 两格,
+    /// 测试 app 一次点击都没收到;开源的后台点击实现(bridge.surf 的 BackgroundWindowLocalEvent)盖的是这两格。
+    private static let windowNumberField: UInt32 = 51
+    private static let windowTargetedField: UInt32 = 58
+
+    /// 点一下(count 为 2 是双击)。事件上盖好窗口编号与窗口内坐标,app 按它把点击交给那扇窗口,即使它被别的窗口挡着。
+    /// 左键单击之前先在屏幕外 (-1, -1) 点一下:Chromium 要先有一次「用户手势」才认后面的点击(Cua 的做法),对原生 app 没有影响。
+    static func click(pid: pid_t, window: WindowRow, at point: CGPoint, button: MouseButton, count: Int) throws {
         let (down, up, cgButton) = mouseTypes(button)
+        if button == .left { try primer(pid: pid) }
         for clickIndex in 1...max(count, 1) {
-            let pressed = try mouseEvent(down, at: point, button: cgButton, windowId: windowId, clickState: clickIndex)
-            let released = try mouseEvent(up, at: point, button: cgButton, windowId: windowId, clickState: clickIndex)
+            let pressed = try mouseEvent(pid, down, at: point, button: cgButton, window: window, clickState: clickIndex, pressure: 1)
+            let released = try mouseEvent(pid, up, at: point, button: cgButton, window: window, clickState: clickIndex, pressure: 0)
             post(pressed, to: pid)
             usleep(30_000)
             post(released, to: pid)
@@ -68,25 +91,37 @@ enum Events {
     }
 
     /// 按下、沿路走几步、松开。
-    static func drag(pid: pid_t, windowId: UInt32, from: CGPoint, to: CGPoint) throws {
-        post(try mouseEvent(.leftMouseDown, at: from, button: .left, windowId: windowId, clickState: 1), to: pid)
+    static func drag(pid: pid_t, window: WindowRow, from: CGPoint, to: CGPoint) throws {
+        try primer(pid: pid)
+        post(try mouseEvent(pid, .leftMouseDown, at: from, button: .left, window: window, clickState: 1, pressure: 1), to: pid)
         usleep(60_000)
         for step in dragPath(fromX: Double(from.x), fromY: Double(from.y), toX: Double(to.x), toY: Double(to.y)) {
-            post(try mouseEvent(.leftMouseDragged, at: CGPoint(x: step.x, y: step.y), button: .left, windowId: windowId, clickState: 1), to: pid)
+            post(try mouseEvent(pid, .leftMouseDragged, at: CGPoint(x: step.x, y: step.y), button: .left, window: window, clickState: 1, pressure: 1), to: pid)
             usleep(16_000)
         }
-        post(try mouseEvent(.leftMouseUp, at: to, button: .left, windowId: windowId, clickState: 1), to: pid)
+        post(try mouseEvent(pid, .leftMouseUp, at: to, button: .left, window: window, clickState: 1, pressure: 0), to: pid)
     }
 
     /// 在某一点滚动,按行滚。
-    static func scroll(pid: pid_t, windowId: UInt32, at point: CGPoint, direction: ScrollDirection, amount: Int) throws {
+    static func scroll(pid: pid_t, window: WindowRow, at point: CGPoint, direction: ScrollDirection, amount: Int) throws {
         let deltas = scrollDeltas(direction, amount: amount)
         guard let event = CGEvent(scrollWheelEvent2Source: source(), units: .line, wheelCount: 2, wheel1: deltas.vertical, wheel2: deltas.horizontal, wheel3: 0) else {
             throw ComputerError("action_failed", "建不出滚动事件")
         }
         event.location = point
-        stamp(event, windowId: windowId)
+        stamp(event, pid: pid, window: window, at: point)
         post(event, to: pid)
+    }
+
+    /// 屏幕外的一次左键按下、松开,不盖窗口编号(不落到任何窗口上)。
+    private static func primer(pid: pid_t) throws {
+        let off = CGPoint(x: -1, y: -1)
+        guard let down = CGEvent(mouseEventSource: source(), mouseType: .leftMouseDown, mouseCursorPosition: off, mouseButton: .left),
+              let up = CGEvent(mouseEventSource: source(), mouseType: .leftMouseUp, mouseCursorPosition: off, mouseButton: .left)
+        else { throw ComputerError("action_failed", "建不出鼠标事件") }
+        post(down, to: pid)
+        post(up, to: pid)
+        usleep(8_000)
     }
 
     private static func mouseTypes(_ button: MouseButton) -> (CGEventType, CGEventType, CGMouseButton) {
@@ -97,19 +132,30 @@ enum Events {
         }
     }
 
-    private static func mouseEvent(_ type: CGEventType, at point: CGPoint, button: CGMouseButton, windowId: UInt32, clickState: Int) throws -> CGEvent {
+    private static func mouseEvent(_ pid: pid_t, _ type: CGEventType, at point: CGPoint, button: CGMouseButton, window: WindowRow, clickState: Int, pressure: Double) throws -> CGEvent {
         guard let event = CGEvent(mouseEventSource: source(), mouseType: type, mouseCursorPosition: point, mouseButton: button) else {
             throw ComputerError("action_failed", "建不出鼠标事件")
         }
         event.setIntegerValueField(.mouseEventClickState, value: Int64(clickState))
-        stamp(event, windowId: windowId)
+        event.setDoubleValueField(.mouseEventPressure, value: pressure)
+        stamp(event, pid: pid, window: window, at: point)
         return event
     }
 
-    private static func stamp(_ event: CGEvent, windowId: UInt32) {
-        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(windowId))
-        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(windowId))
+    /// 盖上「这是给哪扇窗口、窗口里哪一点」的几格:公开的 91、92(鼠标下的窗口)、目标进程,
+    /// 加私有的 51(窗口编号)、58,以及窗口内坐标(屏幕点减窗口左上角,都是左上为原点的点)。
+    private static func stamp(_ event: CGEvent, pid: pid_t, window: WindowRow, at point: CGPoint) {
+        let windowId = Int64(window.id)
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: windowId)
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: windowId)
+        if pid > 0 { event.setIntegerValueField(.eventTargetUnixProcessID, value: Int64(pid)) }
+        setIntegerField?(event, windowNumberField, windowId)
+        setIntegerField?(event, windowTargetedField, 1)
+        setWindowLocation?(event, CGPoint(x: Double(point.x) - window.x, y: Double(point.y) - window.y))
     }
+
+    /// 窗口内坐标那一格在不在(设置页、门里照实写)。
+    static var canStampWindowLocation: Bool { setWindowLocation != nil && setIntegerField != nil }
 
     // MARK: 键盘
 
