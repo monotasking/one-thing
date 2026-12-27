@@ -5,6 +5,7 @@ import { EMPTY_SCAN, catalogOf, scanScope, skillRootsUnder, type ScopeScan, type
 export interface SkillLibraryDeps {
   readonly files: FileAccess
   readonly ownDir: string
+  readonly builtinDir: string
   readonly home: string
   readonly log: ExtensionApi['log']
   readonly onChange: () => void
@@ -12,8 +13,9 @@ export interface SkillLibraryDeps {
 
 const OWN_SCOPE = Symbol('onething')
 const USER_SCOPE = Symbol('user')
+const BUILTIN_SCOPE = Symbol('builtin')
 
-type ScanKey = typeof OWN_SCOPE | typeof USER_SCOPE | string
+type ScanKey = typeof OWN_SCOPE | typeof USER_SCOPE | typeof BUILTIN_SCOPE | string
 
 export class SkillLibrary {
   private readonly scans = new Map<ScanKey, ScopeScan>()
@@ -25,7 +27,11 @@ export class SkillLibrary {
   constructor(private readonly deps: SkillLibraryDeps) {}
 
   async start(): Promise<void> {
-    await Promise.all([this.rescan(OWN_SCOPE), this.rescan(USER_SCOPE)])
+    await Promise.all([this.rescan(OWN_SCOPE), this.rescan(USER_SCOPE), this.rescan(BUILTIN_SCOPE)])
+  }
+
+  rescanOwn(): Promise<void> {
+    return this.rescan(OWN_SCOPE)
   }
 
   track(workdir: string): void {
@@ -38,7 +44,7 @@ export class SkillLibrary {
   }
 
   catalog(workdir: string | null): SkillCatalog {
-    return catalogOf(this.scans.get(OWN_SCOPE) ?? EMPTY_SCAN, this.scans.get(USER_SCOPE) ?? EMPTY_SCAN, workdir === null ? null : this.scans.get(workdir) ?? null)
+    return catalogOf(this.scans.get(OWN_SCOPE) ?? EMPTY_SCAN, this.scans.get(USER_SCOPE) ?? EMPTY_SCAN, this.scans.get(BUILTIN_SCOPE) ?? EMPTY_SCAN, workdir === null ? null : this.scans.get(workdir) ?? null)
   }
 
   async refresh(workdir: string | null): Promise<void> {
@@ -79,6 +85,7 @@ export class SkillLibrary {
 
   private rootsOf(key: ScanKey): readonly string[] {
     if (key === OWN_SCOPE) return [this.deps.ownDir]
+    if (key === BUILTIN_SCOPE) return [this.deps.builtinDir]
     return skillRootsUnder(typeof key === 'string' ? key : this.deps.home)
   }
 
@@ -119,5 +126,6 @@ export class SkillLibrary {
 
 function scopeOf(key: ScanKey): SkillScope {
   if (typeof key === 'string') return 'project'
+  if (key === BUILTIN_SCOPE) return 'builtin'
   return key === OWN_SCOPE ? 'onething' : 'user'
 }

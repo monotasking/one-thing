@@ -44,6 +44,15 @@ path 相对工作目录,或写绝对路径;没有工作目录的会话缺省只�
 from 可以是文件路径,也可以是 #号:#1 是整份,#1:100-200 是第 100–200 行,#0:12 是对话第 12 条。已有的东西直接交,不用先读出来再抄一遍。
 </tool-usage>
 
+Skills are written procedures for specific tasks. When a task matches a skill's description, read its SKILL.md with the read tool before acting, and follow it. Relative paths inside a skill are relative to the directory of its SKILL.md.
+<available_skills scope="builtin">
+  <skill>
+    <name>tool-creator</name>
+    <description>Create a new tool, or change one, for the user. Use when the user asks for a tool or a command, wants something they do again and again turned into one, or wants one of their onething tools changed.</description>
+    <location>/golden/store/ext/skills/derived/tool-creator/SKILL.md</location>
+  </skill>
+</available_skills>
+
 ══ tools(9) ══
 
 ── bash ──
@@ -260,6 +269,12 @@ Search the web and return candidate sources (title, URL, snippet). Use web_fetch
 ══ 环境块(挂在下一条用户消息前面) ══
 
 <system-reminder>
+computer: <skill>
+  <name>computer</name>
+  <description>Control native apps on the user's Mac: look, click, type, press keys, scroll, drag. Read the SKILL.md before first use.</description>
+  <location>/golden/store/ext/computer/derived/SKILL.md</location>
+  <command>computer</command>
+</skill>
 cwd: /golden/work/app (<平台>, sh)
 host: this session runs inside the onething backend, pid <pid>, store /golden/store, started by a direct command
 names: #项目 project "发版" (write)

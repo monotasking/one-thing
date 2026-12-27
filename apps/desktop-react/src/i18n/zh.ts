@@ -3592,6 +3592,7 @@ export const zh = {
   'skills.search': '搜索名字',
   'skills.groupOwn': 'onething',
   'skills.groupUser': '用户目录',
+  'skills.groupBuiltin': '自带',
   'skills.noMatch': '没有匹配的 skill',
   'skills.allOn': '全部打开',
   'skills.allOff': '全部关闭',

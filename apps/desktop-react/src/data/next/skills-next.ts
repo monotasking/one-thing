@@ -1,5 +1,5 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
-import { skillsContract, type SkillAuto, type SkillsContract, type SkillsListing } from '@onething/contract/skills'
+import { skillsContract, type SkillAuto, type SkillScope, type SkillsContract, type SkillsListing } from '@onething/contract/skills'
 import { t } from '../../i18n'
 import { notify } from '../../services/notify'
 import { createMutation, createQuery, type Mutation, type Query } from '../kernel'
@@ -9,10 +9,12 @@ import { settingsChangedFor } from './settings-write'
 
 const SECTION = 'skills'
 
+export type SkillGroup = Exclude<SkillScope, 'project'>
+
 export interface SkillSwitch {
   readonly name: string
   readonly description: string
-  readonly own: boolean
+  readonly group: SkillGroup
   readonly enabled: boolean
   readonly tool: SkillToolRow | null
   readonly problems: readonly string[]
@@ -61,8 +63,7 @@ export function skillsViewOf({ skills, problems }: SkillsListing): SkillsView {
 
 function skillSwitchesOf(cards: SkillsListing['skills'], problems: SkillsListing['problems']): SkillSwitch[] {
   return cards
-    .filter((card) => card.scope !== 'project' && !card.shadowed)
-    .map((card) => ({ name: card.name, description: card.description, own: card.scope === 'onething', enabled: !card.disabled, tool: card.tool, problems: problems.filter((problem) => problem.location === card.location).map((problem) => problem.message) }))
+    .flatMap((card) => (card.scope === 'project' || card.shadowed ? [] : [{ name: card.name, description: card.description, group: card.scope, enabled: !card.disabled, tool: card.tool, problems: problems.filter((problem) => problem.location === card.location).map((problem) => problem.message) }]))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 

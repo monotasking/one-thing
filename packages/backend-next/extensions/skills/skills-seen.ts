@@ -19,7 +19,7 @@ export interface SkillChange {
 const CHANGE_ORDER: readonly SkillChangeKind[] = ['added', 'modified', 'removed']
 
 export function seenOf(catalog: SkillCatalog): SeenSkills {
-  return Object.fromEntries([...catalog.own, ...catalog.user, ...catalog.project].map((skill) => [skill.name, { path: skill.location, hash: skill.hash }]))
+  return Object.fromEntries([...catalog.own, ...catalog.user, ...catalog.builtin, ...catalog.project].map((skill) => [skill.name, { path: skill.location, hash: skill.hash }]))
 }
 
 export function lastSeenOf(records: unknown): SeenSkills | null {
@@ -44,6 +44,6 @@ export function skillChanges(before: SeenSkills, after: SeenSkills): SkillChange
   return changes.sort((a, b) => CHANGE_ORDER.indexOf(a.kind) - CHANGE_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name))
 }
 
-export function changeNotice(changes: readonly SkillChange[]): string {
-  return changes.map((change) => `${change.kind} ${change.name} ${change.path}`).join('\n')
+export function changeNotice(changes: readonly SkillChange[], problemsAt: (location: string) => readonly string[]): string {
+  return changes.flatMap((change) => [`${change.kind} ${change.name} ${change.path}`, ...problemsAt(change.path)]).join('\n')
 }

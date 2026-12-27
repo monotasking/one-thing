@@ -3291,6 +3291,7 @@ export const en: Record<MessageKey, string> = {
   'skills.search': 'Search by name',
   'skills.groupOwn': 'onething',
   'skills.groupUser': 'User folder',
+  'skills.groupBuiltin': 'Built in',
   'skills.noMatch': 'No matching skills',
   'skills.allOn': 'Turn all on',
   'skills.allOff': 'Turn all off',

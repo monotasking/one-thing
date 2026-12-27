@@ -397,9 +397,9 @@ async function main() {
     await openExtension(page, 'skills')
     const toolRows = await waitFor('skill 列出来', async () => {
       const found = await page.evaluate(() => [...document.querySelectorAll('[data-testid="skill-row"]')].map((el) => [el.getAttribute('data-skill-name'), Boolean(el.querySelector('[data-testid="skill-tool-open"]')), Boolean(el.querySelector('[data-testid="skill-problem"]')), Boolean(el.querySelector('[data-testid="skill-missing"]'))]))
-      return found.length === 3 ? found : undefined
+      return found.length === 4 ? found : undefined
     }, 10_000)
-    check(JSON.stringify(toolRows) === JSON.stringify([['git', true, true, false], ['plain', false, false, false], ['weather', true, false, true]]), 'Skill 页:撞名的写出原因、缺密钥的写在行上、普通 skill 没有工具设置', JSON.stringify(toolRows))
+    check(JSON.stringify(toolRows) === JSON.stringify([['git', true, true, false], ['plain', false, false, false], ['weather', true, false, true], ['tool-creator', false, false, false]]), 'Skill 页:撞名的写出原因、缺密钥的写在行上、普通 skill 没有工具设置、自带的排在最后', JSON.stringify(toolRows))
     check(await page.evaluate(() => document.querySelector('[data-testid="skills-unreadable"]')?.textContent?.includes('broken') === true), '读不了的文件夹单独列出来')
     await shot(page, '02b-skills')
     await axeSettings(page, 'Skill')
