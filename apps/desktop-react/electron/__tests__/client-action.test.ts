@@ -22,6 +22,7 @@ function ports(): ClientActionPorts & { calls: string[] } {
     setWindowBackground: vi.fn(color => { calls.push(`background:${color}`) }),
     openSystemSettings: vi.fn(async url => { calls.push(`system:${url}`) }),
     setComputerStopHotkey: vi.fn(active => { calls.push(`hotkey:${String(active)}`); return { ok: true as const } }),
+    computerMiniWindow: vi.fn(request => { calls.push(`mini:${request.op}`); return { ok: true as const } }),
   }
 }
 
@@ -117,6 +118,18 @@ describe('电脑操控的两个动词', () => {
     expect(p.calls).toEqual([`system:${SYSTEM_SETTINGS_URLS.screenRecording}`])
     delete p.openSystemSettings
     await expect(runClientAction({ kind: 'openSystemSettings', pane: 'accessibility' }, p)).resolves.toEqual({ ok: false, error: 'system settings are only on macOS' })
+  })
+
+  it('computerMiniWindow 逐格校验 op 与会话 id', async () => {
+    expect(parseClientAction({ kind: 'computerMiniWindow', request: { op: 'holding', sessionId: 's1', autoOpen: true } })).toEqual({ kind: 'computerMiniWindow', request: { op: 'holding', sessionId: 's1', autoOpen: true } })
+    expect(parseClientAction({ kind: 'computerMiniWindow', request: { op: 'holding', sessionId: null, autoOpen: false } })).toMatchObject({ kind: 'computerMiniWindow' })
+    expect(parseClientAction({ kind: 'computerMiniWindow', request: { op: 'holding', sessionId: '', autoOpen: true } })).toEqual({ error: 'sessionId must be a string or null' })
+    expect(parseClientAction({ kind: 'computerMiniWindow', request: { op: 'holding', sessionId: 's1' } })).toEqual({ error: 'autoOpen must be a boolean' })
+    expect(parseClientAction({ kind: 'computerMiniWindow', request: { op: 'openSession' } })).toEqual({ error: 'sessionId is required' })
+    expect(parseClientAction({ kind: 'computerMiniWindow', request: { op: 'fly' } })).toEqual({ error: 'unknown mini window op "fly"' })
+    const p = ports()
+    await expect(runClientAction({ kind: 'computerMiniWindow', request: { op: 'toggle' } }, p)).resolves.toEqual({ ok: true })
+    expect(p.calls).toEqual(['mini:toggle'])
   })
 
   it('setComputerStopHotkey 只收布尔', async () => {

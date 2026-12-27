@@ -12,6 +12,7 @@ import { BlockView } from '../blocks/BlockView'
 import type { BlockCtx } from '../blocks/registry'
 import { diffBlockOf } from '../tools/presenters/edit'
 import { effectLabel, resourceLine } from './effect-label'
+import { ComputerAskPreview, isComputerAskType } from './ComputerAskPreview'
 import s from './PermissionCard.module.css'
 
 export const PermissionCard = memo(function PermissionCard({
@@ -62,6 +63,7 @@ export const PermissionCard = memo(function PermissionCard({
             {resource ? <span className={s.resource}>{resource}</span> : null}
           </div>
           {ask.diff ? <PermissionDiff t={t} ask={ask} diff={ask.diff} /> : null}
+          {isComputerAskType(ask.type) && !answered ? <ComputerAskPreview title={ask.title} /> : null}
           <PermissionCardFoot
             t={t}
             ask={ask}

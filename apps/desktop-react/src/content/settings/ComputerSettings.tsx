@@ -49,6 +49,15 @@ function ComputerBody({ backend }: { backend: ComputerSettingsBackend }) {
       </RowGroup>
       <Drivers backend={backend} view={data} />
       <Permissions backend={backend} />
+      {canRunClientActions() ? (
+        <SettingsBlock title={t('computerSettings.visible')}>
+          <RowGroup>
+            <Row label={t('computerSettings.miniWindow')} help={t('computerSettings.miniWindowHelp')}>
+              <MiniWindowSwitch backend={backend} view={data} />
+            </Row>
+          </RowGroup>
+        </SettingsBlock>
+      ) : null}
       <SettingsBlock title={t('computerSettings.safety')}>
         <RowGroup>
           <Row label={t('computerSettings.allowSystemSettings')} help={t('computerSettings.allowSystemSettingsHelp')}>
@@ -79,6 +88,12 @@ function AllowSystemSettingsSwitch({ backend, view }: { backend: ComputerSetting
   const t = useT()
   const pending = useAsyncPending(backend.setAllowSystemSettings)
   return <Switch label={t('computerSettings.allowSystemSettings')} checked={view.allowSystemSettings} disabled={pending} onChange={(on) => void backend.setAllowSystemSettings.run(on)} />
+}
+
+function MiniWindowSwitch({ backend, view }: { backend: ComputerSettingsBackend; view: ComputerSettingsView }) {
+  const t = useT()
+  const pending = useAsyncPending(backend.setMiniWindow)
+  return <Switch label={t('computerSettings.miniWindow')} checked={view.miniWindow} disabled={pending} onChange={(on) => void backend.setMiniWindow.run(on)} />
 }
 
 /** auto 选的是第一家可用的;选了一家指定的就只用它,不可用时报错,不偷偷换一家。 */

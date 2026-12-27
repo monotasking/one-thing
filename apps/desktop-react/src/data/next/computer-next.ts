@@ -12,6 +12,8 @@ import { nextStream, type NextStream } from './next-stream'
 export interface ComputerHolder {
   readonly sessionId: string
   readonly app: string | null
+  /** 设置 computer.miniWindow:有会话在操控时要不要自动弹出操控小窗口(旧后端不交,当 true)。 */
+  readonly miniWindow: boolean
 }
 
 export interface NextComputerDeps {
@@ -23,8 +25,8 @@ export interface NextComputerDeps {
 const DEFAULT_DEPS: NextComputerDeps = { computer: () => nextApi(computerContract), session: () => nextApi(sessionContract), stream: nextStream }
 
 export function holderOfSignal(payload: unknown): ComputerHolder | null {
-  const { holder, app } = (payload ?? {}) as { holder?: unknown; app?: unknown }
-  return typeof holder === 'string' && holder !== '' ? { sessionId: holder, app: typeof app === 'string' ? app : null } : null
+  const { holder, app, miniWindow } = (payload ?? {}) as { holder?: unknown; app?: unknown; miniWindow?: unknown }
+  return typeof holder === 'string' && holder !== '' ? { sessionId: holder, app: typeof app === 'string' ? app : null, miniWindow: miniWindow !== false } : null
 }
 
 /**
@@ -44,7 +46,7 @@ export class NextComputerHolder {
       this.#listen()
       try {
         const { status } = await (await deps.computer()).queries.status({})
-        return status.holder === null ? null : { sessionId: status.holder.sessionId, app: status.holder.app }
+        return status.holder === null ? null : { sessionId: status.holder.sessionId, app: status.holder.app, miniWindow: status.miniWindow }
       } catch {
         return null
       }
