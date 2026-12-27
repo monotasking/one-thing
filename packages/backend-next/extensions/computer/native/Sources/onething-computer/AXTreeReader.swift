@@ -135,6 +135,17 @@ final class AXTreeReader {
         return unsafeBitCast(symbol, to: GetWindowFn.self)
     }()
 
+    /// 这扇 CG 窗口在无障碍接口里是不是一扇自己的窗口。挂在窗口上的表单(「要存储吗?」)在 CG 里是一扇单独的窗口,
+    /// 在 AX 里却是父窗口下面的一个 AXSheet;动作之后要读的是父窗口,表单在它的树里。对不上号的私有接口不在时答 true(照旧)。
+    func hasOwnWindow(pid: pid_t, row: WindowRow) -> Bool {
+        guard let getWindow = Self.getWindow else { return true }
+        guard let windows = Self.attribute(AXUIElementCreateApplication(pid), "AXWindows") as? [AXUIElement] else { return false }
+        return windows.contains { window in
+            var id: CGWindowID = 0
+            return getWindow(window, &id) == .success && id == row.id
+        }
+    }
+
     private func axWindow(app: AXUIElement, matching row: WindowRow) -> AXUIElement? {
         guard let windows = Self.attribute(app, "AXWindows") as? [AXUIElement], !windows.isEmpty else { return nil }
         if let getWindow = Self.getWindow {

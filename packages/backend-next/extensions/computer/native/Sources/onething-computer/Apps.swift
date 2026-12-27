@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import ComputerCore
 import CoreGraphics
 import Foundation
@@ -26,7 +27,7 @@ enum Apps {
                 let fileName = String(name.dropLast(4))
                 var display = files.displayName(atPath: path)
                 if display.hasSuffix(".app") { display = String(display.dropLast(4)) }
-                rows.append(AppRow(name: display, bundleId: Bundle(path: path)?.bundleIdentifier, pid: nil, otherNames: [fileName]))
+                rows.append(AppRow(name: display, bundleId: Bundle(path: path)?.bundleIdentifier, pid: nil, otherNames: [fileName], path: path))
             }
         }
         return rows
@@ -41,10 +42,52 @@ enum Apps {
     }
 
     /// 按名字找到一个正在运行的 app;找不到或没运行时抛对应的错。
+    ///
+    /// NSWorkspace 的运行中列表要等主线程的事件循环处理完「有 app 启动了」的通知才更新,刚 `open -a` 起来的 app
+    /// 头一两秒可能还不在里面(实测:计算器刚打开,look 答「没在运行」)。所以列表里没有它时,再直接问系统一次:
+    /// 先按 bundle id 问,再按 .app 的路径对每个进程的可执行文件。
     static func runningApp(_ wanted: String) throws -> AppRow {
-        guard let app = findApp(all(), wanted: wanted) else { throw ComputerError("app_not_found", "找不到 app「\(wanted)」") }
-        guard app.pid != nil else { throw ComputerError("app_not_running", "\(app.name) 没在运行") }
-        return app
+        let known = findApp(all(), wanted: wanted)
+        if let known, known.pid != nil { return known }
+        if let fresh = justStarted(wanted: wanted, known: known) { return fresh }
+        guard let known else { throw ComputerError("app_not_found", "找不到 app「\(wanted)」") }
+        throw ComputerError("app_not_running", "\(known.name) 没在运行")
+    }
+
+    /// 运行中列表还没跟上的那个 app:按 bundle id 问 NSRunningApplication,再按路径扫进程。都没有就是真没在运行。
+    static func justStarted(wanted: String, known: AppRow?) -> AppRow? {
+        let looksLikeId = wanted.contains(".") && !wanted.contains(" ")
+        for id in [known?.bundleId, looksLikeId ? wanted : nil].compactMap({ $0 }) {
+            if let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { !$0.isTerminated }) {
+                let row = known ?? AppRow(name: app.localizedName ?? id, bundleId: id, pid: nil)
+                return row.withPid(app.processIdentifier, name: app.localizedName)
+            }
+        }
+        guard let known, let bundlePath = known.path, let pid = pidRunning(inside: bundlePath) else { return nil }
+        return known.withPid(pid, name: NSRunningApplication(processIdentifier: pid)?.localizedName)
+    }
+
+    /// 可执行文件在这只 .app 里面的第一个进程。
+    static func pidRunning(inside bundlePath: String) -> pid_t? {
+        let count = proc_listallpids(nil, 0)
+        guard count > 0 else { return nil }
+        var pids = [pid_t](repeating: 0, count: Int(count) + 32)
+        let filled = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        guard filled > 0 else { return nil }
+        var buffer = [CChar](repeating: 0, count: 4 * 1024)
+        for pid in pids.prefix(Int(filled)) where pid > 0 {
+            guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { continue }
+            if isInsideBundle(executable: String(cString: buffer), bundlePath: bundlePath) { return pid }
+        }
+        return nil
+    }
+
+    /// 这个进程是不是刚启动(10 秒内,或还没启动完):它可能还没开出第一扇窗口,look 值得等一会儿。
+    static func justLaunched(pid: pid_t) -> Bool {
+        guard let app = NSRunningApplication(processIdentifier: pid) else { return true }
+        if !app.isFinishedLaunching { return true }
+        guard let launched = app.launchDate else { return false }
+        return Date().timeIntervalSince(launched) < 10
     }
 
     /// 这个进程的全部窗口,前面的在上层。标题要有屏幕录制权限才读得到,没有时是空字符串。

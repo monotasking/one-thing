@@ -11,7 +11,10 @@
  *   ⑤ 看完前后,前台 app 与真鼠标位置都没变(「看」不抢焦点、不动鼠标)
  *   ⑥ 坏请求答 bad_request、不认识的方法答 unknown_method、act 缺动作答 bad_request
  *   ⑦ 后台动手:起门自带的测试 app(onething-computer-testbed,窗口放在别的窗口后面),对它做每一种动作——
- *      按钮(AXPress)、填值、选字、输入、回车、⌘K、滑块加一(AXIncrement)、按坐标点画板、双击、右键、滚动(画板收到滚轮、长列表真的往下走再往上回来)、拖拽——
+ *      按钮(AXPress)、填值、选字、输入、回车、⌘K、滑块加一(AXIncrement)、按坐标点画板、双击、右键、滚动(画板收到滚轮、长列表真的往下走再往上回来)、拖拽,
+ *      以及 12-27 第一次实测踩到的四个坑:刚起来的 app 不先 apps 也看得到;往只认每次按键第一个字的「小键盘」(学计算器)里打一串字,
+ *      每个字都进去;在后台拖着选文字视图里的字(没选上时驱动要交回「别自己切前台、改用 select」的那句话);⌘W 弹出「要存储吗?」的表单,
+ *      结果里看得到这张表单,按它的「取消」——
  *      每一步看测试 app 自己记下的那一行对不对、驱动交回的核对结果对不对;做完之后前台 app 没换、测试 app 一次都没被激活、
  *      真鼠标没被挪到任何一个动作的位置上
  *   ⑧ 关掉 stdin 后 2 秒内退出
@@ -175,6 +178,9 @@ async function actOnTestbed(testbedPath) {
     check('⑦ 测试 app 起来了', ready)
     if (!ready) return
     const name = 'onething-computer-testbed'
+    // 坑 1:刚起来的 app 立刻 look,不先跑 apps。
+    const early = await ask('look', { app: name, screenshot: false })
+    check('⑦ 刚起来的 app 不先 apps 也看得到', early.error === undefined, early.error === undefined ? `${early.result?.elements?.length ?? 0} 个元素` : `${early.error.code}:${early.error.message}`)
     await sleep(300)
     console.log('  开始对测试 app 动手,大约 10 秒;这段时间别碰鼠标和键盘,也别切换窗口')
     await sleep(1500)
@@ -244,6 +250,36 @@ async function actOnTestbed(testbedPath) {
     const to = { x: Math.round(padRow.frame.x + 250), y: Math.round(padRow.frame.y + 90) }
     targets.push(from, to)
     await step('拖拽', { kind: 'drag', from, to }, (rows) => rows.some((row) => row.event === 'mouse-dragged') && rows.some((row) => row.event === 'mouse-up' && Math.abs(row.x - 250) <= 3), ['changed', 'unchanged', 'unverifiable'])
+    // 坑 2:小键盘只认每次按键的第一个字;先点它拿焦点,再打一串。
+    const keypad = find(look, 'AXGroup', '小键盘')
+    check('⑦ 元素表里有小键盘', keypad !== undefined)
+    if (keypad !== undefined) {
+      targets.push(center(keypad))
+      await step('点小键盘(拿焦点)', { kind: 'click', target: { element: keypad.index }, button: 'left', count: 1 }, (rows) => rows.some((row) => row.event === 'keypad-focused'), ['changed', 'unchanged'])
+      await step('往小键盘里打 12+3(一个字一次按键)', { kind: 'type', text: '12+3' }, (rows) => rows.filter((row) => row.event === 'keypad').map((row) => row.first).join('') === '12+3', ['changed', 'unchanged', 'unverifiable'])
+    }
+    // 坑 3:后台拖着选文字视图里的字。没选上不算红,但驱动要交回那句「别自己切前台、改用 select」。
+    const textView = find(look, 'AXTextArea', '文字视图')
+    check('⑦ 元素表里有文字视图', textView !== undefined)
+    if (textView !== undefined) {
+      const start = { x: Math.round(textView.frame.x + 6), y: Math.round(textView.frame.y + 8) }
+      const end = { x: Math.round(textView.frame.x + 120), y: Math.round(textView.frame.y + 8) }
+      targets.push(start, end)
+      const count = (await events()).length
+      const answer = await act({ kind: 'drag', from: start, to: end })
+      await sleep(250)
+      const selected = (await since(count)).some((row) => row.event === 'text-selected' && row.length > 0)
+      const guided = answer.result?.effect?.kind === 'unchanged' && /select/.test(answer.result?.effect?.note ?? '')
+      check('⑦ 后台拖选文字:选上了,或交回了换方式的提示', answer.error === undefined && (selected || guided), selected ? '选上了' : guided ? `没选上,提示是:${answer.result.effect.note}` : JSON.stringify(answer.error ?? answer.result?.effect ?? {}))
+      if (!selected) note('后台拖选在这台 Mac 上没生效:选字请用 select;要拖别的东西得让用户把 app 切到前台')
+    }
+    // 坑 4:⌘W 弹出「要存储吗?」的表单;结果里要看得到它,再按它的「取消」。
+    const closing = await step('⌘W(弹出要存储吗)', { kind: 'key', keys: 'cmd+w' }, (rows) => rows.some((row) => row.event === 'close-asked'))
+    const sheetRow = (closing.result?.elements ?? []).find((row) => row.role === 'AXSheet')
+    check('⑦ 结果里看得到那张表单(AXSheet)', sheetRow !== undefined)
+    const cancel = (closing.result?.elements ?? []).find((row) => row.role === 'AXButton' && row.label.startsWith('取消'))
+    if (cancel !== undefined) await step('按表单的「取消」', { kind: 'click', target: { element: cancel.index }, button: 'left', count: 1 }, (rows) => rows.some((row) => row.event === 'close-answered' && row.answer === 'cancel'))
+    else check('⑦ 表单里有「取消」', false)
     const outside = await ask('act', { app: name, snapshot: look.snapshot, action: { kind: 'click', target: { x: -5000, y: -5000 }, button: 'left', count: 1 } })
     check('⑦ 坐标在窗口外答 outside_window', outside.error?.code === 'outside_window')
     const stale = await ask('act', { app: name, snapshot: 999999, action: { kind: 'click', target: { element: 1 }, button: 'left', count: 1 } })

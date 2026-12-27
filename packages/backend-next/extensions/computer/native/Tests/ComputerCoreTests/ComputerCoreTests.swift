@@ -109,6 +109,47 @@ final class ComputerCoreTests: XCTestCase {
         XCTAssertEqual(typingPieces("\r\n"), [.newline])
     }
 
+    func testTypesOneKeyPerCharacterForKeypads() {
+        // 计算器这类只认每次按键的第一个字:一个字一段,换行照样单独按回车。
+        XCTAssertEqual(typingPieces("12+3", chunkLength: 1), [.text("1"), .text("2"), .text("+"), .text("3")])
+        XCTAssertEqual(typingPieces("a\n😀", chunkLength: 1), [.text("a"), .newline, .text("😀")])
+        XCTAssertTrue(acceptsTextChunks(focusedRole: "AXTextArea"))
+        XCTAssertTrue(acceptsTextChunks(focusedRole: "AXTextField"))
+        XCTAssertFalse(acceptsTextChunks(focusedRole: "AXGroup"))
+        XCTAssertFalse(acceptsTextChunks(focusedRole: nil))
+    }
+
+    func testMapsCharactersToKeys() {
+        XCTAssertEqual(characterKeystroke("7"), KeyCombo(keyCode: 0x1A))
+        XCTAssertEqual(characterKeystroke("+"), KeyCombo(keyCode: 0x18, shift: true))
+        XCTAssertEqual(characterKeystroke("*"), KeyCombo(keyCode: 0x1C, shift: true))
+        XCTAssertEqual(characterKeystroke("A"), KeyCombo(keyCode: 0x00, shift: true))
+        XCTAssertEqual(characterKeystroke("="), KeyCombo(keyCode: 0x18))
+        XCTAssertEqual(characterKeystroke(" "), KeyCombo(keyCode: KeyCodes.space))
+        XCTAssertNil(characterKeystroke("中"))
+        XCTAssertNil(characterKeystroke("😀"))
+    }
+
+    func testFindsProcessInsideBundle() {
+        XCTAssertTrue(isInsideBundle(executable: "/System/Applications/Calculator.app/Contents/MacOS/Calculator", bundlePath: "/System/Applications/Calculator.app"))
+        XCTAssertTrue(isInsideBundle(executable: "/Applications/A.app/Contents/MacOS/A", bundlePath: "/Applications/A.app/"))
+        XCTAssertFalse(isInsideBundle(executable: "/Applications/A.app2/Contents/MacOS/A", bundlePath: "/Applications/A.app"))
+        XCTAssertFalse(isInsideBundle(executable: "/usr/bin/true", bundlePath: "/"))
+        let installed = AppRow(name: "计算器", bundleId: "com.apple.calculator", pid: nil, otherNames: ["Calculator"], path: "/System/Applications/Calculator.app")
+        let running = installed.withPid(42)
+        XCTAssertEqual(running.pid, 42)
+        XCTAssertEqual(running.path, installed.path)
+        XCTAssertEqual(running.otherNames, ["Calculator"])
+    }
+
+    func testExplainsUnchangedDrag() {
+        let drag = ActAction.drag(from: .point(x: 1, y: 2), to: .point(x: 3, y: 4))
+        XCTAssertEqual(explainVerdict(ActVerdict(.unchanged, "界面看起来没变"), for: drag), ActVerdict(.unchanged, dragUnchangedNote))
+        XCTAssertEqual(explainVerdict(ActVerdict(.changed), for: drag), ActVerdict(.changed))
+        let click = ActAction.click(target: .element(1), button: .left, count: 1)
+        XCTAssertEqual(explainVerdict(ActVerdict(.unchanged, "x"), for: click), ActVerdict(.unchanged, "x"))
+    }
+
     func testParsesActions() throws {
         XCTAssertEqual(try parseAction(["kind": "click", "target": ["element": 3], "button": "right", "count": 1]).get(), .click(target: .element(3), button: .right, count: 1))
         XCTAssertEqual(try parseAction(["kind": "click", "target": ["x": 10.5, "y": 20]]).get(), .click(target: .point(x: 10.5, y: 20), button: .left, count: 1))

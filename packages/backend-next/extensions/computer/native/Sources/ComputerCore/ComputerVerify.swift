@@ -24,6 +24,17 @@ public struct ActVerdict: Equatable {
     }
 }
 
+/// 拖拽在后台窗口上没生效时换上的那句话。多数原生视图(文字视图、列表)只在窗口已经在前台时才认「按下之后拖」,
+/// 后台投递的第一下按下被当成「把窗口叫到前面」吞掉。实测时模型自己用 osascript 把 app 切到前台才拖成,绕过了「不换前台」;
+/// 这句话告诉它别这么做、改用什么。
+public let dragUnchangedNote = "这个 app 在后台多半不接拖拽(它要窗口在前台才认第一下按下)。选字用 select;别自己把 app 切到前台(osascript、open 都不行),要拖别的东西就请用户把它切到前台,再试一次"
+
+/// 动作之后交给模型的核对结果:拖拽没变化时换成上面那句。
+public func explainVerdict(_ verdict: ActVerdict, for action: ActAction) -> ActVerdict {
+    guard case .drag = action, verdict.effect == .unchanged else { return verdict }
+    return ActVerdict(.unchanged, dragUnchangedNote)
+}
+
 /// 元素少于这么多就当这扇窗口没交出像样的无障碍信息(和后端的 SPARSE_ELEMENTS 一致)。
 public let sparseTreeSize = 5
 

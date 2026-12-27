@@ -100,14 +100,14 @@ public func parseKeyCombo(_ text: String) -> KeyCombo? {
 /// 按字发键盘事件时一次塞几个 UTF-16 单元:系统对一次事件里的字有上限,太长会丢。
 public let typingChunkLength = 16
 
-/// 把要输入的文字切成一段一段:换行单独成一段(按回车键发),其余每段不超过 typingChunkLength 个 UTF-16 单元,
-/// 不把一个字(含表情的代理对)切成两半。
+/// 把要输入的文字切成一段一段:换行单独成一段(按回车键发),其余每段不超过 chunkLength 个 UTF-16 单元,
+/// 不把一个字(含表情的代理对)切成两半。chunkLength 为 1 时一个字一段(自绘的键盘、计算器这类只读每次按键的第一个字)。
 public enum TypingPiece: Equatable {
     case text(String)
     case newline
 }
 
-public func typingPieces(_ text: String) -> [TypingPiece] {
+public func typingPieces(_ text: String, chunkLength: Int = typingChunkLength) -> [TypingPiece] {
     var pieces: [TypingPiece] = []
     var current = ""
     var units = 0
@@ -123,10 +123,36 @@ public func typingPieces(_ text: String) -> [TypingPiece] {
             continue
         }
         let size = String(character).utf16.count
-        if units + size > typingChunkLength { flush() }
+        if units > 0 && units + size > max(chunkLength, 1) { flush() }
         current.append(character)
         units += size
     }
     flush()
     return pieces
+}
+
+/// 焦点在这种角色上时,一次事件塞一整段字它也照收(文字框会把整段插进去);别的(计算器的键盘、画布、自绘控件)
+/// 多半按「这一下按的是哪个键」处理,只读第一个字,所以要一个字一次按键。
+public func acceptsTextChunks(focusedRole role: String?) -> Bool {
+    guard let role else { return false }
+    return ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField", "AXWebArea"].contains(role)
+}
+
+/// 一个字在 ANSI 键盘上是哪个键(要不要按 shift)。一个字一次按键时把键码也填上:
+/// 只看键码的 app(计算器把「+」当加号键)才认得;认不出的字(中文、表情)答 nil,只靠事件里的 Unicode 字。
+public func characterKeystroke(_ character: Character) -> KeyCombo? {
+    let text = String(character)
+    if text == " " { return KeyCombo(keyCode: KeyCodes.space) }
+    if text == "\t" { return KeyCombo(keyCode: KeyCodes.tab) }
+    if let code = KeyCodes.named[text], text.count == 1, text.unicodeScalars.allSatisfy({ $0.isASCII }) { return KeyCombo(keyCode: code) }
+    let lower = text.lowercased()
+    if lower != text, lower.count == 1, lower.unicodeScalars.allSatisfy({ $0.isASCII }), let code = KeyCodes.named[lower] {
+        return KeyCombo(keyCode: code, shift: true)
+    }
+    let shifted: [String: String] = [
+        "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9", ")": "0",
+        "_": "-", "+": "=", "{": "[", "}": "]", "|": "\\", ":": ";", "\"": "'", "<": ",", ">": ".", "?": "/", "~": "`",
+    ]
+    if let base = shifted[text], let code = KeyCodes.named[base] { return KeyCombo(keyCode: code, shift: true) }
+    return nil
 }

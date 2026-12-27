@@ -17,6 +17,21 @@ final class Workspace {
         return window
     }
 
+    /// 刚启动的 app 等它开出第一扇窗口,最多等这么久。
+    static let launchGraceSeconds = 3.0
+
+    /// 和 window(of:wanted:) 一样,只是 app 刚启动、还没有窗口时等一会儿(每 200 毫秒再看一次)。
+    func windowAllowingLaunch(of app: AppRow, wanted: UInt32?) async throws -> WindowRow {
+        let deadline = Date().addingTimeInterval(Self.launchGraceSeconds)
+        while true {
+            do {
+                return try window(of: app, wanted: wanted)
+            } catch let error as ComputerError where error.code == "no_window" && wanted == nil && Date() < deadline && Apps.justLaunched(pid: app.pid ?? 0) {
+                try await Task.sleep(nanoseconds: 200_000_000)
+            }
+        }
+    }
+
     /// 读这扇窗口、存一份快照,按需要截图。回答的形状就是 look 的回答。
     func capture(app: AppRow, window: WindowRow, screenshot: Bool, maxLongEdge: Int) async throws -> [String: Any] {
         let pid = app.pid ?? 0
