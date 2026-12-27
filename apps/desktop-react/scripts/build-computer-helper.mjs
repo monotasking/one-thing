@@ -56,7 +56,7 @@ export async function buildComputerHelper({ outdir, repoRoot, env = process.env,
   await copyFile(path.join(result.binDir, COMPUTER_HELPER_NAME), target)
   await chmod(target, 0o755)
   log.log(`[computer-helper] ${COMPUTER_HELPER_NAME}(${arch})→ ${path.relative(repoRoot, target)}`)
-  return { built: true, path: target, arch }
+  return { built: true, path: target, arch, binDir: result.binDir }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

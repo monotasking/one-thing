@@ -17,7 +17,14 @@ let package = Package(
                 .linkedFramework("ApplicationServices"),
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("ImageIO"),
+                .linkedFramework("Carbon"),
             ]
+        ),
+        // 真机门 gate:computer-native 自带的测试 app:按钮、输入框、滑块、画板,每次被操作都记一行。不进桌面包。
+        .executableTarget(
+            name: "onething-computer-testbed",
+            path: "Sources/onething-computer-testbed",
+            linkerSettings: [.linkedFramework("AppKit")]
         ),
         .testTarget(name: "ComputerCoreTests", dependencies: ["ComputerCore"], path: "Tests/ComputerCoreTests"),
     ]

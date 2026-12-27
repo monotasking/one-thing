@@ -192,6 +192,17 @@ describe('ComputerOperator', () => {
     await operator.act(c, 'Paint', { kind: 'click', target: { x: 40, y: 10 }, button: 'left', count: 1 })
     expect(driver.acted[0]).toEqual({ app: 'Paint', action: { kind: 'click', target: { x: 30, y: 25 }, button: 'left', count: 1 }, approved: true })
   })
+
+  it('驱动交回的核对结果在「已在…」下面写一行;看(look)不写', async () => {
+    const { operator } = setup({ elements: [el(1, '7'), el(4, '8')], effect: { kind: 'unchanged', note: '界面看起来没变' } })
+    const c = caller(['allow', 'allow'])
+    const looked = await operator.look(c, 'Calculator', undefined)
+    expect(looked.text).not.toContain('effect-')
+    const acted = await operator.act(c, 'Calculator', { kind: 'click', target: { element: 1 }, button: 'left', count: 1 })
+    const lines = acted.text.split('\n\n')
+    expect(lines[0]).toMatch(/^did /)
+    expect(lines[1]).toBe('effect-unchanged {"note":"界面看起来没变"}')
+  })
 })
 
 describe('操控 onething 自己', () => {

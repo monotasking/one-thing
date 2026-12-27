@@ -33,6 +33,8 @@ export interface ComputerPermissionsView {
   readonly problem: string | null
   /** 这家驱动能不能替你「请求授权」(让系统把它加进列表并弹出系统的授权框)。 */
   readonly canRequest: boolean
+  /** 后台点击、按键走的路:skylight 系统私有接口,public 降级到的公开接口;驱动不报时为 null 或没有。 */
+  readonly background?: 'skylight' | 'public' | null
 }
 
 export const COMPUTER_DRIVER_AUTO = 'auto'

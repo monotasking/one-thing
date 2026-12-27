@@ -83,4 +83,99 @@ final class ComputerCoreTests: XCTestCase {
         XCTAssertNil(findApp(apps, wanted: "计算器")?.pid)
         XCTAssertNil(findApp(apps, wanted: "  "))
     }
+
+    func testParsesKeyCombos() {
+        XCTAssertEqual(parseKeyCombo("cmd+s"), KeyCombo(keyCode: 0x01, command: true))
+        XCTAssertEqual(parseKeyCombo("Shift+Tab"), KeyCombo(keyCode: KeyCodes.tab, shift: true))
+        XCTAssertEqual(parseKeyCombo("ctrl+option+cmd+escape"), KeyCombo(keyCode: 0x35, command: true, option: true, control: true))
+        XCTAssertEqual(parseKeyCombo("⌘K"), KeyCombo(keyCode: 0x28, command: true))
+        XCTAssertEqual(parseKeyCombo("return")?.isSubmit, true)
+        XCTAssertEqual(parseKeyCombo("cmd++"), KeyCombo(keyCode: 0x18, command: true, shift: true))
+        XCTAssertEqual(parseKeyCombo("f5")?.keyCode, 0x60)
+        XCTAssertNil(parseKeyCombo("hyper+x"))
+        XCTAssertNil(parseKeyCombo("cmd+"))
+        XCTAssertNil(parseKeyCombo("ctrl+不认识"))
+        XCTAssertNil(parseKeyCombo(""))
+    }
+
+    func testSplitsTypingIntoPieces() {
+        XCTAssertEqual(typingPieces("ab\ncd"), [.text("ab"), .newline, .text("cd")])
+        let long = String(repeating: "字", count: typingChunkLength + 3)
+        let pieces = typingPieces(long)
+        XCTAssertEqual(pieces.count, 2)
+        // 表情是两个 UTF-16 单元,不能被切成两半。
+        let emoji = String(repeating: "a", count: typingChunkLength - 1) + "😀"
+        XCTAssertEqual(typingPieces(emoji), [.text(String(repeating: "a", count: typingChunkLength - 1)), .text("😀")])
+        XCTAssertEqual(typingPieces("\r\n"), [.newline])
+    }
+
+    func testParsesActions() throws {
+        XCTAssertEqual(try parseAction(["kind": "click", "target": ["element": 3], "button": "right", "count": 1]).get(), .click(target: .element(3), button: .right, count: 1))
+        XCTAssertEqual(try parseAction(["kind": "click", "target": ["x": 10.5, "y": 20]]).get(), .click(target: .point(x: 10.5, y: 20), button: .left, count: 1))
+        XCTAssertEqual(try parseAction(["kind": "scroll", "target": ["element": 2], "direction": "down", "amount": 999]).get(), .scroll(target: .element(2), direction: .down, amount: scrollAmountLimit))
+        XCTAssertEqual(try parseAction(["kind": "select_text", "element": 4, "start": 0, "end": 3]).get(), .selectText(element: 4, start: 0, end: 3))
+        XCTAssertEqual(try parseAction(["kind": "drag", "from": ["element": 1], "to": ["x": 5, "y": 6]]).get().elementIndexes, [1])
+        XCTAssertTrue(try parseAction(["kind": "type", "text": "hi"]).get().usesKeyboard)
+        guard case .failure(let missing) = parseAction(["kind": "click"]) else { return XCTFail("缺 target 应当失败") }
+        XCTAssertEqual(missing.code, "bad_request")
+        guard case .failure(let badKey) = parseAction(["kind": "key", "keys": "cmd+不认识"]) else { return XCTFail("认不出的键应当失败") }
+        XCTAssertEqual(badKey.code, "unknown_key")
+        guard case .failure(let zero) = parseAction(["kind": "set_value", "element": 0, "value": "x"]) else { return XCTFail("序号 0 应当失败") }
+        XCTAssertEqual(zero.code, "bad_request")
+        guard case .failure(let unknown) = parseAction(["kind": "teleport"]) else { return XCTFail("不认识的动作应当失败") }
+        XCTAssertEqual(unknown.code, "not_supported")
+        guard case .failure(let none) = parseAction(nil) else { return XCTFail("缺 action 应当失败") }
+        XCTAssertEqual(none.code, "bad_request")
+    }
+
+    func testNormalizesAxActionNames() {
+        XCTAssertEqual(axActionName("AXShowMenu"), "AXShowMenu")
+        XCTAssertEqual(axActionName("showmenu"), "AXShowMenu")
+        XCTAssertEqual(axActionName("show_menu"), "AXShowMenu")
+        XCTAssertEqual(axActionName("increment"), "AXIncrement")
+        XCTAssertEqual(axActionName("scrollToVisible"), "AXScrollToVisible")
+    }
+
+    func testScrollAndDragGeometry() {
+        XCTAssertEqual(scrollDeltas(.down, amount: 3).vertical, -3)
+        XCTAssertEqual(scrollDeltas(.left, amount: 2).horizontal, 2)
+        let path = dragPath(fromX: 0, fromY: 0, toX: 80, toY: 40, steps: 4)
+        XCTAssertEqual(path.count, 4)
+        XCTAssertEqual(path.last?.x, 80)
+        XCTAssertEqual(path.first?.y, 10)
+        XCTAssertEqual(centerOf(x: 10, y: 20, width: 100, height: 40).x, 60)
+    }
+
+    func testFingerprintAndVerdicts() {
+        let rows: [[String: Any]] = [["role": "AXButton", "label": "发送", "depth": 1, "frame": ["x": 1.2, "y": 2.0, "width": 30.0, "height": 20.0]]]
+        let before = treeFingerprint(windowIds: [7], elements: rows)
+        XCTAssertEqual(before, treeFingerprint(windowIds: [7], elements: rows))
+        XCTAssertNotEqual(before, treeFingerprint(windowIds: [7, 8], elements: rows))
+        let moved: [[String: Any]] = [["role": "AXButton", "label": "发送", "depth": 1, "frame": ["x": 1.2, "y": 40.0, "width": 30.0, "height": 20.0]]]
+        XCTAssertNotEqual(before, treeFingerprint(windowIds: [7], elements: moved))
+        XCTAssertEqual(verdictByTree(before: "a", after: "b", beforeCount: 1, afterCount: 1).effect, .changed)
+        XCTAssertEqual(verdictByTree(before: "a", after: "a", beforeCount: 2, afterCount: 2).effect, .unverifiable)
+        XCTAssertEqual(verdictByTree(before: "a", after: "a", beforeCount: 20, afterCount: 20).effect, .unchanged)
+        XCTAssertEqual(verdictByValue(wanted: "x", readBack: "x").effect, .changed)
+        XCTAssertEqual(verdictByValue(wanted: "x", readBack: "y").effect, .unchanged)
+        XCTAssertEqual(verdictByValue(wanted: "x", readBack: nil).effect, .unverifiable)
+        XCTAssertEqual(verdictByTyping(typed: "abc", before: "", after: "abc").effect, .changed)
+        XCTAssertEqual(verdictByTyping(typed: "abc", before: "x", after: "x").effect, .unchanged)
+        XCTAssertNotNil(verdictByTyping(typed: "abc", before: "", after: "ABC").note)
+        XCTAssertEqual(verdictByTyping(typed: "abc", before: nil, after: "abc").effect, .unverifiable)
+        XCTAssertEqual(ActVerdict(.unchanged, "n").asJSON["kind"] as? String, "unchanged")
+    }
+
+    func testSnapshotStoreKeepsTheNewest() {
+        let store = SnapshotStore<[Int]>(capacity: 2)
+        let first = store.add(pid: 1, windowId: 9, fingerprint: "a", elementCount: 1, payload: [1])
+        let second = store.add(pid: 1, windowId: 9, fingerprint: "b", elementCount: 1, payload: [2])
+        let third = store.add(pid: 2, windowId: 3, fingerprint: "c", elementCount: 1, payload: [3])
+        XCTAssertNil(store.get(first.id))
+        XCTAssertEqual(store.get(second.id)?.payload, [2])
+        XCTAssertEqual(store.get(third.id)?.pid, 2)
+        XCTAssertEqual(store.count, 2)
+        XCTAssertTrue(second.id < third.id)
+    }
 }
+

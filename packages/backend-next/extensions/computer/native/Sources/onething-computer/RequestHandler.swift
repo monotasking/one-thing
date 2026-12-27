@@ -16,7 +16,10 @@ final class OutputWriter {
 /// 收一行请求,按 method 分发,算完写回一行。每个请求各自在一个 Task 里跑,一个慢的截图不挡别的请求。
 final class RequestHandler {
     private let output: OutputWriter
-    private let tree = AXTreeReader()
+    private let workspace = Workspace()
+    /// 动作一个接一个做:两步动作交错发事件,app 收到的就是一串乱序的键鼠。看(look)不排队。
+    private let chainLock = NSLock()
+    private var actTail: Task<Void, Never>? = nil
 
     init(output: OutputWriter) {
         self.output = output
@@ -27,7 +30,7 @@ final class RequestHandler {
         case .failure(let failure):
             output.write(encodeError(id: failure.id, error: failure.error))
         case .success(let request):
-            Task {
+            let work = { () async -> Void in
                 do {
                     let result = try await self.handle(request)
                     self.output.write(encodeResult(id: request.id, result: result))
@@ -37,6 +40,17 @@ final class RequestHandler {
                     self.output.write(encodeError(id: request.id, error: ComputerError("internal", String(describing: error))))
                 }
             }
+            guard request.method == "act" else {
+                Task { await work() }
+                return
+            }
+            chainLock.lock()
+            let previous = actTail
+            actTail = Task {
+                await previous?.value
+                await work()
+            }
+            chainLock.unlock()
         }
     }
 
@@ -47,9 +61,9 @@ final class RequestHandler {
         case "request_permissions": return Permissions.request()
         case "apps": return Apps.list()
         case "windows": return try Apps.windowList(request.params)
-        case "look": return try await Look.run(request.params, tree: tree)
+        case "look": return try await Look.run(request.params, workspace: workspace)
         case "probe": return probe()
-        case "act": throw ComputerError("not_supported", "这一版只能看;点击、输入等动作在下一版")
+        case "act": return try await Act.run(request.params, workspace: workspace)
         default: throw ComputerError("unknown_method", "不认识的方法:\(request.method)")
         }
     }
@@ -60,8 +74,8 @@ final class RequestHandler {
         var facts = Permissions.state()
         facts["protocol"] = computerProtocolVersion
         facts["macos"] = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
-        facts["skyLight"] = SkyLight.availability()
-        facts["actions"] = false
+        facts["skyLight"] = Events.availability()
+        facts["actions"] = true
         return facts
     }
 

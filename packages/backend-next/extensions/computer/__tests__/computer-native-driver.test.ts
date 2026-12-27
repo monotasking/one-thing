@@ -2,7 +2,7 @@ import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ComputerCallFacts } from '../computer-driver.js'
-import { createNativeDriverProvider, humanError, NATIVE_ACTIONS_LATER, NATIVE_HELPER_ENV, nativeHelperCandidates, NativeComputerDriver, nativeStateOf, type NativeProbe } from '../computer-native-driver.js'
+import { createNativeDriverProvider, humanError, NATIVE_ACT_INTERRUPTED, NATIVE_HELPER_ENV, nativeHelperCandidates, NativeComputerDriver, nativeStateOf, type NativeProbe } from '../computer-native-driver.js'
 import { NATIVE_PROTOCOL_VERSION, NativeHelperError, NativeLink, type NativeChild } from '../computer-native-link.js'
 
 type ChildExit = Awaited<NativeChild['exited']>
@@ -56,7 +56,7 @@ function manualClock() {
 const log = { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined, child: () => log }
 const signal = (): AbortSignal => new AbortController().signal
 const call = (app: string): ComputerCallFacts => ({ sessionId: 's1', app, approved: true, signal: signal() })
-const HELLO = { protocol: NATIVE_PROTOCOL_VERSION, macos: '15.2.0', skyLight: { postToPid: true, postEventRecord: true }, accessibility: true, screenRecording: true, grantee: 'onething' }
+const HELLO = { protocol: NATIVE_PROTOCOL_VERSION, macos: '15.2.0', skyLight: { postToPid: true, postEventRecord: true, delivery: 'skylight' }, actions: true, accessibility: true, screenRecording: true, grantee: 'onething' }
 
 function linkWith(answer: (method: string, params: Record<string, unknown>) => unknown) {
   const helpers: FakeHelper[] = []
@@ -157,20 +157,55 @@ describe('onething 自带驱动', () => {
     expect(helpers[0]!.lines.filter((line) => JSON.parse(line).method === 'hello')).toHaveLength(1)
   })
 
-  it('协议版本对不上就不用;动作这一版直接拒', async () => {
-    const { link } = linkWith((method) => (method === 'hello' ? { ...HELLO, protocol: 99 } : {}))
+  it('协议版本对不上就不用(第一期的小程序答 1,挡在门外)', async () => {
+    const { link } = linkWith((method) => (method === 'hello' ? { ...HELLO, protocol: 1 } : {}))
     const driver = new NativeComputerDriver({ link, log: log as never })
     await expect(driver.listApps(call(''))).rejects.toThrow('协议版本')
-    expect(driver.canAct).toBe(false)
-    await expect(driver.act(call('Notes'), { kind: 'type', text: 'hi' }, { screenshot: true, maxLongEdge: 1568 })).rejects.toThrow(NATIVE_ACTIONS_LATER)
+    expect(driver.canAct).toBe(true)
+  })
+
+  it('动作带着这个会话最近一次看到的快照与窗口;答回来的核对结果进状态,新快照接着用', async () => {
+    let snapshot = 10
+    const { link, helpers } = linkWith((method, params) => {
+      if (method === 'hello') return HELLO
+      if (method === 'look') return { elements: [{ index: 1, role: 'AXButton', label: '按一下', secure: false, depth: 0 }], truncated: 0, snapshot: snapshot++, window: { id: 77 } }
+      if (method === 'act') return { elements: [{ index: 1, role: 'AXButton', label: '按一下', secure: false, depth: 0 }], truncated: 0, snapshot: snapshot++, window: { id: 77 }, effect: { kind: params.snapshot === 10 ? 'changed' : 'unchanged', note: params.snapshot === 10 ? null : '界面看起来没变' }, method: 'ax', delivery: null }
+      return {}
+    })
+    const driver = new NativeComputerDriver({ link, log: log as never })
+    const options = { screenshot: false, maxLongEdge: 1568 }
+    await driver.look(call('Notes'), options)
+    await driver.look({ ...call('Notes'), sessionId: 's2' }, options)
+    const first = await driver.act(call('Notes'), { kind: 'click', target: { element: 1 }, button: 'left', count: 1 }, options)
+    expect(first?.effect).toEqual({ kind: 'changed', note: null })
+    const sent = helpers[0]!.lines.map((line) => JSON.parse(line) as { method: string; params: Record<string, unknown> }).filter((line) => line.method === 'act')
+    expect(sent[0]!.params).toEqual({ app: 'Notes', action: { kind: 'click', target: { element: 1 }, button: 'left', count: 1 }, screenshot: false, maxLongEdge: 1568, snapshot: 10, window: 77 })
+    const second = await driver.act(call('Notes'), { kind: 'key', keys: 'cmd+s' }, options)
+    expect(second?.effect).toEqual({ kind: 'unchanged', note: '界面看起来没变' })
+    const again = helpers[0]!.lines.map((line) => JSON.parse(line) as { method: string; params: Record<string, unknown> }).filter((line) => line.method === 'act')
+    expect(again[1]!.params.snapshot).toBe(12)
+  })
+
+  it('动作做到一半小程序退了:不重来,让模型先看一眼', async () => {
+    const { link, helpers } = linkWith((method) => (method === 'hello' ? HELLO : method === 'act' ? 'exit' : {}))
+    const driver = new NativeComputerDriver({ link, log: log as never })
+    await expect(driver.act(call('Notes'), { kind: 'type', text: 'hi' }, { screenshot: false, maxLongEdge: 1568 })).rejects.toThrow(NATIVE_ACT_INTERRUPTED)
+    expect(helpers.flatMap((helper) => helper.lines.map((line) => JSON.parse(line).method)).filter((method) => method === 'act')).toHaveLength(1)
   })
 
   it('权限:读与请求各走自己的方法,记在小程序查出的那只 app 名下', async () => {
-    const { link, helpers } = linkWith((method) => (method === 'hello' ? HELLO : method === 'permissions' ? { accessibility: false, screenRecording: false, grantee: 'Terminal' } : { accessibility: true, screenRecording: false, grantee: 'Terminal' }))
+    const { link, helpers } = linkWith((method) => (method === 'hello' ? HELLO : method === 'permissions' ? { accessibility: false, screenRecording: false, grantee: 'Terminal', delivery: 'public' } : { accessibility: true, screenRecording: false, grantee: 'Terminal' }))
     const driver = new NativeComputerDriver({ link, log: log as never })
-    expect(await driver.permissions(signal())).toEqual({ grantee: 'Terminal', accessibility: false, screenRecording: false })
+    expect(await driver.permissions(signal())).toEqual({ grantee: 'Terminal', accessibility: false, screenRecording: false, background: 'public' })
     expect(await driver.requestPermissions(signal())).toEqual({ grantee: 'Terminal', accessibility: true, screenRecording: false })
     expect(helpers[0]!.lines.map((line) => JSON.parse(line).method)).toEqual(['hello', 'permissions', 'request_permissions'])
+  })
+
+  it('动作之后读不到界面时写进说明;认不出的核对结果不要', () => {
+    const state = nativeStateOf({ elements: [], afterError: { code: 'no_ax_window', message: '无障碍接口里找不到这扇窗口' }, effect: { kind: 'maybe' } })
+    expect(state.text).toContain('动作之后读不到界面')
+    expect(state.effect).toBeUndefined()
+    expect(nativeStateOf({ elements: [], effect: { kind: 'unverifiable', note: '看不出' } }).effect).toEqual({ kind: 'unverifiable', note: '看不出' })
   })
 
   it('没有元素时给一句说明;截图没拿到写进说明', () => {
@@ -187,6 +222,10 @@ describe('onething 自带驱动', () => {
     expect(humanError(new NativeHelperError('no_accessibility', 'x'), 'Notes').message).toContain('设置 → 电脑操控')
     expect(humanError(new NativeHelperError('app_not_running', 'x'), 'Notes').message).toBe('Notes 没在运行;请用户先打开它')
     expect(humanError(new NativeHelperError('weird', '怪事'), 'Notes').message).toContain('怪事')
+    expect(humanError(new NativeHelperError('stale_snapshot', '太久了'), 'Notes').message).toContain('重新 look')
+    expect(humanError(new NativeHelperError('secure_input', 'x'), 'Notes').message).toContain('安全输入')
+    expect(humanError(new NativeHelperError('screen_locked', 'x'), 'Notes').message).toContain('锁屏')
+    expect(humanError(new NativeHelperError('outside_window', '坐标 (1, 2) 不在这扇窗口里'), 'Notes').message).toBe('坐标 (1, 2) 不在 Notes 的窗口里;坐标按最近一次截图的像素算')
     const plain = new Error('别的')
     expect(humanError(plain, 'Notes')).toBe(plain)
   })

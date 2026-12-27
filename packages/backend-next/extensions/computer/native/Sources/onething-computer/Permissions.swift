@@ -11,6 +11,8 @@ enum Permissions {
             "accessibility": AXIsProcessTrusted(),
             "screenRecording": CGPreflightScreenCaptureAccess(),
             "grantee": nullable(granteeName()),
+            // 后台点击、按键走的是哪条路:skylight(私有接口)或 public(降级到公开接口)。
+            "delivery": Events.delivery,
         ]
     }
 
@@ -35,17 +37,5 @@ enum Permissions {
         guard let pid = responsiblePid(), let app = NSRunningApplication(processIdentifier: pid) else { return nil }
         if let name = app.localizedName, !name.isEmpty { return name }
         return app.bundleURL?.deletingPathExtension().lastPathComponent
-    }
-}
-
-/// SkyLight 是系统的私有框架,后台投递点击与按键要用到它的两个函数;找不到就退回公开接口。这一版只报在不在。
-enum SkyLight {
-    static func availability() -> [String: Any] {
-        let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
-        func has(_ name: String) -> Bool {
-            guard let handle else { return false }
-            return dlsym(handle, name) != nil
-        }
-        return ["postToPid": has("SLEventPostToPid"), "postEventRecord": has("SLPSPostEventRecordTo")]
     }
 }

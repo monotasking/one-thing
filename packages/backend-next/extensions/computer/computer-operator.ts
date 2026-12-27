@@ -177,6 +177,7 @@ export class ComputerOperator {
     this.geometry.set(keyOf(caller.sessionId, app), { screenshot: screenshot ?? this.geometry.get(keyOf(caller.sessionId, app))?.screenshot ?? null })
     const lines = [
       ...(did === null ? [] : [this.deps.say('did', { app, action: did })]),
+      ...(did === null || state.effect === undefined ? [] : [this.deps.say(`effect-${state.effect.kind}`, { note: state.effect.note ?? '' }).trim()]),
       untrustedText(app, tree === '' ? this.deps.say('empty-tree') : tree, this.deps.say('untrusted', { app })),
       ...(screenshot === null ? [] : [this.deps.say('screenshot', { app, width: screenshot.width, height: screenshot.height })]),
     ]
