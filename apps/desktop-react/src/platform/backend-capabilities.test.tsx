@@ -27,7 +27,7 @@ import {
  */
 
 /** 今天的新后端(假服务商那一档)挂着的契约里与壳有关的那几份 —— 有 `git` / `workspace` / `mcp` 也不等于壳里那几块已经会说它们。 */
-const NEXT_CONTRACTS = ['backend', 'session', 'models', 'cost', 'spaces', 'workspace', 'git', 'terminal', 'settings', 'credentials', 'mcp', 'extensions', 'proxy', 'job']
+const NEXT_CONTRACTS = ['backend', 'session', 'models', 'cost', 'spaces', 'workspace', 'git', 'terminal', 'settings', 'credentials', 'mcp', 'extensions', 'proxy', 'job', 'computer']
 /** 实现还走旧接口的瓦与页(新后端下不画)。 */
 const LEGACY_TILES = ['search', 'music', 'todo', 'memory']
 /** 已接上新后端的(说真契约)与壳本地的(什么都不要)。 */
@@ -117,7 +117,7 @@ describe('新后端下 B 组不画、不响', () => {
   })
 
   it('只有新后端才有的页(`nextOnly`:扩展)旧后端下不列;新后端下照旧看它要的那份契约(S4-c)', () => {
-    expect(SETTINGS_PAGES.filter((page) => page.nextOnly).map((page) => page.id)).toEqual(['extensions', 'usage'])
+    expect(SETTINGS_PAGES.filter((page) => page.nextOnly).map((page) => page.id)).toEqual(['computer', 'extensions', 'usage'])
     expect(hasContractIn('all', 'extensions', true)).toBe(false)
     expect(hasContractIn('all', 'extensions')).toBe(true)
     expect(hasContractIn(new Set(['extensions']), 'extensions', true)).toBe(true)
@@ -156,6 +156,7 @@ describe('新后端下 B 组不画、不响', () => {
       models: 'models',
       extensions: 'extensions',
       connectors: 'mcp',
+      computer: 'computer',
       permissions: 'settings',
       usage: 'cost',
     })

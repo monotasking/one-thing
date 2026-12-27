@@ -7,6 +7,7 @@ import type {
   ShowOpenDialogProperty,
   ShowOpenDialogRequest,
   ShowOpenDialogResponse,
+  SystemSettingsPane,
 } from '@shared/contracts/client-action'
 import { isWindowBackground } from './window-background.js'
 
@@ -32,6 +33,12 @@ import { isWindowBackground } from './window-background.js'
  */
 
 const EXTERNAL_SCHEMES = new Set(['http:', 'https:', 'mailto:'])
+/** 系统设置里两格隐私权限的地址;渲染层只给词,地址只在这里。 */
+export const SYSTEM_SETTINGS_URLS: Readonly<Record<SystemSettingsPane, string>> = {
+  accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+  screenRecording: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+}
+
 const DIALOG_PROPERTIES = new Set<ShowOpenDialogProperty>(['openFile', 'openDirectory', 'multiSelections', 'createDirectory'])
 
 /** 主进程递进来的真动作(四下屏幕上的事 + 三下后端进程的事,后三下第④步批 2b 加)。 */
@@ -46,6 +53,9 @@ export interface ClientActionPorts {
   restartBackend(): Promise<ClientActionDone>
   revealBackendLog(): void
   setWindowBackground(color: string): void
+  /** 只在 macOS 上有;别的平台不递(`undefined`),答一句做不了。 */
+  openSystemSettings?: (url: string) => Promise<void>
+  setComputerStopHotkey(active: boolean): ClientActionDone
 }
 
 /** 收件侧对载荷的判词:合规矩就是一个 `ClientAction`,不合就是一句为什么。 */
@@ -83,6 +93,14 @@ export function parseClientAction(raw: unknown): ClientAction | { error: string 
       return isWindowBackground(value.color)
         ? { kind: 'setWindowBackground', color: value.color }
         : { error: 'color must be #rrggbb' }
+    case 'openSystemSettings':
+      return value.pane === 'accessibility' || value.pane === 'screenRecording'
+        ? { kind: 'openSystemSettings', pane: value.pane }
+        : { error: 'pane must be accessibility or screenRecording' }
+    case 'setComputerStopHotkey':
+      return typeof value.active === 'boolean'
+        ? { kind: 'setComputerStopHotkey', active: value.active }
+        : { error: 'active must be a boolean' }
     default:
       return { error: `unknown client action ${JSON.stringify(value.kind)}` }
   }
@@ -165,6 +183,12 @@ export async function runClientAction(
       case 'setWindowBackground':
         ports.setWindowBackground(action.color)
         return { ok: true }
+      case 'openSystemSettings':
+        if (!ports.openSystemSettings) return { ok: false, error: 'system settings are only on macOS' }
+        await ports.openSystemSettings(SYSTEM_SETTINGS_URLS[action.pane])
+        return { ok: true }
+      case 'setComputerStopHotkey':
+        return ports.setComputerStopHotkey(action.active)
     }
   } catch (error) {
     if (action.kind === 'showOpenDialog') return { canceled: true, filePaths: [] }

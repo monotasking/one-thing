@@ -1,0 +1,83 @@
+import type { ContractClient } from '@onething/client-next/client-next-client'
+import type { ComputerContract, ComputerPermissions, ComputerStatus } from '@onething/contract/computer'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fakeFeed, fakeSettings } from '../../../data/next/__fixtures__/settings-fakes'
+import { NextComputerSettings } from '../../../data/next/computer-settings-next'
+import { t } from '../../../i18n'
+import { ComputerSettings } from '../ComputerSettings'
+
+
+const holder = vi.hoisted(() => ({ backend: undefined as unknown }))
+vi.mock('../../../data/computer-settings-source', () => ({ computerSettingsBackend: () => holder.backend }))
+
+const STATUS: ComputerStatus = {
+  enabled: true,
+  driver: 'auto',
+  activeDriver: 'cua',
+  drivers: [
+    { id: 'cua', name: 'Cua Driver', priority: 40, available: true, reason: null },
+    { id: 'codex', name: 'Codex 电脑操控', priority: 30, available: false, reason: '没装 ChatGPT.app' },
+  ],
+  holder: null,
+  alwaysView: ['notes'],
+  alwaysAct: [],
+  conflicts: ['mcp.servers 里的 cu 也连着 Codex 电脑操控,两只客户端会同时占着那些 app'],
+}
+
+function setup(permissions: ComputerPermissions | null) {
+  const revoked: string[] = []
+  let current = STATUS
+  const computer = {
+    queries: { status: async () => ({ status: current }), permissions: async () => ({ permissions }) },
+    commands: {
+      revoke: async ({ app }: { app: string }) => {
+        revoked.push(app)
+        current = { ...current, alwaysView: current.alwaysView.filter((one) => one !== app) }
+        return { status: current }
+      },
+    },
+  } as unknown as ContractClient<ComputerContract>
+  const store = fakeSettings({ computer: { value: { enabled: true, driver: 'auto', allowSystemSettings: false } } })
+  const feed = fakeFeed()
+  const backend = new NextComputerSettings({ computer: async () => computer, settings: async () => store.settings, stream: () => feed.feed })
+  holder.backend = backend
+  return { store, revoked }
+}
+
+afterEach(() => {
+  cleanup()
+  ;(holder.backend as NextComputerSettings | undefined)?.close()
+})
+
+describe('设置页 · 电脑操控', () => {
+  it('auto 下第一家可用的标「在用」,不可用的照答原因;权限两行记在 CuaDriver.app 名下;冲突提示画出来', async () => {
+    setup({ driver: 'cua', driverName: 'Cua Driver', grantee: 'CuaDriver.app', accessibility: true, screenRecording: false, problem: null })
+    await act(async () => void render(<ComputerSettings />))
+    await waitFor(() => expect(document.querySelectorAll('[data-testid="computer-driver"]').length).toBe(2))
+    expect(document.querySelector('[data-driver="cua"]')?.getAttribute('data-in-use')).toBe('true')
+    expect(document.querySelector('[data-driver="codex"]')?.textContent).toContain('没装 ChatGPT.app')
+    await waitFor(() => expect(document.querySelectorAll('[data-testid="computer-permission"]').length).toBe(2))
+    expect([...document.querySelectorAll('[data-testid="computer-permission"]')].map((el) => el.getAttribute('data-granted'))).toEqual(['true', 'false'])
+    expect(screen.getByText(t('computerSettings.grantee', { app: 'CuaDriver.app' }))).toBeTruthy()
+    expect(screen.getByTestId('computer-conflicts').textContent).toContain('Codex')
+  })
+
+  it('驱动自己管权限时说一句;撤销一个 app 当场没了;开关写 computer 那一节', async () => {
+    const { store, revoked } = setup({ driver: 'codex', driverName: 'Codex 电脑操控', grantee: null, accessibility: null, screenRecording: null, problem: null })
+    await act(async () => void render(<ComputerSettings />))
+    expect(await screen.findByTestId('computer-permissions-self')).toBeTruthy()
+    await waitFor(() => expect(document.querySelector('[data-app="notes"]')).toBeTruthy())
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: t('computerSettings.granted.revoke', { app: 'notes' }) })))
+    expect(document.querySelector('[data-app="notes"]')).toBeNull()
+    expect(revoked).toEqual(['notes'])
+    await act(async () => void fireEvent.click(screen.getByRole('switch', { name: t('computerSettings.allowSystemSettings') })))
+    await waitFor(() => expect(store.sections.computer!.value.allowSystemSettings).toBe(true))
+  })
+
+  it('没有可用的驱动:权限那一节说没有可查的', async () => {
+    setup(null)
+    await act(async () => void render(<ComputerSettings />))
+    expect(await screen.findByTestId('computer-permissions-none')).toBeTruthy()
+  })
+})

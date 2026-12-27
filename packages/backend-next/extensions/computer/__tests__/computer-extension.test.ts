@@ -1,4 +1,6 @@
 import { promises as fs } from 'node:fs'
+import { Client, Transport } from '@onething/client-next/client-next'
+import { computerContract } from '@onething/contract/computer'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import { defineExtension, type ExtensionApi } from '@onething/backend-next/extension'
@@ -149,5 +151,19 @@ describe('computer 扩展:bash 里的 computer 命令', () => {
     expect(result !== undefined && 'text' in result ? result.media?.map((m) => [m.name, m.cardOnly]) : null).toEqual([['电脑操控截图', true], ['电脑操控截图', true]])
     const sent = w.fake.requests.at(-1)!.messages.flatMap((m) => m.content).find((p) => p.kind === 'tool_result')
     expect(sent?.kind === 'tool_result' ? sent.media : 'none').toBeUndefined()
+  })
+
+  it('设置页的两只查询:状态里 auto 选中可用的那家;权限问此刻会用的驱动,驱动自己管权限时两项为 null', async () => {
+    const asking: ComputerDriverProvider = { ...provider, id: 'asking', name: '会答权限的', priority: 5, create: () => Object.assign(new FakeDriver(), { permissions: () => Promise.resolve({ grantee: 'Fake.app', accessibility: true, screenRecording: false }) }) }
+    const missing: ComputerDriverProvider = { ...provider, id: 'missing', name: '没装的', priority: 9, detect: () => Promise.resolve({ available: false, reason: '没装' }) }
+    const w = world = await buildWorld({ http: true, extensions: [createComputerExtension(() => [missing, asking, provider]), agentExtension] })
+    const api = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token })).of(computerContract)
+    const { status } = await api.queries.status({})
+    expect([status.driver, status.drivers.map((d) => [d.id, d.available])]).toEqual(['auto', [['missing', false], ['asking', true], ['fake', true]]])
+    expect((await api.queries.permissions({})).permissions).toEqual({ driver: 'asking', driverName: '会答权限的', grantee: 'Fake.app', accessibility: true, screenRecording: false, problem: null })
+    await w.settings.patch('computer', { driver: 'fake' })
+    expect((await api.queries.permissions({})).permissions).toEqual({ driver: 'fake', driverName: '假驱动', grantee: null, accessibility: null, screenRecording: null, problem: null })
+    await w.settings.patch('computer', { driver: 'missing' })
+    expect((await api.queries.permissions({})).permissions).toBeNull()
   })
 })

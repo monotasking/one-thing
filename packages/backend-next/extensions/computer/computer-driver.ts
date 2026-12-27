@@ -70,11 +70,23 @@ export interface ComputerCallFacts {
   readonly signal: AbortSignal
 }
 
+/**
+ * 系统里那两项权限此刻给没给。macOS 把权限记在「负责的那只 app」名下(Cua 是 CuaDriver.app),不记在 onething 名下,
+ * 所以 grantee 说用户要在系统设置的列表里找哪一项。查不出的那一项是 null。
+ */
+export interface ComputerPermissions {
+  readonly grantee: string
+  readonly accessibility: boolean | null
+  readonly screenRecording: boolean | null
+}
+
 export interface ComputerDriver {
   listApps(call: ComputerCallFacts): Promise<readonly ComputerAppInfo[]>
   look(call: ComputerCallFacts, options: ComputerLookOptions): Promise<ComputerAppState>
   /** 动作后的新状态;驱动做不到时答 null,由扩展补一次 look。 */
   act(call: ComputerCallFacts, action: ComputerAction, options: ComputerLookOptions): Promise<ComputerAppState | null>
+  /** 两项系统权限;驱动自己管权限、问不出来时不实现(设置页说「由这家驱动自己管」)。只读,不弹系统的授权框。 */
+  permissions?(signal: AbortSignal): Promise<ComputerPermissions>
   close(): Promise<void>
 }
 

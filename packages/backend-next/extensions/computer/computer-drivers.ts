@@ -45,13 +45,18 @@ export class ComputerDrivers {
   }
 
   async driverFor(choice: string): Promise<ComputerDriver> {
+    return (await this.picked(choice)).driver
+  }
+
+  /** 与 driverFor 同一家,多交 id 与名字(设置页说「此刻用的是哪一家」)。 */
+  async picked(choice: string): Promise<{ readonly id: string; readonly name: string; readonly driver: ComputerDriver }> {
     const provider = await this.pick(choice)
-    if (this.current?.id === provider.id) return this.current.driver
-    await this.drop()
-    const driver = provider.create(this.api)
-    this.current = { id: provider.id, driver }
-    this.api.log.info('computer driver selected', { driver: provider.id, choice })
-    return driver
+    if (this.current?.id !== provider.id) {
+      await this.drop()
+      this.current = { id: provider.id, driver: provider.create(this.api) }
+      this.api.log.info('computer driver selected', { driver: provider.id, choice })
+    }
+    return { id: provider.id, name: provider.name, driver: this.current.driver }
   }
 
   async drop(): Promise<void> {
