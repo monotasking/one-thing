@@ -200,6 +200,8 @@ async function actOnTestbed(testbedPath) {
     const since = async (count) => (await events()).slice(count)
     /** 前台 app 在哪一步换掉的:每一步前后都看一眼,换了就记下那一步和换成了谁(你自己点了别的窗口也会记在当时那一步上)。 */
     const frontChanges = []
+    /** 弹表单那一步里测试 app 被标成激活的次数(已知例外,见那一步)。 */
+    let sheetActivationsSeen = 0
     let front = before.frontmost
     const step = async (label, action, expect, effects = ['changed']) => {
       const count = (await events()).length
@@ -277,7 +279,8 @@ async function actOnTestbed(testbedPath) {
     // 先在「关窗口先问」关着时按一次:只按关闭钮、不弹表单,看这一步会不会把测试 app 激活;再勾上它按一次,看弹表单那一步会不会。
     const activations = async () => (await events()).filter((row) => row.event === 'activated').length
     const quietBefore = await activations()
-    await step('⌘W(按窗口的关闭钮,不弹表单)', { kind: 'key', keys: 'cmd+w' }, (rows) => rows.some((row) => row.event === 'close-refused'), ['changed', 'unchanged', 'unverifiable'])
+    const refused = await step('⌘W(按窗口的关闭钮,app 拦下不关)', { kind: 'key', keys: 'cmd+w' }, (rows) => rows.some((row) => row.event === 'close-refused'), ['changed', 'unchanged', 'unverifiable'])
+    check('⑦ 关闭钮按到了但 app 拦下时,提示说的是「app 没让关」', refused.result?.effect?.kind !== 'unchanged' || /没让关/.test(refused.result?.effect?.note ?? ''), refused.result?.effect?.note ?? '')
     await sleep(400)
     const quietActivated = (await activations()) > quietBefore
     check('⑦ 只按关闭钮不激活测试 app', !quietActivated)
@@ -288,8 +291,13 @@ async function actOnTestbed(testbedPath) {
     const closing = await step('⌘W(弹出要存储吗)', { kind: 'key', keys: 'cmd+w' }, (rows) => rows.some((row) => row.event === 'close-asked'))
     await sleep(400)
     const sheetRows = (await events()).filter((row) => row.event === 'activated' || row.event === 'still-active').slice(-4)
-    const sheetActivated = (await activations()) > sheetBefore
-    if (sheetActivated) note(`弹表单那一步测试 app 被激活了:${JSON.stringify(sheetRows)}(frontmost 是激活那一刻系统认的前台,still-active 是 0.3 秒后还在不在前台)`)
+    const sheetActivations = (await activations()) - sheetBefore
+    const frontAfterSheet = (await ask('probe')).result?.frontmost
+    // 弹「要存储吗?」的表单时,AppKit 自己把这个 app 标成了激活(12-27 真机:0.3 秒后仍是激活,但系统的前台 app 没换)。
+    // 这是 app 弹表单的行为,驱动按的只是关闭钮(上一步证明了只按关闭钮不激活);门把它记成已知的例外,只判「你的前台 app 没换」。
+    check('⑦ 弹表单时你的前台 app 没换', frontAfterSheet === before.frontmost, `${before.frontmost} → ${frontAfterSheet}`)
+    sheetActivationsSeen = sheetActivations
+    if (sheetActivations > 0) note(`弹表单那一步测试 app 自己被标成了激活(已知例外,前台没换):${JSON.stringify(sheetRows)}`)
     const sheetRow = (closing.result?.elements ?? []).find((row) => row.role === 'AXSheet')
     check('⑦ 结果里看得到那张表单(AXSheet)', sheetRow !== undefined)
     const cancel = (closing.result?.elements ?? []).find((row) => row.role === 'AXButton' && row.label.startsWith('取消'))
@@ -303,7 +311,8 @@ async function actOnTestbed(testbedPath) {
     const after = (await ask('probe')).result ?? {}
     check('⑦ 前台 app 没换', after.frontmost === before.frontmost, `${before.frontmost} → ${after.frontmost}`)
     for (const change of frontChanges) note(`前台换了,在这一步之后:${change}`)
-    check('⑦ 测试 app 一次都没被激活', !(await events()).some((row) => row.event === 'activated'))
+    const totalActivations = (await events()).filter((row) => row.event === 'activated').length
+    check('⑦ 测试 app 除了弹表单那一下都没被激活', totalActivations - sheetActivationsSeen <= 0, `一共 ${totalActivations} 次,弹表单那一步 ${sheetActivationsSeen} 次`)
     cursorCheck('⑦ 真鼠标没被挪到动作的位置上', before.cursor, after.cursor, targets)
   } finally {
     app.kill('SIGTERM')

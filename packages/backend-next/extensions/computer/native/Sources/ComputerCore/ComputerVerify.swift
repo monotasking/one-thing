@@ -32,11 +32,16 @@ public let dragUnchangedNote = "这个 app 在后台多半不接拖拽(它要窗
 /// 带 ⌘ 的快捷键在后台没生效时换上的那句话:菜单命令多数要作用在「当前窗口」上,app 不在前台时找不到它。
 public let commandKeyUnchangedNote = "这个快捷键在后台多半没人接(app 不在前台时,菜单里很多命令找不到要作用的窗口)。改按界面上对应的按钮;别自己把 app 切到前台,需要时请用户切过去"
 
-/// 动作之后交给模型的核对结果:拖拽、带 ⌘ 的快捷键没变化时换成上面那两句。
-public func explainVerdict(_ verdict: ActVerdict, for action: ActAction) -> ActVerdict {
+/// ⌘W 按了窗口自己的关闭钮、窗口却没关:按键送到了,是 app 自己没让关(有没存的东西、在等别的操作)。
+public let closeRefusedNote = "按了这扇窗口的关闭钮,窗口没关:是 app 自己没让关(可能有没存的改动,或在等别的操作)。看一眼界面再决定,别反复按"
+
+/// 动作之后交给模型的核对结果:拖拽、带 ⌘ 的快捷键没变化时换成上面几句。method 是这一步实际走的路(ax / events):
+/// ⌘W 走的是关闭钮(ax),没变化说明 app 拦下了,不是「快捷键没人接」。
+public func explainVerdict(_ verdict: ActVerdict, for action: ActAction, method: String = "events") -> ActVerdict {
     guard verdict.effect == .unchanged else { return verdict }
     switch action {
     case .drag: return ActVerdict(.unchanged, dragUnchangedNote)
+    case .key(let combo, _) where combo.isCloseWindow && method == "ax": return ActVerdict(.unchanged, closeRefusedNote)
     case .key(let combo, _) where combo.command: return ActVerdict(.unchanged, commandKeyUnchangedNote)
     default: return verdict
     }

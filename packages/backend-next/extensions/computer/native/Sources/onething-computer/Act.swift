@@ -51,7 +51,7 @@ enum Act {
             verdict = await waitForChange(workspace: workspace, pid: pid, window: window, before: before, unanswered: done.unanswered)
         }
 
-        let verdictShown = explainVerdict(verdict, for: action)
+        let verdictShown = explainVerdict(verdict, for: action, method: done.method)
 
         let windowsAfter = usableWindows(Apps.windows(pid: pid))
         // 新开的窗口(对话框、新文稿)接着读它;挂在原窗口上的表单不算,读原窗口,表单在它的树里。

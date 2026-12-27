@@ -150,6 +150,9 @@ final class ComputerCoreTests: XCTestCase {
         XCTAssertEqual(explainVerdict(ActVerdict(.unchanged, "x"), for: click), ActVerdict(.unchanged, "x"))
         let save = ActAction.key(combo: try! XCTUnwrap(parseKeyCombo("cmd+s")), text: "cmd+s")
         XCTAssertEqual(explainVerdict(ActVerdict(.unchanged, "x"), for: save), ActVerdict(.unchanged, commandKeyUnchangedNote))
+        let close = ActAction.key(combo: try! XCTUnwrap(parseKeyCombo("cmd+w")), text: "cmd+w")
+        XCTAssertEqual(explainVerdict(ActVerdict(.unchanged, "x"), for: close, method: "ax"), ActVerdict(.unchanged, closeRefusedNote))
+        XCTAssertEqual(explainVerdict(ActVerdict(.unchanged, "x"), for: close, method: "events"), ActVerdict(.unchanged, commandKeyUnchangedNote))
         let enter = ActAction.key(combo: try! XCTUnwrap(parseKeyCombo("return")), text: "return")
         XCTAssertEqual(explainVerdict(ActVerdict(.unchanged, "x"), for: enter), ActVerdict(.unchanged, "x"))
     }
