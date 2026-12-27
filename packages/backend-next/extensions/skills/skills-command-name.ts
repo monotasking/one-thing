@@ -1,6 +1,7 @@
 import path from 'node:path'
 import type { FileAccess } from '@onething/backend-next/extension'
 import type { Skill } from './skills-scan.js'
+import { secretsProblemOf } from './skills-secrets.js'
 
 export const SKILL_COMMAND_FIELD = 'onething-command'
 
@@ -29,6 +30,8 @@ export function programFileOf(skill: Skill): string | null {
 export async function commandProblemOf(skill: Skill, files: FileAccess, pathEnv: string): Promise<string | null> {
   if (programFileOf(skill) === null) return `${SKILL_COMMAND_FIELD} 要写相对 SKILL.md 所在目录的程序路径,不许指到目录外;没有登记成命令`
   if (!COMMAND_NAME.test(skill.name)) return `命令名「${skill.name}」要以小写字母开头,只含小写字母、数字与连字符;没有登记成命令,改个名字`
+  const secrets = secretsProblemOf(skill)
+  if (secrets !== null) return secrets
   const taken = SHELL_WORDS.has(skill.name) ? 'shell 自带的命令' : await foundOnPath(skill.name, files, pathEnv)
   return taken === null ? null : `命令名「${skill.name}」已经有了(${taken});没有登记成命令,改个名字`
 }

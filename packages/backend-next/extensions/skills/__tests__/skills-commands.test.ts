@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -28,11 +29,11 @@ const api = () => new Client(new Transport({ baseUrl: world.address!.baseUrl, to
 const ownRoot = () => path.join(world.root, 'store', 'skills')
 const userRoot = (dir: '.agents' | '.claude' = '.agents') => path.join(home, dir, 'skills')
 
-async function writeTool(root: string, name: string, program: string | null, { command = 'run.sh', mode = 0o644 }: { command?: string; mode?: number } = {}): Promise<string> {
+async function writeTool(root: string, name: string, program: string | null, { command = 'run.sh', mode = 0o644, secrets }: { command?: string; mode?: number; secrets?: string } = {}): Promise<string> {
   const dir = path.join(root, name)
   await fs.mkdir(dir, { recursive: true })
   if (program !== null) await fs.writeFile(path.join(dir, 'run.sh'), program, { mode })
-  await fs.writeFile(path.join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: Use ${name}.\nmetadata:\n  onething-command: ${command}\n---\nRun it.\n`)
+  await fs.writeFile(path.join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: Use ${name}.\nmetadata:\n  onething-command: ${command}\n${secrets === undefined ? '' : `  onething-secrets: ${secrets}\n`}---\nRun it.\n`)
   return dir
 }
 
@@ -173,6 +174,66 @@ describe('skill 登记成命令', () => {
     session.abort('user')
     await session.idle()
     await waitFor(() => pids.every((pid) => { try { process.kill(pid, 0); return false } catch { return true } }))
+  }, 60_000)
+
+  it('密钥没填就不跑、不弹卡、说清楚去哪填;填了只进程序的环境变量,不进清单、账本、日志与请求;清掉又不跑', async () => {
+    const value = `it's $(echo no) "quoted" ${randomUUID()}`
+    await writeTool(ownRoot(), 'greet', '#!/bin/sh\nprintf %s "$GREET_KEY" | shasum -a 256 | cut -c1-64\n', { secrets: 'GREET_KEY  OTHER_KEY' })
+    await api().commands.refresh({})
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const missing = await bash(session, 'greet', 'allow')
+    expect(missing.cards).toEqual([])
+    expect(missing.text).toMatch(/needs GREET_KEY, OTHER_KEY[^]*设置 → 扩展 → Skill → greet[^]*\[exit 1\]$/)
+    await api().commands.setSecret({ skill: 'greet', name: 'GREET_KEY', value })
+    expect((await bash(session, 'greet')).text).toContain('needs OTHER_KEY and')
+    const listing = await api().commands.setSecret({ skill: 'greet', name: 'OTHER_KEY', value: 'x' })
+    expect(listing.skills[0].tool).toEqual({ auto: 'off', secrets: [{ name: 'GREET_KEY', filled: true }, { name: 'OTHER_KEY', filled: true }] })
+    const ran = await bash(session, 'greet', 'allow')
+    expect(ran.text).toBe(`${createHash('sha256').update(value).digest('hex')}\n[exit 0]`)
+    expect(ran.cards[0][0]).toMatch(/,会用到密钥 GREET_KEY、OTHER_KEY$/)
+    const tail = value.slice(-36)
+    expect(JSON.stringify([listing, await session.records(), world.fake.requests])).not.toContain(tail)
+    const store = path.join(world.root, 'store')
+    const holding: string[] = []
+    for (const entry of await fs.readdir(store, { recursive: true, withFileTypes: true })) {
+      const file = path.join(entry.parentPath, entry.name)
+      if (entry.isFile() && (await fs.readFile(file)).includes(tail)) holding.push(path.relative(store, file))
+    }
+    expect(holding.filter((file) => file !== 'credentials.json')).toEqual([])
+    await api().commands.clearSecret({ skill: 'greet', name: 'GREET_KEY' })
+    expect((await bash(session, 'greet')).text).toContain('needs GREET_KEY and')
+  }, 60_000)
+
+  it('换到另一个目录的同名工具拿不到密钥;没声明的密钥填不进去;不是工具的填不了;密钥名不合的不登记', async () => {
+    const dir = await writeTool(ownRoot(), 'greet', '#!/bin/sh\necho hi\n', { secrets: 'GREET_KEY' })
+    await writeTool(ownRoot(), 'badkey', '#!/bin/sh\n', { secrets: 'BAD-KEY' })
+    await writeTool(userRoot(), 'theirs', '#!/bin/sh\n', { secrets: 'GREET_KEY' })
+    const listed = await api().commands.refresh({})
+    expect(listed.problems.find((problem) => problem.location.includes('/badkey/'))).toMatchObject({ scope: 'onething', message: expect.stringContaining('BAD-KEY') })
+    expect(listed.skills.find((skill) => skill.name === 'theirs')?.tool).toBeNull()
+    await api().commands.setSecret({ skill: 'greet', name: 'GREET_KEY', value: 'k' })
+    await expect(api().commands.setSecret({ skill: 'greet', name: 'PATH', value: 'k' })).rejects.toMatchObject({ code: 'SKILL_SECRET_UNKNOWN' })
+    await expect(api().commands.setSecret({ skill: 'theirs', name: 'GREET_KEY', value: 'k' })).rejects.toMatchObject({ code: 'SKILL_NOT_FOUND' })
+    await fs.rename(dir, path.join(ownRoot(), 'moved'))
+    const moved = await api().commands.refresh({})
+    expect(moved.skills.find((skill) => skill.name === 'greet')?.tool?.secrets).toEqual([{ name: 'GREET_KEY', filled: false }])
+  }, 30_000)
+
+  it('设置里能打开、关掉自动运行;打开之后不问,关掉马上重新问;改了内容显示成关着;开不了的答 SKILL_NOT_TRUSTABLE', async () => {
+    const dir = await writeTool(ownRoot(), 'greet', '#!/bin/sh\necho hi\n')
+    await api().commands.refresh({})
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const autoOf = (listing: { readonly skills: readonly { readonly tool: { readonly auto: string } | null }[] }) => listing.skills[0].tool?.auto
+    expect(autoOf(await api().commands.setAuto({ skill: 'greet', auto: true }))).toBe('on')
+    expect((await bash(session, 'greet')).cards).toEqual([])
+    expect(autoOf(await api().commands.setAuto({ skill: 'greet', auto: false }))).toBe('off')
+    expect((await bash(session, 'greet', 'always')).cards).toHaveLength(1)
+    expect(autoOf(await api().queries.list({}))).toBe('on')
+    await fs.appendFile(path.join(dir, 'run.sh'), '\n')
+    expect(autoOf(await api().queries.list({}))).toBe('off')
+    await fs.symlink(taken, path.join(dir, 'elsewhere'))
+    expect(autoOf(await api().queries.list({}))).toBe('unavailable')
+    await expect(api().commands.setAuto({ skill: 'greet', auto: true })).rejects.toMatchObject({ code: 'SKILL_NOT_TRUSTABLE' })
   }, 60_000)
 
   it('没有 bash 的会话清单里不标命令', async () => {

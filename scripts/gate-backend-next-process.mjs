@@ -318,9 +318,10 @@ async function runDirect(runtime) {
 
     const toolDir = join(store, 'skills', 'gate-tool')
     mkdirSync(toolDir, { recursive: true })
-    writeFileSync(join(toolDir, 'run'), '#!/bin/sh\necho "tool:$1:$(cat)"\nexit 3\n', { mode: 0o644 })
-    writeFileSync(join(toolDir, 'SKILL.md'), '---\nname: gate-tool\ndescription: gate\nmetadata:\n  onething-command: run\n---\ngate\n')
+    writeFileSync(join(toolDir, 'run'), '#!/bin/sh\necho "tool:$1:$(cat):$GATE_TOOL_KEY"\nexit 3\n', { mode: 0o644 })
+    writeFileSync(join(toolDir, 'SKILL.md'), '---\nname: gate-tool\ndescription: gate\nmetadata:\n  onething-command: run\n  onething-secrets: GATE_TOOL_KEY\n---\ngate\n')
     const toolCard = await pollFor(async () => (await call(record, 'skills', 'list', {})).skills.find(skill => skill.command === 'gate-tool'), 20_000)
+    await call(record, 'skills', 'setSecret', { skill: 'gate-tool', name: 'GATE_TOOL_KEY', value: "it's a key" })
     const toolSession = await call(record, 'session', 'create', { workdir, title: 'gate tool' })
     await call(record, 'session', 'send', { sessionId: toolSession.id, text: `!tool bash ${JSON.stringify({ desc: '跑工具', command: "gate-tool hi <<'EOF'\nin\nEOF" })}` })
     const toolRecords = await pollFor(async () => {
@@ -330,8 +331,8 @@ async function runDirect(runtime) {
     }, 20_000)
     const toolText = toolRecords?.find(r => r.type === 'toolCall/result')?.data?.result?.text
     const toolAsked = toolRecords?.filter(r => r.type === 'permission/asked').map(r => r.data.effects.join())
-    check(toolCard !== undefined && toolText === 'tool:hi:in\n[exit 3]' && toolAsked.join() === 'skill_run',
-      `${label} ⑪ 后端开着时往 <store>/skills 放一个 skill 文件夹,不重启就登记成命令:没有可执行权限的程序照 #! 就地跑、读得到标准输入、退出码原样、只出一张 skill_run 的卡`, JSON.stringify({ toolCard, toolText, toolAsked }).slice(0, 500))
+    check(toolCard !== undefined && toolText === "tool:hi:in:it's a key\n[exit 3]" && toolAsked.join() === 'skill_run',
+      `${label} ⑪ 后端开着时往 <store>/skills 放一个 skill 文件夹,不重启就登记成命令:没有可执行权限的程序照 #! 就地跑、读得到标准输入与设置里填的密钥、退出码原样、只出一张 skill_run 的卡`, JSON.stringify({ toolCard, toolText, toolAsked }).slice(0, 500))
     rmSync(toolDir, { recursive: true, force: true })
 
     const sigtermAt = Date.now()

@@ -409,6 +409,12 @@
   font-size: var(--fs-label);
 }
 
+.toolName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+}
+
 .mono {
   font-family: var(--font-mono);
   font-size: var(--fs-meta);

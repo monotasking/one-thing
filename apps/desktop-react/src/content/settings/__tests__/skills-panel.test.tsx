@@ -13,7 +13,7 @@ const notified = vi.hoisted(() => vi.fn())
 vi.mock('../../../services/notify', () => ({ notify: notified }))
 
 const card = (name: string, scope: 'onething' | 'user' | 'project' = 'user') => ({
-  name, description: `${name} 的说明`, location: `/${scope}/${name}/SKILL.md`, scope, shadowed: false, license: null, compatibility: null, metadata: {}, allowedTools: null,
+  name, description: `${name} 的说明`, location: `/${scope}/${name}/SKILL.md`, scope, shadowed: false, license: null, compatibility: null, metadata: {}, allowedTools: null, command: null, tool: null,
 })
 
 async function mount(names: readonly string[], disabled: string[] = [], own: readonly string[] = []) {
@@ -90,6 +90,58 @@ describe('SkillsPanel', () => {
     expect(screen.getAllByTestId('skills-group').map((group) => [group.getAttribute('aria-label'), [...group.querySelectorAll('[data-skill-name]')].map((row) => row.getAttribute('data-skill-name'))])).toEqual([
       [t('skills.groupOwn'), ['weather']],
       [t('skills.groupUser'), ['browser-use']],
+    ])
+  })
+
+  it('是工具的那一行有标记,缺哪把密钥写在行上;点开能填、能换、能清,能开关自动运行;原文不回显', async () => {
+    const saved = new Map<string, string>()
+    const state = { auto: 'on' as 'on' | 'off' }
+    const calls: unknown[] = []
+    const listing = () => ({
+      skills: [{ ...card('weather', 'onething'), disabled: false, command: 'weather', tool: { auto: state.auto, secrets: [{ name: 'WEATHER_KEY', filled: saved.has('WEATHER_KEY') }] } }, { ...card('notes', 'onething'), disabled: false }],
+      problems: [
+        { location: '/onething/notes/SKILL.md', scope: 'onething', level: 'warning', message: '名字和目录名不同' },
+        { location: '/onething/broken/SKILL.md', scope: 'onething', level: 'error', message: '没有说明' },
+        { location: '/user/noisy/SKILL.md', scope: 'user', level: 'error', message: '别人的' },
+      ],
+    })
+    const did = (input: unknown, change: () => void) => { calls.push(input); change(); return listing() }
+    const skills = {
+      queries: { list: async () => listing() },
+      commands: {
+        setSecret: async (input: { name: string; value: string }) => did(input, () => saved.set(input.name, input.value)),
+        clearSecret: async (input: { name: string }) => did(input, () => saved.delete(input.name)),
+        setAuto: async (input: { auto: boolean }) => did(input, () => { state.auto = input.auto ? 'on' : 'off' }),
+      },
+    } as unknown as SkillsClient
+    holder.backend = new NextSkillsBackend({ skills: async () => skills, stream: () => fakeFeed().feed })
+    await act(async () => void render(<SkillsPanel />))
+    const [notes, weather] = screen.getAllByTestId('skill-row')
+    expect(weather.textContent).toContain(t('skills.tool'))
+    expect(notes.textContent).not.toContain(t('skills.tool'))
+    expect(notes.textContent).toContain('名字和目录名不同')
+    expect(screen.getByTestId('skills-unreadable').textContent).toBe('broken没有说明')
+    expect(screen.getByTestId('skill-missing').textContent).toBe(t('skills.missingSecrets', { names: 'WEATHER_KEY' }))
+    fireEvent.click(screen.getByTestId('skill-tool-open'))
+    const click = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })))
+    const type = (value: string) => fireEvent.change(screen.getByLabelText('WEATHER_KEY'), { target: { value } })
+    type('sk-first')
+    expect((screen.getByLabelText('WEATHER_KEY') as HTMLInputElement).type).toBe('password')
+    await click(t('skills.secretSave'))
+    expect(screen.queryByTestId('skill-missing')).toBeNull()
+    expect(screen.queryByLabelText('WEATHER_KEY')).toBeNull()
+    await click(t('skills.secretReplace'))
+    expect((screen.getByLabelText('WEATHER_KEY') as HTMLInputElement).value).toBe('')
+    type('sk-second')
+    await click(t('skills.secretSave'))
+    await click(t('skills.secretClear'))
+    expect(screen.getByLabelText('WEATHER_KEY')).toBeTruthy()
+    const auto = () => screen.getByRole('switch', { name: t('skills.autoRun') })
+    expect(auto().getAttribute('aria-checked')).toBe('true')
+    await act(async () => void fireEvent.click(auto()))
+    expect(auto().getAttribute('aria-checked')).toBe('false')
+    expect(calls).toEqual([
+      { skill: 'weather', name: 'WEATHER_KEY', value: 'sk-first' }, { skill: 'weather', name: 'WEATHER_KEY', value: 'sk-second' }, { skill: 'weather', name: 'WEATHER_KEY' }, { skill: 'weather', auto: false },
     ])
   })
 

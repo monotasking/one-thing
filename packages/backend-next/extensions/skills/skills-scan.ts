@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import type { SkillCard, SkillProblem, SkillScope, SkillsListing } from '@onething/contract/skills'
+import type { SkillCard, SkillProblem, SkillScope, SkillTool, SkillsListing } from '@onething/contract/skills'
 import type { FileAccess } from '@onething/backend-next/extension'
 import { parseSkill, type ParsedSkill } from './skills-parse.js'
 
@@ -59,7 +59,7 @@ export async function scanScope(files: FileAccess, scope: SkillScope, roots: rea
       watch(location, 'file')
       const bytes = await files.readBytes(location, SKILL_FILE_MAX_BYTES).catch(() => 'too-large' as const)
       if (bytes === 'too-large') {
-        problems.push({ location, level: 'error', message: `SKILL.md 超过 ${SKILL_FILE_MAX_BYTES} 字节` })
+        problems.push({ location, scope, level: 'error', message: `SKILL.md 超过 ${SKILL_FILE_MAX_BYTES} 字节` })
         continue
       }
       if (bytes === null) continue
@@ -67,12 +67,12 @@ export async function scanScope(files: FileAccess, scope: SkillScope, roots: rea
       if (reals.has(realLocation)) continue
       reals.add(realLocation)
       const parsed = parseSkill(bytes.toString('utf8'), entry.name, location)
-      problems.push(...parsed.problems)
+      problems.push(...parsed.problems.map((problem) => ({ ...problem, scope })))
       if (parsed.skill === null) continue
       const name = parsed.skill.name
       const earlier = skills.find((skill) => skill.name === name)
       if (earlier !== undefined) {
-        problems.push({ location, level: 'warning', message: `和 ${earlier.location} 同名,用先扫到的那只` })
+        problems.push({ location, scope, level: 'warning', message: `和 ${earlier.location} 同名,用先扫到的那只` })
         continue
       }
       skills.push({ ...parsed.skill, scope, location, realLocation, hash: createHash('sha256').update(bytes).digest('hex').slice(0, SKILL_HASH_CHARS) })
@@ -112,16 +112,17 @@ function coveredBy(above: readonly Skill[], skills: readonly Skill[]): CoveredLa
     covered,
     problems: covered
       .filter((skill) => !reals.has(skill.realLocation))
-      .map((skill) => ({ location: skill.location, level: 'warning', message: `被同名的 ${byName.get(skill.name)?.location ?? ''} 盖掉` })),
+      .map((skill) => ({ location: skill.location, scope: skill.scope, level: 'warning', message: `被同名的 ${byName.get(skill.name)?.location ?? ''} 盖掉` })),
   }
 }
 
-export function listingOf(catalog: SkillCatalog, disabled: ReadonlySet<string>, commands: { has(skill: Skill): boolean; problems(): readonly SkillProblem[] }): SkillsListing {
+export function listingOf(catalog: SkillCatalog, disabled: ReadonlySet<string>, commands: { has(skill: Skill): boolean; problems(): readonly SkillProblem[] }, tools: ReadonlyMap<Skill, SkillTool>): SkillsListing {
   const card = (skill: Skill, shadowed: boolean): SkillCard => ({
     name: skill.name, description: skill.description, location: skill.location, scope: skill.scope, shadowed,
     disabled: skill.scope !== 'project' && disabled.has(skill.name),
     license: skill.license, compatibility: skill.compatibility, metadata: { ...skill.metadata }, allowedTools: skill.allowedTools,
     command: commands.has(skill) ? skill.name : null,
+    tool: tools.get(skill) ?? null,
   })
   return {
     skills: [...catalog.switchable.map((skill) => card(skill, catalog.shadowed.has(skill))), ...catalog.project.map((skill) => card(skill, false))],

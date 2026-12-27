@@ -21,11 +21,11 @@ export interface ParsedSkill {
 
 export interface SkillParse {
   readonly skill: ParsedSkill | null
-  readonly problems: readonly SkillProblem[]
+  readonly problems: readonly Omit<SkillProblem, 'scope'>[]
 }
 
 export function parseSkill(text: string, dirName: string, location: string): SkillParse {
-  const problems: SkillProblem[] = []
+  const problems: Omit<SkillProblem, 'scope'>[] = []
   const warn = (message: string): void => { problems.push({ location, level: 'warning', message }) }
   const fail = (message: string): SkillParse => ({ skill: null, problems: [...problems, { location, level: 'error', message }] })
   const front = frontmatterOf(text)
