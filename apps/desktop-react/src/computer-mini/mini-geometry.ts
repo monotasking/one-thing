@@ -1,4 +1,4 @@
-import type { MiniActivity as ComputerActivity } from '../data/next/computer-mini-next'
+import type { MiniActivity as ComputerActivity, MiniGeometry } from '../data/next/computer-mini-next'
 
 /**
  * 操控小窗口的纯判词(第三期):截图怎么铺进窗口、onething 的鼠标停在哪、这一步画什么标记。
@@ -34,6 +34,37 @@ export function placePoint(fit: Rect & { readonly scale: number }, point: Point)
 export function placeRect(fit: Rect & { readonly scale: number }, rect: Rect): Rect {
   const corner = placePoint(fit, rect)
   return { ...corner, width: rect.width * fit.scale, height: rect.height * fit.scale }
+}
+
+/** 把一帧上的像素换到另一帧上:点与长度(框的宽高)各一只。 */
+export interface Reprojector {
+  point(point: Point): Point
+  length(value: number): number
+}
+
+const SAME_FRAME: Reprojector = { point: (point) => point, length: (value) => value }
+
+/**
+ * 这一步的坐标(按它自己那一帧的像素)怎么画到手上这一帧上(第四期的实时画面):同一帧原样;不同帧按两帧的几何换算 ——
+ * 先回到屏幕点(原点 + 像素 × 每像素点数),再换成这一帧的像素。窗口挪了、截图大小换了都对得上。
+ * 两帧有一帧没有几何(旧后端)或属于别的 app,答 null:不画鼠标,免得画错地方。
+ */
+export function reprojector(step: { readonly frame: number | null; readonly app: string; readonly geometry: MiniGeometry | null }, frame: { readonly id: number; readonly app: string; readonly geometry: MiniGeometry | null }): Reprojector | null {
+  if (step.frame === frame.id) return SAME_FRAME
+  if (step.app.toLowerCase() !== frame.app.toLowerCase()) return null
+  const from = step.geometry
+  const to = frame.geometry
+  if (from === null || to === null || from.pointsPerPixel <= 0 || to.pointsPerPixel <= 0) return null
+  const ratio = from.pointsPerPixel / to.pointsPerPixel
+  return {
+    point: (point) => ({ x: (from.origin.x + point.x * from.pointsPerPixel - to.origin.x) / to.pointsPerPixel, y: (from.origin.y + point.y * from.pointsPerPixel - to.origin.y) / to.pointsPerPixel }),
+    length: (value) => value * ratio,
+  }
+}
+
+/** 帧上的一点 → 屏幕点(把鼠标画到真屏幕上用,第四期)。 */
+export function toScreen(geometry: MiniGeometry, point: Point): Point {
+  return { x: geometry.origin.x + point.x * geometry.pointsPerPixel, y: geometry.origin.y + point.y * geometry.pointsPerPixel }
 }
 
 /** 这一步在鼠标旁画什么。 */

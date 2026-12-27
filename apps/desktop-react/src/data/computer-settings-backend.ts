@@ -12,6 +12,10 @@ export interface ComputerSettingsView {
   readonly allowSystemSettings: boolean
   /** 有会话在操控时自动弹出操控小窗口(第三期;缺省开)。 */
   readonly miniWindow: boolean
+  /** 操控画面开着时每秒约 5 帧刷新(第四期;缺省开)。 */
+  readonly liveView: boolean
+  /** 把 onething 的鼠标也画到真屏幕上(第四期;缺省关)。 */
+  readonly screenCursor: boolean
   /** 「以后不再问」的 app:act 为真是查看与操作都不问,否则只有查看不问。 */
   readonly granted: readonly { readonly app: string; readonly act: boolean }[]
   readonly conflicts: readonly string[]
@@ -48,6 +52,8 @@ export interface ComputerSettingsBackend {
   readonly setDriver: Mutation<string, void>
   readonly setAllowSystemSettings: Mutation<boolean, void>
   readonly setMiniWindow: Mutation<boolean, void>
+  readonly setLiveView: Mutation<boolean, void>
+  readonly setScreenCursor: Mutation<boolean, void>
   readonly revoke: Mutation<string, void>
   /** 让驱动请系统把它加进两张授权列表并弹出系统的授权框;答完重读权限。 */
   readonly requestPermissions: Mutation<void, void>

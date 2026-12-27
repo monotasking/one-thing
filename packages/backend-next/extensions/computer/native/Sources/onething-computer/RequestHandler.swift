@@ -13,7 +13,8 @@ final class OutputWriter {
     }
 }
 
-/// 收一行请求,按 method 分发,算完写回一行。每个请求各自在一个 Task 里跑,一个慢的截图不挡别的请求。
+/// 收一行请求,按 method 分发,算完写回一行。每个请求各自在一个 Task 里跑,一个慢的截图不挡别的请求;
+/// 实时画面的 frame(每秒约 5 次)也不进动作的队,截图和动作互不等。
 final class RequestHandler {
     private let output: OutputWriter
     private let workspace = Workspace()
@@ -62,6 +63,7 @@ final class RequestHandler {
         case "apps": return Apps.list()
         case "windows": return try Apps.windowList(request.params)
         case "look": return try await Look.run(request.params, workspace: workspace)
+        case "frame": return try await Look.frame(request.params, workspace: workspace)
         case "probe": return probe()
         case "act": return try await Act.run(request.params, workspace: workspace)
         default: throw ComputerError("unknown_method", "不认识的方法:\(request.method)")

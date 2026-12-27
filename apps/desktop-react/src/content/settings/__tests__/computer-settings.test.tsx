@@ -14,6 +14,8 @@ vi.mock('../../../data/computer-settings-source', () => ({ computerSettingsBacke
 const STATUS: ComputerStatus = {
   enabled: true,
   miniWindow: true,
+  liveView: true,
+  screenCursor: false,
   driver: 'auto',
   activeDriver: 'cua',
   drivers: [

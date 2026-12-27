@@ -68,6 +68,7 @@ import { backendNextSelected, NEXT_BACKEND_PROFILE, resolveNextStoreRoot } from 
 import { resolveStoreRoot } from './discovery.js'
 import { installProxySettingsWatcher } from './proxy-settings.js'
 import { runClientAction } from './client-action.js'
+import { ComputerScreenPointerHost, SCREEN_POINTER_PAGE } from './computer-screen-pointer.js'
 import { ComputerStopHotkey } from './computer-stop-hotkey.js'
 import { createWindowBackgroundMemory } from './window-background.js'
 import { createCoreClientGetter, createSettingsFeed } from './core-client.js'
@@ -505,6 +506,57 @@ const computerStopHotkey = new ComputerStopHotkey({
   log: getLogger('shell.computer'),
 })
 
+/**
+ * 真屏幕上 onething 的鼠标(电脑操控第四期,判词在 `./computer-screen-pointer.ts`):设置 computer.screenCursor 开着时,
+ * 渲染层每一步经 client action 交屏幕点,这里在一扇透明、点不着、不抢焦点、不进截图的置顶窗口里画。
+ * 不调 setVisibleOnAllWorkspaces(会让整个 onething 换进程类型、会话窗口被藏一下)。
+ */
+const computerScreenPointer = new ComputerScreenPointerHost({
+  displayAt: point => screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) }).bounds,
+  setTimeout: (run, ms) => {
+    const timer = setTimeout(run, ms)
+    return () => clearTimeout(timer)
+  },
+  createOverlay(bounds) {
+    const overlay = new BrowserWindow({
+      ...bounds,
+      show: false,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      hasShadow: false,
+      focusable: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      enableLargerThanScreen: true,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+    })
+    overlay.setIgnoreMouseEvents(true)
+    overlay.setAlwaysOnTop(true, 'screen-saver')
+    overlay.setContentProtection(true)
+    const ready = overlay.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(SCREEN_POINTER_PAGE)}`).catch((error: unknown) => {
+      getLogger('shell.computer').warn('screen pointer page failed to load', {}, error)
+    })
+    const alive = () => !overlay.isDestroyed()
+    return {
+      setBounds: next => { if (alive()) overlay.setBounds(next) },
+      showInactive: () => { if (alive()) overlay.showInactive() },
+      hide: () => { if (alive()) overlay.hide() },
+      draw: drawing => {
+        void ready.then(() => {
+          if (alive()) void overlay.webContents.executeJavaScript(`window.__pointer(${JSON.stringify(drawing)})`).catch(() => undefined)
+        })
+      },
+      destroy: () => { if (alive()) overlay.destroy() },
+    }
+  },
+})
+
 /*
  * 渲染层的第三条口:**只在用户屏幕上发生的事**(第④步批 1,决策 D5 / D278;契约
  * `@shared/contracts/client-action`),第④步批 2b 起再加三个只有拉起后端的宿主答得出的动词
@@ -556,6 +608,7 @@ ipcMain.handle(CLIENT_ACTION_CHANNEL, (event, action: unknown) => runClientActio
   },
   ...(process.platform === 'darwin' ? { openSystemSettings: (url: string) => shell.openExternal(url) } : {}),
   setComputerStopHotkey: active => computerStopHotkey.setActive(active),
+  computerPointer: pointer => computerScreenPointer.update(pointer),
 }))
 
 /** 页面整个重载了:让每格终端勾销欠着的流控账。发出去不等回执(判词在 `./terminal-reload.ts`)。 */
@@ -681,6 +734,7 @@ app.on('window-all-closed', () => {
 /* `will-quit` 不等 Promise,所以先拦一次、收完尾(停后端或放它走)再真退。 */
 app.on('will-quit', event => {
   computerStopHotkey.dispose()
+  computerScreenPointer.dispose()
   event.preventDefault()
   void requestShutdown('quit')
 })

@@ -10,7 +10,7 @@ export const NATIVE_IDLE_EXIT_MS = 60_000
 export const NATIVE_CALL_TIMEOUT_MS = 15_000
 
 /** 小程序与后端对的协议版本;hello 里对不上就不用它。 */
-export const NATIVE_PROTOCOL_VERSION = 2
+export const NATIVE_PROTOCOL_VERSION = 3
 
 /** 小程序答的错:code 是固定英文码,驱动按它说人话。 */
 export class NativeHelperError extends Error {

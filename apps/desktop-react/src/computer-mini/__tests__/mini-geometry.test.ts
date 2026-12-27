@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { step } from './activity-fixture'
-import { cursorOf, fitFrame, keyLabel, markOf, placePoint, placeRect, toneOf } from '../mini-geometry'
+import { cursorOf, fitFrame, keyLabel, markOf, placePoint, placeRect, reprojector, toneOf, toScreen } from '../mini-geometry'
 
 describe('截图怎么铺进小窗口', () => {
   it('按比例完整放进去、居中;帧上的点跟着同一个比例走', () => {
@@ -43,5 +43,23 @@ describe('onething 的鼠标', () => {
     expect(toneOf(step({ phase: 'after' }), true)).toBe('working')
     expect(toneOf(step({ phase: 'after' }), false)).toBe('idle')
     expect(toneOf(null, false)).toBe('idle')
+  })
+})
+
+describe('实时画面上画这一步(第四期)', () => {
+  const stepGeometry = { origin: { x: 100, y: 200 }, pointsPerPixel: 0.5 }
+  it('同一帧原样;别的帧按两帧的几何经屏幕点换算;没几何或别的 app 不画', () => {
+    const same = reprojector({ frame: 1, app: 'Calc', geometry: null }, { id: 1, app: 'Calc', geometry: null })
+    expect(same?.point({ x: 3, y: 4 })).toEqual({ x: 3, y: 4 })
+    // 动作那一帧:像素 (40, 30) = 屏幕点 (120, 215);实时帧窗口挪到 (110, 200)、截得更小(一像素 1 点)。
+    const moved = reprojector({ frame: 1, app: 'Calc', geometry: stepGeometry }, { id: 9, app: 'calc', geometry: { origin: { x: 110, y: 200 }, pointsPerPixel: 1 } })
+    expect(moved?.point({ x: 40, y: 30 })).toEqual({ x: 10, y: 15 })
+    expect(moved?.length(20)).toBe(10)
+    expect(reprojector({ frame: 1, app: 'Calc', geometry: null }, { id: 9, app: 'Calc', geometry: stepGeometry })).toBeNull()
+    expect(reprojector({ frame: 1, app: 'Calc', geometry: stepGeometry }, { id: 9, app: 'Notes', geometry: stepGeometry })).toBeNull()
+  })
+
+  it('帧上的像素换成屏幕点', () => {
+    expect(toScreen(stepGeometry, { x: 40, y: 30 })).toEqual({ x: 120, y: 215 })
   })
 })

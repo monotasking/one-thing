@@ -8,6 +8,8 @@ import { computerSettingsViewOf, NextComputerSettings } from './computer-setting
 const status = (extra: Partial<ComputerStatus> = {}): ComputerStatus => ({
   enabled: true,
   miniWindow: true,
+  liveView: true,
+  screenCursor: false,
   driver: 'auto',
   activeDriver: null,
   drivers: [{ id: 'cua', name: 'Cua Driver', priority: 40, available: false, reason: '没装 CuaDriver.app' }, { id: 'codex', name: 'Codex 电脑操控', priority: 30, available: true, reason: null }],

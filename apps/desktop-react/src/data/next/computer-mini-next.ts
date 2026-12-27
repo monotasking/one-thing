@@ -1,11 +1,27 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
-import { computerActivitySchema, computerContract, type ComputerActivity, type ComputerContract, type ComputerFrame } from '@onething/contract/computer'
+import { computerActivitySchema, computerContract, type ComputerActivity, type ComputerContract, type ComputerFrame, type ComputerFrameGeometry } from '@onething/contract/computer'
 import { sessionContract, type PermissionCard, type SessionContract } from '@onething/contract/session'
 import { cursorOf, type Point } from '../../computer-mini/mini-geometry'
 import type { NextStream } from './next-stream'
 
 /** 小窗口与授权卡上那一帧读的一步(契约 computer.activity 的形);界面一侧只经这里拿契约类型。 */
-export type { ComputerActivity as MiniActivity } from '@onething/contract/computer'
+export type { ComputerActivity as MiniActivity, ComputerFrameGeometry as MiniGeometry } from '@onething/contract/computer'
+
+/** 说一次「要看实时画面」管 5 秒;每隔这么久再说一次。 */
+export const MINI_LIVE_RENEW_MS = 2_500
+
+/** 画面上那一帧。编号和每一步的帧、实时帧同一条序列,只增。 */
+export interface MiniFrame {
+  readonly id: number
+  readonly app: string
+  readonly url: string
+  readonly width: number
+  readonly height: number
+  /** 这一帧在屏幕上的位置;旧后端不交为 null(那时只有每一步一帧,鼠标只画在它自己那一帧上)。 */
+  readonly geometry: ComputerFrameGeometry | null
+  /** 实时画面的帧(第四期)。 */
+  readonly live: boolean
+}
 
 /** 小窗口此刻要画的一切。 */
 export interface MiniState {
@@ -15,7 +31,7 @@ export interface MiniState {
   readonly title: string | null
   readonly activity: ComputerActivity | null
   /** 当前那一帧:编号与能直接放进 `<img>` 的地址。 */
-  readonly frame: { readonly id: number; readonly url: string; readonly width: number; readonly height: number } | null
+  readonly frame: MiniFrame | null
   /** onething 的鼠标在帧上的位置;还不知道时为 null(不画)。 */
   readonly cursor: Point | null
   /** 等你确认的那张授权卡(与会话里的是同一张);没有为 null。 */
@@ -36,17 +52,24 @@ export interface MiniSourceDeps {
   /** base64 截图 → `<img>` 能用的地址;用完要还(`release`)。 */
   readonly toUrl: (frame: ComputerFrame) => string
   readonly release: (url: string) => void
+  /** 每隔一会儿再说一次「要看实时画面」;缺省用真计时器。 */
+  readonly every?: (run: () => void, ms: number) => () => void
 }
 
 /**
  * 操控小窗口的数据(第三期):跟着信号 computer.activity 一步一步走,每到一张新的帧就用 computer.frame 取一次图;
  * 跟着 computer.status 知道谁占着;等你确认时读那个会话的待答卡,替电脑操控那几种卡出「允许 / 拒绝」。
  * 晚到的旧信号(序号比手上的小)丢掉;断线重连之后用查询对齐一次。
+ *
+ * 第四期加实时画面:开着时每 2.5 秒说一次 `computer.live on`(后端 5 秒没听到就停),跟着信号 computer.live 换上更新的一帧。
+ * 帧编号只增,所以只换编号更大的那一帧:下一步的 before 指着的是动作那一帧(比手上的实时帧旧),就不往回换,
+ * 鼠标照样画 —— 桌面按两帧的几何把它换算到手上这一帧上(`mini-geometry.ts` 的 `reprojector`)。
  */
 export class MiniSource {
   #state: MiniState = EMPTY_MINI_STATE
   readonly #listeners = new Set<() => void>()
   #offs: Array<() => void> = []
+  #stopRenew: (() => void) | null = null
   /** 正在取的那一帧;取回来时已经不是它了就丢掉。 */
   #wantFrame: number | null = null
 
@@ -70,14 +93,24 @@ export class MiniSource {
         if (parsed.success) this.see(parsed.data)
       }),
       stream.onSignal('computer.status', (payload) => { this.#holderFrom(payload) }),
-      stream.onReady(() => { void this.resync() }),
+      stream.onSignal('computer.live', (payload) => { this.#seeLive(payload) }),
+      stream.onReady(() => {
+        void this.resync()
+        void this.#wantLive(true)
+      }),
     ]
     void this.resync()
+    void this.#wantLive(true)
+    this.#stopRenew = (this.deps.every ?? realEvery)(() => { void this.#wantLive(true) }, MINI_LIVE_RENEW_MS)
   }
 
   close(): void {
+    const watching = this.#offs.length > 0
     for (const off of this.#offs) off()
     this.#offs = []
+    this.#stopRenew?.()
+    this.#stopRenew = null
+    if (watching) void this.#wantLive(false)
     if (this.#state.frame) this.deps.release(this.#state.frame.url)
   }
 
@@ -98,7 +131,7 @@ export class MiniSource {
     if (current !== null && activity.seq <= current.seq) return
     const previous = current !== null && this.#state.cursor !== null ? { app: current.app, point: this.#state.cursor } : null
     this.#set({ activity, cursor: cursorOf(activity, previous), ask: activity.phase === 'asking' ? this.#state.ask : null })
-    if (activity.frame !== null && activity.frame !== this.#state.frame?.id && activity.frame !== this.#wantFrame) void this.#loadFrame(activity.frame)
+    if (activity.frame !== null && this.#newer(activity.frame)) void this.#loadFrame(activity.frame)
     if (activity.phase === 'asking') void this.#loadAsk(activity)
   }
 
@@ -142,13 +175,35 @@ export class MiniSource {
     if (changed && holder !== null) void this.#loadTitle(holder.sessionId)
   }
 
+  /** 比手上那一帧(和正在取的那一帧)都新:编号只增,旧的不往回换。 */
+  #newer(id: number): boolean {
+    return id > (this.#state.frame?.id ?? 0) && id > (this.#wantFrame ?? 0)
+  }
+
+  #seeLive(payload: unknown): void {
+    const { frame, sessionId } = (payload ?? {}) as { frame?: unknown; sessionId?: unknown }
+    if (typeof frame !== 'number' || typeof sessionId !== 'string') return
+    const watching = this.#state.holder?.sessionId ?? this.#state.activity?.sessionId
+    if (watching !== undefined && watching !== sessionId) return
+    if (this.#newer(frame)) void this.#loadFrame(frame)
+  }
+
+  async #wantLive(on: boolean): Promise<void> {
+    try {
+      await (await this.deps.computer()).commands.live({ on })
+    } catch {
+      // 旧后端没有这条命令,或后端还没起来:画面照旧每一步一帧。
+    }
+  }
+
   async #loadFrame(id: number): Promise<void> {
     this.#wantFrame = id
     try {
       const { frame } = await (await this.deps.computer()).queries.frame({ id })
       if (frame === null || this.#wantFrame !== id) return
+      if (this.#state.frame !== null && this.#state.frame.id > id) return
       const old = this.#state.frame
-      this.#set({ frame: { id, url: this.deps.toUrl(frame), width: frame.width, height: frame.height } })
+      this.#set({ frame: frameOf(frame, this.deps.toUrl(frame)) })
       if (old) this.deps.release(old.url)
     } catch {
       // 帧过期了或后端换了:留着上一帧。
@@ -181,6 +236,16 @@ export class MiniSource {
     this.#state = { ...this.#state, ...patch }
     for (const listener of [...this.#listeners]) listener()
   }
+}
+
+function frameOf(frame: ComputerFrame, url: string): MiniFrame {
+  const geometry = frame.origin !== null && frame.pointsPerPixel !== null && frame.pointsPerPixel > 0 ? { origin: frame.origin, pointsPerPixel: frame.pointsPerPixel } : null
+  return { id: frame.id, app: frame.app, url, width: frame.width, height: frame.height, geometry, live: frame.live }
+}
+
+function realEvery(run: () => void, ms: number): () => void {
+  const timer = setInterval(run, ms)
+  return () => clearInterval(timer)
 }
 
 /** 浏览器里把 base64 截图变成 `<img>` 地址:Blob URL,换帧时还掉。 */

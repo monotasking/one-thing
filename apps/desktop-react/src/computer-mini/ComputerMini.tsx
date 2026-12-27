@@ -3,8 +3,8 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from '../components/icons'
 import type { TFn } from '../i18n/dict'
 import { Button } from '../ui/Button'
 import { StatusDot, type StatusDotTone } from '../ui/StatusDot'
-import { fitFrame, markOf, placePoint, placeRect, toneOf, type MiniMark, type MiniTone, type Point, type Size } from './mini-geometry'
-import type { MiniActivity as ComputerActivity, MiniSource } from '../data/next/computer-mini-next'
+import { fitFrame, markOf, placePoint, placeRect, reprojector, toneOf, type MiniMark, type MiniTone, type Point, type Reprojector, type Size } from './mini-geometry'
+import type { MiniActivity as ComputerActivity, MiniFrame, MiniSource } from '../data/next/computer-mini-next'
 import s from './ComputerMini.module.css'
 
 export interface ComputerMiniProps {
@@ -21,7 +21,8 @@ const ARROWS = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRigh
 /**
  * **电脑操控画面**(第三期;12-27 起浮在占着电脑的那个会话里,外框在 `content/computer/ComputerLivePanel.tsx`):被操控那扇窗口的一帧截图,上面画 onething 自己的鼠标 ——
  * 从上一个位置滑到目标、点下去一圈波纹(双击两圈、右键换色)、按元素操作时给元素描框、输入时冒气泡、
- * 滚动画箭头、拖拽画轨迹。真鼠标一直不动,这只鼠标只画在这扇窗里。
+ * 滚动画箭头、拖拽画轨迹。真鼠标一直不动,这只鼠标画在这扇窗里(设置里开了「真屏幕上也画」时,主进程另在真屏幕上画一只,见 `electron/computer-screen-pointer.ts`)。
+ * 第四期:画面开着时每秒约 5 帧刷新(实时画面),鼠标与框按两帧的几何换算到手上这一帧。
  *
  * 等你确认时整扇窗换橙框、底部出「允许 / 拒绝」:与会话里那张授权卡是同一张,两边哪边先答都行。
  * 标题行能拖着挪;右边两颗钮:停止(中止那一轮,与 ⌘⇧Esc 同一条路)、收起。
@@ -59,7 +60,7 @@ export function ComputerMini({ source, t, onCollapse, head }: ComputerMiniProps)
         ) : (
           <>
             <img className={s.frame} src={frame.url} alt={t('computer.mini.frameAlt', { app: app ?? '' })} style={rectStyle(fit)} draggable={false} />
-            {activity !== null && activity.frame === frame.id ? <Overlay activity={activity} fit={fit} cursor={state.cursor} t={t} /> : null}
+            {activity !== null ? <ProjectedOverlay activity={activity} frame={frame} fit={fit} cursor={state.cursor} t={t} /> : null}
           </>
         )}
       </div>
@@ -83,13 +84,21 @@ export function ComputerMini({ source, t, onCollapse, head }: ComputerMiniProps)
   )
 }
 
-function Overlay({ activity, fit, cursor, t }: { activity: ComputerActivity; fit: ReturnType<typeof fitFrame>; cursor: Point | null; t: TFn }) {
+/** 实时画面(第四期)换上了更新的一帧时,这一步的坐标按两帧的几何换算过来再画;换算不了(旧后端、别的 app)就不画。 */
+function ProjectedOverlay({ activity, frame, fit, cursor, t }: { activity: ComputerActivity; frame: MiniFrame; fit: ReturnType<typeof fitFrame>; cursor: Point | null; t: TFn }) {
+  const project = reprojector(activity, frame)
+  if (project === null) return null
+  return <Overlay activity={activity} fit={fit} cursor={cursor} project={project} t={t} />
+}
+
+function Overlay({ activity, fit, cursor, project, t }: { activity: ComputerActivity; fit: ReturnType<typeof fitFrame>; cursor: Point | null; project: Reprojector; t: TFn }) {
   const mark = markOf(activity)
-  const at = cursor === null ? null : placePoint(fit, cursor)
+  const at = cursor === null ? null : placePoint(fit, project.point(cursor))
+  const box = activity.box === null ? null : { ...project.point(activity.box), width: project.length(activity.box.width), height: project.length(activity.box.height) }
   return (
     <div className={s.overlay} aria-hidden="true">
-      {activity.box !== null ? <div className={s.box} style={rectStyle(placeRect(fit, activity.box))} /> : null}
-      {mark?.kind === 'trail' && at !== null ? <Trail from={at} to={placePoint(fit, mark.to)} /> : null}
+      {box !== null ? <div className={s.box} style={rectStyle(placeRect(fit, box))} /> : null}
+      {mark?.kind === 'trail' && at !== null ? <Trail from={at} to={placePoint(fit, project.point(mark.to))} /> : null}
       {at !== null ? (
         <div className={s.cursor} style={pointStyle(at)} data-phase={activity.phase}>
           <CursorGlyph />

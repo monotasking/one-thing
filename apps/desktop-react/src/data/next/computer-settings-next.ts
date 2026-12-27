@@ -32,6 +32,8 @@ export function computerSettingsViewOf(status: ComputerStatus, value: Readonly<R
     drivers: status.drivers.map(({ id, name, available, reason }) => ({ id, name, available, reason })),
     allowSystemSettings: value.allowSystemSettings === true,
     miniWindow: value.miniWindow !== false,
+    liveView: value.liveView !== false,
+    screenCursor: value.screenCursor === true,
     granted: apps.map((app) => ({ app, act: act.has(app) })),
     conflicts: status.conflicts,
   }
@@ -50,6 +52,8 @@ export class NextComputerSettings implements ComputerSettingsBackend {
   readonly setDriver: Mutation<string, void>
   readonly setAllowSystemSettings: Mutation<boolean, void>
   readonly setMiniWindow: Mutation<boolean, void>
+  readonly setLiveView: Mutation<boolean, void>
+  readonly setScreenCursor: Mutation<boolean, void>
   readonly revoke: Mutation<string, void>
   readonly requestPermissions: Mutation<void, void>
   #offs: Array<() => void> | undefined
@@ -89,6 +93,16 @@ export class NextComputerSettings implements ComputerSettingsBackend {
     this.setMiniWindow = createMutation('computer.next.setMiniWindow', {
       optimistic: (miniWindow) => this.#status.patch((prev) => prev && { ...prev, miniWindow }),
       run: (miniWindow) => patch({ miniWindow }),
+      settle: () => this.#status.invalidate(),
+    })
+    this.setLiveView = createMutation('computer.next.setLiveView', {
+      optimistic: (liveView) => this.#status.patch((prev) => prev && { ...prev, liveView }),
+      run: (liveView) => patch({ liveView }),
+      settle: () => this.#status.invalidate(),
+    })
+    this.setScreenCursor = createMutation('computer.next.setScreenCursor', {
+      optimistic: (screenCursor) => this.#status.patch((prev) => prev && { ...prev, screenCursor }),
+      run: (screenCursor) => patch({ screenCursor }),
       settle: () => this.#status.invalidate(),
     })
     this.revoke = createMutation('computer.next.revoke', {
@@ -134,6 +148,6 @@ export class NextComputerSettings implements ComputerSettingsBackend {
     this.#offs = undefined
     this.#status.reset()
     this.#permissions.reset()
-    for (const mutation of [this.setEnabled, this.setDriver, this.setAllowSystemSettings, this.revoke, this.requestPermissions]) mutation.reset()
+    for (const mutation of [this.setEnabled, this.setDriver, this.setAllowSystemSettings, this.setMiniWindow, this.setLiveView, this.setScreenCursor, this.revoke, this.requestPermissions]) mutation.reset()
   }
 }

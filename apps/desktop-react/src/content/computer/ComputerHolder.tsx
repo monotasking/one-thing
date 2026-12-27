@@ -4,7 +4,9 @@ import { computerHolderSource, useComputerHolder } from '../../data/computer-sou
 import { useAsyncPending } from '../../data/kernel'
 import { useT } from '../../i18n'
 import { computerPanel } from '../../data/computer-panel'
-import { setComputerStopHotkeyViaHost } from '../../platform/host'
+import { ScreenPointerFeed } from '../../data/next/computer-pointer-next'
+import { nextStream } from '../../data/next/next-stream'
+import { computerPointerViaHost, setComputerStopHotkeyViaHost } from '../../platform/host'
 import { enterSessionInWorkbench, openSessionAtHome } from '../session-open'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
@@ -32,6 +34,14 @@ export function ComputerHolder() {
   useEffect(() => {
     computerPanel.holding(holderId, autoOpen)
   }, [holderId, autoOpen])
+  // 真屏幕上也画 onething 的鼠标(第四期,设置里开着时):有人占着电脑的那一段跟着每一步交给主进程画,还掉就收起。
+  const screenCursor = holding && holder?.screenCursor === true
+  useEffect(() => {
+    if (!screenCursor) return
+    const feed = new ScreenPointerFeed({ stream: nextStream, send: (pointer) => void computerPointerViaHost(pointer) })
+    feed.start()
+    return () => feed.close()
+  }, [screenCursor])
   if (!holder || !source) return null
   const text = holder.app ? t('computer.holding', { app: holder.app }) : t('computer.holdingAny')
   return (

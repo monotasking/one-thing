@@ -17,7 +17,7 @@ function fakeSource(state: Partial<MiniState>) {
 
 afterEach(() => cleanup())
 
-const frame = { id: 1, url: 'blob:1', width: 400, height: 300 }
+const frame = { id: 1, app: 'Calc', url: 'blob:1', width: 400, height: 300, geometry: null, live: false }
 
 describe('操控画面', () => {
   it('标题写正在操控哪个 app、来自哪个会话;停止、收起两颗钮各走各的路;标题行的指针事件交给外框', async () => {

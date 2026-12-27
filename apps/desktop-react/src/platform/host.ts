@@ -29,6 +29,7 @@ import type {
   BackendStateBridge,
   ClientActionBridge,
   ClientActionDone,
+  ComputerScreenPointer,
   ShowOpenDialogRequest,
   ShowOpenDialogResponse,
   SystemSettingsPane,
@@ -205,5 +206,10 @@ export async function openSystemSettingsViaHost(pane: SystemSettingsPane): Promi
 /** 「停止电脑操控」的全局快捷键开不开;浏览器壳没有这件事,静默不做。 */
 export async function setComputerStopHotkeyViaHost(active: boolean): Promise<ClientActionDone | undefined> {
   return clientActionBridge()?.({ kind: 'setComputerStopHotkey', active }).catch(() => undefined)
+}
+
+/** 真屏幕上 onething 的鼠标(电脑操控第四期):这一步画在哪、画什么;`null` 收起。浏览器壳没有这条口,什么都不做。 */
+export async function computerPointerViaHost(pointer: ComputerScreenPointer | null): Promise<ClientActionDone | undefined> {
+  return clientActionBridge()?.({ kind: 'computerPointer', pointer }).catch(() => undefined)
 }
 
