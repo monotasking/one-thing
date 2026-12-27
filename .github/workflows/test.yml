@@ -100,6 +100,18 @@ jobs:
           packages/backend/session/__tests__/session-repository.test.ts
           packages/backend/http-server/__tests__/http-server-runtime-session-crash-recovery.test.ts
 
+  # onething 自带的电脑操控驱动(Swift 小程序 onething-computer):云端与 Linux 上编不了,只有这里证它编得过、
+  # 纯逻辑那一层(协议、几何、文字)的单测过得了。碰 AX、截图的那一半要真机门 gate:computer-native。
+  computer-native:
+    name: Computer use driver (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build onething-computer
+        run: swift build -c release --package-path packages/backend-next/extensions/computer/native
+      - name: Test ComputerCore
+        run: swift test --package-path packages/backend-next/extensions/computer/native
+
   # 结构门禁(docs/design/structural-debt-plan-2026-08.md §2 P0.5):五道棘轮只在有人手动跑时
   # 才说话,transport 门红了两天无人理。进 CI 后任一红则 PR 红。
   # sessions:verify:gate 依赖本机 store,不在这里跑。

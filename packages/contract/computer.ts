@@ -33,16 +33,23 @@ export const computerPermissionsSchema = z.object({
   screenRecording: z.boolean().nullable(),
   /** 问不出来时那一句为什么(驱动没起来、超时、它没有查权限的工具)。 */
   problem: z.string().nullable(),
+  /** 这家驱动能不能替用户「请求授权」(让系统把它加进列表并弹出系统的授权框)。 */
+  canRequest: z.boolean(),
 })
 
 export type ComputerPermissions = z.infer<typeof computerPermissionsSchema>
 
-export const computerContract = defineContract('computer', '电脑操控(扩展 computer 的):模型经 onething 自己的一套操作看、点、输入用户 Mac 上的 app,背后的驱动可换(今天有 Cua Driver 与 Codex 电脑操控)。按 app 授权,发送、付款、删除这类敏感动作每次都问,YOLO 下也问;一次只许一个会话操控。', {
+export const computerContract = defineContract('computer', '电脑操控(扩展 computer 的):模型经 onething 自己的一套操作看、点、输入用户 Mac 上的 app,背后的驱动可换(今天有 onething 自带、Cua Driver 与 Codex 电脑操控)。按 app 授权,发送、付款、删除这类敏感动作每次都问,YOLO 下也问;一次只许一个会话操控。', {
   commands: {
     revoke: {
       description: '撤销一个 app 的「以后不再问」(查看与操作两张表都撤),也撤掉各会话里点过的「允许」;下次用到时重新出卡。答撤销之后的状态',
       input: z.object({ app: z.string().min(1) }),
       output: z.object({ status: computerStatusSchema }),
+    },
+    requestPermissions: {
+      description: '让此刻会用的那家驱动请系统把它的负责 app(onething 自带驱动是 onething 本身)加进辅助功能与屏幕录制两张列表,并弹出系统自己的授权框;用户在系统设置里勾不勾仍由用户自己定。只在用户按设置页的「请求授权」时调。答之后的两项权限;驱动做不到时 canRequest 为 false,答的就是只读的那一份',
+      input: z.object({}),
+      output: z.object({ permissions: computerPermissionsSchema.nullable() }),
     },
   },
   queries: {

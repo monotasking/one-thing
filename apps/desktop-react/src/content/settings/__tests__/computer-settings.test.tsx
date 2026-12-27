@@ -28,9 +28,14 @@ const STATUS: ComputerStatus = {
 function setup(permissions: ComputerPermissions | null) {
   const revoked: string[] = []
   let current = STATUS
+  let requested = 0
   const computer = {
-    queries: { status: async () => ({ status: current }), permissions: async () => ({ permissions }) },
+    queries: { status: async () => ({ status: current }), permissions: async () => ({ permissions: requested > 0 && permissions ? { ...permissions, accessibility: true, screenRecording: true } : permissions }) },
     commands: {
+      requestPermissions: async () => {
+        requested += 1
+        return { permissions }
+      },
       revoke: async ({ app }: { app: string }) => {
         revoked.push(app)
         current = { ...current, alwaysView: current.alwaysView.filter((one) => one !== app) }
@@ -42,7 +47,7 @@ function setup(permissions: ComputerPermissions | null) {
   const feed = fakeFeed()
   const backend = new NextComputerSettings({ computer: async () => computer, settings: async () => store.settings, stream: () => feed.feed })
   holder.backend = backend
-  return { store, revoked }
+  return { store, revoked, requested: () => requested }
 }
 
 afterEach(() => {
@@ -52,7 +57,7 @@ afterEach(() => {
 
 describe('设置页 · 电脑操控', () => {
   it('auto 下第一家可用的标「在用」,不可用的照答原因;权限两行记在 CuaDriver.app 名下;冲突提示画出来', async () => {
-    setup({ driver: 'cua', driverName: 'Cua Driver', grantee: 'CuaDriver.app', accessibility: true, screenRecording: false, problem: null })
+    setup({ driver: 'cua', driverName: 'Cua Driver', grantee: 'CuaDriver.app', accessibility: true, screenRecording: false, problem: null, canRequest: false })
     await act(async () => void render(<ComputerSettings />))
     await waitFor(() => expect(document.querySelectorAll('[data-testid="computer-driver"]').length).toBe(2))
     expect(document.querySelector('[data-driver="cua"]')?.getAttribute('data-in-use')).toBe('true')
@@ -61,10 +66,21 @@ describe('设置页 · 电脑操控', () => {
     expect([...document.querySelectorAll('[data-testid="computer-permission"]')].map((el) => el.getAttribute('data-granted'))).toEqual(['true', 'false'])
     expect(screen.getByText(t('computerSettings.grantee', { app: 'CuaDriver.app' }))).toBeTruthy()
     expect(screen.getByTestId('computer-conflicts').textContent).toContain('Codex')
+    expect(screen.queryByTestId('computer-permissions-request')).toBeNull()
+  })
+
+  it('onething 自带驱动:没给全时有「请求授权」,按下走 requestPermissions 再重读,都给了按钮就收起', async () => {
+    const { requested } = setup({ driver: 'onething', driverName: 'onething 自带', grantee: 'onething', accessibility: false, screenRecording: false, problem: null, canRequest: true })
+    await act(async () => void render(<ComputerSettings />))
+    expect(await screen.findByText(t('computerSettings.grantee', { app: 'onething' }))).toBeTruthy()
+    await act(async () => void fireEvent.click(await screen.findByTestId('computer-permissions-request')))
+    expect(requested()).toBe(1)
+    await waitFor(() => expect([...document.querySelectorAll('[data-testid="computer-permission"]')].map((el) => el.getAttribute('data-granted'))).toEqual(['true', 'true']))
+    expect(screen.queryByTestId('computer-permissions-request')).toBeNull()
   })
 
   it('驱动自己管权限时说一句;撤销一个 app 当场没了;开关写 computer 那一节', async () => {
-    const { store, revoked } = setup({ driver: 'codex', driverName: 'Codex 电脑操控', grantee: null, accessibility: null, screenRecording: null, problem: null })
+    const { store, revoked } = setup({ driver: 'codex', driverName: 'Codex 电脑操控', grantee: null, accessibility: null, screenRecording: null, problem: null, canRequest: false })
     await act(async () => void render(<ComputerSettings />))
     expect(await screen.findByTestId('computer-permissions-self')).toBeTruthy()
     await waitFor(() => expect(document.querySelector('[data-app="notes"]')).toBeTruthy())

@@ -23,9 +23,12 @@ function fakeComputer() {
   const computer = {
     queries: {
       status: async () => (calls.push('status'), { status: current }),
-      permissions: async () => (calls.push('permissions'), { permissions: { driver: 'codex', driverName: 'Codex 电脑操控', grantee: null, accessibility: null, screenRecording: null, problem: null } }),
+      permissions: async () => (calls.push('permissions'), { permissions: { driver: 'codex', driverName: 'Codex 电脑操控', grantee: null, accessibility: null, screenRecording: null, problem: null, canRequest: false } }),
     },
-    commands: { revoke: async ({ app }: { app: string }) => (calls.push(`revoke:${app}`), { status: current }) },
+    commands: {
+      revoke: async ({ app }: { app: string }) => (calls.push(`revoke:${app}`), { status: current }),
+      requestPermissions: async () => (calls.push('requestPermissions'), { permissions: null }),
+    },
   } as unknown as ContractClient<ComputerContract>
   return { computer, calls, set: (next: ComputerStatus) => (current = next) }
 }
@@ -64,6 +67,10 @@ describe('电脑操控设置页(新后端)', () => {
     expect(q.get().data?.granted.map((one) => one.app)).toEqual(['notes'])
     await revoking
     expect(fake.calls).toContain('revoke:mail')
+    await backend.requestPermissions.run()
+    await tick()
+    expect(fake.calls.filter((one) => one === 'requestPermissions').length).toBe(1)
+    expect(fake.calls.filter((one) => one === 'permissions').length).toBe(3)
     off()
     offP()
     backend.close()

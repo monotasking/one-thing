@@ -87,6 +87,7 @@ export class ComputerOperator {
     this.refuseByClass(app, rule, action)
     this.refuseSelfWhileAsking(app, rule)
     const driver = await this.deps.driver()
+    if (driver.canAct === false) throw new ComputerRefusedError(this.deps.say('cannot-act', { app }))
     this.deps.lease.take(caller.sessionId, app)
     const element = this.elementOf(caller.sessionId, app, action)
     if (element?.secure === true && (action.kind === 'set_value' || action.kind === 'type')) throw new ComputerRefusedError(this.deps.say('secure-field', { app }))

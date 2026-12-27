@@ -43,6 +43,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 import { build } from 'esbuild'
+import { buildComputerHelper } from './build-computer-helper.mjs'
 import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -267,4 +268,6 @@ if (invokedDirectly) {
   // 第六个入口:新后端,连同它旁边那两只 wasm(见上面那段注释)。
   await build(backendNextEsbuildOptions({ outdir, repoRoot }))
   await copyBackendNextAssets({ outdir, repoRoot })
+  // 新后端的电脑操控驱动 onething-computer(Swift),放在 backend-next.cjs 旁边;不是 macOS 或没有 Swift 时跳过。
+  await buildComputerHelper({ outdir, repoRoot })
 }

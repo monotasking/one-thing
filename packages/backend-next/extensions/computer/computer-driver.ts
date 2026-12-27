@@ -81,12 +81,16 @@ export interface ComputerPermissions {
 }
 
 export interface ComputerDriver {
+  /** 驱动做不了动作(只能看)时为 false;扩展在出「让模型操作」的卡之前就拒。缺省当作能做。 */
+  readonly canAct?: boolean
   listApps(call: ComputerCallFacts): Promise<readonly ComputerAppInfo[]>
   look(call: ComputerCallFacts, options: ComputerLookOptions): Promise<ComputerAppState>
   /** 动作后的新状态;驱动做不到时答 null,由扩展补一次 look。 */
   act(call: ComputerCallFacts, action: ComputerAction, options: ComputerLookOptions): Promise<ComputerAppState | null>
   /** 两项系统权限;驱动自己管权限、问不出来时不实现(设置页说「由这家驱动自己管」)。只读,不弹系统的授权框。 */
   permissions?(signal: AbortSignal): Promise<ComputerPermissions>
+  /** 让系统把驱动的负责 app 加进两张授权列表并弹出系统自己的授权框;只在用户按设置页的按钮时调。驱动做不到时不实现。 */
+  requestPermissions?(signal: AbortSignal): Promise<ComputerPermissions>
   close(): Promise<void>
 }
 
