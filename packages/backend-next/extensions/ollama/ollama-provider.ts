@@ -21,10 +21,12 @@ export class OllamaProvider extends Provider {
   readonly id: string
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
   override readonly modelsDevProvider: string | null
+  override readonly modelsInstalledByUser: boolean
 
   constructor(private readonly place: OllamaPlace, private readonly apiKey: string, private readonly fetchImpl?: typeof fetch, private readonly baseUrlOverride: string | null = null) {
     super()
     this.id = PROVIDER_IDS[place]
+    this.modelsInstalledByUser = place === 'local'
     this.modelsDevProvider = place === 'cloud' ? 'ollama-cloud' : null
   }
 

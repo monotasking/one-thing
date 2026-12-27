@@ -5,6 +5,7 @@ import { resolveIcon } from '../../components/icons'
 import {
   buildProviderGroups,
   ensureVisibleCatalogs,
+  recheckInstalledModels,
   modelMutation,
   selectKey,
   useCatalogRecord,
@@ -70,6 +71,9 @@ export function ModelPickerMenu() {
   const setThinking = useModelsSource((st) => st.setThinking)
   const savingThinking = useThinkingSaving(current, sessionId)
 
+  useEffect(() => {
+    void recheckInstalledModels()
+  }, [])
   useEffect(() => {
     void ensureVisibleCatalogs(current)
   }, [current])

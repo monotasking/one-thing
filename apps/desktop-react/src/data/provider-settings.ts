@@ -150,6 +150,7 @@ export interface ProviderSettingsBackend {
   setThinking(spaceId: string, providerId: string, modelId: string, level: ServiceThinkingLevel | null): Promise<void>
   setTier(spaceId: string, tier: ServiceTier, value: string): Promise<void>
   refreshModels(spaceId: string, providerId: string): Promise<void>
+  recheckModels(spaceId: string, providerId: string): Promise<void>
   setBaseUrl(spaceId: string, providerId: string, baseUrl: string): Promise<'saved' | 'invalid' | 'failed'>
   setFamilyEnabled(spaceId: string, familyId: string, providerIds: readonly string[], enabled: boolean): Promise<void>
   removeFamily(spaceId: string, familyId: string, providerIds: readonly string[]): Promise<void>

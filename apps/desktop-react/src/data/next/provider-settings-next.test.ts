@@ -420,7 +420,7 @@ describe('NextProviderSettings 这一家的几口写', () => {
     } as unknown as ContractClient<ProviderOptionsContract>
     const lists = {
       queries: { status: async () => ({ providers: [] }) },
-      commands: { refresh: async (input: { providerId?: string }) => { calls.push(`refresh ${input.providerId}`); return { providers: [] } } },
+      commands: { refresh: async (input: { providerId?: string }) => { calls.push(`refresh ${input.providerId}`); return { providers: [] } }, recheck: async (input: { providerId?: string }) => { calls.push(`recheck ${input.providerId}`); throw new Error('连不上') } },
     } as unknown as ContractClient<ModelListContract>
     const endpoints = {
       queries: { endpoints: async () => ({ endpoints: [{ id: 'custom-1', name: '本机', baseUrl: 'http://127.0.0.1:8000/v1', thinkingWire: 'none', models: [], problem: null }] }) },
@@ -459,7 +459,8 @@ describe('NextProviderSettings 这一家的几口写', () => {
     expect(await backend.setBaseUrl('default', 'acme', 'https://relay.test/v1')).toBe('saved')
     expect(await backend.setBaseUrl('default', 'acme', '   ')).toBe('saved')
     await backend.refreshModels('default', 'acme')
-    expect(calls.slice(2)).toEqual(['setBaseUrl acme ftp://x', 'setBaseUrl acme https://relay.test/v1', 'setBaseUrl acme null', 'refresh acme'])
+    await backend.recheckModels('default', 'acme')
+    expect(calls.slice(2)).toEqual(['setBaseUrl acme ftp://x', 'setBaseUrl acme https://relay.test/v1', 'setBaseUrl acme null', 'refresh acme', 'recheck acme'])
     expect(backend.catalog.get('default').get().data?.providers.find((one) => one.id === 'custom-1')?.custom).toEqual({ baseUrl: 'http://127.0.0.1:8000/v1', thinkingWire: 'none' })
   })
 

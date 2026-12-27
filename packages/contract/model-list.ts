@@ -24,6 +24,11 @@ export const modelListContract = defineContract('modelList', '每家服务商的
       input: z.object({ providerId: z.string().min(1).optional(), spaceId: spaceIdInput }),
       output: z.object({ providers: z.array(modelListRowSchema) }),
     },
+    recheck: {
+      description: '界面打开模型选择器或一家的设置页时调:只重读那些模型由用户自己装、自己删的服务商(本机的 Ollama、LM Studio),别家不动、不出网;给 providerId 只看那一家,不给看这个空间里全部启用着的;读的时候不标 refreshing,读完才换成新的一份,读不到留着上一份、原因看那一行的 problem;答这个空间每一家的状态(同 status)。ONETHING_NEXT_MODEL_LISTS=off 时什么都不读',
+      input: z.object({ providerId: z.string().min(1).optional(), spaceId: spaceIdInput }),
+      output: z.object({ providers: z.array(modelListRowSchema) }),
+    },
   },
   queries: {
     status: {

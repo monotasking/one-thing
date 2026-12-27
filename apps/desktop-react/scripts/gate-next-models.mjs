@@ -39,7 +39,9 @@ import {
   delay,
   ensureOverview,
   gateArgs,
+  clickComposerSend,
   hasTestId,
+  typeIntoComposer,
   nextCall,
   nextGateEnv,
   prepareArtifacts,
@@ -379,26 +381,29 @@ async function main() {
     await waitFor('那一条的输入框上屏', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="composer-input"]'))), 15_000, 20)
     const openaiKey = await nextCall(record, 'credentials', 'add', { providerId: 'openai', secret: 'sk-gate-openai-0001' })
     await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-model-pill"]')?.click())
-    await waitFor('模型抽屉开了', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="picker-row-fake-fake-counted"]'))), 15_000, 20)
-    const heads = await waitFor('加了钥匙的 OpenAI 进了抽屉', () => page.evaluate(() => {
-      const group = document.querySelector('[data-pane-on] [data-testid="picker-group-openai"]')
-      return group ? [...group.querySelectorAll('[class*="provHead"]')].map((el) => el.textContent) : undefined
-    }), 15_000, 20)
-    check(heads.length === 1 && heads[0] === 'OpenAI', '抽屉里 OpenAI 只有一个组头', heads.join(','))
-    check(!(await hasTestId(page, 'picker-group-chatgpt')), '没登录的 ChatGPT 订阅不进抽屉')
-    await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="picker-group-openai"]')?.scrollIntoView({ block: 'end' }))
+    await waitFor('模型选择器开了', () => hasTestId(page, 'model-picker-menu'), 15_000, 20)
+    await clickTestId(page, 'model-more-providers')
+    await waitFor('加了钥匙的 OpenAI 进了选择器', () => hasTestId(page, 'provider-option-openai'), 15_000, 20)
+    const names = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="provider-option-"]')].map((el) => el.textContent ?? ''))
+    check(names.filter((name) => name.includes('OpenAI')).length === 1, '选择器里 OpenAI 只有一行', names.join(','))
+    check(!(await hasTestId(page, 'provider-option-chatgpt')), '没登录的 ChatGPT 订阅不进选择器')
     await shot(page, '07-picker-openai')
     await nextCall(record, 'credentials', 'remove', { id: openaiKey.id })
-    await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="picker-row-fake-fake-counted"]')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })))
+    await clickTestId(page, 'provider-option-fake')
+    await waitFor('选择器列出假服务商的模型', () => hasTestId(page, 'model-row-fake-counted'), 5_000, 20)
+    await clickTestId(page, 'model-row-fake-counted')
     await waitFor('这条会话换成了 fake-counted', async () => (await nextCall(record, 'task', 'describe', { id: chatId })).settings.modelId === 'fake-counted', 15_000)
     const sessionsBefore = (await nextCall(record, 'session', 'list', {})).items.map((card) => card.id)
     await ensureOverview(page, 'expose-new-session')
     await clickTestId(page, 'expose-new-session')
-    const createdId = await waitFor('新后端多出一条会话', async () => {
+    await waitFor('聊天区进了新会话(空的)', async () => (await readPaneMessages(page)).length === 0, 10_000)
+    await waitFor('输入框上屏', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="composer-input"]'))), 15_000, 20)
+    await typeIntoComposer(page, '用挑过的那一型说一句')
+    await clickComposerSend(page)
+    const createdId = await waitFor('首次发送之后新后端多出一条会话', async () => {
       const fresh = (await nextCall(record, 'session', 'list', {})).items.filter((card) => !sessionsBefore.includes(card.id))
       return fresh.length === 1 ? fresh[0].id : undefined
     }, 15_000)
-    await waitFor('聊天区进了新会话(空的)', async () => (await readPaneMessages(page)).length === 0, 10_000)
     const { settings: createdSettings } = await nextCall(record, 'task', 'describe', { id: createdId })
     check(createdSettings.providerId === 'fake' && createdSettings.modelId === 'fake-counted', `新会话就是挑过的那一型:${createdSettings.providerId}/${createdSettings.modelId}`)
     const createdRecords = (await nextCall(record, 'session', 'ledger', { sessionId: createdId })).records

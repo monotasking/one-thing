@@ -672,6 +672,12 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     await this.providerWrites.run({ kind: 'refresh', spaceId, providerId })
   }
 
+  async recheckModels(spaceId: string, providerId: string): Promise<void> {
+    const lists = this.#deps.lists()
+    if (lists === null) return
+    await lists.then((api) => api.commands.recheck({ providerId, spaceId })).catch(() => undefined)
+  }
+
   async setBaseUrl(spaceId: string, providerId: string, baseUrl: string): Promise<'saved' | 'invalid' | 'failed'> {
     const trimmed = baseUrl.trim()
     const result = await this.providerWrites.run({ kind: 'address', spaceId, providerId, baseUrl: trimmed || null })

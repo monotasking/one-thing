@@ -142,6 +142,7 @@ export abstract class Provider {
   readonly thinkingRules: readonly ThinkingRule[] = []
   readonly modelsDevProvider: string | null = null
   readonly billing: ProviderBilling = 'metered'
+  readonly modelsInstalledByUser: boolean = false
   private listed: readonly ModelInfo[] | null = null
 
   priceMultiplierAt(_modelId: string, _time: number): number {
