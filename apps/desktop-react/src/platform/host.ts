@@ -29,7 +29,6 @@ import type {
   BackendStateBridge,
   ClientActionBridge,
   ClientActionDone,
-  ComputerMiniWindowRequest,
   ShowOpenDialogRequest,
   ShowOpenDialogResponse,
   SystemSettingsPane,
@@ -208,13 +207,3 @@ export async function setComputerStopHotkeyViaHost(active: boolean): Promise<Cli
   return clientActionBridge()?.({ kind: 'setComputerStopHotkey', active }).catch(() => undefined)
 }
 
-/** 电脑操控的置顶小窗口:报谁占着、开关、收起、回到会话(判词在 `electron/computer-mini-window.ts`)。浏览器壳没有,静默不做。 */
-export async function computerMiniWindowViaHost(request: ComputerMiniWindowRequest): Promise<ClientActionDone | undefined> {
-  return clientActionBridge()?.({ kind: 'computerMiniWindow', request }).catch(() => undefined)
-}
-
-/** 小窗口按了「回到会话」,主进程请主窗口打开那个会话;没有宿主时什么都不订。 */
-export function onComputerOpenSessionViaHost(handler: (sessionId: string) => void): () => void {
-  const host = (window as unknown as { onethingHost?: { onComputerOpenSession?: (h: (id: string) => void) => () => void } }).onethingHost
-  return typeof host?.onComputerOpenSession === 'function' ? host.onComputerOpenSession(handler) : () => undefined
-}

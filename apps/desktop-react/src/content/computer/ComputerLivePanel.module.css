@@ -1,0 +1,22 @@
+/* 会话里的电脑操控画面:浮在会话区右上角,拖标题行能挪。长度读 tokens.css 的 `--mini-*` 一节;拖过的位置经 --right / --top 交过来。 */
+
+.panel {
+  position: absolute;
+  inset-block-start: var(--mini-panel-inset);
+  inset-inline-end: var(--mini-panel-inset);
+  z-index: var(--z-float);
+  inline-size: var(--mini-panel-w);
+  block-size: var(--mini-panel-h);
+  min-inline-size: var(--mini-panel-min-w);
+  min-block-size: var(--mini-panel-min-h);
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  border-radius: var(--r-card);
+  box-shadow: var(--elev-float);
+  overflow: hidden;
+}
+
+.panel[data-placed] {
+  inset-block-start: calc(var(--top) * 1px);
+  inset-inline-end: calc(var(--right) * 1px);
+}

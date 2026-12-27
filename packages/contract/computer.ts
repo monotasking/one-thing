@@ -13,7 +13,7 @@ export type ComputerDriverRow = z.infer<typeof computerDriverRowSchema>
 
 export const computerStatusSchema = z.object({
   enabled: z.boolean(),
-  /** 有会话在操控时,桌面要不要自动弹出操控小窗口(设置 computer.miniWindow)。旧后端不交这一格,读时缺了当 true。 */
+  /** 有会话在操控时,桌面要不要在那个会话里自动打开操控画面(设置 computer.miniWindow)。旧后端不交这一格,读时缺了当 true。 */
   miniWindow: z.boolean().default(true),
   driver: z.string(),
   activeDriver: z.string().nullable(),
@@ -141,12 +141,12 @@ export const computerContract = defineContract('computer', '电脑操控(扩展 
   },
   signals: {
     'computer.status': {
-      description: '谁占着电脑变了(占着的会话 id 与正在操控的 app),或授权、驱动、设置变了;桌面据此画「正在操控 某 app」与停止,并按 miniWindow 决定要不要自动弹出操控小窗口',
+      description: '谁占着电脑变了(占着的会话 id 与正在操控的 app),或授权、驱动、设置变了;桌面据此画「正在操控 某 app」与停止,并按 miniWindow 决定要不要在那个会话里自动打开操控画面',
       payload: z.object({ holder: z.string().nullable(), app: z.string().nullable(), miniWindow: z.boolean().optional() }),
       recover: 'status',
     },
     'computer.activity': {
-      description: '电脑操控走了一步(看、动作之前、等你确认、动作之后、没做、出错),带作用点与元素框(按帧截图上的像素);桌面的操控小窗口据此画 onething 自己的鼠标、点击波纹与输入气泡。截图不在信号里,按 frame 编号用 computer.frame 取',
+      description: '电脑操控走了一步(看、动作之前、等你确认、动作之后、没做、出错),带作用点与元素框(按帧截图上的像素);桌面会话里的操控画面据此画 onething 自己的鼠标、点击波纹与输入气泡。截图不在信号里,按 frame 编号用 computer.frame 取',
       payload: computerActivitySchema,
       recover: 'activity',
     },

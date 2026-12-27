@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type HTMLAttributes } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from '../components/icons'
 import type { TFn } from '../i18n/dict'
 import { Button } from '../ui/Button'
@@ -10,35 +10,34 @@ import s from './ComputerMini.module.css'
 export interface ComputerMiniProps {
   readonly source: MiniSource
   readonly t: TFn
-  /** 「回到会话」「收起」都交给主进程(小窗口自己不认识主窗口)。 */
-  readonly onBack: (sessionId: string) => void
   readonly onCollapse: () => void
+  /** 标题行的指针事件:外面那一层拿它拖着挪画面。 */
+  readonly head?: Pick<HTMLAttributes<HTMLElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel'>
 }
 
 const TONE_DOT: Readonly<Record<MiniTone, StatusDotTone>> = { working: 'warn', asking: 'warn', stopped: 'bad', idle: 'idle' }
 const ARROWS = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight } as const
 
 /**
- * **电脑操控的置顶小窗口**(第三期):被操控那扇窗口的一帧截图,上面画 onething 自己的鼠标 ——
+ * **电脑操控画面**(第三期;12-27 起浮在占着电脑的那个会话里,外框在 `content/computer/ComputerLivePanel.tsx`):被操控那扇窗口的一帧截图,上面画 onething 自己的鼠标 ——
  * 从上一个位置滑到目标、点下去一圈波纹(双击两圈、右键换色)、按元素操作时给元素描框、输入时冒气泡、
  * 滚动画箭头、拖拽画轨迹。真鼠标一直不动,这只鼠标只画在这扇窗里。
  *
  * 等你确认时整扇窗换橙框、底部出「允许 / 拒绝」:与会话里那张授权卡是同一张,两边哪边先答都行。
- * 标题行能拖窗;右边三颗钮:停止(中止那一轮,与 ⌘⇧Esc 同一条路)、回到会话、收起。
+ * 标题行能拖着挪;右边两颗钮:停止(中止那一轮,与 ⌘⇧Esc 同一条路)、收起。
  */
-export function ComputerMini({ source, t, onBack, onCollapse }: ComputerMiniProps) {
+export function ComputerMini({ source, t, onCollapse, head }: ComputerMiniProps) {
   const state = useSyncExternalStore(source.subscribe, () => source.state)
   const { activity, frame, holder } = state
   const tone = toneOf(activity, holder !== null)
   const stage = useStageSize()
   const fit = useMemo(() => (frame === null ? null : fitFrame(stage.size, frame)), [frame, stage.size])
   const app = holder?.app ?? activity?.app ?? null
-  const sessionId = holder?.sessionId ?? activity?.sessionId ?? null
   const asking = tone === 'asking' && state.ask !== null
 
   return (
     <div className={s.root} data-tone={tone} data-testid="computer-mini">
-      <header className={s.head}>
+      <header className={s.head} {...head}>
         <StatusDot tone={TONE_DOT[tone]} />
         <span className={s.title}>
           {app === null ? t('computer.mini.title') : t('computer.mini.holding', { app })}
@@ -47,9 +46,6 @@ export function ComputerMini({ source, t, onBack, onCollapse }: ComputerMiniProp
         <div className={s.actions}>
           <Button size="xs" variant="ghost" className={s.action} disabled={holder === null || state.busy === 'stopping'} onClick={() => void source.stop()}>
             {state.busy === 'stopping' ? t('computer.mini.stopping') : t('computer.mini.stop')}
-          </Button>
-          <Button size="xs" variant="ghost" className={s.action} disabled={sessionId === null} onClick={() => { if (sessionId !== null) onBack(sessionId) }}>
-            {t('computer.mini.back')}
           </Button>
           <Button size="xs" variant="ghost" className={s.action} onClick={onCollapse}>
             {t('computer.mini.collapse')}

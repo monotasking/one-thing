@@ -3,7 +3,6 @@ import type {
   BackendHostState,
   ClientAction,
   ClientActionDone,
-  ComputerMiniWindowRequest,
   ClientActionResults,
   ShowOpenDialogProperty,
   ShowOpenDialogRequest,
@@ -57,7 +56,6 @@ export interface ClientActionPorts {
   /** 只在 macOS 上有;别的平台不递(`undefined`),答一句做不了。 */
   openSystemSettings?: (url: string) => Promise<void>
   setComputerStopHotkey(active: boolean): ClientActionDone
-  computerMiniWindow(request: ComputerMiniWindowRequest): ClientActionDone
 }
 
 /** 收件侧对载荷的判词:合规矩就是一个 `ClientAction`,不合就是一句为什么。 */
@@ -103,30 +101,8 @@ export function parseClientAction(raw: unknown): ClientAction | { error: string 
       return typeof value.active === 'boolean'
         ? { kind: 'setComputerStopHotkey', active: value.active }
         : { error: 'active must be a boolean' }
-    case 'computerMiniWindow': {
-      const request = parseMiniWindowRequest(value.request)
-      return 'error' in request ? request : { kind: 'computerMiniWindow', request }
-    }
     default:
       return { error: `unknown client action ${JSON.stringify(value.kind)}` }
-  }
-}
-
-function parseMiniWindowRequest(raw: unknown): ComputerMiniWindowRequest | { error: string } {
-  if (!raw || typeof raw !== 'object') return { error: 'mini window request must be an object' }
-  const value = raw as Record<string, unknown>
-  switch (value.op) {
-    case 'holding':
-      if (value.sessionId !== null && (typeof value.sessionId !== 'string' || !value.sessionId)) return { error: 'sessionId must be a string or null' }
-      if (typeof value.autoOpen !== 'boolean') return { error: 'autoOpen must be a boolean' }
-      return { op: 'holding', sessionId: value.sessionId, autoOpen: value.autoOpen }
-    case 'toggle':
-    case 'collapse':
-      return { op: value.op }
-    case 'openSession':
-      return typeof value.sessionId === 'string' && value.sessionId ? { op: 'openSession', sessionId: value.sessionId } : { error: 'sessionId is required' }
-    default:
-      return { error: `unknown mini window op ${JSON.stringify(value.op)}` }
   }
 }
 
@@ -213,8 +189,6 @@ export async function runClientAction(
         return { ok: true }
       case 'setComputerStopHotkey':
         return ports.setComputerStopHotkey(action.active)
-      case 'computerMiniWindow':
-        return ports.computerMiniWindow(action.request)
     }
   } catch (error) {
     if (action.kind === 'showOpenDialog') return { canceled: true, filePaths: [] }
