@@ -13,6 +13,7 @@ import { NATIVE_VIEW_CHANNEL } from './native-view-protocol.js'
 import {
   BACKEND_STATE_CHANNEL,
   CLIENT_ACTION_CHANNEL,
+  COMPUTER_OPEN_SESSION_CHANNEL,
   type BackendHostState,
   type BackendStateBridge,
   type ClientActionBridge,
@@ -53,6 +54,15 @@ contextBridge.exposeInMainWorld('onethingHost', {
    * `src/platform/host.ts` 的 `filePathOf` 用它 —— 浏览器壳没有这一格,判据就是它在不在。
    */
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
+  /**
+   * 电脑操控小窗口按了「回到会话」:主进程把主窗口拿到前面,经这一格请它打开那个会话(第三期;单向
+   * `webContents.send`,与 `onBackendState` 同形,不是新的 `ipcMain` 口)。返回退订。
+   */
+  onComputerOpenSession: (handler: (sessionId: string) => void): (() => void) => {
+    const listener = (_event: unknown, sessionId: unknown) => { if (typeof sessionId === 'string') handler(sessionId) }
+    ipcRenderer.on(COMPUTER_OPEN_SESSION_CHANNEL, listener)
+    return () => { ipcRenderer.removeListener(COMPUTER_OPEN_SESSION_CHANNEL, listener) }
+  },
   /**
    * 这扇窗跑在哪个平台上。**一个事实,不是一个结论**(W1-b)。
    *

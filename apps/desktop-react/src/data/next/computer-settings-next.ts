@@ -31,6 +31,7 @@ export function computerSettingsViewOf(status: ComputerStatus, value: Readonly<R
     activeDriver: status.activeDriver,
     drivers: status.drivers.map(({ id, name, available, reason }) => ({ id, name, available, reason })),
     allowSystemSettings: value.allowSystemSettings === true,
+    miniWindow: value.miniWindow !== false,
     granted: apps.map((app) => ({ app, act: act.has(app) })),
     conflicts: status.conflicts,
   }
@@ -48,6 +49,7 @@ export class NextComputerSettings implements ComputerSettingsBackend {
   readonly setEnabled: Mutation<boolean, void>
   readonly setDriver: Mutation<string, void>
   readonly setAllowSystemSettings: Mutation<boolean, void>
+  readonly setMiniWindow: Mutation<boolean, void>
   readonly revoke: Mutation<string, void>
   readonly requestPermissions: Mutation<void, void>
   #offs: Array<() => void> | undefined
@@ -82,6 +84,11 @@ export class NextComputerSettings implements ComputerSettingsBackend {
     this.setAllowSystemSettings = createMutation('computer.next.setAllowSystemSettings', {
       optimistic: (allowSystemSettings) => this.#status.patch((prev) => prev && { ...prev, allowSystemSettings }),
       run: (allowSystemSettings) => patch({ allowSystemSettings }),
+      settle: () => this.#status.invalidate(),
+    })
+    this.setMiniWindow = createMutation('computer.next.setMiniWindow', {
+      optimistic: (miniWindow) => this.#status.patch((prev) => prev && { ...prev, miniWindow }),
+      run: (miniWindow) => patch({ miniWindow }),
       settle: () => this.#status.invalidate(),
     })
     this.revoke = createMutation('computer.next.revoke', {

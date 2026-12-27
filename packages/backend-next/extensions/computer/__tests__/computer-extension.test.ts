@@ -186,6 +186,23 @@ describe('computer 扩展:bash 里的 computer 命令', () => {
     expect(asked).toEqual(['read', 'request'])
   })
 
+  it('小窗口那两只查询:每一步之后 activity 答最近那一步,frame 按编号取回那张截图;状态带 miniWindow', async () => {
+    const shot = { bytes: new Uint8Array([9, 8]), mime: 'image/png', width: 200, height: 100, pointsPerPixel: 1, origin: { x: 0, y: 0 } }
+    const shooting = new FakeDriver({ elements: STATE.elements.map((e) => ({ ...e, frame: { x: 10, y: 20, width: 30, height: 10 } })), screenshot: shot })
+    const w = world = await buildWorld({ http: true, extensions: [createComputerExtension(() => [{ ...provider, create: () => shooting }]), agentExtension] })
+    const api = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token })).of(computerContract)
+    expect((await api.queries.activity({})).activity).toBeNull()
+    const session = await w.sessions.create({ workdir: w.workdir, settings: { yolo: true } })
+    script(w, 'computer look Notes && computer click Notes 3')
+    await session.send({ text: '点一下' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    const { activity } = await api.queries.activity({})
+    expect(activity).toMatchObject({ sessionId: session.id, app: 'Notes', phase: 'after', action: 'click', text: '点「表情」', point: { x: 25, y: 25 }, box: { x: 10, y: 20, width: 30, height: 10 } })
+    expect((await api.queries.frame({ id: activity!.frame! })).frame).toMatchObject({ mime: 'image/png', data: Buffer.from([9, 8]).toString('base64'), width: 200 })
+    expect((await api.queries.frame({ id: 999 })).frame).toBeNull()
+    expect((await api.queries.status({})).status.miniWindow).toBe(true)
+  })
+
   it('只能看的驱动:look 照常,动作在出「操作」卡之前就拒,驱动不动', async () => {
     const looking = Object.assign(new FakeDriver(), { canAct: false })
     const lookOnly: ComputerDriverProvider = { ...provider, id: 'look-only', create: () => looking }

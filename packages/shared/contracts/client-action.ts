@@ -112,7 +112,25 @@ export type ClientAction =
 	 * 「停止电脑操控」的全局快捷键开不开(有会话占着电脑时开,还掉时关)。按下时主进程自己问后端谁占着、中止那一轮,
 	 * 不靠渲染层在场;注册失败(被别的 app 占了)答 `ok: false`。
 	 */
-	| { kind: "setComputerStopHotkey"; active: boolean };
+	| { kind: "setComputerStopHotkey"; active: boolean }
+	/**
+	 * 电脑操控的置顶小窗口(第三期):主窗口报「谁占着电脑、要不要自动弹」,小窗口自己的「收起」「回到会话」,
+	 * 标题栏「正在操控」旁的开关。开关窗、停 3 秒再收由主进程定(`apps/desktop-react/electron/computer-mini-window.ts`)。
+	 */
+	| { kind: "computerMiniWindow"; request: ComputerMiniWindowRequest };
+
+/**
+ * holding:谁占着电脑(没人为 null)、有人占着时要不要自动弹出;toggle:展开或收起;collapse:小窗口自己的「收起」;
+ * openSession:小窗口的「回到会话」,主进程把主窗口拿到前面并打开那个会话。
+ */
+export type ComputerMiniWindowRequest =
+	| { op: "holding"; sessionId: string | null; autoOpen: boolean }
+	| { op: "toggle" }
+	| { op: "collapse" }
+	| { op: "openSession"; sessionId: string };
+
+/** 主进程推给主窗口的那一格:小窗口按了「回到会话」,请打开这个会话(单向 `webContents.send`,不是 `ipcMain` 口)。 */
+export const COMPUTER_OPEN_SESSION_CHANNEL = "host:computer-open-session";
 
 /** `openSystemSettings` 认的两格:辅助功能、屏幕录制。 */
 export type SystemSettingsPane = "accessibility" | "screenRecording";
@@ -134,6 +152,7 @@ export interface ClientActionResults {
 	setWindowBackground: ClientActionDone;
 	openSystemSettings: ClientActionDone;
 	setComputerStopHotkey: ClientActionDone;
+	computerMiniWindow: ClientActionDone;
 }
 
 /** preload 挂在 `window.onethingHost.clientAction` 上的那一格的形状。 */

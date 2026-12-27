@@ -1109,6 +1109,23 @@
   --usage-share-h: 4px;
   --agent-rules-select-w: 200px;
   --tasks-output-max-h: 240px;
+  /* ── 电脑操控的置顶小窗口(第三期,`src/computer-mini/`)──
+     onething 自己的鼠标:强调色、带一个小标签,不和系统鼠标长得一样;从上一个位置滑到目标约 300ms(设计文档)。 */
+  --mini-head-h: 32px;
+  --mini-foot-h: 30px;
+  --mini-cursor: 18px;
+  --mini-cursor-tag-gap: 4px;
+  --mini-ripple: 28px;
+  --mini-ripple-ring-gap: 8px;
+  --mini-box-w: 1.5px;
+  --mini-asking-w: 2px;
+  --mini-bubble-max-w: 180px;
+  --mini-trail-w: 2px;
+  --mini-arrow: 16px;
+  --computer-ask-preview-max-h: 180px;
+  --dur-mini-cursor: 300ms;
+  --dur-mini-ripple: 600ms;
+  --ease-mini-cursor: cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 :root {
   --ft-dir: var(--accent);

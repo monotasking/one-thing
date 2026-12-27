@@ -50,7 +50,7 @@
  */
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeTheme, safeStorage, screen, shell } from 'electron'
 import path from 'node:path'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
 import { getLogger } from '@onething/backend/logging'
 import { configureLogging } from '@onething/backend/logging/logging-configure'
@@ -60,6 +60,7 @@ import { terminalRouter } from '@shared/ipc/terminal'
 import {
   BACKEND_STATE_CHANNEL,
   CLIENT_ACTION_CHANNEL,
+  COMPUTER_OPEN_SESSION_CHANNEL,
   type BackendHostState,
 } from '@shared/contracts/client-action'
 import { installAppMenu } from './app-menu-install.js'
@@ -69,6 +70,7 @@ import { resolveStoreRoot } from './discovery.js'
 import { installProxySettingsWatcher } from './proxy-settings.js'
 import { runClientAction } from './client-action.js'
 import { ComputerStopHotkey } from './computer-stop-hotkey.js'
+import { ComputerMiniWindow, MINI_WINDOW_MIN, parseMiniBounds, placeMiniWindow, type MiniBounds, type MiniWindowHandle } from './computer-mini-window.js'
 import { createWindowBackgroundMemory } from './window-background.js'
 import { createCoreClientGetter, createSettingsFeed } from './core-client.js'
 import { readLegacySafeStorageForHandOver, type LegacyHandOverEntry } from './legacy-credentials.js'
@@ -505,6 +507,96 @@ const computerStopHotkey = new ComputerStopHotkey({
   log: getLogger('shell.computer'),
 })
 
+/**
+ * 电脑操控的置顶小窗口(判词在 `./computer-mini-window.ts`):主窗口的渲染层报谁占着电脑,主进程定开合。
+ * 窗里画什么是另一个页面入口 `computer-mini.html`(`src/computer-mini/`),它自己经 `host:connection` 连同一台后端。
+ */
+const computerMiniWindow = new ComputerMiniWindow({
+  create: closed => createComputerMiniWindow(closed),
+  openSession: sessionId => openSessionInShellWindow(sessionId),
+  setTimeout: (run, ms) => {
+    const timer = setTimeout(run, ms)
+    return () => clearTimeout(timer)
+  },
+})
+
+const miniBoundsFile = path.join(shellUserData, 'computer-mini-window.json')
+
+function readMiniBounds(): MiniBounds | null {
+  try {
+    return parseMiniBounds(JSON.parse(readFileSync(miniBoundsFile, 'utf8')))
+  } catch {
+    return null
+  }
+}
+
+function createComputerMiniWindow(closed: () => void): MiniWindowHandle {
+  const bounds = placeMiniWindow(readMiniBounds(), screen.getAllDisplays().map(display => display.workArea))
+  const window = new BrowserWindow({
+    ...bounds,
+    minWidth: MINI_WINDOW_MIN.width,
+    minHeight: MINI_WINDOW_MIN.height,
+    show: false,
+    frame: false,
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    // macOS 上做成不激活的浮动面板:点它的按钮不会把 onething 整个拿到前面、不抢你正在用的 app 的焦点。
+    ...(process.platform === 'darwin' ? { type: 'panel' as const } : {}),
+    backgroundColor: windowBackground.initial(nativeTheme.shouldUseDarkColors),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  })
+  window.setAlwaysOnTop(true, 'floating')
+  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  let saveTimer: ReturnType<typeof setTimeout> | undefined
+  const remember = () => {
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => {
+      if (window.isDestroyed()) return
+      try {
+        writeFileSync(miniBoundsFile, JSON.stringify(window.getBounds()))
+      } catch (error) {
+        getLogger('shell.computer').warn('mini window bounds not saved', undefined, error)
+      }
+    }, 400)
+  }
+  window.on('moved', remember)
+  window.on('resized', remember)
+  window.on('closed', () => {
+    clearTimeout(saveTimer)
+    closed()
+  })
+  const devServerUrl = process.env.ONETHING_REACT_DEV_SERVER_URL
+  if (devServerUrl) void window.loadURL(new URL('computer-mini.html', devServerUrl).toString())
+  else void window.loadFile(path.resolve(appRoot, GATE_DIST, 'computer-mini.html'))
+  return {
+    showInactive: () => { if (!window.isDestroyed()) window.showInactive() },
+    hide: () => { if (!window.isDestroyed()) window.hide() },
+    isDestroyed: () => window.isDestroyed(),
+  }
+}
+
+/** 小窗口的「回到会话」:主窗口拿到前面,让它的渲染层打开那个会话;主窗口关着就先开一扇,页面加载完再说。 */
+function openSessionInShellWindow(sessionId: string): void {
+  const existing = shellWindow && !shellWindow.isDestroyed() ? shellWindow : undefined
+  const window = existing ?? createWindow()
+  const send = () => { if (!window.isDestroyed()) window.webContents.send(COMPUTER_OPEN_SESSION_CHANNEL, sessionId) }
+  if (existing && !window.webContents.isLoading()) send()
+  else window.webContents.once('did-finish-load', send)
+  if (window.isMinimized()) window.restore()
+  window.show()
+  window.focus()
+  app.focus({ steal: true })
+}
+
 /*
  * 渲染层的第三条口:**只在用户屏幕上发生的事**(第④步批 1,决策 D5 / D278;契约
  * `@shared/contracts/client-action`),第④步批 2b 起再加三个只有拉起后端的宿主答得出的动词
@@ -556,6 +648,7 @@ ipcMain.handle(CLIENT_ACTION_CHANNEL, (event, action: unknown) => runClientActio
   },
   ...(process.platform === 'darwin' ? { openSystemSettings: (url: string) => shell.openExternal(url) } : {}),
   setComputerStopHotkey: active => computerStopHotkey.setActive(active),
+  computerMiniWindow: request => computerMiniWindow.run(request),
 }))
 
 /** 页面整个重载了:让每格终端勾销欠着的流控账。发出去不等回执(判词在 `./terminal-reload.ts`)。 */
@@ -602,8 +695,9 @@ void app.whenReady().then(async () => {
   if (quitting) return
   createWindow()
   // 关掉最后一扇窗之后点 Dock 重开窗。注册在拉起后端**之前**:后端起不来时窗也得能重开(横幅在窗里)。
+  // 判主窗口在不在,不数窗口:电脑操控的小窗口收起后还留着,数窗口会把它当成主窗口。
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (!shellWindow || shellWindow.isDestroyed()) createWindow()
   })
 
   // 先读后交的前一半:拉起后端之前读(此刻没有写者)。大多数机器上什么都找不到。新后端不收旧凭证,开关开着就不读。
@@ -680,6 +774,7 @@ app.on('window-all-closed', () => {
 /* `will-quit` 不等 Promise,所以先拦一次、收完尾(停后端或放它走)再真退。 */
 app.on('will-quit', event => {
   computerStopHotkey.dispose()
+  computerMiniWindow.dispose()
   event.preventDefault()
   void requestShutdown('quit')
 })
