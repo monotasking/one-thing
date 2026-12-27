@@ -11,7 +11,7 @@
  *   ⑤ 看完前后,前台 app 与真鼠标位置都没变(「看」不抢焦点、不动鼠标)
  *   ⑥ 坏请求答 bad_request、不认识的方法答 unknown_method、act 缺动作答 bad_request
  *   ⑦ 后台动手:起门自带的测试 app(onething-computer-testbed,窗口放在别的窗口后面),对它做每一种动作——
- *      按钮(AXPress)、填值、选字、输入、回车、⌘K、滑块加一(AXIncrement)、按坐标点画板、双击、右键、滚动、拖拽——
+ *      按钮(AXPress)、填值、选字、输入、回车、⌘K、滑块加一(AXIncrement)、按坐标点画板、双击、右键、滚动(画板收到滚轮、长列表真的往下走再往上回来)、拖拽——
  *      每一步看测试 app 自己记下的那一行对不对、驱动交回的核对结果对不对;做完之后前台 app 没换、测试 app 一次都没被激活、
  *      真鼠标没被挪到任何一个动作的位置上
  *   ⑧ 关掉 stdin 后 2 秒内退出
@@ -88,7 +88,7 @@ try {
   const hello = await ask('hello')
   check('① hello 协议版本是 2', hello.result?.protocol === 2, `macOS ${hello.result?.macos ?? '?'}`)
   check('① hello 说能动手', hello.result?.actions === true)
-  note(`后台投递:${hello.result?.skyLight?.delivery === 'skylight' ? '系统私有接口 SLEventPostToPid' : '降级为公开接口 CGEvent.postToPid'};让窗口在后台成为 key:${hello.result?.skyLight?.postEventRecord ? '有' : '没有(键盘事件可能收不到)'};点击盖窗口内坐标:${hello.result?.skyLight?.windowLocation ? '有' : '没有(被挡着的窗口可能收不到点击)'}`)
+  note(`后台投递:${hello.result?.skyLight?.delivery === 'skylight' ? '系统私有接口 SLEventPostToPid' : '降级为公开接口 CGEvent.postToPid'};让窗口在后台成为 key:${hello.result?.skyLight?.postEventRecord ? '有' : '没有(键盘事件可能收不到)'};点击盖窗口内坐标:${hello.result?.skyLight?.windowLocation ? '有' : '没有(被挡着的窗口可能收不到点击)'};自然滚动:${hello.result?.skyLight?.naturalScrolling ? '开' : '关'}`)
 
   const permissions = (await ask('permissions')).result ?? {}
   check('② 权限查得出来', typeof permissions.accessibility === 'boolean' && typeof permissions.screenRecording === 'boolean', `辅助功能=${permissions.accessibility} 屏幕录制=${permissions.screenRecording} 记在「${permissions.grantee ?? '查不出'}」名下`)
@@ -228,11 +228,22 @@ async function actOnTestbed(testbedPath) {
     await step('按坐标点画板(被挡着也点得到)', { kind: 'click', target: point, button: 'left', count: 1 }, (rows) => rows.some((row) => row.event === 'mouse-down' && row.button === 'left' && Math.abs(row.x - 40) <= 2 && Math.abs(row.y - 30) <= 2))
     await step('双击画板', { kind: 'click', target: { element: find(look, 'AXGroup', '画板').index }, button: 'left', count: 2 }, (rows) => rows.some((row) => row.event === 'mouse-down' && row.clicks === 2))
     await step('右键画板', { kind: 'click', target: { element: find(look, 'AXGroup', '画板').index }, button: 'right', count: 1 }, (rows) => rows.some((row) => row.event === 'mouse-down' && row.button === 'right'))
-    await step('在画板上滚', { kind: 'scroll', target: { element: find(look, 'AXGroup', '画板').index }, direction: 'down', amount: 3 }, (rows) => rows.some((row) => row.event === 'scroll' && row.dy < 0))
+    // 滚轮事件的正负号随「自然滚动」设置变,判不了方向:画板只判收到了滚轮;方向在长列表上看可见区域真的往下走了没有。
+    await step('在画板上滚(收到滚轮事件)', { kind: 'scroll', target: { element: find(look, 'AXGroup', '画板').index }, direction: 'down', amount: 3 }, (rows) => rows.some((row) => row.event === 'scroll' && row.dy !== 0))
+    const scrolled = (await events()).filter((row) => row.event === 'scroll').map((row) => row.dy)
+    note(`画板收到的滚轮 dy:${scrolled.join(', ')}`)
+    const listRow = find(look, 'AXScrollArea', '长列表')
+    check('⑦ 元素表里有长列表', listRow !== undefined)
+    if (listRow !== undefined) {
+      targets.push(center(listRow))
+      await step('在长列表上往下滚(可见区域往下走)', { kind: 'scroll', target: { element: listRow.index }, direction: 'down', amount: 3 }, (rows) => rows.some((row) => row.event === 'list-scrolled' && row.y > 0))
+      const downY = (await events()).filter((row) => row.event === 'list-scrolled').at(-1)?.y ?? 0
+      await step('再往上滚回去', { kind: 'scroll', target: { element: find(look, 'AXScrollArea', '长列表').index }, direction: 'up', amount: 3 }, (rows) => (rows.filter((row) => row.event === 'list-scrolled').at(-1)?.y ?? downY) < downY)
+    }
     const from = { x: Math.round(padRow.frame.x + 30), y: Math.round(padRow.frame.y + 90) }
-    const to = { x: Math.round(padRow.frame.x + 300), y: Math.round(padRow.frame.y + 90) }
+    const to = { x: Math.round(padRow.frame.x + 250), y: Math.round(padRow.frame.y + 90) }
     targets.push(from, to)
-    await step('拖拽', { kind: 'drag', from, to }, (rows) => rows.some((row) => row.event === 'mouse-dragged') && rows.some((row) => row.event === 'mouse-up' && Math.abs(row.x - 300) <= 3), ['changed', 'unchanged', 'unverifiable'])
+    await step('拖拽', { kind: 'drag', from, to }, (rows) => rows.some((row) => row.event === 'mouse-dragged') && rows.some((row) => row.event === 'mouse-up' && Math.abs(row.x - 250) <= 3), ['changed', 'unchanged', 'unverifiable'])
     const outside = await ask('act', { app: name, snapshot: look.snapshot, action: { kind: 'click', target: { x: -5000, y: -5000 }, button: 'left', count: 1 } })
     check('⑦ 坐标在窗口外答 outside_window', outside.error?.code === 'outside_window')
     const stale = await ask('act', { app: name, snapshot: 999999, action: { kind: 'click', target: { element: 1 }, button: 'left', count: 1 } })

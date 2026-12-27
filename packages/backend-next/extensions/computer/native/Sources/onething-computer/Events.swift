@@ -40,7 +40,7 @@ enum Events {
     static var canFocusWindow: Bool { postRecord != nil && processForPid != nil }
 
     static func availability() -> [String: Any] {
-        ["postToPid": postToPid != nil, "postEventRecord": postRecord != nil, "windowLocation": canStampWindowLocation, "delivery": delivery]
+        ["postToPid": postToPid != nil, "postEventRecord": postRecord != nil, "windowLocation": canStampWindowLocation, "naturalScrolling": naturalScrolling, "delivery": delivery]
     }
 
     /// 事件源用私有状态:修饰键的按下状态只属于这一串事件,不和你此刻按着的键混在一起。
@@ -104,7 +104,7 @@ enum Events {
 
     /// 在某一点滚动,按行滚。
     static func scroll(pid: pid_t, window: WindowRow, at point: CGPoint, direction: ScrollDirection, amount: Int) throws {
-        let deltas = scrollDeltas(direction, amount: amount)
+        let deltas = scrollDeltas(direction, amount: amount, naturalScrolling: naturalScrolling)
         guard let event = CGEvent(scrollWheelEvent2Source: source(), units: .line, wheelCount: 2, wheel1: deltas.vertical, wheel2: deltas.horizontal, wheel3: 0) else {
             throw ComputerError("action_failed", "建不出滚动事件")
         }
@@ -152,6 +152,11 @@ enum Events {
         setIntegerField?(event, windowNumberField, windowId)
         setIntegerField?(event, windowTargetedField, 1)
         setWindowLocation?(event, CGPoint(x: Double(point.x) - window.x, y: Double(point.y) - window.y))
+    }
+
+    /// 系统设置里「自然滚动」开没开(com.apple.swipescrolldirection,没写过时系统缺省是开)。每次滚动现读,你改了设置马上跟着变。
+    static var naturalScrolling: Bool {
+        (UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? NSNumber)?.boolValue ?? true
     }
 
     /// 窗口内坐标那一格在不在(设置页、门里照实写)。

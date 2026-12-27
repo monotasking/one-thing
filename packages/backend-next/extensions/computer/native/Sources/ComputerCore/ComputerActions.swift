@@ -131,14 +131,17 @@ public func centerOf(x: Double, y: Double, width: Double, height: Double) -> (x:
     (x + width / 2, y + height / 2)
 }
 
-/// 滚一格的方向换成滚轮的两个分量(纵、横),正数是往上 / 往左。
-public func scrollDeltas(_ direction: ScrollDirection, amount: Int) -> (vertical: Int32, horizontal: Int32) {
+/// 滚一格的方向换成滚轮的两个分量(纵、横)。不开「自然滚动」时正数是往上 / 往左;
+/// 开着时系统会把滚轮事件整个反过来(真机门上量出来的:开着自然滚动的 Mac 上,不反号的「往下」把列表往上滚了),
+/// 所以这里先反一次,让「往下」永远是露出下面的内容,和这台 Mac 的设置无关。
+public func scrollDeltas(_ direction: ScrollDirection, amount: Int, naturalScrolling: Bool = false) -> (vertical: Int32, horizontal: Int32) {
     let step = Int32(min(max(amount, 1), scrollAmountLimit))
+    let sign: Int32 = naturalScrolling ? -1 : 1
     switch direction {
-    case .up: return (step, 0)
-    case .down: return (-step, 0)
-    case .left: return (0, step)
-    case .right: return (0, -step)
+    case .up: return (sign * step, 0)
+    case .down: return (-sign * step, 0)
+    case .left: return (0, sign * step)
+    case .right: return (0, -sign * step)
     }
 }
 

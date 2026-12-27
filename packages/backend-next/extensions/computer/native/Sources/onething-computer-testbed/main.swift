@@ -76,7 +76,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     let status = NSTextField(labelWithString: "状态:还没动过")
     let field = NSTextField(string: "")
     let slider = NSSlider(value: 5, minValue: 0, maxValue: 10, target: nil, action: nil)
-    let pad = Pad(frame: NSRect(x: 20, y: 150, width: 480, height: 180))
+    let pad = Pad(frame: NSRect(x: 20, y: 150, width: 300, height: 180))
+    /// 一段很长的列表:门往下滚它,看可见区域是不是真的往下走了(只看滚轮事件的正负号判不了方向)。
+    let list = NSScrollView(frame: NSRect(x: 340, y: 150, width: 160, height: 180))
     var presses = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -101,8 +103,23 @@ final class Controller: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         pad.setAccessibilityRole(.group)
         pad.setAccessibilityLabel("画板")
         pad.onEvent = { [weak self] text in self?.show(text) }
+        let rows = FlippedView(frame: NSRect(x: 0, y: 0, width: 140, height: 2000))
+        for index in 0..<100 {
+            let row = NSTextField(labelWithString: "第 \(index + 1) 行")
+            row.frame = NSRect(x: 8, y: Double(index) * 20, width: 120, height: 18)
+            rows.addSubview(row)
+        }
+        list.documentView = rows
+        list.hasVerticalScroller = true
+        list.setAccessibilityLabel("长列表")
+        list.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: list.contentView, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            recorder.log("list-scrolled", ["y": Double(self.list.contentView.bounds.origin.y)])
+            self.show("长列表滚到了 \(Int(self.list.contentView.bounds.origin.y))")
+        }
         let flipped = FlippedView(frame: content.bounds)
-        for view in [button, field, slider, status, pad] as [NSView] { flipped.addSubview(view) }
+        for view in [button, field, slider, status, pad, list] as [NSView] { flipped.addSubview(view) }
         window.contentView = flipped
         window.initialFirstResponder = field
         window.makeFirstResponder(field)
