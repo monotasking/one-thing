@@ -39,6 +39,7 @@ if (process.platform !== 'darwin') {
 }
 
 const results = []
+let lastFront = null
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const check = (name, ok, detail = '') => {
   results.push({ name, ok })
@@ -85,9 +86,9 @@ function ask(method, params = {}, timeoutMs = 15_000) {
 let exitCode = 0
 try {
   const hello = await ask('hello')
-  check('① hello 协议版本是 1', hello.result?.protocol === 1, `macOS ${hello.result?.macos ?? '?'}`)
+  check('① hello 协议版本是 2', hello.result?.protocol === 2, `macOS ${hello.result?.macos ?? '?'}`)
   check('① hello 说能动手', hello.result?.actions === true)
-  note(`后台投递:${hello.result?.skyLight?.delivery === 'skylight' ? '系统私有接口 SLEventPostToPid' : '降级为公开接口 CGEvent.postToPid'};让窗口在后台成为 key:${hello.result?.skyLight?.postEventRecord ? '有' : '没有(键盘事件可能收不到)'}`)
+  note(`后台投递:${hello.result?.skyLight?.delivery === 'skylight' ? '系统私有接口 SLEventPostToPid' : '降级为公开接口 CGEvent.postToPid'};让窗口在后台成为 key:${hello.result?.skyLight?.postEventRecord ? '有' : '没有(键盘事件可能收不到)'};点击盖窗口内坐标:${hello.result?.skyLight?.windowLocation ? '有' : '没有(被挡着的窗口可能收不到点击)'}`)
 
   const permissions = (await ask('permissions')).result ?? {}
   check('② 权限查得出来', typeof permissions.accessibility === 'boolean' && typeof permissions.screenRecording === 'boolean', `辅助功能=${permissions.accessibility} 屏幕录制=${permissions.screenRecording} 记在「${permissions.grantee ?? '查不出'}」名下`)
@@ -124,6 +125,7 @@ try {
     }
     const after = (await ask('probe')).result ?? {}
     check('⑤ 前台 app 没变', after.frontmost === before.frontmost, `${before.frontmost} → ${after.frontmost}`)
+    lastFront = after.frontmost
     cursorCheck('⑤ 真鼠标没被挪动', before.cursor, after.cursor, [])
   }
 
@@ -174,7 +176,10 @@ async function actOnTestbed(testbedPath) {
     if (!ready) return
     const name = 'onething-computer-testbed'
     await sleep(300)
+    console.log('  开始对测试 app 动手,大约 10 秒;这段时间别碰鼠标和键盘,也别切换窗口')
+    await sleep(1500)
     const before = (await ask('probe')).result ?? {}
+    if (lastFront !== null && before.frontmost !== lastFront) note(`前台在测试 app 起来前后就换了:${lastFront} → ${before.frontmost}(还没动手)`)
     const targets = []
     let look = (await ask('look', { app: name, screenshot: false })).result
     if (look === undefined) { check('⑦ 看得到测试 app', false); return }
@@ -187,11 +192,16 @@ async function actOnTestbed(testbedPath) {
       return answer
     }
     const since = async (count) => (await events()).slice(count)
+    /** 前台 app 在哪一步换掉的:每一步前后都看一眼,换了就记下那一步和换成了谁(你自己点了别的窗口也会记在当时那一步上)。 */
+    const frontChanges = []
+    let front = before.frontmost
     const step = async (label, action, expect, effects = ['changed']) => {
       const count = (await events()).length
       const answer = await act(action)
       await sleep(250)
       const fresh = await since(count)
+      const now = (await ask('probe')).result?.frontmost
+      if (now !== front) { frontChanges.push(`${label}:${front} → ${now}`); front = now }
       const ok = answer.error === undefined && expect(fresh, answer.result) && effects.includes(answer.result?.effect?.kind)
       check(`⑦ ${label}`, ok, answer.error !== undefined ? `${answer.error.code}:${answer.error.message}` : `核对=${answer.result?.effect?.kind}${answer.result?.effect?.note ? `(${answer.result.effect.note})` : ''} · 走 ${answer.result?.method}${answer.result?.delivery ? `/${answer.result.delivery}` : ''} · 记下 ${fresh.map((row) => row.event).join(',') || '无'}`)
       return answer
@@ -230,6 +240,7 @@ async function actOnTestbed(testbedPath) {
 
     const after = (await ask('probe')).result ?? {}
     check('⑦ 前台 app 没换', after.frontmost === before.frontmost, `${before.frontmost} → ${after.frontmost}`)
+    for (const change of frontChanges) note(`前台换了,在这一步之后:${change}`)
     check('⑦ 测试 app 一次都没被激活', !(await events()).some((row) => row.event === 'activated'))
     cursorCheck('⑦ 真鼠标没被挪到动作的位置上', before.cursor, after.cursor, targets)
   } finally {
