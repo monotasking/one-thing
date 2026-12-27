@@ -38,40 +38,11 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  /* `soft` 档的格在条里垂直居中(中线 = 顶栏中线),不再贴底(`joined` 那句连体前提退役)。 */
-  align-items: center;
-  /* 条两头各让一小截:选中格的浅底不贴死檐的边(与列表行的悬停底同一档呼吸)。 */
-  padding-inline: var(--tab-soft-inset);
+  align-items: stretch;
 }
 
-/*
- * ── **标签条是这条檐上唯一一个 no-drag 盒**(2026-11-28 修拖窗)──────────────
- *
- * 用户报:「chat header 和有架子的 header 无法拖动窗口」。根因不在 `drag` 少了
- * 一句,而在**减多了**:Chromium 收集拖拽区时按布局树顺序走,`no-drag` 的盒
- * 是从 `drag` 里**减出去**,而且它读的是**未裁剪的 border box**。
- *
- * 从前 no-drag 写在每一格 `[role='tab']` 上。标签条是横滚容器(`overflow-x:auto`),
- * 超量时格被滚到条的左 / 右外面:屏幕上被裁掉了,它们的 border box 却还在。
- * 一个装着五格文件的右架子,五格的盒子会从右架子一路铺回**聊天区顶栏**上 ——
- * 于是聊天顶栏被扣掉大半、右架子自己的檐也一格不剩,两条 header 同时拖不动,
- * 而 computed style 与单测都显示 `drag`(真机读数见 gate:drag-region)。
- *
- * 修法:**no-drag 只声明在条自己的视口上**,并把条的宽收成内容宽(`fit-content`)
- * —— 盒子因此永远落在檐内,滚到外面的格不再各自带一个可被减掉的盒。
- * 可点的格仍然能点,是因为它们都落在这个 no-drag 盒里(Chromium 按矩形判)。
- *
- * `max-width: 100%` 这一格是**空间全给 tab**(2026-12-03 用户:「sessions 的
- * header 有一部分空间无法利用,导致 tab header 很短」)。条宽 = 内容宽:格少时
- * 剩下的空白仍是檐的拖窗区;格多到装不下时条顶到 100%,一像素都不再留给拖窗
- * —— 那一截给 tab,横向滚轮仍够得着后面的格。**不再预留固定的拖窗条**:
- * 那条空白正是用户说的「无法利用」。
- */
 .chrome [data-look='soft'] {
   -webkit-app-region: no-drag;
-  flex: none;
-  width: fit-content;
-  max-width: 100%;
 }
 
 .header {
@@ -95,9 +66,28 @@
   flex: none;
 }
 
-.tabs > * {
-  flex: 1;
+.tabs > [data-look='soft'] {
+  flex: 0 1 auto;
   min-width: 0;
+}
+
+.before {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  -webkit-app-region: no-drag;
+}
+
+.tabs[data-after] {
+  padding-inline-end: var(--strip-grab-w, 0);
+}
+
+.tabs > .after {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--bw-3);
+  -webkit-app-region: no-drag;
 }
 
 /*
@@ -121,7 +111,7 @@
  * 面板内那一档恒定落在这一形:它永远只有一格。 */
 /* `cursor` 不在这里改写(2026-09-15 用户两次点名):单 tab 照样拖得走,光标是
  * 「能不能拖」的第一句话,不因为「切不了」就收回。 */
-.chrome[data-single] {
+.chrome[data-single] [data-look='soft'] {
   --tab-soft-hover-face: transparent;
   --tab-soft-on-face: transparent;
 }
@@ -202,17 +192,8 @@
   box-shadow: none;
 }
 
-.chrome[data-panel] .header,
-.lead {
+.chrome[data-panel] .header {
   padding-inline-start: var(--panel-header-lead);
-}
-
-.lead {
-  flex: 0 1 auto;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: var(--tab-soft-bar-h);
 }
 
 .chrome[data-panel] .actions {
@@ -222,25 +203,11 @@
 
 .chrome[data-shelf-strip] {
   --tab-soft-bar-h: var(--shelf-strip-h);
-  --tab-w-min: 0px;
-  --tab-max-w: var(--shelf-tab-max-w);
 }
 
 .chrome[data-shelf-strip] .actions {
   gap: var(--bw-3);
   padding-inline: var(--bw-3) var(--tab-soft-inset);
-}
-
-.chrome[data-shelf-strip] [data-look='soft'] [role='tab'] > :first-child {
-  padding-inline-end: 0;
-}
-
-.chrome[data-shelf-strip] [data-tab-close] {
-  background: var(--strip-face);
-}
-
-.chrome[data-shelf-strip] [data-lift] [data-tab-close] {
-  display: none;
 }
 
 .chrome[data-title-row] {

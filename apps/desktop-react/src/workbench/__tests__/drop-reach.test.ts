@@ -53,11 +53,6 @@ const LAYOUTS: Record<string, DropGeometry> = {
       leaf('edge:right', 'R', r(W - 300, TOP, 300, H - TOP)),
     ],
   },
-  '中央已左右分屏': {
-    window: WIN,
-    shelves: [],
-    leaves: [leaf('center', 'C1', r(0, TOP, W / 2, H - TOP)), leaf('center', 'C2', r(W / 2, TOP, W / 2, H - TOP))],
-  },
   '右架子收起': {
     window: WIN,
     shelves: ['right'],
@@ -86,17 +81,14 @@ function sweep(geo: DropGeometry) {
   return { splits, edges }
 }
 
-describe('可达表:每片叶四向分屏、每条空边的边带,一个都不许够不着', () => {
+describe('可达表:架子每片叶四向分屏、中间不分屏、每条空边的边带,一个都不许够不着', () => {
   for (const [name, geo] of Object.entries(LAYOUTS)) {
     it(name, () => {
       const { splits, edges } = sweep(geo)
       for (const box of geo.leaves) {
-        expect([...(splits.get(box.leafId) ?? [])].sort(), `${name} · 叶 ${box.leafId}`).toEqual([
-          'bottom',
-          'left',
-          'right',
-          'top',
-        ])
+        expect([...(splits.get(box.leafId) ?? [])].sort(), `${name} · 叶 ${box.leafId}`).toEqual(
+          box.region === 'center' ? [] : ['bottom', 'left', 'right', 'top'],
+        )
       }
       const open = (['left', 'right', 'bottom'] as const).filter(
         (side) => !geo.shelves.includes(side) || geo.collapsed?.some((c) => c.side === side),
@@ -113,13 +105,13 @@ describe('迟滞:分界线上的抖动不换预示', () => {
 
   it('刚跨过分界线不到迟滞宽度:留着上一个', () => {
     const justOut = { x: 64 + DROP_HYSTERESIS_PX - 2, y: 400 }
-    expect(dropTargetAt(justOut, geo, OUTSIDER).kind).toBe('split')
+    expect(dropTargetAt(justOut, geo, OUTSIDER).kind).toBe('float')
     expect(stickyDropTargetAt(justOut, edgeLeft, geo, OUTSIDER)).toEqual(edgeLeft)
   })
 
   it('跨过迟滞宽度:换人', () => {
     const out = { x: 64 + DROP_HYSTERESIS_PX + 2, y: 400 }
-    expect(stickyDropTargetAt(out, edgeLeft, geo, OUTSIDER).kind).toBe('split')
+    expect(stickyDropTargetAt(out, edgeLeft, geo, OUTSIDER).kind).toBe('float')
   })
 
   it('没有上一个(第一帧)= 照判据交', () => {

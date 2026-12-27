@@ -1,6 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useRoving } from '../../ui/a11y/roving'
+import { Button } from '../../ui/Button'
+import { ButtonBase } from '../../ui/ButtonBase'
+import { Row, RowGroup } from '../../ui/RowGroup'
 import { Segmented } from '../../ui/Segmented'
-import { Select } from '../../ui/Select'
+import { Tooltip } from '../../ui/Tooltip'
 import { useQuery } from '../../data/kernel'
 import {
   setAccentMutation,
@@ -10,12 +14,12 @@ import {
   startThemeSettingsSource,
   themeSettingsQuery,
 } from '../../data/theme-settings-source'
-import { themesFor, type ThemeMode, type ThemeSettingsView } from '../../data/theme-settings-model'
+import { themesFor, type ThemeMode, type ThemeRow, type ThemeSettingsView } from '../../data/theme-settings-model'
 import { useAppliedColorMode } from '../../theme/use-applied-color-mode'
-import type { SelectOption } from '../../ui/Select'
 import { useT } from '../../i18n'
 import type { MessageKey } from '../../i18n'
-import s from './Settings.module.css'
+import { SettingsBlock } from './SettingsPage'
+import s from './AppearancePage.module.css'
 
 const MODE_OPTIONS: Array<{ value: ThemeMode; labelKey: MessageKey }> = [
   { value: 'system', labelKey: 'settings.themeModeSystem' },
@@ -33,90 +37,179 @@ const ACCENT_LABELS: Readonly<Record<string, MessageKey>> = {
   red: 'settings.themeAccentRed',
 }
 
-function accentOptions(view: ThemeSettingsView, mode: 'light' | 'dark', t: ReturnType<typeof useT>): SelectOption[] {
-  const themeId = mode === 'dark' ? view.darkThemeId : view.lightThemeId
-  const own = view.themes.find((row) => row.id === themeId)?.previewColors?.accent
-  return [
-    { value: 'theme', label: t('settings.themeAccentTheme'), ...(own ? { swatch: own } : {}) },
-    ...(view.accent?.swatches ?? []).map((swatch) => ({
-      value: swatch.id,
-      label: ACCENT_LABELS[swatch.id] ? t(ACCENT_LABELS[swatch.id]!) : swatch.id,
-      swatch: swatch[mode],
-    })),
-  ]
-}
+const FEW = 5
+const FEW_NARROW = 4
 
 export function ThemeSettings() {
   const t = useT()
   const { data, error } = useQuery(themeSettingsQuery)
-  const appliedMode = useAppliedColorMode()
 
   useEffect(() => {
     void themeSettingsQuery.ensure()
     void startThemeSettingsSource()
   }, [])
 
-  const themes = data?.themes ?? []
-  const lightOptions = themesFor(themes, 'light', data?.lightThemeId)
-  const darkOptions = themesFor(themes, 'dark', data?.darkThemeId)
+  const mode = data?.mode ?? 'system'
 
   return (
     <>
-      <div className={s.settingRow} data-testid="theme-mode-row">
-        <div>
-          <div className={s.settingRowLabel}>{t('settings.themeMode')}</div>
-          <div className={s.settingRowHint}>{t('settings.themeModeHint')}</div>
-        </div>
-        <Segmented
-          options={MODE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-          value={data?.mode ?? 'system'}
-          disabled={!data}
-          onChange={(next) => void setThemeModeMutation.run(next)}
-          label={t('settings.themeMode')}
+      <SettingsBlock>
+        <RowGroup>
+          <Row
+            label={t('settings.themeMode')}
+            note={error ? `${t('settings.themeLoadFailed')} · ${error}` : null}
+            noteTone="danger"
+            wrap
+            data-testid="theme-mode-row"
+          >
+            <Segmented
+              options={MODE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              value={mode}
+              disabled={!data}
+              onChange={(next) => void setThemeModeMutation.run(next)}
+              label={t('settings.themeMode')}
+            />
+          </Row>
+          {data?.accent ? <AccentRow accent={data.accent} /> : null}
+        </RowGroup>
+      </SettingsBlock>
+      {data && mode !== 'dark' ? (
+        <ThemePicker
+          title={t('settings.themeLight')}
+          mode="light"
+          themes={themesFor(data.themes, 'light', data.lightThemeId)}
+          current={data.lightThemeId}
+          onPick={(id) => void setLightThemeMutation.run(id)}
+          testId="theme-light-row"
         />
-      </div>
-
-      <div className={s.settingRow} data-testid="theme-light-row">
-        <div className={s.settingRowLabel}>{t('settings.themeLight')}</div>
-        <Select
-          size="sm"
-          label={t('settings.themeLight')}
-          value={data?.lightThemeId ?? ''}
-          disabled={!data}
-          options={lightOptions.map((row) => ({ value: row.id, label: row.name }))}
-          onChange={(next) => void setLightThemeMutation.run(next)}
-        />
-      </div>
-
-      <div className={s.settingRow} data-testid="theme-dark-row">
-        <div className={s.settingRowLabel}>{t('settings.themeDark')}</div>
-        <Select
-          size="sm"
-          label={t('settings.themeDark')}
-          value={data?.darkThemeId ?? ''}
-          disabled={!data}
-          options={darkOptions.map((row) => ({ value: row.id, label: row.name }))}
-          onChange={(next) => void setDarkThemeMutation.run(next)}
-        />
-      </div>
-
-      {data?.accent ? (
-        <div className={s.settingRow} data-testid="theme-accent-row">
-          <div className={s.settingRowLabel}>{t('settings.themeAccent')}</div>
-          <Select
-            size="sm"
-            label={t('settings.themeAccent')}
-            value={data.accent.value}
-            options={accentOptions(data, appliedMode, t)}
-            onChange={(next) => void setAccentMutation.run(next)}
-          />
-        </div>
       ) : null}
-
-      
-      {error ? (
-        <div className={s.settingRowNote}>{`${t('settings.themeLoadFailed')} · ${error}`}</div>
+      {data && mode !== 'light' ? (
+        <ThemePicker
+          title={t('settings.themeDark')}
+          mode="dark"
+          themes={themesFor(data.themes, 'dark', data.darkThemeId)}
+          current={data.darkThemeId}
+          onPick={(id) => void setDarkThemeMutation.run(id)}
+          testId="theme-dark-row"
+        />
       ) : null}
     </>
+  )
+}
+
+function AccentRow({ accent }: { accent: NonNullable<ThemeSettingsView['accent']> }) {
+  const t = useT()
+  const mode = useAppliedColorMode()
+  const ref = useRef<HTMLDivElement>(null)
+  useRoving(ref, { axis: 'horizontal' })
+  const colors = accent.swatches.map((swatch) => swatch[mode])
+  const dots = [
+    { id: 'theme', name: t('settings.themeAccentTheme'), paint: `conic-gradient(${[...colors, colors[0]].join(',')})` },
+    ...accent.swatches.map((swatch) => ({
+      id: swatch.id,
+      name: ACCENT_LABELS[swatch.id] ? t(ACCENT_LABELS[swatch.id]!) : swatch.id,
+      paint: swatch[mode],
+    })),
+  ]
+  return (
+    <Row label={t('settings.themeAccent')} wrap data-testid="theme-accent-row">
+      <div ref={ref} className={s.accents} role="radiogroup" aria-label={t('settings.themeAccent')}>
+        {dots.map((dot) => (
+          <Tooltip key={dot.id} content={dot.name}>
+            <ButtonBase
+              className={s.accent}
+              role="radio"
+              aria-checked={accent.value === dot.id}
+              aria-label={dot.name}
+              data-roving-item=""
+              data-accent={dot.id}
+              style={{ '--dot': dot.paint } as CSSProperties}
+              onClick={() => void setAccentMutation.run(dot.id)}
+            />
+          </Tooltip>
+        ))}
+      </div>
+    </Row>
+  )
+}
+
+function fewThemes(themes: readonly ThemeRow[], pinned: string): readonly ThemeRow[] {
+  if (themes.findIndex((row) => row.id === pinned) < FEW_NARROW) return themes.slice(0, FEW)
+  const others = themes.filter((row) => row.id !== pinned)
+  return [...others.slice(0, FEW_NARROW - 1), themes.find((row) => row.id === pinned)!, ...others.slice(FEW_NARROW - 1, FEW - 1)]
+}
+
+function ThemePicker({
+  title,
+  mode,
+  themes,
+  current,
+  onPick,
+  testId,
+}: {
+  title: string
+  mode: 'light' | 'dark'
+  themes: readonly ThemeRow[]
+  current: string
+  onPick: (id: string) => void
+  testId: string
+}) {
+  const t = useT()
+  const [all, setAll] = useState(false)
+  const [pinned, setPinned] = useState(current)
+  const ref = useRef<HTMLDivElement>(null)
+  useRoving(ref, { axis: 'both' })
+  const few = fewThemes(themes, pinned)
+  const shown = all || !few.some((row) => row.id === current) ? themes : few
+  const expandable = themes.length > FEW_NARROW
+  return (
+    <SettingsBlock
+      title={title}
+      testId={testId}
+      actions={
+        expandable ? (
+          <Button
+            variant="ghost"
+            aria-expanded={all}
+            onClick={() => {
+              setPinned(current)
+              setAll(!all)
+            }}
+          >
+            {t(all ? 'settings.showLess' : 'settings.showAll')}
+          </Button>
+        ) : null
+      }
+    >
+      <RowGroup>
+        <div ref={ref} className={s.themes} role="radiogroup" aria-label={title} data-few={shown === few ? '' : undefined}>
+          {shown.map((row) => (
+            <ThemeTile key={row.id} row={row} mode={mode} current={row.id === current} onPick={() => onPick(row.id)} />
+          ))}
+        </div>
+      </RowGroup>
+    </SettingsBlock>
+  )
+}
+
+function ThemeTile({ row, mode, current, onPick }: { row: ThemeRow; mode: 'light' | 'dark'; current: boolean; onPick: () => void }) {
+  const colors = (mode === 'light' ? row.lightPreviewColors : undefined) ?? row.previewColors
+  const paint = colors
+    ? ({ '--tile-bg': colors.bg, '--tile-side': colors.sidebar, '--tile-text': colors.text, '--tile-accent': colors.accent } as CSSProperties)
+    : undefined
+  return (
+    <ButtonBase className={s.theme} role="radio" aria-checked={current} data-roving-item="" data-theme-id={row.id} onClick={onPick}>
+      <span className={s.picture} style={paint} aria-hidden="true">
+        <span className={s.pictureSide} />
+        <span className={s.pictureMain}>
+          <span className={s.pictureLine} />
+          <span className={s.pictureLine} />
+          <span className={s.pictureAccent} />
+        </span>
+      </span>
+      <Tooltip content={row.name}>
+        <span className={s.themeName}>{row.name}</span>
+      </Tooltip>
+    </ButtonBase>
   )
 }

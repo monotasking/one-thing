@@ -24,6 +24,7 @@
       "fromMessageId": null
     }
   },
+  "currentBranchId": "main",
   "messages": [
     {
       "role": "user",

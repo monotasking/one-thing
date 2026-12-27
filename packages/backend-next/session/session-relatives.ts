@@ -1,5 +1,4 @@
 import type { FoldedMeta, FoldedSession } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import type { TaskIdentity } from '@onething/contract/stages'
 import type { ExtensionTexts } from '@onething/backend-next/extension'
 import type { HandleGift, HandleNamer, HandleSource, HandleWrite, NamedHandle } from '@onething/backend-next/handle'
@@ -65,7 +64,7 @@ function exitState(meta: FoldedMeta): string | null {
 }
 
 export function relativeSource(deps: RelativesDeps): HandleSource {
-  const source = async (ref: string): Promise<HandleSource> => conversationSource(await deps.fold(ref), ROOT_BRANCH_ID)
+  const source = async (ref: string): Promise<HandleSource> => conversationSource(await deps.fold(ref))
   return {
     kind: RELATIVE_KIND,
     unit: '条',

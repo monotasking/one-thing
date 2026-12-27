@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { defineExtension, type ExtensionApi } from '@onething/backend-next/extension'
 
 export const TOOL_REVIEW_VERDICT_RECORD = 'ext/tool-review/verdict'
@@ -63,7 +62,7 @@ export const toolReviewExtension = defineExtension({
       const settings = api.settings.get<ToolReviewSettings>()
       if (!settings.enabled || (settings.tools.length > 0 && !settings.tools.includes(call.toolId))) return undefined
       const folded = await api.sessions.get(ctx.sessionId)
-      const branchId = folded.messages.find((m) => m.role === 'assistant' && m.id === ctx.runId)?.branchId ?? ROOT_BRANCH_ID
+      const branchId = folded.messages.find((m) => m.role === 'assistant' && m.id === ctx.runId)?.branchId ?? folded.currentBranchId
       const lastUser = [...(await api.sessions.messagesOnBranch(ctx.sessionId, branchId))].reverse().find((m) => m.role === 'user')
       const userText = lastUser !== undefined && lastUser.role === 'user' && typeof lastUser.content === 'string' ? lastUser.content : '(没有文字)'
       const input: CompleteInput = {

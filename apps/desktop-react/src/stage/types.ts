@@ -22,18 +22,23 @@ export type PlacementMemory =
   | { kind: 'full' }
   | { kind: 'edge'; side: ShelfSide; index: number }
 
-export type StageEntryGroup = 'session' | 'global' | 'space' | 'apps'
+export type StageEntryGroup = 'session' | 'global' | 'space' | 'apps' | 'new'
+
+export type PanelKind = 'content' | 'tool' | 'dialog' | 'popover'
 
 export interface StageItemSpec {
   id: string
   titleKey: MessageKey
   level: 'app' | 'space'
   entry: StageEntryGroup
+  panel?: PanelKind
   icon: string
   defaultPlacement: OpenPlacement
+  dialogSize?: { w: number; h?: number }
   fillsShelf?: ShelfSide
   requires?: string
   nextOnly?: true
+  headerOver?: true
 }
 
 export interface FloatRect {

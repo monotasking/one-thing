@@ -6,7 +6,7 @@ import { blockKey } from '../assemble/key'
 import { BlockView } from '../blocks/BlockView'
 import chat from '../ChatStream.module.css'
 import { parseMarkdown } from '../markdown/parse'
-import s from './Settings.module.css'
+import s from './AppearancePage.module.css'
 
 const SAMPLE_MESSAGE_ID = 'reading-sample'
 
@@ -16,7 +16,7 @@ const SampleBody = memo(function SampleBody() {
   const blocks = useMemo(() => parseMarkdown(answer), [answer])
 
   return (
-    <div className={`${chat.row} typeset`}>
+    <div className={`${chat.rhythm} ${chat.row} typeset`}>
       {blocks.map(({ block, offset }, index) => (
         <BlockView
           key={blockKey(SAMPLE_MESSAGE_ID, index, block, offset)}
@@ -30,15 +30,8 @@ const SampleBody = memo(function SampleBody() {
 
 export function ReadingSample({ metrics }: { metrics: ReadingMetrics }) {
   return (
-    <div className={s.readingPreview}>
-      <div
-        className={s.readingSample}
-        data-testid="reading-sample"
-        data-reading-preview=""
-        style={readingVars(metrics) as CSSProperties}
-      >
-        <SampleBody />
-      </div>
+    <div className={s.paper} data-testid="reading-sample" data-reading-preview="" style={readingVars(metrics) as CSSProperties}>
+      <SampleBody />
     </div>
   )
 }

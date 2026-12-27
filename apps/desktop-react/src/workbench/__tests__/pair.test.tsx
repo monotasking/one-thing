@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
-import { CenterRegion } from '../CenterRegion'
-import { CENTER_REGION } from '../regions'
+import { PaneTree } from '../PaneTree'
+import { CENTER_REGION, edgeRegion } from '../regions'
 import {
   composeContent,
   contentKindOf,
@@ -82,16 +82,21 @@ afterEach(() => {
 })
 
 const st = () => useWorkbenchStore.getState()
-const center = () => st().regions[CENTER_REGION]
-const onlyLeaf = () => leavesOf(center())[0]
+const SHELF = edgeRegion('right')
+const shelf = () => st().regions[SHELF]
+const onlyLeaf = () => leavesOf(shelf())[0]
 
-/** 摆好「中央区一条标签条上三格:家 / a / b」,活动格 = a。 */
 function seedThree(): string {
-  st().openRef(doc('a'))
-  useWorkbenchStore.getState().openRef(doc('b'))
-  const leaf = onlyLeaf()
-  useWorkbenchStore.getState().activateTab(leaf.id, 1)
-  return leaf.id
+  useWorkbenchStore.setState((state) => ({
+    regions: { ...state.regions, [SHELF]: makeLeaf('S1', [doc('z'), doc('a'), doc('b')], 1) },
+    focusLeafId: 'S1',
+  }))
+  return 'S1'
+}
+
+function Shelf() {
+  const tree = useWorkbenchStore((state) => state.regions[SHELF])
+  return tree ? <PaneTree node={tree} /> : null
 }
 
 describe('① 核心层零枚举:并 / 拆两口问的是种类自述', () => {
@@ -122,40 +127,40 @@ describe('② 二合一:三条拒绝 + 一条搬不是复制', () => {
     const leafId = seedThree()
     useWorkbenchStore.getState().pairRefs(leafId, 1, doc('b'), 'right')
     const made = pairRefOf(doc('a'), doc('b'))
-    expect(refIdsOf(center())).toEqual(['home:main', refId(made)])
+    expect(refIdsOf(shelf())).toEqual(['doc:z', refId(made)])
     expect(onlyLeaf().active).toBe(1)
   })
 
   it('**搬不是复制**:并进来的那一格从原位摘走(不变量 1)', () => {
     const leafId = seedThree()
     useWorkbenchStore.getState().pairRefs(leafId, 1, doc('b'), 'right')
-    expect(refIdsOf(center()).filter((id) => id === 'doc:b')).toHaveLength(0)
+    expect(refIdsOf(shelf()).filter((id) => id === 'doc:b')).toHaveLength(0)
   })
 
   it('拒绝:并自己 = 空动作(引用恒等)', () => {
     const leafId = seedThree()
-    const before = center()
+    const before = shelf()
     useWorkbenchStore.getState().pairRefs(leafId, 1, doc('a'), 'right')
-    expect(center()).toBe(before)
+    expect(shelf()).toBe(before)
   })
 
   it('拒绝:**两格的标签不能再并**(设计 §6「不允许」)', () => {
     const leafId = seedThree()
     useWorkbenchStore.getState().pairRefs(leafId, 1, doc('b'), 'right')
-    const before = center()
+    const before = shelf()
     // 再拿那一格两格的去并到「家」上 —— 拒绝。
     useWorkbenchStore.getState().pairRefs(leafId, 0, pairRefOf(doc('a'), doc('b')), 'right')
-    expect(center()).toBe(before)
+    expect(shelf()).toBe(before)
   })
 
   it('host 已经是两格 → 换掉那一侧,**被换下来的那一格落在它后面**(不掉在地上)', () => {
     const leafId = seedThree()
     useWorkbenchStore.getState().pairRefs(leafId, 1, doc('b'), 'right')
-    useWorkbenchStore.getState().openRef(doc('c'))
+    useWorkbenchStore.getState().openRef(doc('c'), { leafId })
     // 此刻:家 / (a⫽b) / c,活动 = c。把 c 并进那一格的右侧。
     useWorkbenchStore.getState().pairRefs(leafId, 1, doc('c'), 'right')
-    expect(refIdsOf(center())).toEqual([
-      'home:main',
+    expect(refIdsOf(shelf())).toEqual([
+      'doc:z',
       refId(pairRefOf(doc('a'), doc('c'))),
       'doc:b',
     ])
@@ -164,20 +169,41 @@ describe('② 二合一:三条拒绝 + 一条搬不是复制', () => {
   })
 })
 
+describe('中间那块区域不并排', () => {
+  it('两格不受理并排', () => {
+    st().openRef(doc('a'))
+    st().openRef(doc('b'))
+    const before = st().regions[CENTER_REGION]
+    const leaf = leavesOf(before)[0]
+    st().pairRefs(leaf.id, 1, doc('b'), 'right')
+    expect(st().regions[CENTER_REGION]).toBe(before)
+  })
+
+  it('架子上并着的一对搬进来就拆成两格标签', () => {
+    const shelfLeaf = seedThree()
+    st().pairRefs(shelfLeaf, 1, doc('b'), 'right')
+    const main = leavesOf(st().regions[CENTER_REGION])[0]
+    st().moveRef(pairRefOf(doc('a'), doc('b')), CENTER_REGION)
+    const ids = refIdsOf(st().regions[CENTER_REGION])
+    expect(main.tabs.map(refId)).toEqual(['home:main'])
+    expect(ids).toEqual(['home:main', 'doc:a', 'doc:b'])
+  })
+})
+
 describe('③ 拆开:右格拆成紧邻其后的新标签', () => {
   it('左格留原位、右格排在它后面、活动格不动', () => {
     const leafId = seedThree()
     useWorkbenchStore.getState().pairRefs(leafId, 1, doc('b'), 'right')
     useWorkbenchStore.getState().unpairAt(leafId, 1)
-    expect(refIdsOf(center())).toEqual(['home:main', 'doc:a', 'doc:b'])
+    expect(refIdsOf(shelf())).toEqual(['doc:z', 'doc:a', 'doc:b'])
     expect(onlyLeaf().active).toBe(1)
   })
 
   it('不是两格的那一格 = 空动作(引用恒等)', () => {
     const leafId = seedThree()
-    const before = center()
+    const before = shelf()
     useWorkbenchStore.getState().unpairAt(leafId, 1)
-    expect(center()).toBe(before)
+    expect(shelf()).toBe(before)
   })
 })
 
@@ -189,7 +215,7 @@ describe('④ 关一格两格的:两格各问一次,任一格拒绝就不关', (
     const kind = contentKindOf('pair')!
     expect(await kind.beforeClose!(made)).toBe('close')
     useWorkbenchStore.getState().closeTab(leafId, 1)
-    expect(refIdsOf(center())).toEqual(['home:main'])
+    expect(refIdsOf(shelf())).toEqual(['doc:z'])
     expect(disposed.sort()).toEqual(['doc:a', 'doc:b'])
   })
 
@@ -245,7 +271,7 @@ describe('⑤ 比例是家具:随 ref 走、随 ref 清、钳在两端之间', (
 describe('⑥ 零重挂:二合一 / 拆开 / 换比例', () => {
   it('三步走完,两格内容的根节点自始至终是同一个 DOM', () => {
     const leafId = seedThree()
-    render(<CenterRegion />)
+    render(<Shelf />)
     // 并之前:两格各自是一格普通标签(都挂着 —— keep-alive)。
     const bodyA = screen.getByTestId('doc-body:a')
     const bodyB = screen.getByTestId('doc-body:b')
@@ -266,7 +292,7 @@ describe('⑥ 零重挂:二合一 / 拆开 / 换比例', () => {
 
   it('两格各自是一格作用域(owner = 各自的 refId),两格都在屏', () => {
     const leafId = seedThree()
-    render(<CenterRegion />)
+    render(<Shelf />)
     act(() => useWorkbenchStore.getState().pairRefs(leafId, 1, doc('b'), 'right'))
     // 两格的内容层各带自己的取件口。
     expect(document.querySelector('[data-pane-tab="doc:a"]')).toBeTruthy()

@@ -10,7 +10,6 @@ export interface SessionsBackend {
     sessionKind?: 'project'
   }) => Promise<CreateSessionOutcome>
   setWorkdir: (sessionId: string, workdir: string) => Promise<WorkdirOutcome>
-  readonly workdirCanBeAddedLater: boolean
 }
 
 export interface SessionsPushTarget {

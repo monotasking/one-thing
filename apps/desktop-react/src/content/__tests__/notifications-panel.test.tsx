@@ -165,12 +165,6 @@ describe('已读', () => {
     expect(screen.getByRole('button', { name: '清空' }).hasAttribute('disabled')).toBe(true)
     expect(screen.getByRole('button', { name: '全部已读' }).hasAttribute('disabled')).toBe(true)
   })
-
-  it('完整日志那道门今天是禁用的(诚实缺口,不是占位装饰)', () => {
-    mount()
-    const link = screen.getByRole('button', { name: /app\.jsonl/ })
-    expect(link.hasAttribute('disabled')).toBe(true)
-  })
 })
 
 vi.mock('../../ui/StatusDot', async (importOriginal) => {

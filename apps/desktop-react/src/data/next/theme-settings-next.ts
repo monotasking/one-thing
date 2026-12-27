@@ -1,8 +1,7 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import { themeAccentSchema, themeContract, type ThemeContract, type ThemeSummary } from '@onething/contract/theme'
-import type { ThemeMeta } from '@shared/ipc/themes'
 import type { ThemeSettingsBackend } from '../theme-settings-backend'
-import type { ThemeMode, ThemeSettingsView } from '../theme-settings-model'
+import type { ThemeMode, ThemeRow, ThemeSettingsView } from '../theme-settings-model'
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
 
@@ -15,14 +14,19 @@ export interface NextThemeSettingsDeps {
 
 const DEFAULT_DEPS: NextThemeSettingsDeps = { theme: () => nextApi(themeContract), stream: nextStream }
 
-export function themeMetaOf(summary: ThemeSummary): ThemeMeta {
+function previewColorsOf(preview: ThemeSummary['preview']): ThemeRow['previewColors'] {
+  return { bg: preview.background, sidebar: preview.sidebar, accent: preview.accent, text: preview.text }
+}
+
+export function themeMetaOf(summary: ThemeSummary): ThemeRow {
   return {
     id: summary.id,
     name: summary.name,
     type: 'full',
     source: 'builtin',
     colorScheme: summary.colorScheme,
-    previewColors: { bg: summary.preview.background, sidebar: summary.preview.sidebar, accent: summary.preview.accent, text: summary.preview.text },
+    previewColors: previewColorsOf(summary.preview),
+    ...(summary.lightPreview ? { lightPreviewColors: previewColorsOf(summary.lightPreview) } : {}),
   }
 }
 

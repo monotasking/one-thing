@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useStore } from 'zustand'
-import { Folder, FolderOpen, MessageSquare } from '../components/icons'
+import { Folder, FolderOpen, FolderPlus } from '../components/icons'
 import { pickDirectoryNative } from '../data/dialog-port'
 import { sessionSidebar, type SessionSidebarBackend } from '../data/sessions-sidebar'
 import { dirHeadOf, dirsByRecentUse } from '../expose/sidebar-model'
@@ -40,7 +40,7 @@ function FolderButtonBody({
   useStore(backend.store, (state) => state.dirs)
   const listed = open ? recentFolders(backend).slice(0, LISTED) : []
   const folders = workdir === null || listed.includes(workdir) ? listed : [workdir, ...listed]
-  const Icon = workdir === null ? MessageSquare : Folder
+  const Icon = workdir === null ? FolderPlus : Folder
   const pick = (next: string | null) => {
     setOpen(false)
     onChange(next)
@@ -90,7 +90,7 @@ function FolderButtonBody({
             </MenuItem>
           )}
           {(folders.length > 0 || canRunClientActions()) && <MenuSeparator />}
-          <MenuItem icon={MessageSquare} checked={workdir === null} onClick={() => pick(null)}>
+          <MenuItem icon={FolderPlus} checked={workdir === null} onClick={() => pick(null)}>
             {t('automation.noFolder')}
           </MenuItem>
         </Menu>

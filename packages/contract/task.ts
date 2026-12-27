@@ -15,7 +15,7 @@ export const taskRowSchema = z.object({
   state: z.enum(TASK_STATES),
   waitingOn: z.object({ kind: z.string(), label: z.string(), since: z.number() }).nullable(),
   doing: z.string().nullable(),
-  end: z.object({ outcome: z.enum(['completed', 'failed', 'stopped', 'lost']), code: z.number().nullable(), summary: z.string().nullable() }).nullable(),
+  end: z.object({ outcome: z.enum(['completed', 'failed', 'stopped', 'lost']), code: z.number().nullable(), summary: z.string().nullable(), run: z.object({ id: z.string(), providerId: z.string(), time: z.number() }).optional() }).nullable(),
   startedAt: z.number(),
   endedAt: z.number().nullable(),
   output: z.string().nullable(),
@@ -63,7 +63,7 @@ export const taskContract = defineContract('task', '进程:正在跑、在等、
   },
   queries: {
     list: {
-      description: '进程表,每个进程一行,父在前、子跟在后面。program 是跑的什么程序;parentId 是谁的(线程的父是开它的会话,调用的父是会话,没有是 null);state:running 在跑,waiting 在等(waitingOn 写等什么、从什么时候起),sleeping 会话没事做,ended 已退出;doing 是会话此刻在干什么;end 是怎么收场的(睡着的会话写上一轮的,后端起来后还没打开过的会话是 null)。id:会话是会话 id,分支是 <会话 id>/<分支 id>,调用是 <会话 id>#<号>,Job 是 Job id;output 是它的输出写在哪个文件(调用才有,别的是 null)。归档与删掉的会话、收场了的 Job 不列;结束了的调用列到被清掉为止。排着队还没开始的调用 state 是 waiting、waitingOn.kind 是 queue。给 spaceId 只列那个空间的,给 parentId 只列它的直接子进程,给 state 只列那种状态的',
+      description: '进程表,每个进程一行,父在前、子跟在后面。program 是跑的什么程序;parentId 是谁的(线程的父是开它的会话,调用的父是会话,没有是 null);state:running 在跑,waiting 在等(waitingOn 写等什么、从什么时候起),sleeping 会话没事做,ended 已退出;doing 是会话此刻在干什么;end 是怎么收场的(睡着的会话写上一轮的,后端起来后还没打开过的会话是 null;run 是那一轮的 id、用的服务商和收场时刻,没走到收场的没有)。id:会话是会话 id,分支是 <会话 id>/<分支 id>,调用是 <会话 id>#<号>,Job 是 Job id;output 是它的输出写在哪个文件(调用才有,别的是 null)。归档与删掉的会话、收场了的 Job 不列;结束了的调用列到被清掉为止。排着队还没开始的调用 state 是 waiting、waitingOn.kind 是 queue。给 spaceId 只列那个空间的,给 parentId 只列它的直接子进程,给 state 只列那种状态的',
       input: z.object({ spaceId: z.string().min(1).optional(), parentId: z.string().min(1).optional(), state: z.enum(TASK_STATES).optional() }).strict(),
       output: z.object({ items: z.array(taskRowSchema) }),
     },

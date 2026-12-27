@@ -5,7 +5,7 @@ import { t } from '../../i18n'
 import { useNotifyStore } from '../../services/notify-store'
 import { useToastHub } from '../../ui/Toast'
 import { builtinCommands, executeCommand, findCommand, useCommandsSource } from '../commands-source'
-import { resetSessionViewStates, saveSessionBranch } from '../session-view-state'
+import { resetSessionViewStates } from '../session-view-state'
 import { NextCommandsBackend, compactFailureText, nextBuiltinCommands, workdirFailureText } from './commands-next'
 
 
@@ -89,16 +89,13 @@ describe('commands-next:/compact', () => {
     useNotifyStore.setState({ items: [] })
   })
 
-  it('压看着的那条分支(本机记着的那条,没记过是根分支);在飞时挂一句「正在压缩」,压完撤掉、说压完了', async () => {
+  it('压当前对话(不点名分支,由后端定);在飞时挂一句「正在压缩」,压完撤掉、说压完了', async () => {
     const h = fakeClients()
     const done = await h.backend.compact('s1')
     expect(h.compacted).toEqual([{ sessionId: 's1' }])
     expect(h.sawPending()).toBe(true)
     expect(useToastHub.getState().toasts.some((toast) => toast.title === t('command.nextCompacting'))).toBe(false)
     expect(done).toEqual({ kind: 'done', message: t('command.nextCompactDone') })
-    saveSessionBranch('s1', 'b1')
-    await h.backend.compact('s1')
-    expect(h.compacted[1]).toEqual({ sessionId: 's1', branchId: 'b1' })
   })
 
   it('没压成按错误码说人话(在跑、没得压、刚有动静、压失败),撤掉在飞那一句', async () => {
@@ -140,7 +137,6 @@ describe('commands-next:/cd', () => {
     expect(h.workdirs).toEqual([{ sessionId: 's1', set: { workdir: '/w/x' } }])
     h.failWorkdir({ code: 'WORKDIR_NOT_ABSOLUTE', message: '…' })
     expect(await h.backend.changeWorkdir('s1', 'x')).toEqual({ kind: 'failed', error: t('command.nextCdNotAbsolute') })
-    expect(workdirFailureText({ code: 'CHAT_WITH_WORKDIR' })).toBe(t('command.nextCdChat'))
     expect(workdirFailureText({ code: 'WORKDIR_FOLLOWS_PROJECT' })).toBe(t('command.nextCdThread'))
     expect(workdirFailureText({ code: 'SESSION_RUNNING' })).toBe(t('command.nextCdRunning'))
     expect(workdirFailureText({ code: 'WORKDIR_NOT_FOUND' })).toBe(t('command.nextCdNotFound'))

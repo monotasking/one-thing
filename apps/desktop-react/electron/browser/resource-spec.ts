@@ -61,6 +61,7 @@ const TAB_SCHEMA: JsonSchema = {
     id: { type: 'string', description: 'Address this tab as `browser:<id>`.' },
     url: { type: 'string', description: 'The committed URL. Empty string = this tab is still on the start page.' },
     title: { type: 'string' },
+    favicon: { type: 'string', description: 'Address of the page icon, for display only.' },
     loading: { type: 'boolean' },
     canGoBack: { type: 'boolean' },
     canGoForward: { type: 'boolean' },

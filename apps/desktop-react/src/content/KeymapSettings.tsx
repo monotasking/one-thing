@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, X } from '../components/icons'
+import { Download, Plus, RotateCcw, Search, Upload, X } from '../components/icons'
 import { Button } from '../ui/Button'
-import { ButtonBase } from '../ui/ButtonBase'
 import { IconButton } from '../ui/IconButton'
+import { Input } from '../ui/Input'
 import { Kbd } from '../ui/Kbd'
+import { MenuItem, MenuSeparator } from '../ui/Menu'
+import { Reveal, REVEAL_SCOPE } from '../ui/Reveal'
+import { Row, RowEmpty, RowGroup } from '../ui/RowGroup'
 import { Select } from '../ui/Select'
 import { focusTree } from '../focus/registry'
 import { useT } from '../i18n'
+import { KEYMAP_GROUPS, keymapGroupOf } from '../keymap/groups'
+import { claimantsOf, scopeLabelKeyOf } from '../keymap/scopes'
 import { useKeymapStore, useKeymapState, currentKeymapPlatform } from '../keymap/store'
-import { answerersOf, claimantsOf, scopeLabelKeyOf } from '../keymap/scopes'
 import { importVscodeKeybindings } from '../keymap/import-vscode'
 import { parseProfileJson, profileFromState, serializeProfile } from '../keymap/profile-io'
 import { downloadJsonFile, keymapProfileFileName } from '../keymap/profile-file'
@@ -19,15 +23,14 @@ import {
   findCommand,
   formatCombo,
   hasOverride,
-  isProfileBound,
   listProfiles,
   recordKey,
   sharedChordOf,
 } from '../keymap/transitions'
-import type { Combo, KeymapCommand } from '../keymap/types'
-import type { CommandId } from '../keymap/types'
-import s from './settings/Settings.module.css'
-
+import type { Combo, CommandId, KeymapCommand } from '../keymap/types'
+import { MoreMenu } from './settings/MoreMenu'
+import { SettingsBlock, SettingsPage } from './settings/SettingsPage'
+import s from './KeymapSettings.module.css'
 
 type ImportSummary =
   | { kind: 'imported'; name: string; accepted: number; unknown: string[]; bad: string[]; when: string[] }
@@ -41,11 +44,13 @@ export function KeymapSettings() {
   const removeCombo = useKeymapStore((st) => st.removeCombo)
   const unbind = useKeymapStore((st) => st.unbind)
   const reset = useKeymapStore((st) => st.reset)
+  const resetAll = useKeymapStore((st) => st.resetAll)
   const setProfile = useKeymapStore((st) => st.setProfile)
   const addUserProfile = useKeymapStore((st) => st.addUserProfile)
 
+  const [query, setQuery] = useState('')
   const [recording, setRecording] = useState<CommandId | null>(null)
-  const [conflict, setConflict] = useState<ReturnType<typeof bind>>(null)
+  const [taken, setTaken] = useState<{ combo: Combo; by: CommandId } | null>(null)
   const [summary, setSummary] = useState<ImportSummary | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -58,33 +63,34 @@ export function KeymapSettings() {
     return focusTree.capture((e) => {
       const outcome = recordKey(e, platform)
       if (outcome.kind === 'ignore') return true
-      if (outcome.kind === 'cancel') {
-        setRecording(null)
-        setConflict(null)
-        return true
-      }
-      if (outcome.kind === 'unbind') {
+      if (outcome.kind === 'cancel') stopRecording()
+      else if (outcome.kind === 'unbind') {
         unbind(recording)
-        setRecording(null)
-        setConflict(null)
-        return true
+        stopRecording()
+      } else {
+        const conflict = bind(recording, outcome.combo)
+        if (conflict) setTaken({ combo: outcome.combo, by: conflict.with })
+        else stopRecording()
       }
-      const taken = bind(recording, outcome.combo)
-      if (taken) {
-        setConflict(taken)
-        return true
-      }
-      setRecording(null)
-      setConflict(null)
       return true
     })
   }, [recording, bind, unbind, platform])
 
-  function conflictLine(): string | null {
-    if (!conflict) return null
-    const name = t(findCommand(conflict.with)?.labelKey ?? 'keymap.unbound')
-    if (conflict.rule === 'app') return t('keymap.conflictApp', { name })
-    return t('keymap.conflictOverlap', { name, scope: t(scopeLabelKeyOf(conflict.scope)) })
+  function stopRecording(): void {
+    setRecording(null)
+    setTaken(null)
+  }
+
+  function assign(id: CommandId, combo: Combo): void {
+    const conflict = bind(id, combo)
+    if (conflict) setTaken({ combo, by: conflict.with })
+    else stopRecording()
+  }
+
+  function takeOver(): void {
+    if (!recording || !taken) return
+    removeCombo(taken.by, taken.combo)
+    assign(recording, taken.combo)
   }
 
   async function onFile(file: File): Promise<void> {
@@ -142,140 +148,155 @@ export function KeymapSettings() {
     return lines
   }
 
-  function keyFace(command: KeymapCommand, name: string, combo: Combo, index: number) {
-    const caps = formatCombo(combo, platform)
+  const profileName = (id: string, name: string): string => (id === 'default' ? t('keymap.profileDefault') : name)
+  const capsOf = (combo: Combo): readonly string[] => formatCombo(combo, platform)
+
+  function matches(command: KeymapCommand): boolean {
+    const wanted = query.trim().toLowerCase()
+    if (!wanted) return true
+    if (t(command.labelKey).toLowerCase().includes(wanted)) return true
+    const keys = wanted.replace(/\s/g, '')
+    return effectiveCombos(keymap, command.id).some((combo) => capsOf(combo).join('').toLowerCase().includes(keys))
+  }
+
+  function othersOnSameKey(command: KeymapCommand): string {
+    const claimed = claimantsOf(keymap, command.id).map((scope) =>
+      t('keymap.answerer', { scope: t(scopeLabelKeyOf(scope)), action: t('terminal.keyToPty') }),
+    )
+    const shared = sharedChordOf(keymap, command.id).map((other) =>
+      t('keymap.sharedChord', { name: t(findCommand(other)?.labelKey ?? 'keymap.unbound') }),
+    )
+    return [...claimed, ...shared].join(' · ')
+  }
+
+  function editor(command: KeymapCommand) {
     return (
-      <span className={s.keyFace} key={index}>
-        {caps.map((cap, i) => (
-          <Kbd key={i}>{cap}</Kbd>
-        ))}
-        <IconButton
-          icon={X}
-          size="xs"
-          tip={false}
-          label={t('keymap.removeKey', { name, combo: caps.join(' ') })}
-          onClick={() => removeCombo(command.id, combo)}
-        />
-      </span>
+      <>
+        {taken ? (
+          <>
+            <span className={s.taken} role="alert">
+              {t('keymap.takenBy', {
+                combo: capsOf(taken.combo).join(' '),
+                name: t(findCommand(taken.by)?.labelKey ?? 'keymap.unbound'),
+              })}
+            </span>
+            <Button onClick={takeOver}>{t('keymap.takeOver')}</Button>
+          </>
+        ) : (
+          <span className={s.recording} role="status">
+            {t('keymap.recording')}
+          </span>
+        )}
+        <Button variant="ghost" onClick={stopRecording} data-key-cancel={command.id}>
+          {t('common.cancel')}
+        </Button>
+      </>
     )
   }
 
-  function row(command: KeymapCommand) {
-    const name = t(command.labelKey)
+  function keys(command: KeymapCommand, name: string) {
     const combos = effectiveCombos(keymap, command.id)
-    const isRecording = recording === command.id
-    const answerers = answerersOf(command.id).map((a) => ({
-      key: `answer:${a.scope}`,
-      text: t('keymap.answerer', { scope: t(scopeLabelKeyOf(a.scope)), action: t(a.labelKey) }),
-    }))
-    const claimants = claimantsOf(keymap, command.id).map((scope) => ({
-      key: `claim:${scope}`,
-      text: t('keymap.answerer', {
-        scope: t(scopeLabelKeyOf(scope)),
-        action: t('terminal.keyToPty'),
-      }),
-    }))
-    const shared = sharedChordOf(keymap, command.id)
-    const fromProfile =
-      !hasOverride(keymap, command.id) && isProfileBound(profile, command.id) && profile !== undefined
-
+    const record = () => {
+      setRecording(command.id)
+      setTaken(null)
+    }
     return (
-      <div className={s.settingRow} key={command.id}>
-        <div className={s.settingRowLabel}>{name}</div>
-        <div className={s.keyRight}>
-          {[...answerers, ...claimants].map((line) => (
-            <span className={s.keyConflict} key={line.key}>
-              {line.text}
+      <>
+        {hasOverride(keymap, command.id) ? (
+          <Reveal>
+            <IconButton icon={RotateCcw} label={t('keymap.resetOf', { name })} onClick={() => reset(command.id)} />
+          </Reveal>
+        ) : null}
+        {combos.length === 0 ? (
+          <Button variant="ghost" aria-label={t('keymap.recordOf', { name })} onClick={record}>
+            {t('keymap.add')}
+          </Button>
+        ) : (
+          <Reveal>
+            <IconButton icon={Plus} label={t('keymap.recordOf', { name })} onClick={record} />
+          </Reveal>
+        )}
+        {combos.map((combo) => {
+          const caps = capsOf(combo)
+          const text = caps.join(' ')
+          return (
+            <span key={text} className={s.face}>
+              {caps.map((cap) => (
+                <Kbd key={cap}>{cap}</Kbd>
+              ))}
+              <span className={s.remove}>
+                <IconButton
+                  icon={X}
+                  size="xs"
+                  solid
+                  tip={false}
+                  label={t('keymap.removeKey', { name, combo: text })}
+                  onClick={() => removeCombo(command.id, combo)}
+                />
+              </span>
             </span>
-          ))}
-          {fromProfile && (
-            <span className={s.keyConflict}>
-              {t('keymap.fromProfile', { name: profileName(profile?.id ?? '', profile?.name ?? '') })}
-            </span>
-          )}
-          
-          {shared.map((other) => (
-            <span className={s.keyConflict} key={`shared:${other}`}>
-              {t('keymap.sharedChord', { name: t(findCommand(other)?.labelKey ?? 'keymap.unbound') })}
-            </span>
-          ))}
-          {isRecording && conflict && <span className={s.keyConflict}>{conflictLine()}</span>}
-          
-          <div
-            className={isRecording ? `${s.keySlot} ${s.keySlotOn}` : s.keySlot}
-            data-key-slot={command.id}
-          >
-            {isRecording ? (
-              <span className={s.keyMuted}>{t('keymap.recording')}</span>
-            ) : combos.length > 0 ? (
-              combos.map((combo, ci) => keyFace(command, name, combo, ci))
-            ) : (
-              <span className={s.keyMuted}>{t('keymap.unbound')}</span>
-            )}
-            <ButtonBase
-              className={s.keyAdd}
-              aria-label={t('keymap.recordOf', { name })}
-              onClick={() => {
-                setRecording(command.id)
-                setConflict(null)
-              }}
-            >
-              <Plus size={12} />
-            </ButtonBase>
-          </div>
-          {hasOverride(keymap, command.id) && (
-            <Button variant="ghost"
-              aria-label={t('keymap.resetOf', { name })}
-              onClick={() => {
-                reset(command.id)
-                if (isRecording) {
-                  setRecording(null)
-                  setConflict(null)
-                }
-              }}
-            >
-              {t('keymap.reset')}
-            </Button>
-          )}
-        </div>
-      </div>
+          )
+        })}
+      </>
     )
   }
 
-  function profileName(id: string, name: string): string {
-    return id === 'default' ? t('keymap.profileDefault') : name
-  }
-
-  const appCommands = KEYMAP_COMMANDS.filter((c) => c.app)
-  const scopedCommands = KEYMAP_COMMANDS.filter((c) => !c.app)
+  const groups = KEYMAP_GROUPS.map((group) => ({
+    ...group,
+    commands: KEYMAP_COMMANDS.filter((command) => keymapGroupOf(command) === group.id && matches(command)),
+  })).filter((group) => group.commands.length > 0)
   const lines = summaryLines()
 
   return (
-    <>
-      <div className={s.sectionNote}>{t('keymap.hint')}</div>
-
-      <div className={s.settingRow}>
-        <div className={s.settingRowLabel}>{t('keymap.profileLabel')}</div>
-        <div className={s.keyRight}>
+    <SettingsPage
+      titleKey="settings.sectionKeymap"
+      actions={
+        <>
           <Select
             label={t('keymap.profileLabel')}
             value={profile?.id ?? 'default'}
-            options={listProfiles(keymap).map((p) => ({
-              value: p.id,
-              label: profileName(p.id, p.name),
-            }))}
+            options={listProfiles(keymap).map((p) => ({ value: p.id, label: profileName(p.id, p.name) }))}
             onChange={(id) => {
               setProfile(id)
               setSummary(null)
             }}
           />
-          <Button aria-label={t('keymap.import')} onClick={() => fileRef.current?.click()}>
-            {t('keymap.import')}
-          </Button>
-          <Button aria-label={t('keymap.export')} onClick={onExport}>
-            {t('keymap.export')}
-          </Button>
-          
+          <MoreMenu label={t('place.more')} testId="keymap-more">
+            {(close) => (
+              <>
+                <MenuItem
+                  icon={Upload}
+                  onClick={() => {
+                    close()
+                    fileRef.current?.click()
+                  }}
+                >
+                  {t('keymap.import')}
+                </MenuItem>
+                <MenuItem
+                  icon={Download}
+                  onClick={() => {
+                    close()
+                    onExport()
+                  }}
+                >
+                  {t('keymap.export')}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  icon={RotateCcw}
+                  disabled={Object.keys(keymap.overrides).length === 0}
+                  onClick={() => {
+                    close()
+                    stopRecording()
+                    resetAll()
+                  }}
+                >
+                  {t('keymap.resetAll')}
+                </MenuItem>
+              </>
+            )}
+          </MoreMenu>
           <input
             ref={fileRef}
             type="file"
@@ -289,23 +310,46 @@ export function KeymapSettings() {
               if (file) void onFile(file)
             }}
           />
-        </div>
-      </div>
-      <div className={s.settingRowNote}>{t('keymap.profileNote')}</div>
-      {lines.map((line, i) => (
-        <div className={s.settingRowNote} key={i} role="status">
-          {line}
-        </div>
+        </>
+      }
+    >
+      <Input
+        type="search"
+        value={query}
+        onValueChange={setQuery}
+        prefix={<Search strokeWidth={1.75} />}
+        placeholder={t('keymap.searchPlaceholder')}
+        aria-label={t('keymap.search')}
+        data-testid="keymap-search"
+      />
+      {lines.length > 0 ? (
+        <RowGroup>
+          {lines.map((line) => (
+            <Row key={line} label={<span role="status">{line}</span>} dense />
+          ))}
+        </RowGroup>
+      ) : null}
+      {groups.map((group) => (
+        <SettingsBlock key={group.id} title={t(group.labelKey)}>
+          <RowGroup>
+            {group.commands.map((command) => {
+              const name = t(command.labelKey)
+              return (
+                <Row key={command.id} label={name} help={othersOnSameKey(command)} dense {...REVEAL_SCOPE}>
+                  <div className={s.slot} data-key-slot={command.id}>
+                    {recording === command.id ? editor(command) : keys(command, name)}
+                  </div>
+                </Row>
+              )
+            })}
+          </RowGroup>
+        </SettingsBlock>
       ))}
-
-      <h4 className={s.sectionTitle}>{t('keymap.sectionApp')}</h4>
-      {appCommands.map(row)}
-
-      <h4 className={s.sectionTitle}>{t('keymap.sectionScoped')}</h4>
-      <div className={s.sectionNote}>{t('keymap.scopedNote2')}</div>
-      {scopedCommands.map(row)}
-
-      <div className={s.sectionNote}>{t('keymap.structuralNote')}</div>
-    </>
+      {groups.length === 0 ? (
+        <RowGroup>
+          <RowEmpty>{t('keymap.searchEmpty')}</RowEmpty>
+        </RowGroup>
+      ) : null}
+    </SettingsPage>
   )
 }

@@ -10,11 +10,9 @@ import type { ModelInfo } from '@onething/backend-next/provider'
 import type { BlobStore } from '@onething/backend-next/storage'
 import { insideWorkdir } from '@onething/backend-next/toolkit'
 import { ATTACHMENT_OTHER_TEXT_MAX_BYTES, attachmentInputsOf, attachmentKindOf, type AttachmentInputs, type AttachmentKind } from './session-attachments.js'
+import { TOOL_IMAGES_LIMIT_MB, toolImagesWithinLimits, type ToolImagesSent } from './session-tool-images.js'
 
 const UNKNOWN_MIME = 'application/octet-stream'
-export const TOOL_IMAGES_LIMIT = 20
-const TOOL_IMAGES_LIMIT_BYTES = 20 * 1024 * 1024
-const TOOL_IMAGES_DROPPED_TOGETHER = 5
 const TOOL_DOCUMENTS_LIMIT_BYTES = 10 * 1024 * 1024
 const TOOL_DOCUMENTS_LIMIT_PAGES = 100
 const TOOL_DOCUMENTS_WINDOW_SHARE = 0.5
@@ -23,7 +21,7 @@ const TOKENS_PER_PAGE = 2_000
 export const SESSION_ATTACHMENT_TEXT_FILE = 'session/session-attachment-resolve.md'
 
 const UNSEEN_SECTIONS: Readonly<Record<ModelMedia['kind'], { readonly over: string; readonly unsupported: string }>> = {
-  image: { over: 'tool-image-early', unsupported: 'tool-image-unsupported' },
+  image: { over: 'tool-image-over', unsupported: 'tool-image-unsupported' },
   document: { over: 'tool-document-over', unsupported: 'tool-document-unsupported' },
 }
 
@@ -32,6 +30,7 @@ export interface ResolveIO {
   readBlob(hash: string): Promise<Buffer>
   readonly inputs: AttachmentInputs
   readonly contextWindow: number
+  readonly maxImages: number
   readonly reference: AttachmentReference | null
   readonly texts: ExtensionTexts
 }
@@ -47,34 +46,67 @@ export function resolveIoOf(task: SessionTask, blobs: Pick<BlobStore, 'get'>, mo
     readBlob: (hash) => blobs.get(hash),
     inputs: attachmentInputsOf(model),
     contextWindow: model?.contextWindow ?? 0,
+    maxImages: model?.maxImages ?? Number.POSITIVE_INFINITY,
     reference: { workdir: task.settings.workdir, canRead: task.settings.tools.includes('read') },
     texts,
   }
 }
 
+type ToolResultPart = Extract<HistoryPart, { readonly kind: 'tool_result' | 'tool_result_blob' }>
+
+interface ShownMedia {
+  readonly images: ToolImagesSent
+  readonly documents: ReadonlySet<ToolMedia>
+}
+
 export async function resolveAttachments(messages: readonly HistoryMessage[], io: ResolveIO): Promise<ModelMessage[]> {
+  const said = new Map<HistoryPart, readonly ModelContentPart[]>()
+  for (const { content } of messages) {
+    for (const part of content) if (!isToolResult(part)) said.set(part, await resolvePart(part, io))
+  }
+  const shown = await shownMediaOf(messages, [...said.values()].flat().flatMap((part) => (part.kind === 'image' ? [part] : [])), io)
   const resolved: ModelMessage[] = []
-  const given = messages.flatMap(({ content }) => content.flatMap((part) => (part.kind === 'tool_result' || part.kind === 'tool_result_blob' ? part.media ?? [] : [])))
-  const seen = new Set([
-    ...(io.inputs.image ? imagesWithinLimit(given.filter((media) => kindOf(media) === 'image')) : []),
-    ...(io.inputs.document ? documentsWithinLimit(given.filter((media) => kindOf(media) === 'document'), io.contextWindow) : []),
-  ])
   for (const message of messages) {
     const content: ModelContentPart[] = []
-    for (const part of message.content) content.push(...(await resolvePart(part, io, seen)))
+    for (const part of message.content) content.push(...(isToolResult(part) ? [await toolResultOf(part, io, shown)] : said.get(part) ?? []))
     resolved.push({ ...message, content })
   }
   return resolved
 }
 
-function kindOf({ ref }: ToolMedia): ModelMedia['kind'] {
-  return attachmentKindOf(ref.mime ?? UNKNOWN_MIME) === 'document' ? 'document' : 'image'
+function isToolResult(part: HistoryPart): part is ToolResultPart {
+  return part.kind === 'tool_result' || part.kind === 'tool_result_blob'
 }
 
-function imagesWithinLimit(given: readonly ToolMedia[]): readonly ToolMedia[] {
-  let images = given
-  while (images.length > TOOL_IMAGES_LIMIT || images.reduce((sum, { ref }) => sum + ref.bytes, 0) > TOOL_IMAGES_LIMIT_BYTES) images = images.slice(TOOL_IMAGES_DROPPED_TOGETHER)
-  return images
+async function shownMediaOf(messages: readonly HistoryMessage[], attached: readonly ModelMedia[], io: ResolveIO): Promise<ShownMedia> {
+  const { answered, unanswered } = toolMediaIn(messages)
+  const ofKind = (given: readonly ToolMedia[], kind: ModelMedia['kind']): readonly ToolMedia[] => (io.inputs[kind] ? given.filter((media) => kindOf(media) === kind) : [])
+  return {
+    images: await toolImagesWithinLimits({
+      answered: ofKind(answered, 'image'), unanswered: ofKind(unanswered, 'image'), attached,
+      maxImages: io.maxImages, contextWindow: io.contextWindow, load: (media) => mediaOf(media, io),
+    }),
+    documents: new Set(documentsWithinLimit(ofKind([...answered, ...unanswered], 'document'), io.contextWindow)),
+  }
+}
+
+function toolMediaIn(messages: readonly HistoryMessage[]): { readonly answered: readonly ToolMedia[]; readonly unanswered: readonly ToolMedia[] } {
+  const answered: ToolMedia[] = []
+  let unanswered: ToolMedia[] = []
+  for (const { role, content } of messages) {
+    for (const part of content) {
+      if (isToolResult(part)) unanswered.push(...(part.media ?? []))
+      else if (role === 'assistant') {
+        answered.push(...unanswered)
+        unanswered = []
+      }
+    }
+  }
+  return { answered, unanswered }
+}
+
+function kindOf({ ref }: ToolMedia): ModelMedia['kind'] {
+  return attachmentKindOf(ref.mime ?? UNKNOWN_MIME) === 'document' ? 'document' : 'image'
 }
 
 function documentsWithinLimit(given: readonly ToolMedia[], contextWindow: number): readonly ToolMedia[] {
@@ -89,7 +121,7 @@ function documentsWithinLimit(given: readonly ToolMedia[], contextWindow: number
   return kept
 }
 
-async function resolvePart(part: HistoryPart, io: ResolveIO, seen: ReadonlySet<ToolMedia>): Promise<readonly ModelContentPart[]> {
+async function resolvePart(part: Exclude<HistoryPart, ToolResultPart>, io: ResolveIO): Promise<readonly ModelContentPart[]> {
   if (part.kind === 'attachment') return resolveAttachment(part.attachment, io)
   if (part.kind === 'image_ref') return [await mediaOf({ name: part.ref.hash, ref: part.ref }, io)]
   if (part.kind === 'text_blob') return [{ kind: 'text', text: (await io.readBlob(part.ref.hash)).toString('utf8') }]
@@ -97,8 +129,6 @@ async function resolvePart(part: HistoryPart, io: ResolveIO, seen: ReadonlySet<T
     const { kind: _blob, ref, ...signed } = part
     return [{ kind: 'reasoning', text: (await io.readBlob(ref.hash)).toString('utf8'), ...signed }]
   }
-  if (part.kind === 'tool_result_blob') return [await toolResultOf(part, (await io.readBlob(part.ref.hash)).toString('utf8'), io, seen)]
-  if (part.kind === 'tool_result') return [await toolResultOf(part, part.content, io, seen)]
   return [part]
 }
 
@@ -107,13 +137,18 @@ async function mediaOf(media: ToolMedia, io: ResolveIO): Promise<ModelMedia> {
   return { kind: kindOf(media), mime: ref.mime ?? UNKNOWN_MIME, name, data: (await io.readBlob(ref.hash)).toString('base64') }
 }
 
-async function toolResultOf(part: { readonly toolUseId: string; readonly isError: boolean; readonly media?: readonly ToolMedia[] }, content: string, io: ResolveIO, seen: ReadonlySet<ToolMedia>): Promise<ModelContentPart> {
+async function toolResultOf(part: ToolResultPart, io: ResolveIO, { images, documents }: ShownMedia): Promise<ModelContentPart> {
   const { toolUseId, isError, media = [] } = part
-  if (media.length === 0) return { kind: 'tool_result', toolUseId, content, isError }
-  const shown = media.filter((one) => seen.has(one))
-  const unseen = media.filter((one) => !seen.has(one)).map((one) => io.texts.section(SESSION_ATTACHMENT_TEXT_FILE, UNSEEN_SECTIONS[kindOf(one)][io.inputs[kindOf(one)] ? 'over' : 'unsupported'], { name: one.name }))
-  const result = { kind: 'tool_result', toolUseId, content: [content, ...unseen].join('\n'), isError } as const
-  return shown.length === 0 ? result : { ...result, media: await Promise.all(shown.map((one) => mediaOf(one, io))) }
+  const content = part.kind === 'tool_result' ? part.content : (await io.readBlob(part.ref.hash)).toString('utf8')
+  const shown: ModelMedia[] = []
+  const unseen: string[] = []
+  for (const one of media) {
+    const kind = kindOf(one)
+    const sent = images.shown.get(one) ?? (documents.has(one) ? await mediaOf(one, io) : null)
+    if (sent !== null) shown.push(sent)
+    else unseen.push(io.texts.section(SESSION_ATTACHMENT_TEXT_FILE, UNSEEN_SECTIONS[kind][io.inputs[kind] ? 'over' : 'unsupported'], kind === 'image' && io.inputs.image ? { name: one.name, limit: images.limit, megabytes: TOOL_IMAGES_LIMIT_MB } : { name: one.name }))
+  }
+  return { kind: 'tool_result', toolUseId, content: [content, ...unseen].join('\n'), isError, ...(shown.length === 0 ? {} : { media: shown }) }
 }
 
 /**

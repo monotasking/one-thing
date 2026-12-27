@@ -18,6 +18,7 @@ export interface ConnectorRow {
   readonly status: ConnectorStatus
   readonly error?: string
   readonly toolCount: number
+  readonly tools: readonly string[]
   readonly url?: string
   readonly oauth?: { status: 'required' | 'authorized'; authorizationUrl?: string }
   readonly ask?: boolean
@@ -34,6 +35,7 @@ export function toConnectorRows(states: readonly MCPServerState[]): ConnectorRow
       status: state.status,
       ...(state.error ? { error: state.error } : {}),
       toolCount: state.tools?.length ?? 0,
+      tools: (state.tools ?? []).map((tool) => tool.name),
       ...(state.config.url ? { url: state.config.url } : {}),
       ...(state.oauth ? { oauth: state.oauth } : {}),
       config: state.config,

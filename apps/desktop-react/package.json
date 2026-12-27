@@ -30,6 +30,7 @@
     "gate:next-chat-extras": "node scripts/gate-next-chat-extras.mjs",
     "gate:next-sessions": "node scripts/gate-next-sessions.mjs",
     "gate:next-project": "node scripts/gate-next-project.mjs",
+    "gate:next-run-notices": "node scripts/gate-next-run-notices.mjs",
     "gate:next-files": "node scripts/gate-next-files.mjs",
     "gate:next-git": "node scripts/gate-next-git.mjs",
     "gate:next-models": "node scripts/gate-next-models.mjs",

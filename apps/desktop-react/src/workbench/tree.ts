@@ -50,6 +50,7 @@ export interface PaneLeafNode {
    * 而插 / 摘 / 换序时这个下标要跟着走」。所以这只文件照旧一个种类名都不出现。
    */
   previewIndex?: number
+  lastHome?: ContentRefId
   /**
    * **钉住的那几格**(C3,设计 `session-continuity-2026-09.md` §3.4)。缺席 = 一格都没钉。
    *

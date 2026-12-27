@@ -142,5 +142,4 @@ export const legacySessionsBackend: SessionsBackend = {
   listen,
   create,
   setWorkdir: async (sessionId, workdir) => updateWorkdir(await sessionsPort(), sessionId, workdir),
-  workdirCanBeAddedLater: true,
 }

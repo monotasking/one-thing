@@ -30,3 +30,7 @@ export function sentBody(text: string): string {
 export function sentState(text: string): string | undefined {
   return /^\[#.+?」(.+);它没有写回复\]$/.exec(text.trim())?.[1]
 }
+
+export function isFailedSent(text: string): boolean {
+  return sentState(text)?.startsWith('出错停下了') === true
+}

@@ -9,6 +9,13 @@ import { messageSender, sentBody, sentState } from '../message-senders'
 import { UserFiles } from '../user-attachments'
 import s from './SentMessage.module.css'
 
+function SentBody({ sessionId, messageId, text }: { sessionId: string; messageId: string; text: string }) {
+  const blocks = useMemo(() => parseMarkdown(text), [text])
+  return blocks.map(({ block, offset }, index) => (
+    <BlockView key={blockKey(messageId, index, block, offset)} block={block} ctx={{ messageId, streaming: false, sessionId }} />
+  ))
+}
+
 export const SentMessage = memo(function SentMessage({ sessionId, messageId, senderId, text, attachments }: {
   sessionId: string
   messageId: string
@@ -19,19 +26,16 @@ export const SentMessage = memo(function SentMessage({ sessionId, messageId, sen
   const t = useT()
   const Sender = messageSender()?.Component
   const body = sentBody(text)
-  const blocks = useMemo(() => parseMarkdown(body), [body])
   return (
     <div className={s.sent} data-testid="sent-message" data-sender={senderId}>
       <div className={s.head}>
         {Sender && <Sender sessionId={sessionId} senderId={senderId} />}
         {body === '' && <span className={s.note}>{sentState(text) ?? t('chat.sentFinished')}</span>}
       </div>
-      {blocks.length > 0 && (
+      {body !== '' && (
         <ClampedBody t={t}>
           <div className={s.body}>
-            {blocks.map(({ block, offset }, index) => (
-              <BlockView key={blockKey(messageId, index, block, offset)} block={block} ctx={{ messageId, streaming: false, sessionId }} />
-            ))}
+            <SentBody sessionId={sessionId} messageId={messageId} text={body} />
           </div>
         </ClampedBody>
       )}

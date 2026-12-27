@@ -38,12 +38,12 @@ describe('设置页导航', () => {
     expect(current.map((p) => p.id)).toEqual(['models'])
   })
 
-  it('`fill` 那一页不套 `.form` 外壳 —— 版式由页自述的那一格说了算', async () => {
+  it('`fill` 那一页不套一栏的外壳 —— 版式由页自述的那一格说了算', async () => {
     render(<SettingsMock />)
     await act(async () => void fireEvent.click(screen.getByTestId('settings-nav-models')))
     expect(screen.getByTestId('settings-page-models').getAttribute('data-layout')).toBe('fill')
     await act(async () => void fireEvent.click(screen.getByTestId('settings-nav-open')))
-    expect(screen.getByTestId('settings-page-open').getAttribute('data-layout')).toBe('form')
+    expect(screen.getByTestId('settings-page-open').getAttribute('data-layout')).toBe('column')
   })
 
   it('**存档是不可信输入**:水合一份 `page: "nope"` 的存档 → 落回通用页', () => {

@@ -47,8 +47,7 @@ describe('顶栏兼顶带:拖拽区', () => {
     ).replace(/\/\*[\s\S]*?\*\//g, '')
     const strip = block(stripCss, ".chrome [data-look='soft']")
     expect(strip, '标签条自己的视口少了 no-drag').toMatch(/-webkit-app-region:\s*no-drag/)
-    expect(strip).toMatch(/width:\s*fit-content/)
-    expect(strip).toMatch(/max-width:\s*100%/)
+    expect(block(stripCss, '.tabs[data-after]')).toMatch(/padding-inline-end:\s*var\(--strip-grab-w/)
     const tabsCss = readFileSync(
       path.resolve(componentsDir, '../workbench/TopBarTabs.module.css'),
       'utf-8',

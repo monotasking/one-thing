@@ -1,0 +1,18 @@
+.wrap {
+  width: 100%;
+  max-width: var(--pr-col);
+  margin: 0 auto;
+  padding: 0 var(--sp-4) var(--sp-4);
+}
+
+.bar {
+  background: var(--surface-2);
+  box-shadow: var(--sh-1);
+}
+
+.words {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+}

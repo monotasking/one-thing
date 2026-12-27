@@ -71,7 +71,7 @@ describe('聊天正文的排版引擎是 shadcn 的 typeset.css', () => {
   it('消息里的组件保持界面的字体、字号与行高,块与块之间是取整后的段距', () => {
     expect(chat).toMatch(/\.row > \[data-slot\]:not\(\[data-slot='quote'\], \[data-slot='math'\], \[data-slot='thought'\]\) \{[^}]*font-size: var\(--fs-body\);[^}]*line-height: var\(--lh-ui\);/)
     expect(cssRule(chat, '.row > :where(:not(:first-child))')).toContain('margin-block-start: var(--chat-flow)')
-    expect(cssRule(chat, '.column')).toContain('--chat-flow: round(calc(1.4 * var(--pr-flow-k) * var(--pr-fs)), 1px)')
+    expect(cssRule(chat, '.rhythm')).toContain('--chat-flow: round(calc(1.4 * var(--pr-flow-k) * var(--pr-fs)), 1px)')
     expect(cssRule(chat, '.row > :where([data-slot])')).toContain('margin-block-end: 0')
   })
 
@@ -80,7 +80,7 @@ describe('聊天正文的排版引擎是 shadcn 的 typeset.css', () => {
   })
 
   it('标题贴着下面那块,段落后的列表与界面块更近,工具组单独收紧', () => {
-    expect(cssRule(chat, ".row > :is(h1, h2, h3, h4, h5, h6) + :where(:not([data-slot='chrome']))")).toContain('var(--chat-near)')
+    expect(cssRule(chat, ".row > :is(h1, h2, h3, h4, h5, h6) + :where(:not([data-slot='chrome']))")).toContain('var(--chat-heading-gap)')
     expect(cssRule(chat, '.row > p + :is(ul, ol)')).toContain('var(--chat-lead)')
     expect(cssRule(chat, ".row > [data-slot='tool'] + [data-slot='tool']")).toContain('var(--chat-tool-pair)')
     expect(cssRule(chat, ".row > [data-slot='chrome']")).toContain('margin-block-start: var(--sp-1-5)')

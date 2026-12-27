@@ -13,10 +13,11 @@ const real = process.argv.includes('--real')
 const store = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-store-'))
 const workdir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-workdir-'))
 const outsideDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-outside-'))
+const homeDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-home-'))
 const discoveryFile = path.join(store, 'run', 'http.json')
 const env = real
   ? { ...process.env, ONETHING_NEXT_CREDENTIALS_KEYRING: 'file' }
-  : { ...withoutProviderKeys(process.env), ONETHING_NEXT_TEST_EXTENSIONS: '1', ONETHING_NEXT_MODEL_LISTS: 'off', ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_CREDENTIALS_KEYRING: 'file', SHELL: '/bin/sh' }
+  : { ...withoutProviderKeys(process.env), HOME: homeDir, ONETHING_NEXT_TEST_EXTENSIONS: '1', ONETHING_NEXT_MODEL_LISTS: 'off', ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_CREDENTIALS_KEYRING: 'file', SHELL: '/bin/sh' }
 if (real && !process.env.DEEPSEEK_API_KEY) {
   console.error('[chat-smoke] --real 要设 DEEPSEEK_API_KEY')
   process.exit(2)
@@ -1463,6 +1464,7 @@ try {
   rmSync(store, { recursive: true, force: true })
   rmSync(workdir, { recursive: true, force: true })
   rmSync(outsideDir, { recursive: true, force: true })
+  rmSync(homeDir, { recursive: true, force: true })
 }
 
 if (failures.length > 0) {

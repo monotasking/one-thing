@@ -23,17 +23,16 @@ import { useCloseLeafTab, useLeafTabSpecs } from './leaf-tabs'
 import { CENTER_REGION } from './regions'
 import { renderRef } from './render'
 import { usePanelVisibility } from '../content/visibility'
+import { isAddableShelf } from './new-tab'
 import { regionOfLeafIn, useWorkbenchStore } from './store'
 import { useTabDrag } from './useTabDrag'
 import type { ContentRef } from './kinds'
 import type { PaneLeafNode } from './tree'
-import type { TabSpec } from '../ui/Tabs'
 import s from './PaneLeaf.module.css'
 import { PanelTitle } from '../components/PanelTitle'
+import { NewTabMenu } from '../components/NewTabMenu'
 import { entryTargetOf, PanelActions } from '../components/PanelActions'
 import { openEntryMenu } from '../components/entries/entry-menu'
-import { itemIdOfRef, itemNameKeyOf } from '../stage/entries'
-import { findItem } from '../stage/items'
 
 export interface PaneHostChrome {
   shelf?: boolean
@@ -158,15 +157,6 @@ export const PaneLeaf = memo(function PaneLeaf({
   )
 })
 
-function shelfTabSpecs(tabs: readonly ContentRef[], specs: TabSpec[], t: ReturnType<typeof useT>): TabSpec[] {
-  const keys = tabs.map(itemNameKeyOf)
-  return specs.map((spec, index) => {
-    const key = keys[index]
-    if (!key || keys.indexOf(key) !== keys.lastIndexOf(key)) return spec
-    return { ...spec, label: t(key), crumb: undefined, crumbAction: undefined, tip: spec.tip ?? (spec.label === t(key) ? undefined : spec.label) }
-  })
-}
-
 const PaneLeafStrip = memo(function PaneLeafStrip({
   leaf,
   host,
@@ -178,12 +168,13 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
 }) {
   const t = useT()
   const activateTab = useWorkbenchStore((st) => st.activateTab)
+  const face = host?.titleRow ? 'icon' : 'text'
   const specs = useLeafTabSpecs(leaf)
   const closeAt = useCloseLeafTab(leaf)
   const active = leaf.tabs[leaf.active] ?? null
   const onTabPointerDown = useTabDrag(leaf)
   const floating = host !== undefined && !host.shelf
-  const shown = useMemo(() => (host?.shelf ? shelfTabSpecs(leaf.tabs, specs, t) : specs), [host, leaf.tabs, specs, t])
+  const addable = useWorkbenchStore((st) => isAddableShelf(regionOfLeafIn(st.regions, leaf.id)))
 
   const onSelect = useCallback(
     (id: string) => {
@@ -217,27 +208,23 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
   )
 
   const Header = headerRef ? stripHeaderOf(headerRef) : undefined
-  const itemId = active ? itemIdOfRef(active) : null
-  const item = findItem(itemId)
-  const name = item ? t(item.titleKey) : null
   const sole = specs.length <= 1
-  const label = specs[leaf.active]?.label ?? null
-  const detail = sole && label !== name ? label : null
-  const title = active && !Header ? <PanelTitle id={refId(active)} name={name} detail={detail} /> : undefined
+  const label = specs[leaf.active]?.label ?? ''
+  const title = active && !Header ? <PanelTitle contentRef={active} label={label} /> : undefined
   return (
     <LeafStrip
       header={Header && headerRef ? <Header contentRef={headerRef} /> : floating && sole ? title : undefined}
-      lead={floating && !sole && name !== null ? title : undefined}
-      tabs={shown}
+      tabs={specs}
       activeId={active ? refId(active) : null}
       label={t('workbench.leafTabs')}
       chromeId={leaf.id}
       headerTabId={headerRef ? refId(headerRef) : undefined}
       shelf={host?.shelf === true}
       titleRow={host?.titleRow ? (host.titleRow.lead ? 'lead' : 'beside') : undefined}
-      face={host?.titleRow ? 'icon' : 'text'}
+      face={face}
       panel={floating}
       grab={floating && !Header && host.onChromePointerDown === undefined}
+      after={addable ? <NewTabMenu leafId={leaf.id} count={leaf.tabs.length} /> : undefined}
       onSelect={onSelect}
       onClose={onClose}
       onTabPointerDown={onTabPointerDown}

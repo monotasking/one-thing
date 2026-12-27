@@ -33,7 +33,7 @@ import type { Placement, ShelfSide } from '../types'
 /**
  * 一份 v8 的家具:两条架子各 3 个 tab + 一扇浮窗 + 三条记忆。
  *
- * 那扇浮窗**2026-09-13 从 `providers` 换成了 `notifications`**:`providers` 那块瓦
+ * 那扇浮窗**2026-09-13 从 `providers` 换成了 `music`**:`providers` 那块瓦
  * 当天退役,v11 会把它从档案里逐格清掉 —— 拿一块被后一段迁移清掉的瓦当这一组
  * 用例的样本,量的就不再是「v8 → v9 住处搬家」这件事了。换的只是样本 id,
  * 这一组的判据一个字没动。v11 自己那一段的判据在 `migrate-v11.test.ts`。
@@ -48,10 +48,10 @@ function v8Furniture() {
       browser: { kind: 'edge', side: 'left' },
       search: { kind: 'edge', side: 'left' },
       sessions: { kind: 'edge', side: 'left' },
-      notifications: { kind: 'float' },
+      music: { kind: 'float' },
     } as Record<string, Placement>,
-    floats: { notifications: { x: 40, y: 60, w: 880, h: 520 } },
-    floatOrder: ['notifications'],
+    floats: { music: { x: 40, y: 60, w: 880, h: 520 } },
+    floatOrder: ['music'],
     shelves: {
       ...shelves,
       right: { tabs: ['files', 'diff', 'terminal'], activeId: 'diff', thickness: 420, collapsed: false },
@@ -59,7 +59,7 @@ function v8Furniture() {
     },
     memory: {
       files: { kind: 'edge', side: 'right', index: 0 },
-      notifications: { kind: 'float', rect: { x: 40, y: 60, w: 880, h: 520 } },
+      music: { kind: 'float', rect: { x: 40, y: 60, w: 880, h: 520 } },
       apps: { kind: 'cover' },
     },
   }
@@ -95,8 +95,8 @@ describe('v8 → v9:摘那一头', () => {
     expect(shelves.left).toEqual({ thickness: 360, collapsed: true })
     expect('sidebar' in out).toBe(false)
     // 几何那一半一个字不动:浮窗矩形、置顶序、位置记忆都还在 stage 的档案里。
-    expect(space.floats).toEqual({ notifications: { x: 40, y: 60, w: 880, h: 520 } })
-    expect(space.floatOrder).toEqual(['notifications'])
+    expect(space.floats).toEqual({ music: { x: 40, y: 60, w: 880, h: 520 } })
+    expect(space.floatOrder).toEqual(['music'])
     // 偏好留在顶层(它不是家具)。
   })
 
@@ -118,7 +118,7 @@ describe('v8 → v9:接那一头', () => {
   it('每条架子折成一棵单叶树,tab 次序原样,activeId 翻成叶内下标', () => {
     const { handed } = migrate(v8Archive())
     const regions = regionsFromLegacyFurniture(handed.get(DEFAULT_SPACE_ID), leafId())
-    expect(Object.keys(regions).sort()).toEqual(['edge:left', 'edge:right', 'float:notifications'])
+    expect(Object.keys(regions).sort()).toEqual(['edge:left', 'edge:right', 'float:music'])
 
     const right = regions['edge:right']
     expect(tabsOf(right)).toEqual(['panel:files', 'panel:diff', 'panel:terminal'])
@@ -132,7 +132,7 @@ describe('v8 → v9:接那一头', () => {
   it('每扇浮窗折成一棵 `float:<瓦 id>` 的单叶树 —— 窗 id 就是瓦 id,矩形表因此不用改', () => {
     const { handed } = migrate(v8Archive())
     const regions = regionsFromLegacyFurniture(handed.get(DEFAULT_SPACE_ID), leafId())
-    expect(tabsOf(regions['float:notifications'])).toEqual(['panel:notifications'])
+    expect(tabsOf(regions['float:music'])).toEqual(['panel:music'])
   })
 
   it('活动 tab 已经不在名单上 → 落在末位,不留悬空下标', () => {
@@ -164,7 +164,7 @@ describe('v8 → v9:折进拼贴台那本账', () => {
       'center',
       'edge:left',
       'edge:right',
-      'float:notifications',
+      'float:music',
     ])
     expect(tabsOf(store.regions['edge:right'])).toEqual([
       'panel:files',
@@ -174,7 +174,7 @@ describe('v8 → v9:折进拼贴台那本账', () => {
     expect(Object.keys(store.byWorkspace['ws-b'].regions).sort()).toEqual([
       'edge:left',
       'edge:right',
-      'float:notifications',
+      'float:music',
     ])
     // 折叠不造隐藏项:这一次搬的是「摆在哪」,不是「藏起来的那些」。
     expect(store.hidden).toEqual([])

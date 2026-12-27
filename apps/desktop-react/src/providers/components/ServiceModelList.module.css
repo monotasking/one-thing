@@ -1,35 +1,68 @@
-[data-variant] > .identity {
-  flex-basis: var(--pv-model-id-min);
-  min-width: var(--pv-model-id-min);
+.note {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-label);
+  color: var(--text-3);
 }
 
-.trail {
-  margin-left: auto;
+.search {
+  width: 100%;
+  margin-block-end: var(--sp-2);
+}
+
+.model {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+}
+
+.model + .model {
+  border-block-start: var(--bw-1) solid var(--line-1);
+}
+
+.identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: var(--badge-h);
 }
 
 .modelId {
-  display: block;
+  min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
-  font-family: var(--font-mono);
-}
-
-.readings {
-  font-variant-numeric: tabular-nums;
-}
-
-.chosen {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  font-size: var(--fs-micro);
+  white-space: nowrap;
+  font-size: var(--fs-label);
   color: var(--text-1);
 }
 
-.empty {
-  margin: 0;
-  padding: var(--sp-2) 0;
+.model[data-off] .modelId {
+  color: var(--text-3);
+}
+
+.readings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-3);
   font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.model .thinking {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.model .thinking:not(:hover, [aria-expanded='true']) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
   color: var(--text-2);
 }

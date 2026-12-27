@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { ContractError } from '@onething/contract/contract-define'
 import { skillsContract } from '@onething/contract/skills'
-import type { TaskSettings } from '@onething/contract/stages'
+import { READS_HANDLES_ONLY, type TaskSettings } from '@onething/contract/stages'
 import { defineExtension, invalidInput, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { SKILL_COMMAND_TEXT, SkillCommands } from './skills-commands.js'
 import { SKILLS_ONETHING_SEGMENT, SKILLS_PROJECT_SEGMENT, SKILLS_USER_SEGMENT, catalogSegments } from './skills-catalog-prompt.js'
@@ -56,7 +56,7 @@ export function createSkillsExtension(home: () => string, pathEnv: () => string 
         api.sessions.invalidate()
         void syncCommands()
       })
-      const shown = ({ tools }: TaskSettings): boolean => tools.includes(READ_TOOL)
+      const shown = ({ tools, flags }: TaskSettings): boolean => tools.includes(READ_TOOL) && flags[READS_HANDLES_ONLY] !== true
       const pickedCatalog = ({ workdir, values }: TaskSettings): SkillCatalog => withOnly(withoutDisabled(library.catalog(workdir), disabled()), values[SKILLS_EXTENSION_ID])
       const seenNow = async (settings: TaskSettings) => {
         await library.ready(settings.workdir)

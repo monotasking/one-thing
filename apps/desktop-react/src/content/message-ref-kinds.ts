@@ -11,6 +11,8 @@ export interface MessageRefsProps {
 export interface MessageRefKind {
   readonly available: () => boolean
   readonly keyOf: (call: ProjectedToolCall) => string | null
+  readonly keyOfSent?: (text: string) => string | null
+  readonly useAsksHere?: (sessionId: string, fromSessionId: string | undefined) => boolean
   readonly Component: ComponentType<MessageRefsProps>
 }
 

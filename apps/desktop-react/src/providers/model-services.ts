@@ -95,6 +95,26 @@ function toneOf(family: ServiceFamily, credentials: readonly ServiceCredential[]
 }
 
 /** 服务地址的形状:http 或 https 网址(后端判的同一条;后端那一侧仍会再判一次)。 */
+export function familyProblemOf(family: ServiceFamily, credentials: readonly ServiceCredential[], known: boolean): Fact | null {
+  if (!known) return { key: 'providers.factUnknown' }
+  const problems = family.members.map((member) => memberProblemOf(member, credentials))
+  if (problems.includes(null)) return null
+  return problems.find((problem) => problem?.key !== 'providers.factSignedOut' && problem?.key !== 'modelServices.factNoKey') ?? problems[0] ?? null
+}
+
+function memberProblemOf(member: ServiceProvider, credentials: readonly ServiceCredential[]): Fact | null {
+  const mine = credentialsOfMember(member, credentials)
+  if (member.kind === 'subscription') {
+    if (memberConnected(member, credentials)) return null
+    return { key: mine.length > 0 ? 'modelServices.factNeedsLogin' : 'providers.factSignedOut' }
+  }
+  if (mine.length === 0) return member.configured === true ? null : { key: 'modelServices.factNoKey' }
+  const usable = mine.filter((one) => !one.disabled)
+  const [first] = usable
+  if (!first) return { key: 'modelServices.factAllDisabled' }
+  return first.failure && usable.every((one) => one.failure) ? { key: failureFact(first.failure).reason } : null
+}
+
 export function isServiceAddress(raw: string): boolean {
   try {
     const url = new URL(raw)

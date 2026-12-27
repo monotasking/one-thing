@@ -30,9 +30,11 @@ const WINDOW = { left: 0, top: 0, width: 1000, height: 800 }
 /** 中央叶四周各留 50。 */
 const LEAF = { left: 50, top: 50, width: 900, height: 700 }
 
+const HOST = 'bench:host' as LeafBox['region']
+
 /** 一条标签条:贴在叶的顶上,三格各 120 宽,第 1 格是活动的。 */
 const STRIP: StripBox = {
-  region: 'center',
+  region: HOST,
   leafId: 'leaf-a',
   rect: { left: LEAF.left, top: LEAF.top, width: LEAF.width, height: 34 },
   tabs: [
@@ -43,12 +45,12 @@ const STRIP: StripBox = {
   activeAt: 1,
 }
 
-const CENTER_BOX: LeafBox = { region: 'center', leafId: 'leaf-a', rect: LEAF }
+const HOST_BOX: LeafBox = { region: HOST, leafId: 'leaf-a', rect: LEAF }
 
 /** 三条边都还没有架子 —— 三条新架子带全都成立。 */
 const geometry: DropGeometry = {
   window: WINDOW,
-  leaves: [CENTER_BOX],
+  leaves: [HOST_BOX],
   strips: [STRIP],
   shelves: [],
 }
@@ -64,7 +66,7 @@ const inLeaf = (fx: number, fy: number, rect = LEAF) => ({
 const center = inLeaf(0.5, 0.5)
 /** 拖的是一格外来内容,不是这条条上的任何一格。 */
 const OUTSIDER: DropRules = { dragged: { id: 'x', slots: 1 } }
-const split = (side: string, leafId = 'leaf-a', region = 'center') => ({
+const split = (side: string, leafId = 'leaf-a', region: string = HOST) => ({
   kind: 'split',
   region,
   leafId,
@@ -233,10 +235,10 @@ describe('空位位移下的下标自稳(U1)', () => {
 describe('④边带(外窄内宽)', () => {
   const FULL: DropGeometry = {
     window: WINDOW,
-    leaves: [{ region: 'center', leafId: 'leaf-a', rect: WINDOW }],
+    leaves: [{ region: HOST, leafId: 'leaf-a', rect: WINDOW }],
     shelves: [],
   }
-  const splitFull = (side: string) => split(side, 'leaf-a', 'center')
+  const splitFull = (side: string) => split(side, 'leaf-a')
 
   it('带宽 = min(64, 轴 × 6%):左右 60,底边 48;大窗封顶 64', () => {
     expect(edgeBandOf('left', WINDOW)).toBe(60)
@@ -294,7 +296,7 @@ describe('④边带(外窄内宽)', () => {
 })
 
 describe('⑤任意一片叶的四边 30% = 分屏', () => {
-  it('中央叶四向', () => {
+  it('四向都切得出', () => {
     expect(dropTargetAt(inLeaf(0.1, 0.5), SHELVED, OUTSIDER)).toEqual(split('left'))
     expect(dropTargetAt(inLeaf(0.9, 0.5), SHELVED, OUTSIDER)).toEqual(split('right'))
     expect(dropTargetAt(inLeaf(0.5, 0.2), SHELVED, OUTSIDER)).toEqual(split('top'))
@@ -337,6 +339,32 @@ describe('⑤任意一片叶的四边 30% = 分屏', () => {
   it('两格的标签照样能分屏(不再有「不能再并」的拒绝)', () => {
     const pair: DropRules = { dragged: { id: 'x', slots: 2 } }
     expect(dropTargetAt(inLeaf(0.9, 0.5), SHELVED, pair)).toEqual(split('right'))
+  })
+})
+
+describe('中间那块区域不分屏', () => {
+  const MAIN: DropGeometry = {
+    ...SHELVED,
+    leaves: [{ region: 'center', leafId: 'leaf-a', rect: LEAF }],
+    strips: [{ ...STRIP, region: 'center' }],
+  }
+
+  it.each([
+    [0.1, 0.5],
+    [0.9, 0.5],
+    [0.5, 0.2],
+    [0.5, 0.9],
+    [0.5, 0.5],
+  ])('外来的落在内容上(%s, %s)= 浮窗', (fx, fy) => {
+    expect(dropTargetAt(inLeaf(fx, fy), MAIN, OUTSIDER)).toEqual({ kind: 'float' })
+  })
+
+  it('正看着的那一格落回自己的内容上 = 放回', () => {
+    expect(dropTargetAt(inLeaf(0.1, 0.5), MAIN, { dragged: { id: 'b', slots: 1 } })).toEqual({ kind: 'back' })
+  })
+
+  it('落在标签条上照旧插进去', () => {
+    expect(dropTargetAt(middleOf(2), MAIN, OUTSIDER)).toEqual({ kind: 'strip', leafId: 'leaf-a', at: 2 })
   })
 })
 
@@ -399,7 +427,7 @@ describe('③浮窗里的叶:盖在新架子带之上;叶重叠取最上', () =>
     const FLOAT = { left: 20, top: 250, width: 300, height: 300 }
     const geo: DropGeometry = {
       ...geometry,
-      leaves: [CENTER_BOX, { region: 'float:w1', leafId: 'leaf-f', rect: FLOAT }],
+      leaves: [HOST_BOX, { region: 'float:w1', leafId: 'leaf-f', rect: FLOAT }],
     }
     expect(dropTargetAt({ x: 40, y: 400 }, geo, OUTSIDER)).toEqual(split('left', 'leaf-f', 'float:w1'))
     // 从那扇浮窗里拖出来时它不接住自己 → 露出底下那条新架子带。
@@ -412,7 +440,7 @@ describe('③浮窗里的叶:盖在新架子带之上;叶重叠取最上', () =>
   const FLOAT = { left: 300, top: 500, width: 300, height: 200 }
   const stacked: DropGeometry = {
     ...SHELVED,
-    leaves: [CENTER_BOX, { region: 'float:w1', leafId: 'leaf-f', rect: FLOAT }],
+    leaves: [HOST_BOX, { region: 'float:w1', leafId: 'leaf-f', rect: FLOAT }],
   }
   /** 浮窗左带(.1)里;同一点在中央叶上落在下分屏带(fy ≈ .86)。 */
   const at = { x: 330, y: 650 }
@@ -488,8 +516,8 @@ describe('高亮矩形:与判据同源', () => {
   })
 
   it('open / pair 菜单直接点名时照旧有矩形', () => {
-    expect(targetRectOf({ kind: 'open', region: 'center', leafId: 'leaf-a' }, geometry)).toEqual(LEAF)
-    const right: DropTarget = { kind: 'pair', region: 'center', leafId: 'leaf-a', side: 'right' }
+    expect(targetRectOf({ kind: 'open', region: HOST, leafId: 'leaf-a' }, geometry)).toEqual(LEAF)
+    const right: DropTarget = { kind: 'pair', region: HOST, leafId: 'leaf-a', side: 'right' }
     expect(targetRectOf(right, geometry)).toEqual(pairRectOf(LEAF, 'right'))
   })
 

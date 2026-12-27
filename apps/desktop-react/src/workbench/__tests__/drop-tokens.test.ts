@@ -84,10 +84,10 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
       path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui/Tabs.module.css'),
       'utf-8',
     ).replace(/\/\*[\s\S]*?\*\//g, '')
-    const hover = /\.bar\[data-look='soft'\] \.tab:hover \{[^}]*\}/.exec(css)
+    const hover = /\n\.tab:hover \{[^}]*\}/.exec(css)
     expect(hover, 'soft 档有那条悬停规则').toBeTruthy()
     expect(hover?.[0]).toMatch(/background:\s*var\(--tab-soft-hover-face\)/)
-    const on = /\.bar\[data-look='soft'\] \.tabOn,[^{]*\{[^}]*\}/.exec(css)
+    const on = /\n\.tab\[aria-selected='true'\] \{[^}]*\}/.exec(css)
     expect(on, 'soft 档有那条选中规则').toBeTruthy()
     expect(on?.[0]).toMatch(/background:\s*var\(--tab-soft-on-face\)/)
   })
@@ -120,25 +120,16 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
     expect(tokens.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--tab-joined-|--tab-shoulder|--tab-sep-inset|--strip-face-[02]/)
   })
 
-  /**
-   * **文字档的宽贴内容**(2026-10-26 定稿 v2):`max-content`,夹在
-   * `--tab-w-min`(88)与 `--tab-max-w`(160)之间。
-   *
-   * 这条守着两件事:① 别把「每格硬宽 140」加回来(短名字旁边空一大截,用户「tab 很宽,
-   * 文字很短」);② 别把「可收缩」丢掉(条比一格还窄时溢出,✕ 被右端那两颗钮裁掉)。
-   * `line` 档不读它,那一条由 `Tabs` 自己的缺省档管。
-   */
-  it('soft 文字档的宽:max-content + 88/160 的上下限', () => {
+  it('文字档:按内容定宽,不拉长;能缩的格有默认宽,只许变窄,最窄剩图标', () => {
     const css = readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui/Tabs.module.css'),
       'utf-8',
-    ).replace(/\/\*[\s\S]*?\*\//g, '')
-    const rule = /\.bar\[data-look='soft'\] \.tab,\s*\.bar\[data-look='soft'\] \.tab\[data-tab-wide\] \{[^}]*\}/.exec(css)
-    expect(rule, 'soft 档有那条宽度规则').toBeTruthy()
-    expect(rule?.[0]).toMatch(/width:\s*max-content/)
-    expect(rule?.[0]).toMatch(/min-width:\s*var\(--tab-w-min\)/)
-    expect(rule?.[0]).toMatch(/max-width:\s*var\(--tab-max-w\)/)
-    expect(pxOf('tab-w-min')).toBeGreaterThan(0)
+    )
+    expect(/\n\.tab \{[^}]*\}/.exec(css)?.[0]).toMatch(/flex:\s*none/)
+    expect(/\n\.tab\[data-tab-shrink\] \{[^}]*\}/.exec(css)?.[0]).toMatch(/flex:\s*0 1 auto;\s*width:\s*var\(--tab-shrink-w\);\s*min-width:\s*calc\(var\(--tab-pad-start\) \* 2 \+ var\(--tab-icon\)\)/)
+    expect(css).toMatch(/\.tab\[data-tab-shrink\] \.label \{[^}]*text-overflow:\s*clip;[^}]*mask-image/)
+    expect(css).not.toMatch(/\[data-tight\][^{]*\{[^}]*(?:padding|justify-content|display:\s*none)/)
+    expect(pxOf('tab-shrink-w')).toBeGreaterThan(pxOf('tab-shrink-close-min') ?? 0)
   })
 
   /** **图标档那一格**(32):定了档就得在 tokens 里登记,不然它悄悄退回文字档的宽。 */
@@ -147,10 +138,10 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
       path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui/Tabs.module.css'),
       'utf-8',
     ).replace(/\/\*[\s\S]*?\*\//g, '')
-    const rule = /\.bar\[data-look='soft'\]\[data-face='icon'\] \.tab \{[^}]*\}/.exec(css)
+    const rule = /\n\.bar\[data-face='icon'\] \.tab \{[^}]*\}/.exec(css)
     expect(rule, 'soft 档有图标那一档').toBeTruthy()
     expect(rule?.[0]).toMatch(/width:\s*var\(--tab-icon-w\)/)
-    expect(css).toMatch(/\.bar\[data-look='soft'\]\[data-face='icon'\] \.tab \.close \{/)
+    expect(css).toMatch(/\.bar\[data-face='icon'\] \.tab :is\([^)]*\.close\) \{[^}]*display:\s*none/)
     expect(pxOf('tab-icon-w')).toBeGreaterThan(0)
   })
 

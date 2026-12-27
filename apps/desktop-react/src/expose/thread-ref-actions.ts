@@ -5,7 +5,7 @@ import { t as translate } from '../i18n'
 import { notify } from '../services/notify'
 import { sidebarErrorText } from './sidebar-errors'
 
-export type ThreadRefAction = 'allow' | 'deny' | 'retry'
+export type ThreadRefAction = 'allow' | 'deny'
 
 export interface ThreadRefActionInput {
   readonly projectId: string
@@ -43,19 +43,17 @@ export const threadRefAction = createMutation<ThreadRefActionInput, void>('threa
     const { row, action } = input
     const threads = projectThreads()
     if (threads === undefined) throw new Error(translate('projectView.unavailable'))
-    const outcome = action === 'retry'
-      ? await threads.send(row.id, translate('threadRefs.retryMessage'))
-      : await threads.answer(row.id, row.wants, action)
+    const outcome = await threads.answer(row.id, row.wants, action)
     if (!outcome.ok) throw Object.assign(new Error(outcome.message), { code: outcome.code })
     await rowChanged(input)
   },
   key: ({ row, action }) => threadRefActionKey(row.id, action),
-  onError: (error, { action }) => {
+  onError: (error) => {
     const code = (error as Error & { code?: string | null }).code ?? null
     notify({
       level: 'error',
       source: 'threads.refAction',
-      title: translate(action === 'retry' ? 'threadRefs.retryFailed' : 'threadRefs.answerFailed'),
+      title: translate('threadRefs.answerFailed'),
       body: sidebarErrorText({ code, message: error.message }, translate),
       detail: error.message,
     })

@@ -20,7 +20,6 @@ import { focusTree } from '../../focus/registry'
 import { pairContentKind } from '../../content/kinds/pair'
 import { pairRefOf } from '../../content/kinds/pair-ref'
 import { Tabs } from '../../ui/Tabs'
-import type { TabsOverflow } from '../../ui/Tabs'
 import type { ContentRef } from '../kinds'
 
 /**
@@ -28,11 +27,9 @@ import type { ContentRef } from '../kinds'
  *
  * 这一组守的是**「能力自述、别人读表」在这一批里的六处落地**,每一条都配一句
  * 反证(拆掉哪一格它当场红):
- *  · B1  溢出名单是标签条自己的形(`ui/Tabs.onOverflow`,通用 API;产品侧的 ⋯
- *        2026-12-03 起只列「隐藏的」,不再列「看不见的」);
  *  · B3  「激活这一格,焦点落哪儿」是**内容自述**(`ContentKind.focusInto`),
  *        `focus-into` 里一个种类名都没有;
- *  · B6  「更宽的上限」也是内容自述(`ContentKind.tabWide` → `TabSpec.wide`);
+ *  · B6 / B8  「能不能缩成图标」与名字后面的附注也是内容自述;
  *  · B7  格头 ✕ 只关这一格,判据 `canClosePairSide` 借给 `canDetachTab`;
  *  · B11 拆开之后焦点进**左格**(它留在原标签);
  *  · B12 ⌘W 落在关不掉的格上要说话(那一条在 `leaf-tabs` 那一族里,
@@ -156,222 +153,52 @@ describe('B3:「激活这一格,焦点落哪儿」是内容自述', () => {
   })
 })
 
-describe('B6:更宽的上限也是内容自述', () => {
-  it('`tabSpecOf` 把 `ContentKind.tabWide` 变成 `TabSpec.wide`', () => {
-    const made = pairRefOf(doc('a'), doc('b'))
-    expect(tabSpecOf(made, {}).wide).toBe(true)
-    // **反证**:把 `pairContentKind.tabWide` 删掉 → 下面第一句读 false,当场红。
-    expect(tabSpecOf(doc('a'), {}).wide).toBe(false)
-  })
-
-  it('`ui/Tabs` 只认这一格布尔,画成 `data-tab-wide`(样式表不按种类开分支)', () => {
-    render(
-      <Tabs
-        items={[
-          { id: 'x', label: 'x', wide: true },
-          { id: 'y', label: 'y' },
-        ]}
-        activeId="x"
-        onSelect={() => {}}
-      />,
-    )
-    expect(document.querySelector('[data-tab-id="x"]')?.hasAttribute('data-tab-wide')).toBe(true)
-    expect(document.querySelector('[data-tab-id="y"]')?.hasAttribute('data-tab-wide')).toBe(false)
-  })
-})
-
-describe('B8:面包屑的上一级也是内容自述(2026-11-26)', () => {
-  it('`tabSpecOf` 把 `ContentKind.tabCrumb` 变成 `TabSpec.crumb`,活标题盖过它', () => {
+describe('B6 / B8:能不能缩成图标、名字后面的附注都是内容自述', () => {
+  it('`tabSpecOf` 照抄自述;活标题的附注盖过静态那一份', () => {
     registerContentKind({
-      id: 'crumbed',
+      id: 'page',
       singleton: false,
-      title: () => ({ text: '会话标题' }),
-      icon: () => 'File',
-      tabCrumb: () => 'start-electron',
+      title: () => ({ text: '网页' }),
+      icon: () => 'Globe',
+      tabNote: () => 'src',
+      tabShrink: true,
       render: () => null,
     })
-    const ref: ContentRef = { kind: 'crumbed', key: 'x' }
-    expect(tabSpecOf(ref, {}).crumb).toBe('start-electron')
-    // 活标题那一份(项目换了 / 名册后来才到)优先 —— 与 `label` 同一条「活的盖静的」。
-    expect(tabSpecOf(ref, { [refId(ref)]: { text: '会话标题', crumb: 'another-project' } }).crumb).toBe(
-      'another-project',
-    )
-  })
-})
-
-describe('B1:溢出名单是标签条自己的形', () => {
-  it('条还没排出盒(jsdom)→ 一格都不报(没有可以交出去的名单)', () => {
-    const seen: TabsOverflow[] = []
-    render(
-      <Tabs
-        items={[{ id: 'x', label: 'x' }]}
-        activeId="x"
-        onSelect={() => {}}
-        onOverflow={(state) => seen.push(state)}
-      />,
-    )
-    // jsdom 里所有矩形恒 0 → `clippedTabIds` 答空 → 与 `seen` 的初值相同,不报。
-    expect(seen).toHaveLength(0)
+    const ref: ContentRef = { kind: 'page', key: 'x' }
+    expect(tabSpecOf(ref, {})).toMatchObject({ shrink: true, note: 'src' })
+    expect(tabSpecOf(doc('a'), {}).shrink).toBe(false)
+    expect(tabSpecOf(ref, { [refId(ref)]: { text: '网页', note: 'test' } }).note).toBe('test')
   })
 
-  /*
-   * **观察器回调只读不写;量到的东西在下一帧交出去**(09-10 立法,病历见
-   * `ui/frame-coalescer.ts` 文件头:交名单会让宿主挂 ⋯ 钮、React 的同步冲刷还会
-   * 顺手提交别处排着的布局写,在 RO 派发循环里改布局 = 屏幕闪 + 一句
-   * `ResizeObserver loop completed with undelivered notifications`)。
-   *
-   * **反证**:把 `Tabs` 里那句 `new ResizeObserver(schedule)` 换回
-   * `new ResizeObserver(measure)`(或把 `schedule()` 写成直接 `measure()`)→
-   * 下面三条里的头一条当场红(RO 回调返回时 `seen` 已经有一份了)。
-   */
-  describe('RO 回调里量到的名单不在回调里交出去', () => {
-    /** 假 RO:只把回调收下来,由用例决定什么时候「派发」。 */
-    function stubResizeObserver(): { fire: () => void } {
-      const cbs: ResizeObserverCallback[] = []
-      class FakeRO {
-        constructor(cb: ResizeObserverCallback) {
-          cbs.push(cb)
-        }
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      }
-      vi.stubGlobal('ResizeObserver', FakeRO)
-      return {
-        fire: () => {
-          for (const cb of cbs) cb([], {} as ResizeObserver)
-        },
-      }
-    }
-
-    /** 手动帧:`cancelAnimationFrame` 真的把待发那一发摘掉,`cancel` 才测得出来。 */
-    function stubFrames(): { flush: () => void } {
-      const frames = new Map<number, FrameRequestCallback>()
-      let next = 1
-      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
-        const id = next++
-        frames.set(id, cb)
-        return id
-      })
-      vi.stubGlobal('cancelAnimationFrame', (id: number) => {
-        frames.delete(id)
-      })
-      return {
-        flush: () => {
-          const pending = [...frames.values()]
-          frames.clear()
-          for (const cb of pending) cb(0)
-        },
-      }
-    }
-
-    const rect = (left: number, right: number) =>
-      ({
-        left,
-        right,
-        width: right - left,
-        top: 0,
-        bottom: 36,
-        height: 36,
-        x: left,
-        y: 0,
-        toJSON: () => ({}),
-      }) as DOMRect
-
-    /**
-     * 给条与格喂真矩形。jsdom 里 `clientWidth` 恒 0 而 `clippedTabIds` 头一行就
-     * 按它答空,所以这一格也得种上 —— 不种就永远量不出越界的格。
-     */
-    function seedRects(bar: HTMLElement, clipped: string[]): void {
-      Object.defineProperty(bar, 'clientWidth', { value: 300, configurable: true })
-      bar.getBoundingClientRect = () => rect(0, 300)
-      for (const el of Array.from(bar.querySelectorAll<HTMLElement>('[data-tab-id]'))) {
-        const id = el.dataset.tabId ?? ''
-        el.getBoundingClientRect = () => (clipped.includes(id) ? rect(280, 400) : rect(0, 100))
-      }
-    }
-
-    function mount(seen: TabsOverflow[]) {
-      return render(
-        <Tabs
-          items={[
-            { id: 'a', label: 'a' },
-            { id: 'b', label: 'b' },
-            { id: 'c', label: 'c' },
-          ]}
-          activeId="a"
-          onSelect={() => {}}
-          onOverflow={(state) => seen.push(state)}
-        />,
-      )
-    }
-
-    afterEach(() => {
-      vi.unstubAllGlobals()
-    })
-
-    it('RO 派发那一刻一格都不交,下一帧恰好交一次', () => {
-      const frames = stubFrames()
-      const ro = stubResizeObserver()
-      const seen: TabsOverflow[] = []
-      mount(seen)
-      seedRects(screen.getByRole('tablist'), ['c'])
-      act(() => ro.fire())
-      // 派发循环里改 DOM 正是病根 —— 这一刻宿主什么都还没收到。
-      expect(seen).toHaveLength(0)
-      act(() => frames.flush())
-      expect(seen).toHaveLength(1)
-      expect(seen[0]?.ids).toEqual(['c'])
-    })
-
-    it('一帧里连派两次 RO 回调 → 只交一次', () => {
-      const frames = stubFrames()
-      const ro = stubResizeObserver()
-      const seen: TabsOverflow[] = []
-      mount(seen)
-      seedRects(screen.getByRole('tablist'), ['c'])
-      act(() => {
-        ro.fire()
-        ro.fire()
-      })
-      act(() => frames.flush())
-      expect(seen).toHaveLength(1)
-    })
-
-    it('帧还没到就卸载 → 一次都不交(cancel 生效)', () => {
-      const frames = stubFrames()
-      const ro = stubResizeObserver()
-      const seen: TabsOverflow[] = []
-      const view = mount(seen)
-      seedRects(screen.getByRole('tablist'), ['c'])
-      act(() => ro.fire())
-      view.unmount()
-      act(() => frames.flush())
-      expect(seen).toHaveLength(0)
-    })
+  it('`ui/Tabs` 只认这一格布尔', () => {
+    render(<Tabs items={[{ id: 'x', label: 'x', shrink: true }, { id: 'y', label: 'y' }]} activeId="x" onSelect={() => {}} />)
+    expect(document.querySelector('[data-tab-id="x"]')?.hasAttribute('data-tab-shrink')).toBe(true)
+    expect(document.querySelector('[data-tab-id="y"]')?.hasAttribute('data-tab-shrink')).toBe(false)
   })
 })
 
 describe('B7 / B11:两格标签的关与拆', () => {
-  /** 摆好「中央区一条条:会话 / a / b」,活动格 = a。 */
+  const SHELF = edgeRegion('right')
+  const shelf = () => st().regions[SHELF]
+
   function seed(): string {
-    st().openRef(doc('a'))
-    useWorkbenchStore.getState().openRef(doc('b'))
-    const leaf = onlyLeaf()
-    useWorkbenchStore.getState().activateTab(leaf.id, 1)
-    return leaf.id
+    useWorkbenchStore.setState((state) => ({
+      regions: { ...state.regions, [SHELF]: makeLeaf('S1', [doc('z'), doc('a'), doc('b')], 1) },
+      focusLeafId: 'S1',
+    }))
+    return 'S1'
   }
 
   it('格头 ✕ 只关这一格:另一格原位变回一格标签,被关那格丢实例', async () => {
     const leafId = seed()
     act(() => useWorkbenchStore.getState().pairRefs(leafId, 1, doc('b'), 'right'))
-    expect(refIdsOf(center())).toEqual(['talk:first', refId(pairRefOf(doc('a'), doc('b')))])
+    expect(refIdsOf(shelf())).toEqual(['doc:z', refId(pairRefOf(doc('a'), doc('b')))])
 
     await act(async () => {
       closePairSide(leafId, 1, 'right')
       await Promise.resolve()
     })
-    expect(refIdsOf(center())).toEqual(['talk:first', 'doc:a'])
+    expect(refIdsOf(shelf())).toEqual(['doc:z', 'doc:a'])
     expect(disposed).toEqual(['doc:b'])
   })
 
@@ -393,20 +220,13 @@ describe('B7 / B11:两格标签的关与拆', () => {
      * 下次同样两格再并起来会读到这份陈年的比例 —— 同一件事两套记账的长相。
      */
     expect(useWorkbenchStore.getState().pairRatios[pairId]).toBeUndefined()
-    expect(refIdsOf(center())).toEqual(['talk:first', 'doc:a'])
+    expect(refIdsOf(shelf())).toEqual(['doc:z', 'doc:a'])
   })
 
-  it('判据借给 `canDetachTab`:两格里那格常驻的关不掉(T0 拍点 2)', () => {
-    const leafId = seed()
-    // 把**唯一那格会话**并进来:它此刻是这个区域里最后一格常驻的。
-    act(() => useWorkbenchStore.getState().pairRefs(leafId, 1, talk('first'), 'left'))
-    const at = onlyLeaf().tabs.findIndex((ref) => ref.kind === pairContentKind.id)
-    /*
-     * **反证**:把 `canClosePairSide` 换成 `() => true` → 下面第一句变绿,
-     * 而屏幕上那条唯一的会话会被一颗 ✕ 关掉。
-     */
-    expect(canClosePairSide(center(), leafId, at, 'left', CENTER_REGION)).toBe(false)
-    expect(canClosePairSide(center(), leafId, at, 'right', CENTER_REGION)).toBe(true)
+  it('判据借给 `canDetachTab`:两格里那格常驻的在自己家里关不掉', () => {
+    const tree = makeLeaf('M1', [pairRefOf(talk('first'), doc('a'))], 0)
+    expect(canClosePairSide(tree, 'M1', 0, 'left', CENTER_REGION)).toBe(false)
+    expect(canClosePairSide(tree, 'M1', 0, 'right', CENTER_REGION)).toBe(true)
   })
 
   /*
@@ -418,18 +238,18 @@ describe('B7 / B11:两格标签的关与拆', () => {
    * `?.resident` → 下面第一句当场红(架子上那格会话被判成「最后一格常驻」)。
    */
   it('同一格两格标签搬到架子上就两格都关得掉(U3:守卫只在家里成立)', () => {
-    const shelf = edgeRegion('left')
+    const guest = edgeRegion('left')
     act(() => {
       useWorkbenchStore.setState((s) => ({
         regions: {
           ...s.regions,
-          [shelf]: makeLeaf('SL1', [pairRefOf(talk('guest'), doc('z'))], 0),
+          [guest]: makeLeaf('SL1', [pairRefOf(talk('guest'), doc('z'))], 0),
         },
       }))
     })
-    const tree = useWorkbenchStore.getState().regions[shelf]
-    expect(canClosePairSide(tree, 'SL1', 0, 'left', shelf)).toBe(true)
-    expect(canClosePairSide(tree, 'SL1', 0, 'right', shelf)).toBe(true)
+    const tree = useWorkbenchStore.getState().regions[guest]
+    expect(canClosePairSide(tree, 'SL1', 0, 'left', guest)).toBe(true)
+    expect(canClosePairSide(tree, 'SL1', 0, 'right', guest)).toBe(true)
   })
 
   it('拆开之后焦点进**左格**(它留在原标签)', () => {

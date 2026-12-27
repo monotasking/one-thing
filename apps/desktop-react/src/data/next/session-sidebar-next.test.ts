@@ -274,9 +274,15 @@ describe('线程状态', () => {
   it('threadRowOf:卡住时原因是退出摘要,完成时摘要是退出摘要,起始时刻是退出时刻;编号与标题照卡片', () => {
     const card = sidebarCardOf(raw('t', { kind: 'coding', ordinal: 2, title: '线程乙' }))
     expect(threadRowOf(taskRow('t', { state: 'ended', end: { outcome: 'failed', code: 1, summary: '缺钥匙' }, endedAt: 9 }), card)).toEqual({
-      id: 't', ordinal: 2, title: '线程乙', status: 'blocked', doing: null, wants: null, reason: '缺钥匙', summary: null, since: 9,
+      id: 't', ordinal: 2, title: '线程乙', status: 'blocked', doing: null, wants: null, reason: '缺钥匙', summary: null, since: 9, ending: { outcome: 'failed', runId: null, fault: null },
     })
-    expect(threadRowOf(taskRow('t', { state: 'running' }), undefined)).toEqual({ id: 't', ordinal: 0, title: null, status: 'running', doing: null, wants: null, reason: null, summary: null, since: null })
+    expect(threadRowOf(taskRow('t', { state: 'running' }), undefined)).toEqual({ id: 't', ordinal: 0, title: null, status: 'running', doing: null, wants: null, reason: null, summary: null, since: null, ending: null })
+  })
+
+  it('threadRowOf:睡着的带上一轮怎么收场;出错的归好类、带恢复时间', () => {
+    const end = { outcome: 'failed' as const, code: null, summary: 'opencode 返回 429:usage limit reached (resets in 1h)', run: { id: 'r1', providerId: 'opencode', time: 1_200_000 } }
+    expect(threadRowOf(taskRow('t', { state: 'sleeping', end }), undefined)).toMatchObject({ status: 'failed', ending: { outcome: 'failed', runId: 'r1', fault: { kind: 'quota', providerId: 'opencode', resetsAt: 1_200_000 + 61 * 60_000 } } })
+    expect(threadRowOf(taskRow('t', { state: 'sleeping', end: { outcome: 'completed', code: null, summary: null } }), undefined).ending).toEqual({ outcome: 'completed', runId: null, fault: null })
   })
 })
 

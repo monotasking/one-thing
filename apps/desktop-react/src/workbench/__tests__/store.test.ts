@@ -241,20 +241,14 @@ describe('常驻那一种的最后一格关不掉(T0 拍点 2)', () => {
   })
 })
 
-/**
- * **单叶政策撤了**(W6-a 立,09-24 用户令「主区域也能分屏」撤)。`SINGLE_LEAF_REGIONS`
- * 今天是空表:中央区与架子、浮窗一样分得开,存量多叶树也不再被折。只有 persist v3 那一遍
- * 历史迁移仍折中央区(`V3_FOLDED_REGIONS`,迁移只描述历史)。
- */
-describe('单叶政策撤了:中央区也分得开', () => {
-  it('中央区受理分屏:两片叶,活动那一格搬到新叶', () => {
+describe('中间那块区域只有一片叶', () => {
+  it('不受理分屏:树原样', () => {
     const store = useWorkbenchStore.getState()
     store.openRef(doc('a'))
     store.openRef(doc('b'))
-    useWorkbenchStore.getState().splitLeaf(leavesOf(center())[0].id, 'row')
-    const leaves = leavesOf(center())
-    expect(leaves).toHaveLength(2)
-    expect(leaves[1].tabs.map(refId)).toEqual(['doc:b'])
+    const before = center()
+    useWorkbenchStore.getState().splitLeaf(leavesOf(before)[0].id, 'row')
+    expect(center()).toBe(before)
   })
 
   it('架子照旧分得开(那两处的树不收)', () => {
@@ -270,7 +264,7 @@ describe('单叶政策撤了:中央区也分得开', () => {
     expect(leaves[1].tabs.map(refId)).toEqual(['doc:b'])
   })
 
-  it('存量档案里的多叶中央树,洗一遍**原样留着**(不再折)', () => {
+  it('从前分过屏的存档并成一排标签,一格不丢,活动的仍是原来那一格', () => {
     const folded = normalizeRegions({
       [CENTER_REGION]: {
         kind: 'split',
@@ -281,7 +275,8 @@ describe('单叶政策撤了:中央区也分得开', () => {
         b: makeLeaf('L2', [doc('b'), doc('c')], 0),
       },
     })[CENTER_REGION]
-    expect(leavesOf(folded).map((leaf) => leaf.id)).toEqual(['L1', 'L2'])
+    expect(leavesOf(folded)).toHaveLength(1)
+    expect(refId(leavesOf(folded)[0].tabs[leavesOf(folded)[0].active])).toBe('doc:a')
     expect(refIdsOf(folded)).toEqual(['home:main', 'doc:a', 'doc:b', 'doc:c'])
   })
 

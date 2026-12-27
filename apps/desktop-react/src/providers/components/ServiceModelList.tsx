@@ -1,23 +1,23 @@
 import { useMemo, useState } from 'react'
-import { Search } from '../../components/icons'
+import { RotateCw, Search, Star } from '../../components/icons'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Badge } from '../../ui/Badge'
-import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
 import { Input } from '../../ui/Input'
 import { frozenFlagOf, useFrozenFlags } from '../../ui/list-placement'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '../../ui/Item'
-import { Card } from '../../ui/Card'
+import { MenuItem } from '../../ui/Menu'
+import { RowEmpty, RowGroup } from '../../ui/RowGroup'
 import { Select } from '../../ui/Select'
-import { StatusDot } from '../../ui/StatusDot'
 import { Tooltip } from '../../ui/Tooltip'
 import { useT } from '../../i18n'
-import type { MessageKey } from '../../i18n'
+import type { MessageKey, TFn } from '../../i18n'
 import { formatQuantity } from '../../format/quantity'
 import { formatPrice } from '../projection'
 import { isFreePrice } from '../../data/models-view'
 import type { AsyncSource } from '../../data/kernel'
 import type { ProviderBilling, ServiceModel, ServiceThinkingLevel } from '../../data/provider-settings'
+import { MoreMenu } from '../../content/settings/MoreMenu'
+import { SettingsBlock } from '../../content/settings/SettingsPage'
 import s from './ServiceModelList.module.css'
 
 const LEVEL_LABEL: Readonly<Record<ServiceThinkingLevel, MessageKey>> = {
@@ -74,112 +74,127 @@ export function ServiceModelList({
     return [...matching.filter(first), ...matching.filter((model) => !first(model))]
   }, [models, query, placement, checked])
   return (
-    <Card
-      title={t('providers.colModel')}
-      note={note}
-      notePlacement="below"
+    <SettingsBlock
+      title={t('modelServices.modelsTitle')}
       {...(help ? { help } : {})}
-      actions={
-        refresh ? (
-          <AsyncButton
-            size="sm"
-            variant="ghost"
-            action={refresh.action}
-            pendingKey={refresh.pendingKey}
-            pendingLabel={t('modelServices.listRefreshPending')}
-            aria-label={refresh.label}
-            onClick={refresh.onRefresh}
-            data-testid={`service-models-refresh-${providerId}`}
-          >
-            {t('modelServices.listRefresh')}
-          </AsyncButton>
-        ) : undefined
-      }
-      data-testid={`service-models-${providerId}`}
+      testId={`service-models-${providerId}`}
+      {...(refresh
+        ? {
+            actions: (
+              <AsyncButton
+                variant="ghost"
+                action={refresh.action}
+                pendingKey={refresh.pendingKey}
+                pendingLabel={t('modelServices.listRefreshPending')}
+                aria-label={refresh.label}
+                onClick={refresh.onRefresh}
+                data-testid={`service-models-refresh-${providerId}`}
+              >
+                <RotateCw aria-hidden="true" />
+                {t('modelServices.listRefresh')}
+              </AsyncButton>
+            ),
+          }
+        : {})}
     >
-      {models.length === 0 ? (
-        <p className={s.empty}>{t('providers.catalogEmpty')}</p>
-      ) : (
-        <>
-        {models.length >= SEARCH_FROM && (
-          <Input
-            size="sm"
-            type="search"
-            value={query}
-            onValueChange={setQuery}
-            prefix={<Search strokeWidth={2} />}
-            placeholder={t('modelServices.modelSearch')}
-            aria-label={t('modelServices.modelSearch')}
-            data-testid={`service-models-search-${providerId}`}
+      {note ? <p className={s.note} role="status">{note}</p> : null}
+      {models.length >= SEARCH_FROM ? (
+        <Input
+          type="search"
+          className={s.search}
+          value={query}
+          onValueChange={setQuery}
+          prefix={<Search strokeWidth={1.75} />}
+          placeholder={t('modelServices.modelSearch')}
+          aria-label={t('modelServices.modelSearch')}
+          data-testid={`service-models-search-${providerId}`}
+        />
+      ) : null}
+      <RowGroup>
+        {rows.length === 0 ? <RowEmpty>{t(models.length === 0 ? 'providers.catalogEmpty' : 'modelServices.modelSearchEmpty')}</RowEmpty> : null}
+        {rows.map((model) => (
+          <ModelRow
+            key={model.id}
+            providerId={providerId}
+            model={model}
+            billing={billing}
+            {...(shown ? { shown, checked: checked.has(model.id), only: checked.has(model.id) && checked.size === 1 } : { checked: true, only: false })}
+            pending={pendingOf(model.id)}
+            onThinking={(level) => onThinking(model.id, level)}
           />
-        )}
-        {rows.length === 0 && <p className={s.empty}>{t('modelServices.modelSearchEmpty')}</p>}
-        <ItemGroup>
-          {rows.map((model) => {
-            const on = checked.has(model.id)
-            const levels = model.thinking.levels
-            const zero = model.price !== null && isFreePrice(model.price)
-            const free = zero && billing === 'metered'
-            const readings = [
-              `${t('providers.colCtx')} ${model.contextWindow === null ? t('providers.unknownValue') : formatQuantity(model.contextWindow)}`,
-              `${t('providers.colOut')} ${model.maxOutput === null ? t('providers.unknownValue') : formatQuantity(model.maxOutput)}`,
-              billing === 'plan' ? t('providers.priceIncluded') : free ? '' : model.price === null || zero ? t('providers.unknownValue') : `${formatPrice(model.price.input)} / ${formatPrice(model.price.output)}`,
-            ].filter(Boolean).join(' · ')
-            return (
-              <Item key={model.id} variant="outline" size="sm" data-testid={`service-model-${providerId}-${model.id}`}>
-                {shown && (
-                  <Checkbox
-                    checked={on}
-                    disabled={on && checked.size === 1}
-                    label={t('modelServices.showModelFor', { model: model.id })}
-                    onChange={(next) => shown.onShown(model.id, next)}
-                  />
-                )}
-                <ItemContent className={s.identity}>
-                  <ItemTitle>
-                    <Tooltip content={model.id}>
-                      <span className={s.modelId}>{model.id}</span>
-                    </Tooltip>
-                    {free && <Badge variant="secondary" data-testid={`service-model-free-${model.id}`}>{t('providers.priceFree')}</Badge>}
-                  </ItemTitle>
-                  <ItemDescription className={s.readings}>{readings}</ItemDescription>
-                </ItemContent>
-                <ItemActions className={s.trail}>
-                  {levels.length > 1 && (
-                    <Select
-                      size="sm"
-                      value={model.thinking.configured ?? FALLBACK}
-                      disabled={pendingOf(model.id)}
-                      label={t('modelServices.thinkingFor', { model: model.id })}
-                      options={[
-                        { value: FALLBACK, label: t('modelServices.thinkingFallback', { level: t(LEVEL_LABEL[model.thinking.fallback]) }) },
-                        ...levels.map((level) => ({ value: level, label: t(LEVEL_LABEL[level]) })),
-                      ]}
-                      onChange={(value) => onThinking(model.id, value === FALLBACK ? null : (value as ServiceThinkingLevel))}
-                    />
-                  )}
-                  {shown && (shown.defaultModel === model.id ? (
-                    <span className={s.chosen} data-testid="service-model-default">
-                      <StatusDot tone="ok" size="sm" />
-                      {t('modelServices.isDefault')}
-                    </span>
-                  ) : (
-                    <Button
-                      size="sm"
-                      onClick={() => shown.onDefault(model.id)}
-                      aria-label={t('modelServices.setDefaultFor', { model: model.id })}
-                      data-testid={`service-model-set-default-${model.id}`}
-                    >
-                      {t('modelServices.setDefault')}
-                    </Button>
-                  ))}
-                </ItemActions>
-              </Item>
-            )
-          })}
-        </ItemGroup>
-        </>
-      )}
-    </Card>
+        ))}
+      </RowGroup>
+    </SettingsBlock>
+  )
+}
+
+function readingsOf(t: TFn, model: ServiceModel, billing: ProviderBilling): string[] {
+  const readings = model.contextWindow === null ? [] : [`${t('providers.colCtx')} ${formatQuantity(model.contextWindow)}`]
+  if (billing === 'metered' && model.price !== null && !isFreePrice(model.price)) {
+    readings.push(t('modelServices.priceIn', { price: formatPrice(model.price.input) }), t('modelServices.priceOut', { price: formatPrice(model.price.output) }))
+  }
+  return readings
+}
+
+function ModelRow({
+  providerId,
+  model,
+  billing,
+  shown,
+  checked,
+  only,
+  pending,
+  onThinking,
+}: {
+  providerId: string
+  model: ServiceModel
+  billing: ProviderBilling
+  shown?: ShownModelsControl
+  checked: boolean
+  only: boolean
+  pending: boolean
+  onThinking: (level: ServiceThinkingLevel | null) => void
+}) {
+  const t = useT()
+  const { levels, configured, fallback } = model.thinking
+  const isDefault = shown?.defaultModel === model.id
+  const free = billing === 'metered' && model.price !== null && isFreePrice(model.price)
+  const readings = readingsOf(t, model, billing)
+  return (
+    <div className={s.model} data-off={checked ? undefined : ''} data-testid={`service-model-${providerId}-${model.id}`}>
+      {shown ? (
+        <Checkbox checked={checked} disabled={only} label={t('modelServices.showModelFor', { model: model.id })} onChange={(next) => shown.onShown(model.id, next)} />
+      ) : null}
+      <div className={s.identity}>
+        <div className={s.name}>
+          <Tooltip content={model.id}><span className={s.modelId}>{model.id}</span></Tooltip>
+          {isDefault ? <Badge variant="secondary" data-testid="service-model-default">{t('modelServices.isDefault')}</Badge> : null}
+          {free ? <Badge variant="secondary" data-testid={`service-model-free-${model.id}`}>{t('providers.priceFree')}</Badge> : null}
+        </div>
+        {readings.length > 0 ? <div className={s.readings}>{readings.map((reading) => <span key={reading}>{reading}</span>)}</div> : null}
+      </div>
+      {levels.length > 1 ? (
+        <Select
+          className={s.thinking}
+          value={configured ?? FALLBACK}
+          disabled={pending}
+          label={t('modelServices.thinkingFor', { model: model.id })}
+          options={[
+            { value: FALLBACK, label: t('modelServices.thinkingFallback', { level: t(LEVEL_LABEL[fallback]) }) },
+            ...levels.map((level) => ({ value: level, label: t('modelServices.thinkingAt', { level: t(LEVEL_LABEL[level]) }) })),
+          ]}
+          onChange={(value) => onThinking(value === FALLBACK ? null : (value as ServiceThinkingLevel))}
+        />
+      ) : null}
+      {shown ? (
+        <MoreMenu label={t('settings.moreOf', { name: model.id })} testId={`service-model-more-${model.id}`}>
+          {(close) => (
+            <MenuItem icon={Star} disabled={isDefault} testId={`service-model-set-default-${model.id}`} onClick={() => (close(), shown.onDefault(model.id))}>
+              {t('modelServices.setDefault')}
+            </MenuItem>
+          )}
+        </MoreMenu>
+      ) : null}
+    </div>
   )
 }

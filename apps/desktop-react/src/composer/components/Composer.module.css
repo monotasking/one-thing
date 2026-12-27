@@ -607,19 +607,10 @@
 }
 .modelPillLevel {
   flex: none;
+  font-size: var(--fs-micro);
+  font-weight: 400;
   color: var(--text-3);
   white-space: nowrap;
-}
-
-.modelPillLevel::before {
-  content: '·';
-  margin-right: var(--sp-1);
-  color: var(--text-3);
-}
-.pillChev {
-  flex: none;
-  width: var(--model-chevron);
-  height: var(--model-chevron);
 }
 
 .hiddenFile {
@@ -629,7 +620,7 @@
   display: inline-flex;
   flex: 0 1 auto;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-1-5);
   min-width: 0;
   white-space: nowrap;
   padding: var(--sp-1) var(--sp-2);
@@ -1069,4 +1060,283 @@
 }
 .askSubmit {
   margin-left: auto;
+}
+
+/* 模型选择器(新):药丸上方的紧凑面板 + 外侧二级面板 */
+.drawerModel.drawerOpen {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  margin-bottom: 0;
+}
+
+.drawerModel .drawerBody {
+  overflow: visible;
+}
+
+.modelEmpty {
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-pill);
+  color: var(--text-3);
+}
+
+.modelMenu {
+  position: relative;
+  width: 344px;
+  max-width: 100%;
+  margin-bottom: var(--sp-2);
+}
+
+.modelPanel {
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-1);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-3);
+  background: var(--surface-2);
+  box-shadow: var(--sh-2);
+}
+
+.modelList {
+  display: flex;
+  flex-direction: column;
+}
+
+.modelRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 30px;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-1);
+  font-size: var(--fs-pill);
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.modelRow:hover {
+  background: var(--st-hover);
+}
+
+.modelRowCurrent {
+  background: var(--st-sel);
+  color: var(--text-1);
+}
+
+.modelRowCurrent:hover {
+  background: var(--st-sel-hover);
+}
+
+.modelRowMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  color: var(--accent);
+  opacity: 0;
+}
+
+.modelRowCurrent .modelRowMark {
+  opacity: 1;
+}
+
+.modelRowCheck {
+  width: 12px;
+  height: 12px;
+}
+
+.modelRowName {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modelRowCurrent .modelRowName {
+  font-weight: 600;
+}
+
+.modelRowNotes {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-1-5);
+  margin-left: auto;
+  font-size: var(--fs-nano);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.modelNoteNeg {
+  color: var(--text-4);
+}
+
+.modelNotePos {
+  color: var(--text-3);
+}
+
+.modelNotePos::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: var(--sp-1);
+  border-radius: var(--r-full);
+  background: var(--accent);
+  opacity: .75;
+  vertical-align: 1.5px;
+}
+
+.modelSep {
+  height: 1px;
+  margin: var(--sp-1) var(--sp-1);
+  background: var(--line-1);
+}
+
+.modelActionRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 30px;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-1);
+  font-size: var(--fs-pill);
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.modelActionRow:hover {
+  background: var(--st-hover);
+}
+
+.modelActionRow[aria-expanded='true'] {
+  background: var(--st-sel);
+}
+
+.modelActionRow:disabled {
+  color: var(--text-4);
+  cursor: default;
+}
+
+.modelActionRow:disabled:hover {
+  background: transparent;
+}
+
+.modelActionLabel {
+  flex: 1;
+  min-width: 0;
+}
+
+.modelActionValue {
+  flex: none;
+  font-size: var(--fs-micro);
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.modelSubPanel {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 132px;
+  max-width: calc(100vw - var(--sp-4));
+  padding: var(--sp-1);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-3);
+  background: var(--surface-2);
+  box-shadow: var(--sh-2);
+}
+
+.modelSubPanelWide {
+  min-width: 188px;
+}
+
+.modelSubTitle {
+  padding: var(--sp-1) var(--sp-2) var(--sp-1);
+  font-size: var(--fs-nano);
+  letter-spacing: .04em;
+  color: var(--text-4);
+}
+
+.modelLevelRow {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 30px;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-1);
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.modelLevelRow:hover {
+  background: var(--st-hover);
+}
+
+.modelLevelCurrent {
+  background: var(--st-sel);
+  color: var(--text-1);
+}
+
+.modelLevelCurrent:hover {
+  background: var(--st-sel);
+}
+
+.modelLevelName {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+}
+
+.modelLevelCurrent .modelLevelName {
+  font-weight: 600;
+}
+
+.modelProviderRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 32px;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-1);
+  font-size: var(--fs-pill);
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.modelProviderRow:hover {
+  background: var(--st-hover);
+}
+
+.modelProviderCurrent {
+  background: var(--st-sel);
+  color: var(--text-1);
+}
+
+.modelProviderName {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modelProviderMeta {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-nano);
+  color: var(--text-4);
 }

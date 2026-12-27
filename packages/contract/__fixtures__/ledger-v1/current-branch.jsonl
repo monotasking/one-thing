@@ -1,0 +1,8 @@
+{"seq": 1, "time": 5000, "type": "ledger/opened", "data": {"ledger": "session", "version": 1, "id": "current"}}
+{"seq": 2, "time": 5001, "type": "session/created", "data": {"kind": "chat"}}
+{"seq": 3, "time": 5002, "type": "message/user", "data": {"id": "m1", "branchId": "main", "content": "第一句", "attachments": [], "source": "user"}}
+{"seq": 4, "time": 5003, "type": "branch/created", "data": {"branchId": "b1", "parentBranchId": "main", "fromMessageId": "m1", "current": true}}
+{"seq": 5, "time": 5004, "type": "branch/created", "data": {"branchId": "b2", "parentBranchId": "main", "fromMessageId": "m1", "title": "fake/a", "current": false}}
+{"seq": 6, "time": 5005, "type": "message/user", "data": {"id": "m2", "branchId": "b1", "content": "往后换成新的", "attachments": [], "source": "user"}}
+{"seq": 7, "time": 5006, "type": "branch/restored", "data": {"branchId": "main"}}
+{"seq": 8, "time": 5007, "type": "message/user", "data": {"id": "m3", "branchId": "main", "content": "恢复旧版本接着聊", "attachments": [], "source": "user"}}

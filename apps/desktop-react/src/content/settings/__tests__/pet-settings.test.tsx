@@ -237,8 +237,8 @@ describe('PetSettings · copy and placement (§12.4)', () => {
     expect([zh['pet.alu.blurb'], en['pet.alu.blurb']]).toEqual(['话不多，爱学你说话的绿鹦鹉。', 'A quiet green parrot that likes to repeat what you say.'])
   })
 
-  it('sits right after General (there is no Music page)', () => {
-    const ids = SETTINGS_PAGES.map((page) => page.id)
-    expect(ids.indexOf('pet')).toBe(ids.indexOf('general') + 1)
+  it('sits with the pages only the old backend has (there is no Music page)', () => {
+    expect(SETTINGS_PAGES.find((page) => page.id === 'pet')?.group).toBe('legacy')
+    expect(SETTINGS_PAGES.map((page) => page.id)).not.toContain('music')
   })
 })

@@ -17,6 +17,7 @@ export interface ExtensionRowFacts {
   readonly condition: ExtensionCondition
   readonly settings: { readonly scope: 'global' | 'space' } | null
   readonly enabled: boolean | null
+  readonly value: Readonly<Record<string, unknown>> | null
 }
 
 export interface SettingsSectionFacts {

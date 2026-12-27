@@ -1,10 +1,7 @@
-import { CircleAlert } from '../../components/icons'
-import { useEffect, type ComponentProps } from 'react'
+import { useEffect, type KeyboardEvent } from 'react'
 import { Button } from '../../ui/Button'
-import { ButtonBase } from '../../ui/ButtonBase'
-import { Field, useFieldControlProps } from '../../ui/Field'
-import { HelpTip } from '../../ui/HelpTip'
 import { Input } from '../../ui/Input'
+import { Row, RowGroup } from '../../ui/RowGroup'
 import { Switch } from '../../ui/Switch'
 import { useMutation, useQuery } from '../../data/kernel'
 import {
@@ -17,13 +14,13 @@ import {
   useProxyEditor,
 } from '../../data/network-settings-source'
 import { useT } from '../../i18n'
-import shared from './Settings.module.css'
-import s from './NetworkSettings.module.css'
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '../../ui/Alert'
+import s from './SettingsLayout.module.css'
 
-function ProxyInput(props: ComponentProps<typeof Input>) {
-  const field = useFieldControlProps()
-  return <Input {...field} {...props} />
+const saveNow = {
+  onBlur: () => { void flushNetworkProxy() },
+  onKeyDown: (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing) void flushNetworkProxy()
+  },
 }
 
 export function NetworkSettings() {
@@ -37,96 +34,80 @@ export function NetworkSettings() {
 
   useEffect(() => { void networkSettingsQuery.ensure() }, [])
 
-  const status = !data
-    ? t(error ? 'network.loadFailed' : 'network.loading')
+  const progress = !data
+    ? error ? null : t('network.loading')
     : saving.pending ? t('common.saving')
-      : saving.error ? t('network.saveFailed')
-        : draft ? t(invalid ? 'network.unsavedInvalid' : 'network.pending')
-          : data.fromEnvironment && data.enabled ? t('network.environmentStatus')
-            : t(proxy?.enabled ? 'network.enabledStatus' : 'network.disabledStatus')
+      : draft && !invalid && !saving.error ? t('network.pending')
+        : data.fromEnvironment && data.enabled ? t('network.environmentStatus') : null
 
   return (
-    <div className={s.content} data-testid="network-settings">
-      <div className={shared.settingRow}>
-        <div className={`${shared.settingRowLabel} ${shared.withHelp}`}>
-          {t('network.enable')}
-          <HelpTip content={t('network.enableHelp')} />
-        </div>
+    <RowGroup data-testid="network-settings">
+      <Row label={t('network.enable')} note={progress}>
         <Switch
           label={t('network.enable')}
           checked={proxy?.enabled ?? false}
           disabled={!data}
           onChange={(enabled) => editNetworkProxy({ enabled }, true)}
         />
-      </div>
-      <Field label={t('network.url')} help={t('network.urlHelp')} error={invalid ? t(invalid) : undefined}>
-        <ProxyInput
-          value={proxy?.url ?? ''}
-          disabled={!data}
-          invalid={!!invalid}
-          placeholder="http://127.0.0.1:7890"
-          autoComplete="off"
-          spellCheck={false}
-          onValueChange={(url) => editNetworkProxy({ url })}
-          onBlur={() => { void flushNetworkProxy() }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) void flushNetworkProxy()
-          }}
-        />
-      </Field>
-      <Field label={t('network.bypass')} help={t('network.bypassHelp')}>
-        <ProxyInput
-          value={proxy?.bypassRules ?? ''}
-          disabled={!data}
-          placeholder={t('network.bypassPlaceholder')}
-          autoComplete="off"
-          spellCheck={false}
-          onValueChange={(bypassRules) => editNetworkProxy({ bypassRules })}
-          onBlur={() => { void flushNetworkProxy() }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) void flushNetworkProxy()
-          }}
-        />
-      </Field>
-      <div className={s.feedback} role="status" aria-live="polite" aria-atomic="true">
-        {status}
-      </div>
+      </Row>
       {error ? (
-        <Alert variant="destructive">
-          <CircleAlert aria-hidden="true" />
-          <AlertTitle>{t('network.loadFailed')}</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-          <AlertAction>
-            <Button size="xs" disabled={inflight} onClick={() => { void networkSettingsQuery.refetch() }}>{t('network.retry')}</Button>
-          </AlertAction>
-        </Alert>
+        <Row label={t('network.loadFailed')} note={error} noteTone="danger">
+          <Button disabled={inflight} onClick={() => { void networkSettingsQuery.refetch() }}>{t('network.retry')}</Button>
+        </Row>
       ) : null}
       {saving.error ? (
-        <Alert variant="destructive">
-          <CircleAlert aria-hidden="true" />
-          <AlertDescription>
-            {saving.error}{' '}
-            <ButtonBase className={s.inlineLink} disabled={saving.pending || !!invalid} onClick={() => { void flushNetworkProxy() }}>
-              {t('network.retrySave')}
-            </ButtonBase>
-          </AlertDescription>
-        </Alert>
+        <Row label={t('network.saveFailed')} note={saving.error} noteTone="danger">
+          <Button disabled={saving.pending || !!invalid} onClick={() => { void flushNetworkProxy() }}>{t('network.retrySave')}</Button>
+        </Row>
       ) : null}
-      <div className={s.actions}>
-        <Button
-          disabled={!data || !proxy?.enabled || !!invalid || !!draft || saving.pending || testing.pending}
-          onClick={() => { void testNetworkProxyMutation.run() }}
-        >
-          {t(testing.pending ? 'network.testing' : 'network.test')}
-        </Button>
-        <HelpTip content={t('network.testHelp')} />
-      </div>
-      {testResult ? (
-        <div className={s.feedback} role={testResult.success ? 'status' : 'alert'}>
-          {t(testResult.success ? 'network.testSuccess' : 'network.testFailed')}
-          {testResult.error ? ` · ${testResult.error}` : ''}
-        </div>
+      {proxy?.enabled ? (
+        <>
+          <Row label={t('network.url')} help={t('network.urlHelp')} note={invalid ? t(invalid) : null} noteTone="danger" wrap>
+            <Input
+              {...saveNow}
+              className={s.input}
+              aria-label={t('network.url')}
+              value={proxy.url ?? ''}
+              disabled={!data}
+              invalid={!!invalid}
+              placeholder="http://127.0.0.1:7890"
+              autoComplete="off"
+              spellCheck={false}
+              onValueChange={(url) => editNetworkProxy({ url })}
+            />
+          </Row>
+          <Row label={t('network.bypass')} help={t('network.bypassHelp')} wrap>
+            <Input
+              {...saveNow}
+              className={s.input}
+              aria-label={t('network.bypass')}
+              value={proxy.bypassRules ?? ''}
+              disabled={!data}
+              placeholder={t('network.bypassPlaceholder')}
+              autoComplete="off"
+              spellCheck={false}
+              onValueChange={(bypassRules) => editNetworkProxy({ bypassRules })}
+            />
+          </Row>
+          <Row
+            label={
+              testResult ? (
+                <span role={testResult.success ? 'status' : 'alert'} className={testResult.success ? s.ok : s.danger}>
+                  {t(testResult.success ? 'network.testSuccess' : 'network.testFailed')}
+                  {testResult.error ? ` · ${testResult.error}` : ''}
+                </span>
+              ) : null
+            }
+          >
+            <Button
+              disabled={!data || !!invalid || !!draft || saving.pending || testing.pending}
+              onClick={() => { void testNetworkProxyMutation.run() }}
+            >
+              {t(testing.pending ? 'network.testing' : 'network.test')}
+            </Button>
+          </Row>
+        </>
       ) : null}
-    </div>
+    </RowGroup>
   )
 }

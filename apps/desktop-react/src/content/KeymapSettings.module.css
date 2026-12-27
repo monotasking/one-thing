@@ -1,0 +1,45 @@
+.face {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--sp-1) / 2);
+}
+
+.remove {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--sp-2));
+  inset-inline-end: calc(-1 * var(--sp-2));
+  opacity: 0;
+  transition: opacity var(--dur-hover-fade) var(--ease);
+}
+
+.face:hover .remove,
+.remove:focus-within {
+  opacity: 1;
+}
+
+.slot {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.recording {
+  display: inline-flex;
+  align-items: center;
+  height: var(--ctl-h-sm);
+  padding: 0 var(--sp-3);
+  border: var(--bw-1) solid var(--accent);
+  border-radius: var(--r-ctl);
+  color: var(--text-2);
+}
+
+.taken {
+  color: var(--warn);
+}
+
+.hiddenFile {
+  display: none;
+}

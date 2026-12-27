@@ -686,6 +686,28 @@ describe('跟随丸', () => {
     await waitFor(() => expect(ref.current!.scrollTop).toBeGreaterThanOrEqual(HEIGHT - VIEWPORT))
   })
 
+  it('在上面点回到底之后按钮消失,不翻成朝上箭头', async () => {
+    const ref = await mountWithRef(LEDGER)
+    await scrollUp(ref.current!)
+    expect(screen.getByTestId('chat-follow-pill').getAttribute('aria-label')).toBe('回到底部')
+    const originalRect = HTMLElement.prototype.getBoundingClientRect
+    HTMLElement.prototype.getBoundingClientRect = function rect(this: HTMLElement) {
+      if (this.hasAttribute('data-message-id')) {
+        return { top: 100, bottom: 140, left: 0, right: 0, width: 0, height: 40, x: 0, y: 100 } as DOMRect
+      }
+      return originalRect.call(this)
+    }
+    try {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('chat-follow-pill'))
+      })
+      await waitFor(() => expect(ref.current!.scrollTop).toBeGreaterThanOrEqual(HEIGHT - VIEWPORT))
+      expect(screen.queryByTestId('chat-follow-pill')).toBeNull()
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect
+    }
+  })
+
   it('离底不到半屏、下面什么都没长 —— 不画', async () => {
     const ref = await mountWithRef(LEDGER)
     const el = ref.current!

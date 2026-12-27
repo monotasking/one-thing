@@ -61,7 +61,7 @@ describe('session.tools:工具目录', () => {
     expect(items.find((item) => item.name === 'bash')).toEqual({ name: 'bash', description: expect.any(String), origin: 'core', onSurface: true })
     expect(items.find((item) => item.name === 'probe_a')).toEqual({ name: 'probe_a', description: 'probe_a 的说明', origin: 'ext:probe-tools', onSurface: false })
     const chat = await sessions.commands.create({})
-    expect((await sessions.queries.tools({ sessionId: chat.id })).items.every((item) => !item.onSurface)).toBe(true)
+    expect((await sessions.queries.tools({ sessionId: chat.id })).items.filter((item) => item.onSurface).map((item) => item.name)).toEqual(['read'])
     await expect(sessions.queries.tools({ sessionId: 'ghost' })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
   })
 })

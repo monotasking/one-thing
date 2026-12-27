@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { focusTree } from '../focus/registry'
 import { useWorkbenchStore } from '../workbench/store'
-import { STAGE_ITEMS, findItem } from './items'
+import { STAGE_ITEMS, findItem, fixedPlacementOf } from './items'
 import { panelRef } from './panel-ref'
 import { refId, residencyLevelOf } from '../workbench/kinds'
 import {
@@ -121,6 +121,8 @@ export const stagePlacementDeps: P.PlacementDeps = {
 }
 
 function openMemoryFor(s: StageState, id: string) {
+  const fixed = fixedPlacementOf(id)
+  if (fixed) return T.completeMemory(s, fixed)
   return T.resolveOpen(s, id, findItem(id)?.defaultPlacement ?? { kind: 'float' })
 }
 
@@ -264,6 +266,7 @@ export const useStageStore = create<StageStore>()(
       showRefOnStage: (ref) => orchestrate(() => P.showRefOnStage(stagePlacementDeps, ref)),
       rememberPlacement: (id, placement) =>
         set((s) => {
+          if (fixedPlacementOf(id)) return s
           const before = s.memory[id]
           const next = placement.kind === before?.kind && placement.kind === 'float'
             ? before
@@ -354,7 +357,7 @@ export const useStageStore = create<StageStore>()(
         T.migrateStagePersisted(persisted, version, stashLegacyStageResidency),
       merge: (persisted, current) => {
         const merged = { ...current, ...(persisted as Partial<StageStore>) }
-        merged.byWorkspace = (merged.byWorkspace ?? {}) as StageStore['byWorkspace']
+        merged.byWorkspace = merged.byWorkspace ?? {}
         Object.assign(merged, spreadSpace(merged.byWorkspace, STAGE_PER_SPACE))
         const vp = typeof window === 'undefined' ? null : viewport()
         if (vp && vp.w > 0 && vp.h > 0) Object.assign(merged, T.reclampAll(merged, vp))

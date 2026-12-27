@@ -10,12 +10,14 @@ import type {
   FoldedSession,
   FoldedUserMessage,
 } from '@onething/contract/session-fold'
+import { RUN_RESUME_SOURCE } from '@onething/contract/run-resume'
 import { ROOT_BRANCH_ID, type NoticeKind, type ToolResult } from '@onething/contract/session-records'
 import { isRef, type Inline, type Ref } from '@onething/contract/shapes'
 import type { TurnBlock } from '@onething/contract/stages'
 import { formatBytes } from '../../format/quantity'
 import { t, type MessageKey } from '../../i18n'
-import type { LedgerNotice, ProjectedBranches, ProjectedMessage, ProjectedMessageStop, ProjectedTurnContext } from '../chat-view-types'
+import { runFaultOf } from '../run-fault'
+import type { LedgerNotice, ProjectedBranches, ProjectedFailedRun, ProjectedMessage, ProjectedMessageStop, ProjectedTurnContext } from '../chat-view-types'
 import type { ChatToolResultRef } from '../page-results'
 import { EXT_MESSAGE_VIEWS, extRecordsOf, type ExtMessageView } from './ext-views'
 import type { LoadedRange } from './session-pages'
@@ -103,7 +105,7 @@ interface Asks {
 }
 
 export function foldedView(fold: FoldedSession, live: Iterable<LivePart> = [], extras: ViewExtras = {}): FoldedView {
-  const layout = layoutOf(fold, extras.branchId ?? ROOT_BRANCH_ID, extras.loaded)
+  const layout = layoutOf(fold, extras.branchId ?? fold.currentBranchId, extras.loaded)
   const byRun = groupLiveByRun(live)
   const asks = asksOf(fold.permissions)
   const ext = extIndexOf(fold)
@@ -295,7 +297,7 @@ function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | u
       const forkKey = previous === undefined ? undefined : (previous?.id ?? null)
       const turnStart = starters.has(message.id) && message.origin.sessionId === fold.meta.id && message.queuedFor === undefined
       if (turnStart && forkKey !== undefined) forkPoints.set(message.id, forkKey)
-      emit({ kind: 'user', message, ...(blocks.has(message.id) ? { blocks: blocks.get(message.id) } : {}), ...(branches ? { branches } : {}), turnStart, forkKey })
+      if (message.source !== RUN_RESUME_SOURCE) emit({ kind: 'user', message, ...(blocks.has(message.id) ? { blocks: blocks.get(message.id) } : {}), ...(branches ? { branches } : {}), turnStart, forkKey })
       previous = message
       continue
     }
@@ -379,7 +381,7 @@ function versionsAt(message: FoldedUserMessage, previous: FoldedMessage | null |
   const retriesOf = (user: FoldedMessage): readonly FoldedBranch[] => (forks.get(user.id) ?? []).filter((branch) => branch.parentBranchId === user.branchId)
   if (previous === undefined || previous?.role === 'user') {
     const children = retriesOf(message)
-    return children.length === 0 ? undefined : pickVersion([message.branchId, ...children.map((branch) => branch.id)], chain)
+    return children.length === 0 ? undefined : versionsOf([message.branchId, ...children.map((branch) => branch.id)], chain, { base: message.branchId, seq: message.seq }, fold)
   }
   const forkId = previous?.id ?? null
   const forkBranch = previous?.branchId ?? ROOT_BRANCH_ID
@@ -399,15 +401,31 @@ function versionsAt(message: FoldedUserMessage, previous: FoldedMessage | null |
   const base = isEdit ? forkBranch : message.branchId
   candidates.delete(base)
   const ids = [...(original === null ? [] : [base]), ...Object.values(fold.branches).filter((branch) => candidates.has(branch.id)).map((branch) => branch.id)]
-  return ids.length < 2 ? undefined : pickVersion(ids, chain)
+  return ids.length < 2 ? undefined : versionsOf(ids, chain, { base, seq: previous?.seq ?? 0 }, fold)
 }
 
-function pickVersion(ids: readonly string[], chain: ReadonlySet<string>): ProjectedBranches {
-  for (const id of chain) {
-    const index = ids.indexOf(id)
-    if (index >= 0) return { index, ids }
+interface Fork {
+  readonly base: string
+  readonly seq: number
+}
+
+function versionsOf(ids: readonly string[], chain: ReadonlySet<string>, fork: Fork, fold: FoldedSession): ProjectedBranches {
+  const current = currentVersionAt(ids, fork, fold)
+  const shown = [...chain].map((id) => ids.indexOf(id)).find((index) => index >= 0) ?? 0
+  return { index: shown, ids, ...(current === undefined ? {} : { current }) }
+}
+
+function currentVersionAt(ids: readonly string[], fork: Fork, fold: FoldedSession): number | undefined {
+  const chain = [...chainOf(fold.branches, fold.currentBranchId)]
+  const depth = chain.findIndex((id) => ids.includes(id))
+  if (depth < 0) return undefined
+  const version = chain[depth]!
+  if (version === fork.base && depth > 0) {
+    const leftAt = fold.branches[chain[depth - 1]!]?.fromMessageId
+    const left = fold.messages.find((message) => message.id === leftAt)
+    if (left === undefined || left.seq <= fork.seq) return undefined
   }
-  return { index: 0, ids }
+  return ids.indexOf(version)
 }
 
 
@@ -457,7 +475,7 @@ let nextObjectId = 0
 function fieldKey(name: string, value: unknown): string {
   if (name === 'branches') {
     const branches = value as ProjectedBranches
-    return `${branches.index}:${branches.ids.join(',')}`
+    return `${branches.index}:${branches.current ?? ''}:${branches.ids.join(',')}`
   }
   if (typeof value !== 'object' || value === null) return String(value)
   let id = objectIds.get(value)
@@ -480,13 +498,6 @@ function withFields(base: ProjectedMessage, fields: Fields | undefined): Project
   fieldsCache.set(base, { key, message })
   return message
 }
-
-export function latestBranchOf(fold: FoldedSession): string {
-  let latest: FoldedMessage | undefined
-  for (const message of fold.messages) if (!message.deleted && (latest === undefined || message.seq > latest.seq)) latest = message
-  return latest && latest.branchId in fold.branches ? latest.branchId : ROOT_BRANCH_ID
-}
-
 
 const NOTICE_WHO: Readonly<Record<NoticeKind, MessageKey>> = {
   reply: 'chat.ledgerNotice.reply',
@@ -795,9 +806,14 @@ function projectAssistant(message: FoldedAssistantMessage, live: readonly LivePa
     ...(contentParts.length > 0 ? { contentParts } : {}),
     ...(toolCalls.length > 0 ? { toolCalls, steps } : {}),
     ...(running ? { isStreaming: true as const } : {}),
-    ...(error !== undefined ? { errorDetails: error } : {}),
+    ...(error !== undefined ? { errorDetails: error, failedRun: failedRunOf(message, error) } : {}),
     ...(last ? stopOf(message) : {}),
   }
+}
+
+function failedRunOf(message: FoldedAssistantMessage, error: string): ProjectedFailedRun {
+  const fault = runFaultOf({ message: error, name: message.error?.name, providerId: message.providerId, at: message.error?.time ?? message.time })
+  return { runId: message.id, fault: message.status === 'rejected' && fault.kind === 'other' ? { ...fault, kind: 'refused' } : fault }
 }
 
 function stopOf(message: FoldedAssistantMessage): { stop?: ProjectedMessageStop } {
@@ -939,8 +955,9 @@ function resultTextOf(id: string, result: ToolResult, extras: ViewExtras): strin
   return typeof result.text === 'string' ? result.text : undefined
 }
 
+/** 卡上画的那张图:结果本身是图就画它,否则画附图里的最后一张(电脑操控一次 bash 里走了几步时,最后一张是最新的界面)。 */
 export function shownRefOf(result: ToolResult): Ref | undefined {
-  return resultRefOf(result) ?? ('text' in result ? result.media?.find(({ ref }) => ref.mime?.startsWith('image/'))?.ref : undefined)
+  return resultRefOf(result) ?? ('text' in result ? result.media?.findLast(({ ref }) => ref.mime?.startsWith('image/'))?.ref : undefined)
 }
 
 function resultRefOf(result: ToolResult): Ref | undefined {

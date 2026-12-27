@@ -53,8 +53,9 @@ import { HelpTip } from '../../ui/HelpTip'
 import type { MessageKey } from '../../i18n'
 import type { ACPAgentState, ACPSessionOption } from '@shared/ipc/acp'
 import s from './Composer.module.css'
+import { ModelPickerMenu } from './ModelPickerMenu'
 
-export function DrawerModelPicker() {
+function LegacyDrawerModelPicker() {
   const t = useT()
   const sessionId = useComposerSessionId()
   const query = useComposerStoreOf(sessionId, (st) => st.modelQuery)
@@ -144,7 +145,7 @@ export function DrawerModelPicker() {
   return (
     <FocusScope scope="drawer" activateOnMount restingTarget={() => ref.current}>
       {({ scopeProps }) => (
-        <div {...scopeProps}>
+        <div {...scopeProps} data-model-picker="">
           <div className={s.pickCols}>
             <div className={s.pickListCol}>
               
@@ -571,4 +572,14 @@ function ThinkingLadder({
       </RadioGroup>
     </div>
   )
+}
+
+
+export function DrawerModelPicker() {
+  const sessionId = useComposerSessionId()
+  const providers = useProviderOptions(sessionId)
+  const current = useCurrentModelSelection(sessionId)
+  const acpProviderId = useMemo(() => acpProviderIdOf(providers), [providers])
+  if (acpProviderId || isAgentSelection(current)) return <LegacyDrawerModelPicker />
+  return <ModelPickerMenu />
 }

@@ -2,7 +2,6 @@ import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { ContractError, type QueryInput } from '@onething/contract/contract-define'
 import { sessionContract, type SessionCard, type SessionContract, type SessionStatus } from '@onething/contract/session'
-import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { pageOf } from '@onething/contract/session-turns'
 import { PICK_TIERS, clampPageLimit, type Page, type PickMatch } from '@onething/contract/shapes'
 import { invalidInput } from '@onething/backend-next/http-server'
@@ -31,7 +30,11 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
   app.post('/api/session/branch', zValidator('json', commands.branch.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     const session = await open(input.sessionId)
-    return c.json(await session.branch({ fromMessageId: input.fromMessageId, ...(input.title === undefined ? {} : { title: input.title }) }))
+    return c.json(await session.branch({ fromMessageId: input.fromMessageId, current: true, ...(input.title === undefined ? {} : { title: input.title }) }))
+  })
+  app.post('/api/session/restore', zValidator('json', commands.restore.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json(await (await open(input.sessionId)).restore(input.branchId))
   })
   app.post('/api/session/send', zValidator('json', commands.send.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
@@ -86,7 +89,7 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
   app.post('/api/session/page', zValidator('json', queries.page.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     const fold = (await open(input.sessionId)).fold()
-    const branchId = input.branchId ?? ROOT_BRANCH_ID
+    const branchId = input.branchId ?? fold.currentBranchId
     if (!Object.hasOwn(fold.branches, branchId)) throw new ContractError('BRANCH_NOT_FOUND', `会话 ${input.sessionId} 里没有分支 ${branchId}`)
     const page = pageOf(fold, branchId, { limit: clampPageLimit(input.limit), ...(input.before === undefined ? {} : { before: input.before }) })
     if (page === null) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${input.sessionId} 的分支 ${branchId} 的时间线上没有消息 ${input.before}`)

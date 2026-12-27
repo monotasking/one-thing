@@ -42,6 +42,7 @@
       "fromMessageId": null
     }
   },
+  "currentBranchId": "main",
   "messages": [],
   "notices": [],
   "permissions": [],

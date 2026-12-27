@@ -185,7 +185,6 @@ export function SessionMergeInteractiveLab() {
           x={menuAt.x}
           y={menuAt.y}
           onClose={() => setMenuAt(null)}
-          onUnmerge={unmerge}
           actions={{
             togglePin: noop,
             rename: noop,

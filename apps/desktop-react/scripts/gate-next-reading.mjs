@@ -230,24 +230,31 @@ async function main() {
     await page.evaluate(() => document.querySelector('[data-testid="settings-page-appearance"]').scrollTo(0, 0))
     await shot(page, '01-default')
 
-    process.stdout.write('\n① 预览排在控件上面,页面滚动时留在原地\n')
-    const before = await page.evaluate(() => {
+    process.stdout.write('\n① 预览与滑杆同屏:宽档并排,窄档预览贴顶\n')
+    const seen = (width) => page.evaluate(async (panelWidth) => {
+      const host = document.querySelector('[data-testid="settings-panel"]').parentElement
       const scroller = document.querySelector('[data-testid="settings-page-appearance"]')
       const sample = document.querySelector('[data-testid="reading-sample"]')
-      const slider = document.querySelector('[data-testid="reading-font-size"]')
-      scroller.scrollTop = scroller.scrollHeight
-      const scrolled = { top: scroller.getBoundingClientRect().top, bottom: scroller.getBoundingClientRect().bottom, scrollTop: scroller.scrollTop, clientHeight: scroller.clientHeight, sampleTop: sample.getBoundingClientRect().top, sampleHeight: sample.getBoundingClientRect().height }
-      const buttons = [...document.querySelectorAll('[data-testid="settings-page-appearance"] [role="radiogroup"]')]
-      const lastControl = buttons[buttons.length - 1].getBoundingClientRect()
-      return { ...scrolled, before: Boolean(sample.compareDocumentPosition(slider) & Node.DOCUMENT_POSITION_FOLLOWING), lastControlBottom: lastControl.bottom }
-    })
-    check(before.before, '预览在字号那一行之前')
-    check(before.scrollTop > 0, `外观页确实滚动了(${Math.round(before.scrollTop)}px)`)
-    check(near(before.sampleTop, before.top, 1), `滚到底时预览仍贴着滚动区顶(差 ${(before.sampleTop - before.top).toFixed(1)}px)`)
-    check(before.lastControlBottom <= before.bottom + 1, '滚到底时最后一个控件也同屏')
-    check(before.sampleHeight <= before.clientHeight * 0.45 + 1, `预览不超过滚动区的 45%(${Math.round(before.sampleHeight)} / ${before.clientHeight})`)
+      const box = (el) => {
+        const { left, top, right, bottom } = el.getBoundingClientRect()
+        return { left, top, right, bottom }
+      }
+      host.style.width = `${panelWidth}px`
+      await new Promise(requestAnimationFrame)
+      const last = document.querySelector('[data-testid="reading-measure"]')
+      last.scrollIntoView({ block: 'end' })
+      await new Promise(requestAnimationFrame)
+      const read = { scrollTop: scroller.scrollTop, scroller: box(scroller), sample: box(sample), first: box(document.querySelector('[data-testid="reading-font-size"]')), last: box(last) }
+      scroller.scrollTop = 0
+      host.style.removeProperty('width')
+      return read
+    }, width)
+    const wideView = await seen(1000)
+    check(wideView.sample.left >= wideView.last.right && wideView.sample.top <= wideView.first.top && wideView.sample.bottom >= wideView.last.bottom, '1000 宽:预览在滑杆右边,五根滑杆都与它同高同屏', JSON.stringify(wideView))
+    const narrowView = await seen(600)
+    check(narrowView.scrollTop > 0, `600 宽:外观页确实滚动了(${Math.round(narrowView.scrollTop)}px)`)
+    check(near(narrowView.sample.top, narrowView.scroller.top, 1.5) && narrowView.last.top >= narrowView.sample.bottom && narrowView.last.bottom <= narrowView.scroller.bottom + 1, '600 宽:滚到最后一根滑杆,预览仍贴在顶上、不盖住它', JSON.stringify(narrowView))
     await shot(page, '02-scrolled')
-    await page.evaluate(() => document.querySelector('[data-testid="settings-page-appearance"]').scrollTo(0, 0))
 
     await shot(page, '02-scrolled-top')
     if (shotsDir) {
@@ -274,17 +281,17 @@ async function main() {
 
     process.stdout.write('\n② 标题上下的距离\n')
     const start = await sampleGaps(page)
-    check(near(start.below, 15), `缺省时标题下方 15px(量到 ${start.below})`)
-    check(near(start.above, 32.81), `缺省时标题上方 32.81px(量到 ${start.above})`)
+    check(near(start.below, 21), `缺省时标题下方 21px(量到 ${start.below})`)
+    check(near(start.above, 30), `缺省时标题上方 30px(量到 ${start.above})`)
     await press(page, 'reading-heading-gap', 1)
     await pushed()
     const wide = await sampleGaps(page)
-    check(near(wide.below, 30) && near(wide.above, start.above), `标题下方拖到 2 倍:下方 ${wide.below}px,上方不动`)
+    check(near(wide.below, 42, 1.01) && near(wide.above, start.above), `标题下方拖到 2 倍:下方 ${wide.below}px,上方不动`)
     await release(page)
     await press(page, 'reading-flow', 1)
     await pushed()
     const airy = await sampleGaps(page)
-    check(near(airy.below, wide.below) && near(airy.above, 78.75), `段距拖到 3 倍:上方 ${airy.above}px,下方不动`)
+    check(near(airy.above, 71) && airy.below > wide.below, `段距拖到 3 倍:上方 ${airy.above}px,下方跟着放大到 ${airy.below}px`)
     await release(page)
     await page.evaluate(() => [...document.querySelectorAll('button')].find((el) => /恢复默认|Restore defaults/.test(el.textContent ?? ''))?.click())
     await pushed()
@@ -304,8 +311,8 @@ async function main() {
     await pushed()
     check((await previewVar(page, '--pr-fs')) === '22px', '拖到最右,预览 22px')
     check(/22/.test(await readout(page, 'reading-font-size')), `读数跟着变:${await readout(page, 'reading-font-size')}`)
-    check((await rootVar(page, '--pr-fs')) === '15px', '全局仍是 15px')
-    check((await stored(page)).fontSize === 15, '存盘仍是 15')
+    check((await rootVar(page, '--pr-fs')) === '17px', '全局仍是 17px')
+    check((await stored(page)).fontSize === 17, '存盘仍是 17')
     process.stdout.write(`  会话列上的字号:${mid ?? '(会话叶不在屏上)'}\n`)
     await release(page)
     await waitFor('松手后全局变成 22px', async () => (await rootVar(page, '--pr-fs')) === '22px', 2000, 20)
@@ -330,7 +337,7 @@ async function main() {
     check((await stored(page)).measure === 99, '往左一格是 99')
     await page.evaluate(() => [...document.querySelectorAll('button')].find((el) => /恢复默认|Restore defaults/.test(el.textContent ?? ''))?.click())
     await pushed()
-    check((await rootVar(page, '--pr-fs')) === '15px' && (await rootVar(page, '--pr-heading-gap-k')) === '1', '恢复默认后全局回到缺省')
+    check((await rootVar(page, '--pr-fs')) === '17px' && (await rootVar(page, '--pr-heading-gap-k')) === '1', '恢复默认后全局回到缺省')
 
     process.stdout.write('\n⑤ 控件对齐与窄窗口\n')
     const aligned = await page.evaluate(() => {
@@ -343,20 +350,19 @@ async function main() {
     check(aligned.every((box) => near(box.left, aligned[0].left) && near(box.width, aligned[0].width)), `五根滑杆左缘与宽度对齐(${aligned.map((box) => Math.round(box.width)).join(' / ')})`)
     const narrow = await page.evaluate(async () => {
       const panel = document.querySelector('[data-testid="settings-panel"]')
-      const saved = panel.style.width
-      panel.style.width = '561px'
+      panel.parentElement.style.width = '561px'
       await new Promise(requestAnimationFrame)
       await new Promise(requestAnimationFrame)
-      const rows = [...document.querySelectorAll('[role="slider"]')].map((bar) => bar.closest('[class*="settingRow"]'))
+      const rows = [...document.querySelectorAll('[role="slider"]')].map((bar) => bar.closest('[class*="axisRow"]'))
       const reading = rows.map((row) => ({ scroll: row.scrollWidth, client: row.clientWidth, bar: row.querySelector('[role="slider"]').getBoundingClientRect().width }))
-      panel.style.width = saved
+      panel.parentElement.style.removeProperty('width')
       return reading
     })
     check(narrow.every((row) => row.client > 0 && row.scroll <= row.client), `561 宽时滑杆那几行不溢出(${narrow.map((row) => `${row.scroll}/${row.client}`).join(' ')})`)
     check(narrow.every((row) => row.bar >= 40), `561 宽时滑杆还能拖(最窄 ${Math.round(Math.min(...narrow.map((row) => row.bar)))}px)`)
 
     const dropdown = await page.evaluate(async () => {
-      const trigger = [...document.querySelectorAll('[data-testid="settings-page-appearance"] [role="combobox"]')].find((el) => /Schibsted/.test(el.textContent ?? ''))
+      const trigger = [...document.querySelectorAll('[data-testid="settings-page-appearance"] [role="combobox"]')].find((el) => /DM Sans/.test(el.textContent ?? ''))
       trigger.click()
       await new Promise((resolve) => setTimeout(resolve, 150))
       const panel = document.querySelector('[role="listbox"], [role="menu"]')
@@ -377,14 +383,14 @@ async function main() {
     const tail = await measureDrag(page, cdp, '尾部挂着')
     check(tail.drag.longFrames <= BUDGET.dragLongFrames, `尾部挂着:拖动中零 ≥${LONG_FRAME_MS}ms 长帧(${tail.drag.longFrames})`)
     check(tail.yBefore === tail.yAfter, '字号拖大时,控件的位置一个像素不动')
-    check(tail.duringRoot === '15px', '尾部挂着:拖动全程全局没动')
+    check(tail.duringRoot === '17px', '尾部挂着:拖动全程全局没动')
     await page.evaluate(() => [...document.querySelectorAll('button')].find((el) => /恢复默认|Restore defaults/.test(el.textContent ?? ''))?.click())
     await pushed()
     const mounted = await mountAllMessages(page)
     process.stdout.write(`  往上翻到头:${mounted.rows} 条消息挂着,全文档 ${mounted.elements} 个元素\n`)
     const full = await measureDrag(page, cdp, '全部挂着')
     check(full.drag.longFrames <= BUDGET.dragLongFrames, `全部挂着:拖动中零 ≥${LONG_FRAME_MS}ms 长帧(${full.drag.longFrames})`)
-    check(full.duringRoot === '15px', '全部挂着:拖动全程全局没动')
+    check(full.duringRoot === '17px', '全部挂着:拖动全程全局没动')
     await page.evaluate(() => [...document.querySelectorAll('button')].find((el) => /恢复默认|Restore defaults/.test(el.textContent ?? ''))?.click())
     await pushed()
 
@@ -400,7 +406,7 @@ async function main() {
     check((await rootVar(page, '--pr-measure')) === '87%', 'v3 的字数行宽换不成百分比,落到出厂 87%')
     check((await rootVar(page, '--pr-heading-gap-k')) === '1', '标题下方是缺省 1')
     await page.evaluate(() => {
-      window.localStorage.setItem('onething.reading', JSON.stringify({ state: { fontSize: 15, leading: 1.75, flow: 1.25, headingGap: 1, measure: 87 }, version: 5 }))
+      window.localStorage.setItem('onething.reading', JSON.stringify({ state: { fontSize: 17, leading: 1.75, flow: 1.25, headingGap: 1, measure: 87 }, version: 5 }))
     })
 
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))

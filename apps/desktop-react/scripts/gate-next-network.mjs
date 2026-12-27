@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `gate:next-network` —— 设置里的「网络」页(出网代理)接新后端的离屏真机门。后端那一半是扩展 proxy(契约 `proxy`:
+ * `gate:next-network` —— 设置里的「通用」页的网络那一组(出网代理)接新后端的离屏真机门。后端那一半是扩展 proxy(契约 `proxy`:
  * `state` / `set` / `test`),壳那一半是 `src/data/network-settings-backend.ts` 的新实现 `data/next/network-settings-next.ts`。
  * 开关 `ONETHING_BACKEND_NEXT=1` 开着,桌面自己拉起新后端。
  *
@@ -10,13 +10,13 @@
  * 于是同一个目标「这一次经没经过代理」只看代理那本账。两条 OpenAI 兼容端点(假服务商)一条指 `model.gate.test`、
  * 一条指 `0.0.0.0`,钥匙走环境变量。桌面带着 `HTTP_PROXY=<环境变量那台>` 拉起(模拟今天靠环境变量用代理的人)。然后:
  *  ① 从没存过:`proxy.state` 答 source environment;一次模型请求经环境变量那台代理;
- *  ② 新后端下「网络」页画得出来:开关开着、地址是环境变量里那台、状态行说「正在使用环境变量里的代理」;axe 扫一遍;
+ *  ② 新后端下「通用」页的网络那一组画得出来:开关开着、地址是环境变量里那台、状态行说「正在使用环境变量里的代理」;axe 扫一遍;
  *  ③ 在页上把地址换成设置里那台(↵ 立即保存)→ 设置落盘(source settings)→ 一次模型请求经新那台、环境变量那台一条没多;
  *  ④ 点「测试连接」→ 页上「连接成功」,经过的是设置里那台(GET 连通性检查地址);地址换成一个没人听的端口再测 →
  *    「连接失败 · 连不上代理服务器…」;换回来;
  *  ⑤ 「不走代理的地址」:`0.0.0.0` 那条端点先经代理(代理账 +1),在页上填进 `0.0.0.0` → 下一次直连(上游 +1、代理 +0);
  *    清掉 → 又经代理;
- *  ⑥ 关掉开关 → 直连(代理 +0),「测试连接」灰掉;
+ *  ⑥ 关掉开关 → 直连(代理 +0),「测试连接」不画;
  *  ⑦ 全程后端 pid 不变(改设置不用重启后端)、页面零报错。
  * 门里不连任何真外网:检查地址经 `ONETHING_NEXT_CONNECTIVITY_URL` 换成假代理认的那一个,代理收到 CONNECT 一律答 502。
  *
@@ -209,7 +209,7 @@ async function typeAndCommit(page, index, value) {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     return true
   }, { root: NETWORK, at: index, text: value })
-  if (!ok) throw new Error(`「网络」页第 ${index + 1} 只输入框不在`)
+  if (!ok) throw new Error(`「通用」页的网络那一组第 ${index + 1} 只输入框不在`)
 }
 
 async function clickSwitch(page) {
@@ -219,7 +219,7 @@ async function clickSwitch(page) {
     toggle.click()
     return true
   }, NETWORK)
-  if (!ok) throw new Error('「网络」页的开关不在')
+  if (!ok) throw new Error('「通用」页的网络那一组的开关不在')
 }
 
 async function clickTest(page) {
@@ -305,14 +305,14 @@ async function main() {
     check(viaEnv.outcome === 'completed' && viaEnv.reply === '经环境变量那台代理转来的回答', '一次模型请求经环境变量那台代理,回答完整', JSON.stringify(viaEnv))
     check(JSON.stringify(envProxy.seen) === JSON.stringify([`POST http://${MODEL_HOST}/v1/chat/completions`]) && setProxy.seen.length === 0, '环境变量那台代理的账上恰好一条模型请求(按绝对地址转发,不开隧道)', JSON.stringify(envProxy.seen))
 
-    process.stdout.write('\n[5/8] ② 新后端下「网络」页画得出来\n')
+    process.stdout.write('\n[5/8] ② 新后端下「通用」页的网络那一组画得出来\n')
     await waitFor('Dock 上的「设置」瓦就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="entry-settings"]'))), 20_000)
     await clickTestId(page, 'entry-settings')
     await waitFor('设置开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))), 10_000, 20)
     const nav = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="settings-nav-"]')].map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
-    check(nav.includes('network'), '设置页导航里列着「网络」', nav.join(' / '))
-    await clickTestId(page, 'settings-nav-network')
-    const shown = await waitFor('「网络」页读到后端那一份', async () => {
+    check(nav.includes('general') && !nav.includes('network'), '网络并在「通用」页里,导航不再单列', nav.join(' / '))
+    await clickTestId(page, 'settings-nav-general')
+    const shown = await waitFor('「通用」页的网络那一组读到后端那一份', async () => {
       const state = await readPage(page)
       return state && state.url ? state : undefined
     }, 10_000, 20)
@@ -321,7 +321,7 @@ async function main() {
     const axe = await new AxeBuilder({ page }).setLegacyMode(true).include(NETWORK).withTags(axeTags).analyze()
     const contrast = axe.violations.filter((v) => v.id === PALETTE_ONLY_RULE)
     const judged = { violations: axe.violations.filter((v) => v.id !== PALETTE_ONLY_RULE) }
-    check(judged.violations.length === 0, `axe:「网络」页零违例(${PALETTE_ONLY_RULE} 不判,见文件头)`, axeDetail(judged))
+    check(judged.violations.length === 0, `axe:「通用」页的网络那一组零违例(${PALETTE_ONLY_RULE} 不判,见文件头)`, axeDetail(judged))
     if (contrast.length > 0) process.stdout.write(`  · 存量,不判:${axeDetail({ violations: contrast }).slice(0, 400)}\n`)
     await shot(page, '01-environment')
 
@@ -338,8 +338,8 @@ async function main() {
       return section?.value?.source === 'settings' && section.value.url === setProxy.url ? section : undefined
     }, 5_000, 50).catch(() => readFileSection())
     check(fileSection?.value?.source === 'settings' && fileSection.value.url === setProxy.url, 'settings.json 里 proxy 那一节是页上填的那一份', JSON.stringify(fileSection))
-    await waitFor('状态行回到「已保存 · 代理已启用」', () => pageSays(page, 'network.enabledStatus'), 10_000, 20)
-    check(true, '状态行回到「已保存 · 代理已启用」')
+    await waitFor('存完之后「测试连接」能点', async () => (await readPage(page)).testDisabled === false, 10_000, 20)
+    check(!(await pageSays(page, 'network.environmentStatus')), '存完之后不再说「正在使用环境变量里的代理」,「测试连接」能点')
     const viaSettings = await ask(record, VIA_PROXY, '换了代理之后')
     check(viaSettings.reply === '经设置里那台代理转来的回答', '下一次模型请求就经设置里那台代理(没重启后端)', JSON.stringify(viaSettings))
     check(envProxy.seen.length === 1 && setProxy.seen.at(-1) === `POST http://${MODEL_HOST}/v1/chat/completions`, '环境变量那台一条没多,设置里那台多了这一条', JSON.stringify({ env: envProxy.seen, set: setProxy.seen }))
@@ -352,7 +352,7 @@ async function main() {
     await shot(page, '03-test-ok')
     await typeAndCommit(page, 0, `http://127.0.0.1:${deadPort}`)
     await waitFor('换成没人听的端口并存下', async () => (await nextCall(record, 'proxy', 'state', {})).url === `http://127.0.0.1:${deadPort}`, 10_000, 20)
-    await waitFor('状态行回到已保存', () => pageSays(page, 'network.enabledStatus'), 10_000, 20)
+    await waitFor('存完之后「测试连接」能点', async () => (await readPage(page)).testDisabled === false, 10_000, 20)
     await clickTest(page)
     await waitFor('页上「连接失败 · 连不上代理服务器…」', async () => (await pageSays(page, 'network.testFailed')) && (await pageSays(page, 'network.testProxyUnreachable')), 15_000, 20)
     check(true, '代理连不上时测试答「连接失败 · 连不上代理服务器,请检查地址和端口…」')
@@ -380,12 +380,12 @@ async function main() {
       const state = await nextCall(record, 'proxy', 'state', {})
       return state.source === 'settings' && !state.enabled
     }, 10_000, 20)
-    await waitFor('状态行说「代理已关闭,使用直连」', () => pageSays(page, 'network.disabledStatus'), 10_000, 20)
+    await waitFor('地址与测试那几行收起', async () => (await readPage(page)).url === null, 10_000, 20)
     count = setProxy.seen.length
     const envCount = envProxy.seen.length
     const direct = await ask(record, DUAL_ROUTE, '关掉之后')
     check(direct.reply === '上游转来的回答' && setProxy.seen.length === count && envProxy.seen.length === envCount && upstream.seen.length === 4, '关掉之后直连:上游 +1,两台代理都 +0(也不回落到环境变量)', JSON.stringify({ upstream: upstream.seen.length }))
-    check((await readPage(page)).testDisabled === true, '关着时「测试连接」灰掉')
+    check((await readPage(page)).testDisabled === null, '关着时不画「测试连接」')
     await shot(page, '06-disabled')
 
     process.stdout.write('\n[8/8] ⑦ 全程没重启后端、页面零报错、没有一条隧道\n')
@@ -393,7 +393,7 @@ async function main() {
     check(now?.pid === record.pid && now.port === record.port, `后端还是开头那一台(pid ${record.pid}):改设置一次都没重启`, JSON.stringify({ before: record.pid, now: now?.pid }))
     check(envProxy.tunnels.length === 0 && setProxy.tunnels.length === 0, '两台代理一条 CONNECT 都没收到(门里没有出真外网的请求)', JSON.stringify([envProxy.tunnels, setProxy.tunnels]))
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))
-    process.stdout.write(`\n[gate:next-network] ok —— ${results.length} 条断言:环境变量兼容、「网络」页画得出、改了不重启就生效、测试连接经同一台代理、不走代理的地址与关掉都直连\n`)
+    process.stdout.write(`\n[gate:next-network] ok —— ${results.length} 条断言:环境变量兼容、「通用」页的网络那一组画得出、改了不重启就生效、测试连接经同一台代理、不走代理的地址与关掉都直连\n`)
   } finally {
     await run.closeAll()
   }

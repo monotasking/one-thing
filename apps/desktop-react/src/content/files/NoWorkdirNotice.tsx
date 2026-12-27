@@ -8,7 +8,7 @@ import { Input } from '../../ui/Input'
 import { useInlineEdit } from '../../ui/inline-edit'
 import type { TFn } from '../../i18n'
 import { useAsyncPending } from '../../data/kernel'
-import { canAddWorkdirLater, sessionMutation, useSessionsSource, workdirKey } from '../../data/sessions-source'
+import { sessionMutation, useSessionsSource, workdirKey } from '../../data/sessions-source'
 import { pickDirectoryNative } from '../../data/dialog-port'
 import s from '../FilesPanel.module.css'
 
@@ -54,7 +54,7 @@ export function NoWorkdirNotice({ sessionId, t }: { sessionId: string; t: TFn })
           <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
           <AlertDescription>{t('files.rootFallback')}</AlertDescription>
           
-          {sessionId && canAddWorkdirLater() && (
+          {sessionId && (
             <AlertAction>
               <Button variant="link" size="xs" onClick={() => void bind()}>
                 {t('files.bind')}

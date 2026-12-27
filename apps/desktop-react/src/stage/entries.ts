@@ -5,7 +5,7 @@ import { contentKindOf, isKnownContent, mayCloseContent, parseRefId, refId } fro
 import { CENTER_REGION, edgeRegion, floatRegion, type RegionId } from '../workbench/regions'
 import { regionOfRefIn, useWorkbenchStore } from '../workbench/store'
 import { allTabsIn } from '../workbench/tree'
-import { APPS_ITEM_ID, findItem, itemAvailable } from './items'
+import { APPS_ITEM_ID, findItem, fixedPlacementOf, itemAvailable } from './items'
 import { focusMark } from '../focus/hand-over'
 import { itemIdOfResidentKind, stageLauncherOf } from './launchers'
 import type { StageLauncher } from './launchers'
@@ -15,7 +15,7 @@ import { useStageStore } from './store'
 import { LAYER_SCOPE_OF, showsOnScreen, summonSituationOfItem, summonSituationOfRef, type SummonIntent } from './summon'
 import type { ContentRef } from '../workbench/kinds'
 import type { MessageKey } from '../i18n'
-import type { OpenPlacement, StageState } from './types'
+import type { OpenPlacement, StageState, PanelKind } from './types'
 
 type StageView = StageState
 type WorkbenchView = Pick<ReturnType<typeof useWorkbenchStore.getState>, 'regions' | 'full'>
@@ -24,6 +24,8 @@ const NO_FOCUS = { focusedOwner: null }
 const parked = new Map<string, ContentRef>()
 
 export function openPlacementOf(memory: StageState['memory'], itemId: string): OpenPlacement {
+  const fixed = fixedPlacementOf(itemId)
+  if (fixed) return fixed
   const remembered = memory[itemId]
   if (remembered?.kind === 'edge') return { kind: 'edge', side: remembered.side }
   if (remembered) return { kind: remembered.kind }
@@ -34,6 +36,11 @@ export function itemIdOfRef(ref: ContentRef): string | null {
   const panel = panelIdOf(ref)
   if (panel !== null) return findItem(panel) ? panel : null
   return itemIdOfResidentKind(ref.kind)
+}
+
+export function panelKindOf(ref: ContentRef): PanelKind | null {
+  const itemId = itemIdOfRef(ref)
+  return itemId === null ? 'content' : (findItem(itemId)?.panel ?? null)
 }
 
 export function itemNameKeyOf(ref: ContentRef): MessageKey | null {
@@ -65,8 +72,16 @@ function visibleRefOf(itemId: string, stage: StageView, workbench: WorkbenchView
   )
 }
 
+function beneathFixedLayer(stage: StageView): StageView {
+  const { stageId } = stage
+  if (stageId === null || !fixedPlacementOf(stageId)) return stage
+  const { [stageId]: _layer, ...placements } = stage.placements
+  return { ...stage, stageId: null, placements }
+}
+
 export function isEntryVisible(itemId: string, stage: StageView, workbench: WorkbenchView): boolean {
-  return visibleRefOf(itemId, stage, workbench) !== null
+  const view = stage.stageId === itemId ? stage : beneathFixedLayer(stage)
+  return visibleRefOf(itemId, view, workbench) !== null
 }
 
 export function useEntryVisible(itemId: string): boolean {
@@ -141,8 +156,14 @@ function hideAlone(itemId: string): boolean {
   return false
 }
 
+function dismissPopover(nextId: string): void {
+  const stage = useStageStore.getState()
+  if (stage.stageId !== nextId && findItem(stage.stageId)?.panel === 'popover') stage.closeStage()
+}
+
 export function summonStageItem(itemId: string, intent: SummonIntent = 'toggle'): void {
   if (!itemAvailable(itemId)) return
+  dismissPopover(itemId)
   const launcher = stageLauncherOf(itemId)
   if (!launcher) {
     useStageStore.getState().summonItem(itemId, intent)
@@ -196,7 +217,8 @@ function focusEntry(itemId: string): void {
 
 export const pressStageItem = (itemId: string): void => summonStageItem(itemId, 'press')
 
-export function openStageItemAt(itemId: string, placement: OpenPlacement): void {
+export function openStageItemAt(itemId: string, wanted: OpenPlacement): void {
+  const placement = fixedPlacementOf(itemId) ?? wanted
   if (!itemAvailable(itemId)) return
   if (itemId !== APPS_ITEM_ID) hideAlone(APPS_ITEM_ID)
   const launcher = stageLauncherOf(itemId)

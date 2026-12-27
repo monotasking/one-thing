@@ -41,7 +41,7 @@
  *  ⑬ 模型与读数是输入框道追加在文件末尾的那一段(`stepModelsAndMeter`),判词在那里。
  *  ⑭ **重试与分支**(S4-b 笔 7):一问一答的会话里点原回答那一行的「重试」→ 屏上换成新分支的回答、分叉那条用户消息下
  *     出现「‹ 2/2 ›」(只此一颗),账本里新分支从那条用户消息开出、父是根分支 → 点「‹」,下一帧就是 1/2、屏上是原回答
- *     (报点击到那一帧的毫秒数)→ 在分支 1 上接着聊一句,账本里那句的 branchId 是根分支 → 流式期间原回答那一行的「重试」
+ *     (报点击到那一帧的毫秒数)→ 旧版本只能看,点「恢复这一版」再接着聊,账本里那句的 branchId 是根分支 → 流式期间原回答那一行的「重试」
  *     灰着,点了也不发(账本里分支没多)。
  *  ⑯ 输入框的命令、@ 文件与附件是追加在文件末尾的那一段(`stepComposerCommandsAndAttachments`,排在 ⑮ 之前跑),判词在那里。
  *
@@ -467,16 +467,17 @@ async function main() {
     const before = (await nextCall(record, 'session', 'list', {})).items.map((c) => c.id)
     await ensureOverview(page, 'expose-new-session')
     await clickTestId(page, 'expose-new-session')
+    await waitFor('聊天区换成了新会话(空的)', async () => (await readPaneMessages(page)).length === 0)
+    check((await nextCall(record, 'session', 'list', {})).items.length === before.length, '点「新会话」只开空白页,还没落库')
+    await typeIntoComposer(page, 'hi')
+    await clickComposerSend(page)
     const createdId = await waitFor('新后端的会话列表里多出一条', async () => {
       const fresh = (await nextCall(record, 'session', 'list', {})).items.filter((c) => !before.includes(c.id))
       return fresh.length === 1 ? fresh[0].id : undefined
     })
     check(Boolean(createdId), `真的建出来一条:${createdId}(建之前 ${before.length} 条)`)
     await waitFor('列表里多了那一行', () => rowsShown(page, [createdId]))
-    await waitFor('聊天区换成了新会话(空的)', async () => (await readPaneMessages(page)).length === 0)
-    check(true, '列表多一行、聊天区进了新会话(0 条)')
-    await typeIntoComposer(page, 'hi')
-    await clickComposerSend(page)
+    check(true, '发出第一句之后列表多一行')
     const echoed = await waitFor('回答上屏:echo(1): hi', async () => {
       const tree = await readPaneMessages(page)
       const reply = tree.filter((m) => m.role === 'assistant').at(-1)
@@ -589,9 +590,12 @@ async function main() {
       return probe?.baseUrl?.endsWith(`:${respawned.port}`) && probe.status === 'live'
     }, 30_000, 10)
     const reconnectMs = Date.now() - killedAt
-    await waitFor('那一轮显示失败(错误卡上是重拉后的后端记下的那句话)、发送键翻回「发送」', async () => {
-      const alert = await page.evaluate((id) => document.querySelector(`[data-pane-on] [data-message-id="${id}"] [role="alert"]`)?.textContent ?? '', crashRun)
-      return alert.includes('后端重启时这一轮没有收场') && (await composerMode(page)) === 'send'
+    await waitFor('输入框上方出现「被打断了」、对话里没有红框、发送键翻回「发送」', async () => {
+      const shown = await page.evaluate((id) => ({
+        notice: Boolean(document.querySelector('[data-pane-on] [data-testid="run-notice-interrupted"]')),
+        red: Boolean(document.querySelector(`[data-pane-on] [data-message-id="${id}"] [role="alert"]`)),
+      }), crashRun)
+      return shown.notice && !shown.red && (await composerMode(page)) === 'send'
     }, 30_000, 10)
     const failedShownMs = Date.now() - killedAt
     readings.crash = { respawnMs, reconnectMs, failedShownMs, oldPort: victim.port, newPort: respawned.port }
@@ -930,7 +934,7 @@ async function main() {
 
     await stepModelsAndMeter({ page, record: respawned, readings })
 
-    process.stdout.write('\n[14/14] ⑭ 重试开分支:点重试 → 出现 ‹2/2› → 切回 1 看到原回答 → 在 1 上接着聊;流式期间重试那颗点不动\n')
+    process.stdout.write('\n[14/14] ⑭ 重试开分支:点重试 → 出现 ‹2/2› → 切回 1 看到原回答 → 恢复这一版 → 接着聊;流式期间重试那颗点不动\n')
     const branchSessionId = await seedSession(respawned, '辛 · 分支', BRANCH_FIRST)
     const originalRun = await lastAssistantOf(respawned, branchSessionId)
     await ensureOverview(page, `session-row-${branchSessionId}`)
@@ -978,7 +982,8 @@ async function main() {
       JSON.stringify(backFrame),
     )
 
-    // 在 1 上接着聊一句:账本里那句的 branchId 是根分支。
+    await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="old-version-bar"] [data-old-version-actions] button')?.click())
+    await waitFor('恢复这一版之后输入框回来', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="composer-capsule"]'))), 10_000, 20)
     await typeIntoComposer(page, BRANCH_FOLLOW_UP)
     await clickComposerSend(page)
     await waitFor('在分支 1 上接着聊的回答上屏', async () => {
@@ -1008,6 +1013,8 @@ async function main() {
       '流式期间原回答那一行的「重试」灰着,点了也没发(账本里分支没多)',
       JSON.stringify(busyRetry),
     )
+
+    await stepThreadReplyAfterRetry({ page, record: respawned, run })
 
     // ⑯ 排在 ⑮ 之前:⑮ 最后把设置面开在台上,⑯ 要的是聊天区与输入框。
     await stepComposerCommandsAndAttachments({ page, cdp, record: respawned, run, nextStore })
@@ -1041,6 +1048,34 @@ async function main() {
   )
   process.stdout.write(`[gate:next-chat] 分支:点「‹」→ 下一帧已换成分支 1(${Math.round(readings.branchSwitchMs ?? -1)}ms)\n`)
   process.stdout.write('[gate:next-chat] ok —— 列表第一页、打开、发一句、流式、新建、停止、断网补齐、崩溃重拉、工具卡与实时输出、插话、压缩折痕、别的会话推来的通知、权限卡、重试与分支、/compact 与 @ 文件与附件都走新后端\n')
+}
+
+async function stepThreadReplyAfterRetry({ page, record, run }) {
+  process.stdout.write('\n[重试之后] 项目里重试过一次 → 再开线程 → 线程的回话与父会话接着跑的那一轮都在屏上\n')
+  const projectDir = await run.tempDir('next-chat-gate-retried-project-')
+  const projectId = (await nextCall(record, 'session', 'create', { kind: 'project', title: '壬 · 重试过的项目', workdir: projectDir })).id
+  await nextCall(record, 'session', 'send', { sessionId: projectId, text: 'before retry' })
+  const first = await settledTurns(record, projectId, 1)
+  await nextCall(record, 'session', 'retry', { sessionId: projectId, messageId: first.messages.find((m) => m.role === 'user').id })
+  const retried = await settledTurns(record, projectId, 2)
+  check(retried.currentBranchId !== 'main', `重试之后当前对话是新的那一版 ${retried.currentBranchId}`)
+  await ensureOverview(page, `session-row-${projectId}`)
+  await clickTestId(page, `session-row-${projectId}`)
+  await waitFor('项目打开了,停在新的那一版', async () => (await readBranchSwitches(page))[0]?.reading === '2/2', 15_000, 20)
+  await typeIntoComposer(page, `!tool thread_open ${JSON.stringify({ title: '重试后的线程', instructions: 'ping-after-retry' })}`)
+  await clickComposerSend(page)
+  const reported = await waitFor('线程的回话进了父会话,父会话接着答完', async () => {
+    const fold = await nextCall(record, 'session', 'get', { sessionId: projectId })
+    const report = fold.messages.find((m) => m.role === 'user' && m.source.startsWith('session:'))
+    const answer = report && fold.messages.find((m) => m.role === 'assistant' && m.userMessageId === report.id && m.status === 'completed')
+    return answer ? { fold, report, answer } : undefined
+  }, 30_000, 50)
+  check(
+    reported.report.branchId === reported.fold.currentBranchId && reported.answer.branchId === reported.fold.currentBranchId,
+    '账本:线程的回话与父会话接着跑的那一轮都在当前对话上',
+  )
+  await waitFor('屏上看得到父会话接着跑的那一轮', async () => (await readPaneMessages(page)).some((row) => row.id === reported.answer.id && row.text.length > 0), 15_000, 20)
+  check(true, `屏上看得到那一轮(${reported.answer.id})`)
 }
 
 main().catch((error) => {
@@ -1232,10 +1267,11 @@ async function stepHiddenBGroup({ page, record }) {
   process.stdout.write('\n[+] ⑮ 还没接上新后端的面板藏起来:Dock、「所有应用」、设置页导航里都没有\n')
   const { contracts } = await nextCall(record, 'backend', 'status', {})
   check(['git', 'workspace', 'terminal', 'session'].every((id) => contracts.includes(id)), `backend.status 答的契约清单里挂着 git / workspace / terminal / session(${contracts.join(' / ')})`)
-  const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser']
-  const KEPT_TILES = ['terminal', 'diff', 'files', 'workspace', 'tasks', 'board', 'notifications', 'settings', 'apps']
+  const LEGACY_TILES = ['search', 'music', 'todo', 'memory']
+  const KEPT_TILES = ['diff', 'files', 'git', 'workspace', 'tasks', 'board', 'notifications', 'settings', 'apps']
+  const KEPT_ROWS = [...KEPT_TILES.filter((id) => id !== 'apps'), 'terminal', 'browser']
   const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
-  const KEPT_PAGES = ['general', 'models', 'extensions', 'connectors', 'appearance', 'open', 'network', 'permissions', 'usage', 'workspace', 'keymap']
+  const KEPT_PAGES = ['general', 'appearance', 'open', 'keymap', 'models', 'connectors', 'extensions', 'permissions', 'usage']
   const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)
 
   await clickTestId(page, 'entry-workspace')
@@ -1246,8 +1282,8 @@ async function stepHiddenBGroup({ page, record }) {
 
   await clickTestId(page, 'entry-apps')
   await waitFor('「所有应用」开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="apps-panel"]'))), 10_000, 20)
-  const rows = await shown([...LEGACY_TILES, ...KEPT_TILES].map((id) => `apps-row-${id}`))
-  check(rows.sort().join(' ') === KEPT_TILES.map((id) => `apps-row-${id}`).sort().join(' '), `「所有应用」里只列 ${KEPT_TILES.join(' / ')}`, rows.join(' '))
+  const rows = await shown([...LEGACY_TILES, ...KEPT_ROWS].map((id) => `apps-row-${id}`))
+  check(rows.sort().join(' ') === KEPT_ROWS.map((id) => `apps-row-${id}`).sort().join(' '), `「所有应用」里只列 ${KEPT_ROWS.join(' / ')}`, rows.join(' '))
 
   await clickTestId(page, 'entry-settings')
   await waitFor('设置开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))), 10_000, 20)
@@ -1526,13 +1562,15 @@ async function stepTerminal({ page, cdp, cutProxy, record, run }) {
   ))
 
   const before = (await nextCall(record, 'terminal', 'list', {})).items.map((item) => item.terminalId)
-  await clickTestId(page, 'entry-terminal')
+  await clickTestId(page, 'new-tab')
+  await waitFor('「＋」菜单里有「终端」', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="new-terminal"]'))), 5_000, 20)
+  await clickTestId(page, 'new-terminal')
   const opened = await waitFor('新后端多出一个终端', async () => {
     const fresh = (await nextCall(record, 'terminal', 'list', {})).items.filter((item) => !before.includes(item.terminalId))
     return fresh.length === 1 ? fresh[0] : undefined
   }, 15_000)
   const terminalId = opened.terminalId
-  check(realpathSync(opened.cwd) === workdir && opened.status === 'running', `点「终端」瓦开出一个终端,工作目录是这条会话的目录(${opened.cwd},shell ${opened.shell})`)
+  check(realpathSync(opened.cwd) === workdir && opened.status === 'running', `从「＋」开出一个终端,工作目录是这条会话的目录(${opened.cwd},shell ${opened.shell})`)
   await waitFor('终端叶接上了(live)', () => page.evaluate(
     () => document.querySelector('[data-testid="terminal-leaf"]')?.getAttribute('data-terminal-state') === 'live',
   ), 15_000, 20)

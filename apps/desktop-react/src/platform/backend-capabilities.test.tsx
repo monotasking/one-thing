@@ -35,6 +35,9 @@ const WIRED_TILES = ['terminal', 'diff', 'files', 'workspace']
 /** 只有新后端才有的瓦(`nextOnly`):旧后端下不画,新后端下看它要的那份契约。 */
 const NEXT_ONLY_TILES = ['tasks', 'board', 'git']
 const KEPT_TILES = [...WIRED_TILES, 'browser', 'notifications', 'settings']
+const NEW_TAB_TILES = ['terminal', 'browser']
+const entry = (id: string) => screen.queryByTestId(NEW_TAB_TILES.includes(id) ? `new-${id}` : `entry-${id}`)
+const openNewTab = () => act(() => screen.getByTestId('new-tab').click())
 const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
 
 beforeEach(() => {
@@ -75,12 +78,14 @@ describe('判据', () => {
 describe('新后端下 B 组不画、不响', () => {
   it('入口:已接上的与壳本地的两种后端下都在,只有新后端才有的旧后端下不画', () => {
     const { unmount } = render(<AppShell />)
-    for (const id of KEPT_TILES) expect(screen.queryByTestId(`entry-${id}`)).toBeTruthy()
-    for (const id of NEXT_ONLY_TILES) expect(screen.queryByTestId(`entry-${id}`)).toBeNull()
+    openNewTab()
+    for (const id of KEPT_TILES) expect(entry(id)).toBeTruthy()
+    for (const id of NEXT_ONLY_TILES) expect(entry(id)).toBeNull()
     unmount()
     act(() => settleBackendContracts(NEXT_CONTRACTS))
     render(<AppShell />)
-    for (const id of [...KEPT_TILES, ...NEXT_ONLY_TILES]) expect(screen.queryByTestId(`entry-${id}`)).toBeTruthy()
+    openNewTab()
+    for (const id of [...KEPT_TILES, ...NEXT_ONLY_TILES]) expect(entry(id)).toBeTruthy()
   })
 
   it('「所有应用」里不列它们;召唤它们(快捷键 / AI 的 toggle)是一个不响的键', () => {
@@ -151,10 +156,8 @@ describe('新后端下 B 组不画、不响', () => {
       models: 'models',
       extensions: 'extensions',
       connectors: 'mcp',
-      network: 'proxy',
       permissions: 'settings',
       usage: 'cost',
-      workspace: 'credentials',
     })
     expect(COMPOSER_STRIPS.filter((strip) => real(strip.requires)).map((strip) => strip.id)).toEqual(['background'])
   })
@@ -162,7 +165,8 @@ describe('新后端下 B 组不画、不响', () => {
   it('反证:已接上的瓦认的是它说的那份契约 —— 新后端没挂 session / terminal / git / workspace / spaces 时它们也不画', () => {
     act(() => settleBackendContracts(NEXT_CONTRACTS.filter((id) => !['session', 'terminal', 'git', 'workspace', 'spaces'].includes(id))))
     render(<AppShell />)
-    for (const id of WIRED_TILES) expect(screen.queryByTestId(`entry-${id}`)).toBeNull()
-    for (const id of KEPT_TILES.filter((one) => !WIRED_TILES.includes(one))) expect(screen.queryByTestId(`entry-${id}`)).toBeTruthy()
+    openNewTab()
+    for (const id of WIRED_TILES) expect(entry(id)).toBeNull()
+    for (const id of KEPT_TILES.filter((one) => !WIRED_TILES.includes(one))) expect(entry(id)).toBeTruthy()
   })
 })

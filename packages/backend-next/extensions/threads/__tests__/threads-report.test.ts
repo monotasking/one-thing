@@ -120,3 +120,28 @@ describe('线程做完叫醒开它的会话', () => {
     expect((await settled(thread, 1))[0]).toBe('[#T1「查资料」出错停下了:额度用完了;它没有写回复]')
   })
 })
+
+describe('重新生成之后', () => {
+  const lastAnswer = (session: Session): FoldedAssistantMessage => session.fold().messages.filter((message): message is FoldedAssistantMessage => message.role === 'assistant').at(-1)!
+
+  it('父会话重新生成出来的那一条里开线程:回话进那一条,父会话在那一条上接着跑', async () => {
+    await parent.send({ text: '先说一句' })
+    await parent.idle()
+    const asked = parent.fold().messages[0]
+    const { branchId } = await parent.retry(asked.id)
+    await parent.idle()
+    const thread = await openThread('查一下')
+    await settled(thread, 1)
+    const report = parent.fold().messages.find((message) => message.role === 'user' && message.source === `session:${thread.id}`)
+    expect(report?.branchId).toBe(branchId)
+    expect(lastAnswer(parent).branchId).toBe(branchId)
+  })
+
+  it('线程里重新生成那一轮,新的结果照样交给父会话', async () => {
+    const thread = await openThread('查一下')
+    await settled(thread, 1)
+    await thread.retry(thread.fold().messages[0].id)
+    await thread.idle()
+    expect(await settled(thread, 2)).toHaveLength(2)
+  })
+})

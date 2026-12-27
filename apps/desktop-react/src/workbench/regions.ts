@@ -20,6 +20,8 @@ export type RegionId = 'center' | `edge:${ShelfSide}` | `float:${string}`
 /** 中央区。永远在(设计 §1.3:`regions` 里 center 是必选那一格)。 */
 export const CENTER_REGION = 'center' as const satisfies RegionId
 
+export const SINGLE_LEAF_REGIONS: readonly string[] = [CENTER_REGION]
+
 /** 一条边的架子区域 id。W1-a 还没有人建它,形先定下。 */
 export const edgeRegion = (side: ShelfSide): RegionId => `edge:${side}`
 

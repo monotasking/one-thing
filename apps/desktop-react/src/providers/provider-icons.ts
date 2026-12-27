@@ -36,9 +36,11 @@ import tencent from '../assets/providers/tencent.svg'
  * (grok / openai / claude / kimi 四家)或独立供应商自己的 provider id
  * (deepseek / zhipu / openrouter / gemini / github-copilot)。
  *
- * 素材:`src/assets/providers/`,`@lobehub/icons-static-svg` 的**单色档**
- * (MIT,见那个目录的 LICENSE.md):`fill="currentColor"`、`viewBox 0 0 24 24`。
- * **彩色档不放** —— 壳的图标一律单色跟 `currentColor`(与 lucide 那一族同一条纪律)。
+ * 素材:`src/assets/providers/`,两个产地 ——
+ * · 官方彩色档(svgl 收录的厂商官方 SVG):`PROVIDER_COLOR_ICONS` 认得出的那批,
+ *   原色渲染,黑白标志由 `.invert` 在暗色下反色;
+ * · `@lobehub/icons-static-svg` 的单色档(MIT,见那个目录的 LICENSE.md):
+ *   `fill="currentColor"`、`viewBox 0 0 24 24`,走 mask 跟 `currentColor`。
  */
 export const PROVIDER_ICONS: Readonly<Record<string, string>> = {
   openai,
@@ -111,4 +113,30 @@ const PROVIDER_BRAND_COLORS: Readonly<Record<string, string>> = {
 
 export function providerBrandColorOf(familyId: string): string | undefined {
   return PROVIDER_BRAND_COLORS[FAMILY_ALIAS[familyId] ?? familyId]
+}
+
+const PROVIDER_COLOR_ICONS: Readonly<Record<string, { readonly invertInDark: boolean }>> = {
+  openai: { invertInDark: true },
+  claude: { invertInDark: false },
+  gemini: { invertInDark: false },
+  deepseek: { invertInDark: false },
+  openrouter: { invertInDark: true },
+  grok: { invertInDark: true },
+  mistral: { invertInDark: false },
+  'github-copilot': { invertInDark: true },
+  groq: { invertInDark: false },
+  nvidia: { invertInDark: false },
+  ollama: { invertInDark: true },
+  vercel: { invertInDark: true },
+  cerebras: { invertInDark: false },
+  opencode: { invertInDark: true },
+}
+
+export function providerColorIconOf(
+  familyId: string,
+): { readonly url: string; readonly invertInDark: boolean } | undefined {
+  const key = FAMILY_ALIAS[familyId] ?? familyId
+  const meta = PROVIDER_COLOR_ICONS[key]
+  const url = PROVIDER_ICONS[key]
+  return meta && url ? { url, invertInDark: meta.invertInDark } : undefined
 }

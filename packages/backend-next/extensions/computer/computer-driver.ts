@@ -1,0 +1,92 @@
+import type { ExtensionApi } from '@onething/backend-next/extension'
+
+export interface ComputerFrame {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export interface ComputerElement {
+  readonly index: number
+  /** AX 角色,如 AXButton;驱动判不出时是空字符串。 */
+  readonly role: string
+  /** 标题、AXHelp、identifier 里能拿到的文字。 */
+  readonly label: string
+  /** 密码框;驱动判不出角色时按 true 处理。 */
+  readonly secure: boolean
+  readonly depth: number
+  readonly frame?: ComputerFrame
+}
+
+export interface ComputerScreenshot {
+  readonly bytes: Uint8Array
+  readonly mime: string
+  readonly width: number
+  readonly height: number
+  /** 一个截图像素对应多少屏幕点。 */
+  readonly pointsPerPixel: number
+  readonly origin: { readonly x: number; readonly y: number }
+}
+
+export interface ComputerAppState {
+  /** 解析得出的元素表;驱动交不出结构时为空,只给 text。 */
+  readonly elements: readonly ComputerElement[]
+  /** 驱动自己渲染好的树(Codex 交的是文字);有元素表时扩展自己渲染,不用它。 */
+  readonly text?: string
+  readonly screenshot?: ComputerScreenshot
+}
+
+export interface ComputerAppInfo {
+  readonly name: string
+  readonly bundleId: string | null
+  readonly running: boolean
+}
+
+export type ComputerTarget = { readonly element: number } | { readonly x: number; readonly y: number }
+
+export type ComputerAction =
+  | { readonly kind: 'click'; readonly target: ComputerTarget; readonly button: 'left' | 'right' | 'middle'; readonly count: number }
+  | { readonly kind: 'set_value'; readonly element: number; readonly value: string }
+  | { readonly kind: 'type'; readonly text: string }
+  | { readonly kind: 'key'; readonly keys: string }
+  | { readonly kind: 'scroll'; readonly target: ComputerTarget; readonly direction: 'up' | 'down' | 'left' | 'right'; readonly amount: number }
+  | { readonly kind: 'drag'; readonly from: ComputerTarget; readonly to: ComputerTarget }
+  | { readonly kind: 'secondary_action'; readonly element: number; readonly action: string }
+  | { readonly kind: 'select_text'; readonly element: number; readonly start: number; readonly end: number }
+
+export type ComputerActionKind = ComputerAction['kind']
+
+export interface ComputerLookOptions {
+  readonly screenshot: boolean
+  readonly maxLongEdge: number
+}
+
+/** 驱动这一次调用的坐标:哪个会话、是否已在 onething 的卡上获准。驱动替别家回答询问时只看它。 */
+export interface ComputerCallFacts {
+  readonly sessionId: string
+  readonly app: string
+  readonly approved: boolean
+  readonly signal: AbortSignal
+}
+
+export interface ComputerDriver {
+  listApps(call: ComputerCallFacts): Promise<readonly ComputerAppInfo[]>
+  look(call: ComputerCallFacts, options: ComputerLookOptions): Promise<ComputerAppState>
+  /** 动作后的新状态;驱动做不到时答 null,由扩展补一次 look。 */
+  act(call: ComputerCallFacts, action: ComputerAction, options: ComputerLookOptions): Promise<ComputerAppState | null>
+  close(): Promise<void>
+}
+
+export interface ComputerDriverAvailability {
+  readonly available: boolean
+  readonly reason: string | null
+}
+
+export interface ComputerDriverProvider {
+  readonly id: string
+  readonly name: string
+  readonly priority: number
+  detect(): Promise<ComputerDriverAvailability>
+  create(api: ExtensionApi): ComputerDriver
+}

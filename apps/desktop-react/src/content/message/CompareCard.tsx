@@ -1,10 +1,11 @@
 import { memo, useMemo } from 'react'
 import { ChevronDown } from '../../components/icons'
-import { useChatSourceOf } from '../../data/chat-source'
-import type { ProjectedCompareEntry, ProjectedCompareRun } from '../../data/chat-view-types'
+import { selectCurrentRunning, useChatSourceOf } from '../../data/chat-source'
+import type { ProjectedBranches, ProjectedCompareEntry, ProjectedCompareRun } from '../../data/chat-view-types'
 import { useT } from '../../i18n'
 import type { MessageKey } from '../../i18n'
 import { ButtonBase } from '../../ui/ButtonBase'
+import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { Fold, FoldBody, FoldTrigger } from '../../ui/Fold'
 import { StatusDot, type StatusDotTone } from '../../ui/StatusDot'
@@ -39,14 +40,19 @@ function runWord(run: ProjectedCompareRun): MessageKey {
 export const CompareCard = memo(function CompareCard({
   sessionId,
   run,
-  currentBranchId,
+  branches,
 }: {
   sessionId: string
   run: ProjectedCompareRun
-  currentBranchId?: string
+  branches?: ProjectedBranches
 }) {
   const t = useT()
   const show = useChatSourceOf(sessionId, (state) => state.showBranch)
+  const backToCurrent = useChatSourceOf(sessionId, (state) => state.backToCurrent)
+  const restore = useChatSourceOf(sessionId, (state) => state.restoreBranch)
+  const blocked = useChatSourceOf(sessionId, (state) => selectCurrentRunning(state) || state.restoring !== undefined)
+  const currentId = branches?.current === undefined ? undefined : branches.ids[branches.current]
+  const viewingId = branches?.ids[branches.index]
   const verdict = useMemo(() => (run.verdict ? parseMarkdown(run.verdict) : []), [run.verdict])
   const origin = `${run.jobId}#verdict`
   return (
@@ -58,24 +64,41 @@ export const CompareCard = memo(function CompareCard({
       <div className={s.entries}>
         {run.entries.map((entry, index) => {
           const label = `${entry.providerId}/${entry.modelId}`
-          const current = entry.branchId !== undefined && entry.branchId === currentBranchId
+          const { branchId } = entry
+          const current = branchId !== undefined && branchId === currentId
+          const viewing = branchId !== undefined && branchId === viewingId
+          const word = current ? 'chat.compare.entry.current' : viewing ? 'chat.compare.entry.viewing' : ENTRY_WORD[entry.status]
           return (
-            <ButtonBase
-              key={`${index}:${label}`}
-              className={s.entry}
-              disabled={entry.branchId === undefined || !show}
-              aria-current={current || undefined}
-              aria-label={t('chat.compare.show', { model: label })}
-              data-compare-entry={label}
-              data-compare-entry-status={entry.status}
-              onClick={() => {
-                if (entry.branchId !== undefined) show?.(entry.branchId)
-              }}
-            >
-              <StatusDot tone={ENTRY_TONE[entry.status]} />
-              <span className={s.model}>{label}</span>
-              <span className={s.word}>{current ? t('chat.compare.entry.current') : t(ENTRY_WORD[entry.status])}</span>
-            </ButtonBase>
+            <div key={`${index}:${label}`} className={s.entry} data-viewing={viewing || undefined}>
+              <ButtonBase
+                className={s.look}
+                disabled={branchId === undefined || !show}
+                aria-current={viewing || undefined}
+                aria-label={t('chat.compare.show', { model: label })}
+                data-compare-entry={label}
+                data-compare-entry-status={entry.status}
+                onClick={() => {
+                  if (current) backToCurrent?.()
+                  else if (branchId !== undefined) show?.(branchId)
+                }}
+              >
+                <StatusDot tone={ENTRY_TONE[entry.status]} />
+                <span className={s.model}>{label}</span>
+                <span className={s.word}>{t(word)}</span>
+              </ButtonBase>
+              {branchId !== undefined && entry.status === 'completed' && !current && restore && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={blocked}
+                  aria-label={t('chat.compare.useOf', { model: label })}
+                  data-compare-use={label}
+                  onClick={() => void restore(branchId)}
+                >
+                  {t('chat.compare.use')}
+                </Button>
+              )}
+            </div>
           )
         })}
       </div>

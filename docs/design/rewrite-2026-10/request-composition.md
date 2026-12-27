@@ -89,7 +89,7 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 
 ### 4.6 手动压一次与分支(10-23,U47 A-2)
 
-**手动压**是 `history-compact` 扩展自己的命令 `historyCompact.compact { sessionId, branchId? }`(缺省根分支),核心只多两个给扩展的原语,不认识「手动」:
+**手动压**是 `history-compact` 扩展自己的命令 `historyCompact.compact { sessionId, branchId? }`(缺省当前对话),核心只多两个给扩展的原语,不认识「手动」:
 
 - `api.sessions.history(sessionId, branchId?)`:这条分支下一轮发给模型的历史,就是一轮里交给 `view` 变换的那一份(`modelHistoryOf` + 附件解析,同一套代码),连同取它时账本到哪一条(`{ messages, seq }`)。
 - `api.sessions.compact(sessionId, { branchId?, throughMessageId, summary, reason, historySeq })`:在一轮之外落一次压缩。核心在落座链上查会话没删、分支在、**没有任何一轮在跑**(`SESSION_RUNNING`),落点用一轮里同样的断言(在这条分支上、比这条链上一次压的晚;没有「本轮」),合法就记 `session/compacted { …, by: ext:<id>, reason }`。`reason` 是新加的可选格,一轮里压的没有,所以界面拿它分辨手动与自动。`historySeq` 是算这次压缩用的那份 history 的 `seq`,只用来分辨落点为什么不合法(见下面「落点过期」)。
@@ -126,10 +126,22 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 
 ### 5.1 重试与改了再发(10-23,U47 A-2)
 
+**当前对话与旧版本(用户 12-27 拍定)。** 一个会话在任何时刻只有一条**当前对话**,别的分支都是**旧版本**。没有「主分支」这个说法,`main` 只是最早那条分支的 id。
+
+- 折账给出 `currentBranchId`。不写 `branchId` 的消息、线程汇报、定时消息、后台命令结果都进它;会话状态、标题、列表摘要、手动压缩也按它算。
+- 重试、改了再发:新分支一开出来就是当前对话(`branch/created` 带 `current: true`),原来那段变成旧版本。
+- 旧版本只能看。往旧版本 `send` 答 `BRANCH_NOT_CURRENT`;界面上输入框换成一行「正在看旧版本」和两个按钮「恢复这一版」「回到当前」。
+- `session.restore { sessionId, branchId }` 记一条 `branch/restored`,那一版变回当前对话,原来的当前对话变成旧版本,两边的消息都不动。当前对话在跑时答 `SESSION_RUNNING`。
+- 对比模型的几条分支带标题、不成为当前对话(折账里 `aside`),跑的时候当前对话不变;点「用这个」就是 `session.restore`。
+- 看哪个旧版本只是这扇窗里的事,不落账、不记在本机;重新打开总是当前对话。
+- 老账本没有 `current`:没标题的分支开出来就算当前,之后用户在哪条分支上说话,哪条就是当前。已经写进旧分支的内容不搬。
+
+为什么:从前界面记着「在看哪条分支」,后端把外来的消息一律写进 `main`。用户重试一次之后,线程的汇报和父会话接着跑的过程都写在 `main` 上,界面停在新分支,看上去就是「没收到、没输出、一直转圈」。否掉的做法:① 只把汇报改投到「发起它的那条分支」—— 用户可能早已不在那条上,同样看不见;② 让新分支改名叫主分支 —— 还是两个概念,旧版本上照样能接着聊,就还会出现两条都在往前走的对话。
+
 两件都是分支,不另造机制:
 
 - **改了再发** = 从这条用户消息**之前**那条开分支(`session.branch`),往新分支 `send` 改过的文字。第一条用户消息之前没有消息(10-23 A-2b 补):`session.branch` 的 `fromMessageId` 写 `null` 就是从会话开头开 —— 父分支记根分支 `main`、`branch/created` 与折出的分支 `fromMessageId` 都是 `null`,分支的历史是空的(父分支的消息与通知一条都不带),之后照常 `send`。`fromMessageId` 必须写,省掉不算从开头,免得漏写一格就开出一条空分支。
-- **重试** = 核心命令 `session.retry { sessionId, messageId }`:从这条用户消息处(**含**它)开一条没标题的新分支,**不记新的 `message/user`**,直接在新分支上起一轮(`run/start` 的 `userMessageId` 是这条消息、`branchId` 是新分支)。分支的历史本来就是「父分支链到落点为止(含)+ 分支自己的」,所以模型看到的历史正好到这条消息为止;原来的回答和之后的消息都留在原分支上,切回去照旧接着聊,在新分支上 `send` 就是接着重答的那一轮。
+- **重试** = 核心命令 `session.retry { sessionId, messageId }`:从这条用户消息处(**含**它)开一条没标题的新分支,**不记新的 `message/user`**,直接在新分支上起一轮(`run/start` 的 `userMessageId` 是这条消息、`branchId` 是新分支)。分支的历史本来就是「父分支链到落点为止(含)+ 分支自己的」,所以模型看到的历史正好到这条消息为止;原来的回答和之后的消息都留在原分支上,那条变成旧版本,恢复之后照旧接着聊,在新分支上 `send` 就是接着重答的那一轮。
 
 规矩:只收没删的用户消息(助手消息答 `NOT_A_USER_MESSAGE`);**这条消息所在的分支正有一轮在跑时一律拒**(`SESSION_RUNNING`,`details` 带 `branchId` 与 `runId`,什么都不记;10-24 U57)—— 不管这条消息是那一轮在答的、插进那一轮的,还是更早、早已收场的,先等它收场或先中止;别的分支在跑不影响,新分支是新的槽、各跑各的。`session.branch` 用同一条检查:落点所在的分支(`fromMessageId: null` 从开头开的看根分支 `main`)在跑就拒。这条规矩比 10-23 的「只拒这条消息之前还有一轮没收场」宽:从在跑那一轮里开分支时,新分支继承的那一段会在开出来之后继续变(TLA+ 的 `ForkFrozen` 反例,`tla/README.md`),只拒落点在那一轮里的够用,但用户的规矩是「分支在跑就先停」,界面也就只需要一个判断(这条分支在不在跑)。**带渠道的会话(卡片 `channel` 不为空,微信这类)不能重试也不能开分支**(`CHANNEL_NO_BRANCH`):渠道里只有一条对话,另开分支的回答不知道该不该发回渠道。核心的 `Session.branch` 是 Job 的 `fanout` 节点开分支的同一条路,所以这两条对它也算:目标会话的根分支在跑或是渠道会话时,`fanout` 节点以这句话失败。这一轮的来源是本会话自己(用户在这里点的重试),回答不往别的会话推;附件按会话现在的模型再查一遍,看不了答 `ATTACHMENT_UNSUPPORTED_BY_MODEL`。之后与 `send` 起的一轮完全一样(同一个 `startTurn`):流式块、账本、信号、`turnSetup` 拒发(`RUN_REJECTED`)都照常。答 `{ branchId, messageId, runId }`。
 

@@ -122,17 +122,13 @@ describe('落到一片叶(W6-b:§5 那张表的后四行)', () => {
   it('并进点名的那一格 = 与**那一格**并,不是与活动那一格并', () => {
     // 两格标签的叶,活动的是第 0 格;落点点名第 1 格。
     useWorkbenchStore.setState({
-      regions: { [CENTER_REGION]: makeLeaf('leaf-1', [A, B], 0) },
-      focusLeafId: 'leaf-1',
-    })
-    useWorkbenchStore.setState({
       regions: {
-        [CENTER_REGION]: makeLeaf('leaf-1', [A, B], 0),
+        [edgeRegion('left')]: makeLeaf('leaf-1', [A, B], 0),
         [edgeRegion('right')]: makeLeaf('leaf-2', [C], 0),
       },
     })
     pairIntoIndex(C, 'leaf-1', 1, 'right')
-    const tabs = leavesOf(centerTree())[0].tabs
+    const tabs = leavesOf(useWorkbenchStore.getState().regions[edgeRegion('left')])[0].tabs
     expect(tabs).toHaveLength(2)
     expect(refId(tabs[0])).toBe(refId(A))
     expect(partsOfContent(tabs[1])?.map(refId)).toEqual([refId(B), refId(C)])

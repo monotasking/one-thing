@@ -11,7 +11,15 @@ import type {
   StageState,
   Viewport,
 } from './types'
-import { PROVIDERS_ITEM_ID, SESSIONS_ITEM_ID, VIEWER_ITEM_ID } from './items'
+import {
+  NOTIFICATIONS_ITEM_ID,
+  PROVIDERS_ITEM_ID,
+  SESSIONS_ITEM_ID,
+  SETTINGS_ITEM_ID,
+  TASKS_ITEM_ID,
+  VIEWER_ITEM_ID,
+  WORKSPACE_ITEM_ID,
+} from './items'
 import { foldFlatIntoDefaultSpace } from '../workspace/per-space'
 import type { PerSpaceState, SpaceLedger } from '../workspace/per-space'
 import { DEFAULT_SPACE_ID } from '../workspace/types'
@@ -31,6 +39,8 @@ export const FLOAT_KEEP = 40
 export const FLOAT_MARGIN = 16
 export const FLOAT_DEFAULT_W = 640
 export const FLOAT_DEFAULT_H = 480
+export type FloatSize = Pick<FloatRect, 'w' | 'h'>
+const DEFAULT_FLOAT_SIZE: FloatSize = { w: FLOAT_DEFAULT_W, h: FLOAT_DEFAULT_H }
 
 export const FALLBACK_VIEWPORT: Viewport = { w: 1280, h: 800 }
 
@@ -41,7 +51,7 @@ export const TEAR_OFF_DISTANCE = 24
 
 export const FLOAT_HEADER_H = 40
 
-export const STAGE_PERSIST_VERSION = 13
+export const STAGE_PERSIST_VERSION = 14
 
 const CLOSED: Placement = { kind: 'closed' }
 
@@ -304,15 +314,14 @@ function floatRectAt(
   viewport: Viewport,
   center: Rect,
   cascade: number,
+  wanted: FloatSize = DEFAULT_FLOAT_SIZE,
 ): FloatRect {
   const centerW = Math.max(0, center.right - center.left)
   const centerH = Math.max(0, center.bottom - center.top)
-  const wantW = FLOAT_DEFAULT_W
-  const wantH = FLOAT_DEFAULT_H
   const roomW = centerW > 0 ? Math.min(centerW, viewport.w) : viewport.w
   const roomH = centerH > 0 ? Math.min(centerH, viewport.h) : viewport.h
   const size = clampFloatSize(
-    { x: 0, y: 0, w: Math.min(wantW, roomW), h: Math.min(wantH, roomH) },
+    { x: 0, y: 0, w: Math.min(wanted.w, roomW), h: Math.min(wanted.h, roomH) },
     viewport,
   )
   const { w, h } = size
@@ -342,9 +351,10 @@ function viewportRect(viewport: Viewport): Rect {
 export function freshFloatRect(
   state: Pick<StageState, 'shelves' | 'floatOrder'>,
   viewport: Viewport,
+  size?: FloatSize,
 ): FloatRect {
   const ctx = floatSpawnContext(state, viewport)
-  return floatRectAt(viewport, ctx.center, ctx.cascade)
+  return floatRectAt(viewport, ctx.center, ctx.cascade, size)
 }
 
 export function defaultFloatRect(viewport: Viewport): FloatRect {
@@ -716,7 +726,20 @@ export function migrateStagePersisted(
   }
   if (version < 12) out = retireDock(out)
   if (version < 13) out = foldSidebarIntoLeftShelf(out)
+  if (version < 14) {
+    for (const id of LAYERED_ITEMS) out = stripRetiredItem(out, id)
+    out = mapFurniture(out, (furniture) => forgetFloatMemory(furniture, TASKS_ITEM_ID))
+  }
   return out
+}
+
+const LAYERED_ITEMS = [SETTINGS_ITEM_ID, WORKSPACE_ITEM_ID, NOTIFICATIONS_ITEM_ID]
+
+function forgetFloatMemory(furniture: unknown, id: string): unknown {
+  const memory = (furniture as { memory?: Record<string, { kind?: unknown } | undefined> } | null)?.memory
+  if (!memory || typeof memory !== 'object' || memory[id]?.kind !== 'float') return furniture
+  const { [id]: _float, ...rest } = memory
+  return { ...(furniture as object), memory: rest }
 }
 
 function stripRetiredItem(archive: Record<string, unknown>, id: string): Record<string, unknown> {

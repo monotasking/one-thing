@@ -6,9 +6,8 @@
   border-radius: var(--thread-refs-r);
   background: var(--surface-1);
   color: var(--text-1);
-  font-size: var(--fs-label);
-  line-height: var(--thread-refs-lh);
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .refs[data-crowded] .rows {
@@ -16,37 +15,11 @@
   overflow-y: auto;
 }
 
-.thread {
-  border-radius: var(--thread-refs-row-r);
-  transition: background var(--dur-release) var(--ease);
-}
-
-.thread[data-asking] {
-  background: var(--thread-ask-face);
-}
-
-.thread[data-asking][data-status='failed'] {
-  background: var(--thread-fail-face);
-}
-
 .line {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  width: 100%;
-  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2);
-  border-radius: var(--thread-refs-row-r);
-  text-align: start;
-  outline-offset: calc(-1 * var(--bw-2));
-  transition: background var(--dur) var(--ease);
-}
-
-.thread[data-asking] .line {
-  align-items: flex-start;
-}
-
-.line:hover:not([aria-disabled='true']) {
-  background: var(--st-hover);
+  gap: var(--thread-refs-gap);
+  padding: var(--thread-refs-pad) var(--sp-2) var(--thread-refs-pad) var(--thread-refs-pad);
 }
 
 .face {
@@ -68,12 +41,13 @@
   color: var(--thread-ink-work);
 }
 
-.face[data-mood='call'] {
+.face[data-mood='call'],
+.face[data-mood='fail'][data-tone='warn'] {
   background: var(--thread-mood-call);
   color: var(--thread-ink-call);
 }
 
-.face[data-mood='fail'] {
+.face[data-mood='fail'][data-tone='danger'] {
   background: var(--thread-mood-fail);
   color: var(--thread-ink-fail);
 }
@@ -87,88 +61,84 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  align-self: center;
   min-width: 0;
 }
 
 .title,
-.text {
+.text,
+.model {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .title {
+  font-size: var(--thread-refs-title-fs);
+  line-height: var(--thread-refs-title-lh);
   font-weight: 500;
 }
 
 .text {
-  font-size: var(--fs-meta);
-  line-height: var(--thread-refs-detail-lh);
-  color: var(--text-2);
+  min-height: var(--thread-refs-text-lh);
+  font-size: var(--thread-refs-text-fs);
+  line-height: var(--thread-refs-text-lh);
+  color: var(--text-3);
 }
 
-.thread[data-asking] .text {
-  overflow: visible;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.word {
+.tail {
+  display: grid;
   flex: none;
-  font-size: var(--fs-meta);
-  color: var(--thread-ink-call);
-  white-space: nowrap;
+  align-items: center;
+  justify-items: end;
 }
 
-.thread[data-status='failed'] .word {
-  color: var(--thread-ink-fail);
+.model,
+.acts {
+  grid-area: 1 / 1;
+  transition: opacity var(--dur) var(--ease);
 }
 
-.original {
-  margin: 0;
-  padding: 0 var(--sp-3) var(--sp-2) var(--thread-refs-indent);
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  line-height: var(--thread-refs-detail-lh);
-  color: var(--text-2);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+.model {
+  max-width: var(--thread-refs-model-w);
+  pointer-events: none;
+  font-size: var(--thread-refs-model-fs);
+  color: var(--text-3);
 }
 
-.actions {
+.acts {
   display: flex;
-  gap: var(--sp-1-5);
-  padding: 0 var(--sp-2) var(--sp-2);
+  align-items: center;
+  gap: var(--sp-1);
+  opacity: 0;
 }
 
-.actions .act {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
+.act {
+  padding: var(--bw-2) var(--sp-2);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-1);
   background: var(--surface-2);
+  font-size: var(--thread-refs-text-fs);
+  line-height: var(--thread-refs-title-lh);
 }
 
-.actions .act:hover:not(:disabled) {
-  background: var(--surface-2-hover);
+.act:hover {
+  background: linear-gradient(var(--st-hover), var(--st-hover)), var(--surface-2);
 }
 
-.thread[data-status='waiting-approval'] .act[data-act='allow'],
-.thread[data-status='blocked'] .act {
-  background: var(--thread-ask-btn);
+.thread:hover .acts,
+.acts:has(:focus-visible) {
+  opacity: 1;
 }
 
-.thread[data-status='waiting-approval'] .act[data-act='allow']:hover:not(:disabled),
-.thread[data-status='blocked'] .act:hover:not(:disabled) {
-  background: var(--thread-ask-btn-hover);
+.thread:hover .acts:not(:empty) + .model,
+.acts:has(:focus-visible) + .model {
+  opacity: 0;
 }
 
-.thread[data-status='failed'] .act {
-  background: var(--thread-fail-btn);
-}
-
-.thread[data-status='failed'] .act:hover:not(:disabled) {
-  background: var(--thread-fail-btn-hover);
+@container (max-width: 380px) {
+  .model {
+    display: none;
+  }
 }
 
 .squad {

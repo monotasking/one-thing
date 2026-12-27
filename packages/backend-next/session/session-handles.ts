@@ -140,7 +140,7 @@ function rowOf(fold: FoldedSession, branchId: string, name: string, sources: Han
   return { row: { ...handle, name }, source }
 }
 
-export function conversationSource(fold: FoldedSession, branchId: string): HandleSource {
+export function conversationSource(fold: FoldedSession, branchId: string = fold.currentBranchId): HandleSource {
   const entries = numberedTimeline(fold, branchId)
   return {
     kind: CONVERSATION_KIND,

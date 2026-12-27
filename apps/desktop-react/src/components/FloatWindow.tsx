@@ -4,12 +4,12 @@ import { useStageStore } from '../stage/store'
 import { clampFloatRect, resizeFrom, snapSideAt } from '../stage/transitions'
 import { setSnapSide } from './snap-hint'
 import { occludedByFull, useWorkbenchStore } from '../workbench/store'
-import { floatRegion } from '../workbench/regions'
+import { edgeRegion, floatRegion } from '../workbench/regions'
 import { edgeBandOf } from '../workbench/drop'
 import { windowRect } from '../workbench/drop-geometry'
 import { placeOnEdge } from '../workbench/drop-commit'
 import { PaneTree } from '../workbench/PaneTree'
-import { contentKindOf, refId } from '../workbench/kinds'
+import { contentFits, contentKindOf, refId } from '../workbench/kinds'
 import { leafCount } from '../workbench/layout'
 import { leavesOf } from '../workbench/tree'
 import { useLiveTitleStore } from '../stage/live-title'
@@ -91,7 +91,8 @@ function FloatWindow({ id, order, leaving }: WindowProps) {
           liveRef.current = next
           setLive(next)
           if (dir) return
-          landing = snapSideAt({ x: ev.clientX, y: ev.clientY }, vp, (side) => edgeBandOf(side, win))
+          const near = snapSideAt({ x: ev.clientX, y: ev.clientY }, vp, (side) => edgeBandOf(side, win))
+          landing = near && fitsOnEdge(lastTree.current, near) ? near : null
           setSnapSide(landing)
         },
         end: () => {
@@ -173,6 +174,11 @@ function FloatWindow({ id, order, leaving }: WindowProps) {
 function isDragBlank(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return true
   return target.closest('button,[role="tab"],input,textarea,[contenteditable="true"]') === null
+}
+
+function fitsOnEdge(tree: PaneNode | undefined, side: ShelfSide): boolean {
+  if (!tree) return true
+  return leavesOf(tree).every((leaf) => leaf.tabs.every((ref) => contentFits(ref, edgeRegion(side))))
 }
 
 function activeTitleOf(

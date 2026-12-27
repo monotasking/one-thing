@@ -80,8 +80,8 @@ describe('自动标题扩展', () => {
     expect((await session.idle())?.outcome).toBe('failed')
     await vi.waitFor(() => expect(session.fold().meta.title).toBe('Hono 框架简介'))
 
-    const { branchId } = await session.branch({ fromMessageId: first })
-    await session.send({ text: '换个问法:Hono 能做什么', branchId })
+    await session.branch({ fromMessageId: first, current: true })
+    await session.send({ text: '换个问法:Hono 能做什么' })
     expect((await session.idle())?.outcome).toBe('completed')
     await world.host.settled()
     expect(session.fold().meta.title).toBe('Hono 框架简介')

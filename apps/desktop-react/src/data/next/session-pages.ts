@@ -97,12 +97,3 @@ export function derivedCursor(fold: FoldedSession, base: PageCursor, branchId: s
   derivedCache.set(base, table)
   return cursor
 }
-
-export function latestBranchAmong(pages: readonly SessionPage[], rootBranchId: string): string {
-  let latest: FoldedMessage | undefined
-  for (const page of pages) {
-    for (const message of page.fold.messages) if (!message.deleted && (latest === undefined || message.seq > latest.seq)) latest = message
-  }
-  const branches = pages[0]?.fold.branches ?? {}
-  return latest && latest.branchId in branches ? latest.branchId : rootBranchId
-}

@@ -57,6 +57,7 @@ export interface FloatDismissOptions {
    *    浮层就关不掉。捕获跑在任何 stopPropagation 之前,所以关得掉。
    */
   outside?: false | 'bubble' | 'capture'
+  except?: () => Element | null
 }
 
 export function useFloatDismiss(
@@ -74,11 +75,14 @@ export function useFloatDismiss(
    */
   const closeRef = useRef(onClose)
   closeRef.current = onClose
+  const exceptRef = useRef(opts.except)
+  exceptRef.current = opts.except
 
   useEffect(() => {
     if (!active || outside === false) return
     const capture = outside === 'capture'
     const onDown = (e: PointerEvent) => {
+      if (exceptRef.current?.()?.contains(e.target as Node | null)) return
       const host = ref.current
       if (!host || !isLogicallyInside(host, e.target as Node | null)) closeRef.current()
     }
@@ -193,7 +197,7 @@ export function useFloatOwner(
  * 夹一次只会把高亮从它该盖的地方挪开。前三档夹视口是因为浮层要被看全,
  * 而这一档的「看全」就是「与锚重合」。
  */
-export type FloatPlace = 'below-start' | 'below-end' | 'cover' | 'right-start'
+export type FloatPlace = 'below-start' | 'below-end' | 'above-start' | 'cover' | 'right-start'
 
 /*
  * `right-start` 是第五档(W7-c)。前四档回答的都是「贴着锚点的上 / 下 / 整个」,
@@ -317,6 +321,16 @@ function place(anchor: FloatAnchor, w: number, h: number): FloatPosition | null 
       height: null,
     }
   }
+  if (anchor.place === 'above-start') {
+    const fits = r.top - h >= insetTop
+    return {
+      left: Math.max(insetEdge, Math.min(r.left, vw - w - insetEdge)),
+      top: fits ? r.top - h : Math.max(insetTop, Math.min(r.bottom, vh - h - insetEdge)),
+      flipped: !fits,
+      width: null,
+      height: null,
+    }
+  }
   if (anchor.place === 'below-start' || anchor.place === 'below-end') {
     // `below-end` 对的是锚点的**右缘**:左缘 = 右缘 − 身量。首帧 w=0 时它退化成
     // 「贴着锚点右缘」,量到真身量之后在同一个 layout 相位里修正(纪律①)。
@@ -340,13 +354,14 @@ function coverKeyOf(r: DOMRect | null): string {
 }
 
 export interface FloatSideAttrs {
-  'data-side'?: 'bottom' | 'right' | 'left'
+  'data-side'?: 'bottom' | 'right' | 'left' | 'top'
   'data-align': 'start' | 'end'
 }
 
 export function floatSideAttrs(anchor: FloatAnchor, flipped: boolean): FloatSideAttrs {
   if (anchor.kind === 'point') return { 'data-align': 'start' }
   if (anchor.place === 'right-start') return { 'data-side': flipped ? 'left' : 'right', 'data-align': 'start' }
+  if (anchor.place === 'above-start') return { 'data-side': flipped ? 'bottom' : 'top', 'data-align': 'start' }
   return { 'data-side': 'bottom', 'data-align': anchor.place === 'below-end' ? 'end' : 'start' }
 }
 
@@ -452,6 +467,15 @@ export function useFloatPosition(
   }, [floatRef])
 
   useFloatTracking(measure, { active, key, scroll: anchor.kind === 'rect' })
+
+  const growsUp = anchor.kind === 'rect' && anchor.place === 'above-start'
+  useEffect(() => {
+    const el = floatRef.current
+    if (!active || !growsUp || !el || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [active, floatRef, growsUp, measure])
 
   return pos
 }

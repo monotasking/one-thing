@@ -8,7 +8,10 @@ import { chatSources, useChatSource } from './chat-source'
 import { openSessionIds } from '../expose/components/__fixtures__/open-sessions'
 import { useWorkbenchStore } from '../workbench/store'
 import { focusTree } from '../focus/registry'
-import { useExposeStore } from '../expose/store'
+import { chooseNewSessionDir, newSessionDirNow, resetPendingNewSessionDraft, useExposeStore } from '../expose/store'
+import { sessionRefOf } from '../content/session-ref'
+import { refId } from '../workbench/kinds'
+import { leavesOf } from '../workbench/tree'
 import { initialExposeState } from '../expose/transitions'
 import { useNotifyStore } from '../services/notify-store'
 import { NOW, ONETHING_DIR, SESSION_META } from './__fixtures__/sessions'
@@ -71,7 +74,21 @@ beforeEach(() => {
   useNotifyStore.getState().clear()
   useExposeStore.setState({ ...initialExposeState })
   useWorkbenchStore.getState().reset()
+  resetPendingNewSessionDraft()
 })
+
+/** 屏幕上摆着几片空白页(`session:new` 保留键)—— 兑现 / 重复新建的判据。 */
+function placeholderSeats(): number {
+  const { regions } = useWorkbenchStore.getState()
+  const wanted = refId(sessionRefOf(''))
+  let n = 0
+  for (const tree of Object.values(regions)) {
+    for (const leaf of leavesOf(tree)) {
+      for (const tab of leaf.tabs) if (refId(tab) === wanted) n += 1
+    }
+  }
+  return n
+}
 
 afterEach(() => {
   focusTree.reset()
@@ -191,81 +208,154 @@ describe('agents-source.applyPendingAgent:兑现一次就清账', () => {
   })
 })
 
-describe('expose.newSession:唯一的建会话入口', () => {
-  it('成功:进新会话 + 把光标交给输入框 + 兑现预选的 agent', async () => {
+describe('expose.newSession:新建 = 一片空白页,首次发送才落库', () => {
+  it('只占位:一发请求都不打,屏幕上是一片空白页,光标交给输入框', async () => {
+    await useExposeStore.getState().newSession(null)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(create).not.toHaveBeenCalled()
+    expect(listMeta).not.toHaveBeenCalled()
+    expect(openSessionIds()).not.toContain(NEW_ID)
+    expect(placeholderSeats()).toBe(1)
+    expect(focused).toBe(1)
+  })
+
+  it('再按新建 = 回到同一片空白页(不开第二片),仍然不落库', async () => {
+    await useExposeStore.getState().newSession(null)
+    await useExposeStore.getState().newSession(ONETHING_DIR)
+
+    expect(create).not.toHaveBeenCalled()
+    expect(placeholderSeats()).toBe(1)
+  })
+
+  it('首次发送兑现:落库、空白页绑成真 id、兑现预选 agent、id 交给调用方', async () => {
     landOnServer(ONETHING_DIR)
     await useAgentsSource.getState().switchAgent(null, 'reviewer')
-
     await useExposeStore.getState().newSession(ONETHING_DIR)
-    await Promise.resolve()
-    await Promise.resolve()
 
+    const sessionId = await useExposeStore.getState().materializeNewSession()
+
+    expect(sessionId).toBe(NEW_ID)
     expect(openSessionIds()).toContain(NEW_ID)
-    expect(focused).toBe(1)
+    expect(placeholderSeats()).toBe(0)
     expect(updateSessionAgent).toHaveBeenCalledWith(NEW_ID, 'reviewer')
+    expect(chatSources.get(NEW_ID)?.getState().sessionId).toBe(NEW_ID)
   })
 
-  it('失败:notify(error)、当前会话不动、**不碰输入框**', async () => {
-    useExposeStore.setState({ currentSessionId: 'os-provider' })
-    create.mockResolvedValueOnce({ success: false, error: '磁盘满了' })
-
-    await useExposeStore.getState().newSession(null)
-
-    expect(useExposeStore.getState().currentSessionId).toBe('os-provider')
-    expect(focused).toBe(0)
-    const record = useNotifyStore.getState().items.find((r) => r.source === 'session.create')
-    expect(record?.level).toBe('error')
-    expect(record?.body).toBe('磁盘满了')
-  })
-
-  it('一次一条:飞着的时候再按几下都当没按(⌘N 长按的自动重复)', async () => {
-    landOnServer()
-    const flights = [
-      useExposeStore.getState().newSession(null),
-      useExposeStore.getState().newSession(null),
-      useExposeStore.getState().newSession(null),
-    ]
-    await Promise.all(flights)
-
-    expect(create).toHaveBeenCalledTimes(1)
-  })
-
-  it('⌘N 那一条落在**环境会话的项目**下', async () => {
+  it('家按**点新建那一刻**算:中间切走了环境会话,兑现仍落原项目', async () => {
     await useSessionsSource.getState().start()
     useExposeStore.setState({ envSessionId: 'os-provider' })
     landOnServer(ONETHING_DIR)
-
     await useExposeStore.getState().newSessionInCurrentProject()
+    useExposeStore.setState({ envSessionId: undefined })
+
+    await useExposeStore.getState().materializeNewSession()
 
     expect(updateWorkingDirectory).toHaveBeenCalledWith(NEW_ID, ONETHING_DIR)
   })
 
-  it('没有当前会话时不猜一个项目 —— 建出来的不属于任何项目', async () => {
+  it('没有环境会话时不猜一个项目 —— 兑现出来的不属于任何项目', async () => {
     landOnServer()
     await useExposeStore.getState().newSessionInCurrentProject()
+
+    await useExposeStore.getState().materializeNewSession()
 
     expect(updateWorkingDirectory).not.toHaveBeenCalled()
   })
 
-  it('回来的那一刻:聊天面已经开在这条新会话上,id 也交到了调用方手里', async () => {
-    landOnServer()
+  it('兑现失败:notify(error)、空白页还在、不碰输入框;家记回去,下一发仍落原项目', async () => {
+    await useSessionsSource.getState().start()
+    useExposeStore.setState({ envSessionId: 'os-provider' })
+    await useExposeStore.getState().newSessionInCurrentProject()
+    await Promise.resolve()
+    await Promise.resolve()
+    create.mockResolvedValueOnce({ success: false, error: '磁盘满了' })
 
-    const sessionId = await useExposeStore.getState().newSession(null)
+    const sessionId = await useExposeStore.getState().materializeNewSession()
 
-    expect(sessionId).toBe(NEW_ID)
-    expect(chatSources.get(NEW_ID)?.getState().sessionId).toBe(NEW_ID)
+    expect(sessionId).toBeUndefined()
+    expect(placeholderSeats()).toBe(1)
+    expect(focused).toBe(1)
+    const record = useNotifyStore.getState().items.find((r) => r.source === 'session.create')
+    expect(record?.level).toBe('error')
+    expect(record?.body).toBe('磁盘满了')
+
+    landOnServer(ONETHING_DIR)
+    useExposeStore.setState({ envSessionId: undefined })
+    await useExposeStore.getState().materializeNewSession()
+    expect(updateWorkingDirectory).toHaveBeenCalledWith(NEW_ID, ONETHING_DIR)
   })
 
-  it('失败 / 被单飞闸挡下时交出 undefined —— 调用方据此什么都不做', async () => {
-    create.mockResolvedValueOnce({ success: false, error: '磁盘满了' })
-    expect(await useExposeStore.getState().newSession(null)).toBeUndefined()
-
+  it('兑现一次一条:飞着的时候再按都当没按,被闸挡下的那一发交 undefined', async () => {
     landOnServer()
+    await useExposeStore.getState().newSession(null)
+
     const [first, second] = await Promise.all([
-      useExposeStore.getState().newSession(null),
-      useExposeStore.getState().newSession(null),
+      useExposeStore.getState().materializeNewSession(),
+      useExposeStore.getState().materializeNewSession(),
     ])
+
+    expect(create).toHaveBeenCalledTimes(1)
     expect(first).toBe(NEW_ID)
     expect(second).toBeUndefined()
+  })
+
+  it('没点过新建的兑现(命令直接 startSession):按当前环境会话的项目建', async () => {
+    await useSessionsSource.getState().start()
+    useExposeStore.setState({ envSessionId: 'os-provider' })
+    landOnServer(ONETHING_DIR)
+
+    await useExposeStore.getState().materializeNewSession()
+
+    expect(updateWorkingDirectory).toHaveBeenCalledWith(NEW_ID, ONETHING_DIR)
+  })
+})
+
+describe('expose.newSessionDetached:⌘T 同样只占位', () => {
+  it('没开着空白页:答保留键让叶去摆,一发请求都不打;兑现时落环境会话的项目', async () => {
+    await useSessionsSource.getState().start()
+    useExposeStore.setState({ envSessionId: 'os-provider' })
+
+    const key = await useExposeStore.getState().newSessionDetached()
+
+    expect(key).toBe('new')
+    expect(create).not.toHaveBeenCalled()
+
+    landOnServer(ONETHING_DIR)
+    expect(await useExposeStore.getState().materializeNewSession()).toBe(NEW_ID)
+    expect(updateWorkingDirectory).toHaveBeenCalledWith(NEW_ID, ONETHING_DIR)
+  })
+
+  it('已开着空白页:召唤那一片、答 undefined(不开第二片)', async () => {
+    await useExposeStore.getState().newSession(null)
+    expect(placeholderSeats()).toBe(1)
+
+    expect(await useExposeStore.getState().newSessionDetached()).toBeUndefined()
+    expect(create).not.toHaveBeenCalled()
+    expect(placeholderSeats()).toBe(1)
+  })
+})
+
+describe('新会话页上选目录', () => {
+  it('选了就换,第一次发送建在那个目录里,建好之后不留给下一次', async () => {
+    await useExposeStore.getState().newSession(null)
+    expect(newSessionDirNow()).toBeNull()
+    chooseNewSessionDir(ONETHING_DIR)
+    expect(newSessionDirNow()).toBe(ONETHING_DIR)
+    expect(create).not.toHaveBeenCalled()
+    await useExposeStore.getState().materializeNewSession()
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(updateWorkingDirectory).toHaveBeenCalledWith(NEW_ID, ONETHING_DIR)
+    await useExposeStore.getState().newSession(null)
+    expect(newSessionDirNow()).toBeNull()
+  })
+
+  it('没建成:选好的目录还在', async () => {
+    create = vi.fn(async () => ({ success: false, error: 'x' }))
+    await useExposeStore.getState().newSession(null)
+    chooseNewSessionDir(ONETHING_DIR)
+    await useExposeStore.getState().materializeNewSession()
+    expect(newSessionDirNow()).toBe(ONETHING_DIR)
   })
 })

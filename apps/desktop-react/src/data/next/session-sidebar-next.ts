@@ -9,6 +9,7 @@ import { workspaceContract, type WorkspaceCodingDir, type WorkspaceContract } fr
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { getLogger } from '../../services/log'
 import { messageOf } from '../kernel'
+import { runFaultOf } from '../run-fault'
 import type {
   SessionSidebarBackend,
   SessionSidebarState,
@@ -16,6 +17,7 @@ import type {
   SidebarDir,
   SidebarOutcome,
   SidebarThreadDoing,
+  SidebarThreadEnding,
   SidebarThreadRow,
   SidebarThreadStatus,
 } from '../sessions-sidebar'
@@ -212,7 +214,15 @@ export function threadRowOf(row: TaskRow, card: SidebarCard | undefined): Sideba
     reason: status === 'blocked' || status === 'failed' ? (row.end?.summary ?? row.waitingOn?.label ?? null) : null,
     summary: status === 'completed' ? (row.end?.summary ?? null) : null,
     since: ended ? row.endedAt : null,
+    ending: endingOf(row),
   }
+}
+
+function endingOf({ state, end }: TaskRow): SidebarThreadEnding | null {
+  if (state === 'running' || state === 'waiting' || end === null || end.outcome === 'lost') return null
+  if (end.outcome !== 'failed' || end.run === undefined) return { outcome: end.outcome, runId: null, fault: null }
+  const { id, providerId, time } = end.run
+  return { outcome: end.outcome, runId: id, fault: runFaultOf({ message: end.summary ?? '', providerId, at: time }) }
 }
 
 const INITIAL_STATE: SessionSidebarState = {

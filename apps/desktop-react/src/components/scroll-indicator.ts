@@ -117,14 +117,23 @@ export function startScrollIndicator(): () => void {
   let frame = 0
   let pending: EventTarget | null = null
   let drag: Drag | null = null
+  let observed: Element | null = null
 
   const setVisible = (thumb: HTMLElement, on: boolean): void => {
     const next = on ? 'true' : 'false'
     if (thumb.dataset.visible !== next) thumb.dataset.visible = next
   }
 
+  const observe = (el: Element | null): void => {
+    if (observed === el) return
+    observed = el
+    sizes?.disconnect()
+    if (el) sizes?.observe(el)
+  }
+
   const hide = (): void => {
     current = null
+    observe(null)
     pending = null
     setVisible(vertical, false)
     setVisible(horizontal, false)
@@ -146,6 +155,7 @@ export function startScrollIndicator(): () => void {
     if (pending) {
       current = subjectOf(pending)
       pending = null
+      observe(current?.el ?? null)
     }
     const subject = current
     if (!subject) {
@@ -170,6 +180,13 @@ export function startScrollIndicator(): () => void {
     }
     setVisible(horizontal, x !== null)
   }
+
+  const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    if (!current) return
+    pending ??= current.el ?? document
+    if (frame) window.cancelAnimationFrame(frame)
+    paint()
+  })
 
   const schedule = (): void => {
     if (frame) return
@@ -234,7 +251,9 @@ export function startScrollIndicator(): () => void {
   }
 
   const onResize = (): void => {
-    if (current) schedule()
+    if (!current) return
+    pending ??= current.el ?? document
+    schedule()
   }
 
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })

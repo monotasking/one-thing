@@ -12,7 +12,7 @@ import { onSessionsDeleted } from './sessions-source'
 
 
 export type { ChatSource, ChatSourceState, ChatSourceStatus } from './chat-backend'
-export { selectEngineBusy } from './chat-backend'
+export { selectCurrentRunning, selectEngineBusy } from './chat-backend'
 
 export type RunEndedListener = (sessionId: string) => void
 

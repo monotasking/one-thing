@@ -1,6 +1,7 @@
 import { SHELF_SIDES, TEAR_OFF_DISTANCE } from '../stage/transitions'
 import type { ShelfSide } from '../stage/types'
 import type { MessageKey } from '../i18n'
+import { SINGLE_LEAF_REGIONS } from './regions'
 import type { RegionId } from './regions'
 import type { SplitSide } from './tree'
 
@@ -338,7 +339,7 @@ function leafTargetAt(
   if (own && (strip?.tabs.length ?? 0) <= 1) return { kind: 'back' }
   // ⑤ 四边分屏带。
   if (isShelfRegion(box.region)) return shelfTargetAt(pointer, box, strip, rules)
-  const side = splitSideAt(pointer, box.rect)
+  const side = SINGLE_LEAF_REGIONS.includes(box.region) ? null : splitSideAt(pointer, box.rect)
   if (side) return { kind: 'split', region: box.region, leafId: box.leafId, side }
   // ⑥ 自己那片叶的中间 = 放回;别人那片叶的中间 = 浮窗区。
   return own ? { kind: 'back' } : { kind: 'float' }

@@ -15,11 +15,13 @@ export const BranchSwitch = memo(function BranchSwitch({
 }) {
   const t = useT()
   const show = useChatSourceOf(sessionId, (st) => st.showBranch)
+  const backToCurrent = useChatSourceOf(sessionId, (st) => st.backToCurrent)
   const count = branches.ids.length
   const at = branches.index
   const go = (index: number) => {
     const target = branches.ids[index]
-    if (target !== undefined) show?.(target)
+    if (index === branches.current) backToCurrent?.()
+    else if (target !== undefined) show?.(target)
   }
   return (
     <div

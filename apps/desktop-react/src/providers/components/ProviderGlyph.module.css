@@ -17,6 +17,20 @@
   color: var(--text-2);
 }
 
+.xs {
+  width: var(--pv-glyph-icon-size);
+  height: var(--pv-glyph-icon-size);
+  border: 0;
+  background: transparent;
+  font-size: var(--fs-nano);
+}
+
+.xs .mark,
+.xs .colorMark {
+  width: 100%;
+  height: 100%;
+}
+
 .sm {
   width: var(--pv-rail-icon);
   height: var(--pv-rail-icon);
@@ -54,3 +68,20 @@
   height: var(--pv-glyph-icon-size-md);
 }
 
+
+/* 官方彩色标志:原样着色,不再拿 currentColor 盖。 */
+.colorMark {
+  flex: none;
+  width: var(--pv-glyph-icon-size);
+  height: var(--pv-glyph-icon-size);
+  background: var(--pv-glyph-icon) center / contain no-repeat;
+}
+
+.md .colorMark {
+  width: var(--pv-glyph-icon-size-md);
+  height: var(--pv-glyph-icon-size-md);
+}
+
+:global(:root[data-color-mode='dark']) .invert {
+  filter: invert(1);
+}

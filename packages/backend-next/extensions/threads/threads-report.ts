@@ -1,5 +1,5 @@
 import type { FoldedAssistantMessage, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID, type RunEnd } from '@onething/contract/session-records'
+import type { RunEnd } from '@onething/contract/session-records'
 import type { Inline } from '@onething/contract/shapes'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 
@@ -11,7 +11,7 @@ export async function reportEnding(api: ExtensionApi, threadId: string, ended: R
   const thread = await api.sessions.get(threadId)
   const { parentSessionId, ordinal, title } = thread.meta
   const run = thread.messages.find((message): message is FoldedAssistantMessage => message.role === 'assistant' && message.id === ended.runId)
-  if (parentSessionId === undefined || run === undefined || run.branchId !== ROOT_BRANCH_ID || askedByUser(thread, run)) return
+  if (parentSessionId === undefined || run === undefined || run.branchId !== thread.currentBranchId || askedByUser(thread, run)) return
 
   const place = { name: `T${ordinal ?? '?'}`, title: title ?? threadId }
   const say = (key: string, values: Readonly<Record<string, string | number>> = {}): string => api.texts.section(TEXT_FILE, key, { ...place, ...values })

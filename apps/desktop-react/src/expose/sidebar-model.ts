@@ -433,6 +433,16 @@ export function withoutAutomations(cards: ReadonlyMap<string, SidebarCard>, auto
   return rest
 }
 
+export function withoutAutomationDirs(
+  dirs: readonly SidebarDir[],
+  cards: ReadonlyMap<string, SidebarCard>,
+  automations: readonly Pick<AutomationView, 'sessionId'>[],
+): readonly SidebarDir[] {
+  const automated = new Set(automations.map((one) => cards.get(one.sessionId)?.workdir))
+  const used = new Set([...withoutAutomations(cards, automations).values()].flatMap((card) => (card.archived || card.parentId !== null ? [] : [card.workdir])))
+  return dirs.filter((dir) => dir.addedAt !== null || !automated.has(dir.path) || used.has(dir.path))
+}
+
 export function latestRowOf(rows: readonly SidebarRow[]): SidebarRow | null {
   let latest: SidebarRow | null = null
   for (const row of rows) if (latest === null || row.at > latest.at) latest = row

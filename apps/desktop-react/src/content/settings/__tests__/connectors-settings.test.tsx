@@ -57,7 +57,7 @@ afterEach(() => {
 })
 
 describe('connectors settings', () => {
-  it('lists the servers with name, status and an enable switch', async () => {
+  it('lists the servers, naming a status only when it is not connected, and shows the picked one in detail', async () => {
     fakePort([
       state({ id: 'codex-computer-use', name: 'Codex Computer Use' }),
       state({ id: 'broken', name: 'Broken' }, 'error', 'spawn failed'),
@@ -66,10 +66,14 @@ describe('connectors settings', () => {
     await mount()
     const rows = screen.getAllByTestId('connector-row')
     expect(rows.map((row) => row.getAttribute('data-connector-id'))).toEqual(['broken', 'codex-computer-use', 'off'])
-    expect(rows[1]!.textContent).toContain(t('connectors.statusConnected'))
-    expect(rows[1]!.textContent).toContain(t('connectors.tools', { count: 1 }))
-    expect(rows[0]!.querySelector('[role="alert"]')!.textContent).toContain('spawn failed')
+    expect(rows[0]!.textContent).toContain(t('connectors.statusError'))
+    expect(rows[1]!.textContent).not.toContain(t('connectors.statusConnected'))
     expect(rows[2]!.textContent).toContain(t('connectors.statusDisabled'))
+    expect(screen.getByRole('alert').textContent).toContain('spawn failed')
+    fireEvent.click(rows[1]!)
+    expect(screen.getByText(t('connectors.statusConnected'))).toBeTruthy()
+    expect(screen.getByTestId('connector-tools')).toBeTruthy()
+    fireEvent.click(rows[2]!)
     expect(screen.getByRole('switch', { name: t('connectors.enable', { name: 'Off' }) }).getAttribute('aria-checked')).toBe('false')
   })
 
@@ -100,6 +104,7 @@ describe('connectors settings', () => {
   it('removes a connector after confirmation and the row disappears at once', async () => {
     const port = fakePort([state({ id: 's1', name: 'One' })])
     await mount()
+    fireEvent.click(screen.getByTestId('connector-more'))
     await act(async () => { fireEvent.click(screen.getByTestId('connector-remove')) })
     expect(screen.getByText(t('connectors.removeConfirmTitle', { name: 'One' }))).toBeTruthy()
     await act(async () => { fireEvent.click(screen.getByTestId('connectors-remove-confirm')) })

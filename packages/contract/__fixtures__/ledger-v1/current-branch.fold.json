@@ -1,0 +1,90 @@
+{
+  "meta": {
+    "id": "current",
+    "kind": "chat",
+    "spaceId": "default",
+    "title": null,
+    "settings": {},
+    "pinned": false,
+    "archived": false,
+    "deleted": false,
+    "createdAt": 5001,
+    "updatedAt": 5007,
+    "lastUserMessageAt": 5007,
+    "ledgerVersion": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    },
+    "b1": {
+      "id": "b1",
+      "parentBranchId": "main",
+      "fromMessageId": "m1"
+    },
+    "b2": {
+      "id": "b2",
+      "parentBranchId": "main",
+      "fromMessageId": "m1",
+      "title": "fake/a",
+      "aside": true
+    }
+  },
+  "currentBranchId": "main",
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 3,
+      "time": 5002,
+      "branchId": "main",
+      "content": "第一句",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "current",
+        "messageId": "m1"
+      },
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m2",
+      "seq": 6,
+      "time": 5005,
+      "branchId": "b1",
+      "content": "往后换成新的",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "current",
+        "messageId": "m2"
+      },
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m3",
+      "seq": 8,
+      "time": 5007,
+      "branchId": "main",
+      "content": "恢复旧版本接着聊",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "current",
+        "messageId": "m3"
+      },
+      "deleted": false
+    }
+  ],
+  "notices": [],
+  "permissions": [],
+  "compactions": [],
+  "handles": {},
+  "readThrough": {},
+  "ext": {},
+  "lastSeq": 8
+}

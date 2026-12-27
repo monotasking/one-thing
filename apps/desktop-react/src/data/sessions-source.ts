@@ -89,10 +89,6 @@ function sessionsBackend(): SessionsBackend {
   return chooseBackend({ legacy: legacySessions, next: nextSessions })
 }
 
-export function canAddWorkdirLater(): boolean {
-  return sessionsBackend().workdirCanBeAddedLater
-}
-
 export const sessionsQuery = createQuery<readonly SessionSummary[]>(
   'sessions.list',
   () => sessionsBackend().fetchSessions(),

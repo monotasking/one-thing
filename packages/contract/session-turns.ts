@@ -69,7 +69,7 @@ export function pageOf(fold: FoldedSession, branchId: string, options: { readonl
   return {
     branchId,
     fold: {
-      meta: fold.meta, branches: fold.branches, lastSeq: fold.lastSeq, handles: fold.handles, readThrough: fold.readThrough,
+      meta: fold.meta, branches: fold.branches, currentBranchId: fold.currentBranchId, lastSeq: fold.lastSeq, handles: fold.handles, readThrough: fold.readThrough,
       messages: fold.messages.filter((message) => ids.has(message.id)),
       notices: fold.notices.filter((notice) => onThisChain(notice) && inPage(notice)),
       compactions: fold.compactions.filter(inPage),

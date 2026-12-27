@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import {
   composeContent,
+  contentFits,
   contentKindList,
   contentKindOf,
   flattenContent,
@@ -22,7 +23,7 @@ import {
   seatRefInPersisted,
 } from './persist-migrate'
 import { SESSION_LIST_SEAT } from '../stage/panel-ref'
-import { CENTER_REGION } from './regions'
+import { CENTER_REGION, SINGLE_LEAF_REGIONS } from './regions'
 import { popClosedTab, pushClosedTab } from './closed-tabs'
 import {
   companionSeatsIn,
@@ -44,7 +45,7 @@ import type { CompanionEnv } from './kinds'
  * 接上。`content/legacy-refs.ts` 的 import 闭包只到 `content/session-ref.ts` →
  * `workbench/{kinds,tree,regions}`,一条环都不成。
  */
-import { rewriteLegacyContentRef } from '../content/legacy-refs'
+import { rewriteLegacyContentRef, unseatLayeredPanel } from '../content/legacy-refs'
 import * as T from './tree'
 import {
   spreadSpace,
@@ -250,11 +251,6 @@ export interface WorkbenchState extends PerSpaceState<WorkbenchFurniture> {
    * 别的区域不这么用(架子 / 浮窗里的分屏不归会话列表的「打开项」语义管)。
    */
   replaceRegionWithRef(ref: ContentRef, region?: RegionId): void
-  /**
-   * **把一个合并组摊成左右两片叶**(2026-11-18)。会话列表点一个「合并项」时用:
-   * 那一组可能此刻正被另一条会话替换着,点它就把 A|B 两片叶重新摆出来。
-   */
-  showSplitPair(refs: readonly [ContentRef, ContentRef], region?: RegionId): void
   activateTab(leafId: string, index: number): void
   /**
    * **把这一格标成预览格**(C2)。一片叶最多一格,所以这是「换」不是「加」。
@@ -682,17 +678,6 @@ function carriedPairRatios(
 }
 
 /**
- * **单叶政策**(W6-a,设计 §2.1):这些区域里的树永远只有一片叶。
- *
- * **09-24 起表是空的**:用户令「主区域也能分屏」,中央区与架子、浮窗一样经拖拽的
- * 四边分屏带或右键「分屏 ▸」得到多叶;分屏之后标签仍在顶栏,只画焦点叶那一组
- * (2026-11-18,`layout.centerStripOnTopBar`)。
- * 表留着是因为「哪些区域收成一条标签条」仍是一件会变的**政策**,只该有一个产地;
- * 存量档案那一遍(persist v3)从此读它自己的 `V3_FOLDED_REGIONS`,迁移只描述历史。
- */
-export const SINGLE_LEAF_REGIONS: readonly string[] = []
-
-/**
  * **v3 那一遍存量迁移当年折的是哪些区域**。它与上面那张政策表 09-24 起分了家:
  * 政策表空了(用户令「主区域也能分屏」——拖到任意一格的四边 30% 就分屏,中央区不再
  * 只有一片叶),但一份 v1/v2 的档案升上来时仍要经过**当年那一遍**,迁移只描述历史,
@@ -730,7 +715,24 @@ export function normalizeRegions(regions: Record<string, PaneNode>): Record<stri
     const clean = T.sanitize(tree, SANITIZE_OPTIONS)
     if (clean) out[region] = foldIfSingleLeafRegion(region, clean)
   }
-  return seedResidents(out)
+  return seedResidents(rehomeMisfits(out))
+}
+
+function rehomeMisfits(regions: Record<string, PaneNode>): Record<string, PaneNode> {
+  const misfits = Object.entries(regions).flatMap(([region, tree]) =>
+    T.leavesOf(tree).flatMap((leaf) => leaf.tabs.filter((ref) => barredFrom(ref, region))),
+  )
+  if (misfits.length === 0) return regions
+  const kept = misfits.reduce((out, ref) => withoutRef(out, refId(ref)), regions)
+  const center = misfits.reduce(
+    (tree, ref) => T.insertTab(tree, T.leavesOf(tree)[0].id, ref, { activate: false }),
+    kept[CENTER_REGION],
+  )
+  return { ...kept, [CENTER_REGION]: foldIfSingleLeafRegion(CENTER_REGION, center) }
+}
+
+function barredFrom(ref: ContentRef, region: string): boolean {
+  return !contentFits(ref, region) && contentFits(ref, CENTER_REGION)
 }
 
 /**
@@ -849,7 +851,15 @@ function seedResidents(out: Record<string, PaneNode>): Record<string, PaneNode> 
  * 已经是一片叶的也原样交回(引用恒等 —— 这一句每次 normalize 都会跑)。
  */
 function foldIfSingleLeafRegion(region: string, tree: PaneNode): PaneNode {
-  return SINGLE_LEAF_REGIONS.includes(region) ? T.foldLeaves(tree) : tree
+  return SINGLE_LEAF_REGIONS.includes(region) ? unpairAll(T.foldLeaves(tree)) : tree
+}
+
+function unpairAll(leaf: PaneLeafNode): PaneNode {
+  let next: PaneNode = leaf
+  for (let index = leaf.tabs.length - 1; index >= 0; index -= 1) {
+    if (isCompositeContent(leaf.tabs[index])) next = T.unpair(next, leaf.id, index)
+  }
+  return next
 }
 
 /**
@@ -1094,7 +1104,7 @@ export function fullStillStands(
   return regionOfRefIn(regions, refId(full.ref)) !== null
 }
 
-export const WORKBENCH_PERSIST_VERSION = 8
+export const WORKBENCH_PERSIST_VERSION = 9
 
 /**
  * **每一级串着跑**(v1 的档案要先翻名字、再折叶、再翻一次名字):按版本从低到高
@@ -1131,6 +1141,7 @@ export function migrateWorkbenchPersisted(persisted: unknown, version: number): 
   if (version < 6) out = rewriteRefsInPersisted(out, rewriteLegacyContentRef)
   if (version < 7) out = rewriteRefsInPersisted(out, rewriteLegacyContentRef)
   if (version < 8) out = seatRefInPersisted(out, SESSION_LIST_SEAT.region, SESSION_LIST_SEAT.ref, nextLeafId)
+  if (version < 9) out = rewriteRefsInPersisted(out, unseatLayeredPanel)
   return out
 }
 
@@ -1190,35 +1201,11 @@ export const useWorkbenchStore = create<WorkbenchState>()(
         replaceRegionWithRef: (ref, region = CENTER_REGION) => {
           if (frozen()) return
           const s = get()
-          const kind = contentKindOf(ref.kind)
-          if (kind?.regions && !kind.regions.includes(region)) return
+          if (!contentFits(ref, region)) return
           const leaf = T.makeLeaf(nextLeafId(), [ref], 0)
           set({
             regions: { ...s.regions, [region]: leaf },
             focusLeafId: leaf.id,
-          })
-        },
-
-        showSplitPair: (refs, region = CENTER_REGION) => {
-          if (frozen()) return
-          const s = get()
-          for (const ref of refs) {
-            const kind = contentKindOf(ref.kind)
-            if (kind?.regions && !kind.regions.includes(region)) return
-          }
-          const left = T.makeLeaf(nextLeafId(), [refs[0]], 0)
-          const right = T.makeLeaf(nextLeafId(), [refs[1]], 0)
-          const tree: PaneNode = {
-            kind: 'split',
-            id: nextSplitId(),
-            dir: 'row',
-            ratio: T.DEFAULT_SPLIT_RATIO,
-            a: left,
-            b: right,
-          }
-          set({
-            regions: { ...s.regions, [region]: tree },
-            focusLeafId: left.id,
           })
         },
 
@@ -1233,8 +1220,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
            * 空区域于是不必先有一个「空树」占着(空树会让架子画出一条空带子)。
            */
           const tree = s.regions[region] ?? T.makeLeaf(nextLeafId())
-          const kind = contentKindOf(ref.kind)
-          if (kind?.regions && !kind.regions.includes(region)) return
+          if (!contentFits(ref, region)) return
           const id = refId(ref)
           // 单例已经开着 = 激活它,不再插一格(单例的定义就是全应用一份)。
           const at = isSingletonContent(ref) ? T.locateRef(tree, region, id) : null
@@ -1294,18 +1280,17 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           if (frozen()) return
           const s = get()
           const id = refId(ref)
-          const kind = contentKindOf(ref.kind)
-          if (kind?.regions && !kind.regions.includes(region)) return
+          if (!contentFits(ref, region)) return
           const regions = withoutRef(s.regions, id)
           const tree = regions[region] ?? T.makeLeaf(nextLeafId())
           const leaf = focusLeafOf(tree, null)
           set({
             regions: {
               ...regions,
-              [region]: T.insertTab(tree, leaf.id, ref, {
+              [region]: foldIfSingleLeafRegion(region, T.insertTab(tree, leaf.id, ref, {
                 at: opts.at,
                 ...(opts.activate === undefined ? {} : { activate: opts.activate }),
-              }),
+              })),
             },
             // 藏着的那一份被搬出来 = 它不再是「藏着的」(实例一路留着)。
             hidden: s.hidden.filter((entry) => refId(entry.ref) !== id),
@@ -1563,7 +1548,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           const s = get()
           const entry = s.hidden.find((row) => refId(row.ref) === id)
           if (!entry) return
-          const region = entry.returnTo.region
+          const region = contentFits(entry.ref, entry.returnTo.region) ? entry.returnTo.region : CENTER_REGION
           /*
            * **区域没了就把它建回来**(W4)。W1-a 时这里回落中央区,理由是那时
            * 只有中央区一棵树 —— 别的区域根本不存在。W4 之后「区域没了」恰恰是
@@ -1607,7 +1592,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
            * 写树时把那一刀折回去,而中间那一帧屏幕上真的分了屏:用户看见的是
            * 一次「闪了一下又弹回来」。判词与那张政策表写在 `SINGLE_LEAF_REGIONS` 上。
            */
-          if (SINGLE_LEAF_REGIONS.includes(region)) return
+          if (SINGLE_LEAF_REGIONS.includes(region) || (ref && !contentFits(ref, region))) return
           const fresh = nextLeafId()
           const next = T.splitLeaf(
             s.regions[region],
@@ -1629,8 +1614,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           const regions = withoutRef(s.regions, id)
           const region = regionOfLeaf(regions, leafId)
           if (!region || SINGLE_LEAF_REGIONS.includes(region)) return
-          const kind = contentKindOf(ref.kind)
-          if (kind?.regions && !kind.regions.includes(region)) return
+          if (!contentFits(ref, region)) return
           const fresh = nextLeafId()
           const next = T.splitLeaf(
             regions[region],
@@ -1668,8 +1652,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           const s = get()
           const region = regionOfLeaf(s.regions, leafId)
           if (!region) return
-          const kind = contentKindOf(ref.kind)
-          if (kind?.regions && !kind.regions.includes(region)) return
+          if (!contentFits(ref, region)) return
           const id = refId(ref)
           /*
            * **一次 set**:先从每棵树里摘干净(`withoutRef` 自带剪枝),再插进目标
@@ -1682,10 +1665,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           set({
             regions: {
               ...regions,
-              [region]: T.insertTab(tree, leafId, ref, {
+              [region]: foldIfSingleLeafRegion(region, T.insertTab(tree, leafId, ref, {
                 at: opts.at,
                 ...(opts.activate === undefined ? {} : { activate: opts.activate }),
-              }),
+              })),
             },
             // 搬出来的那一份不再是「藏着的」(实例一路留着,与 `moveRef` 同一句)。
             hidden: s.hidden.filter((entry) => refId(entry.ref) !== id),
@@ -1709,9 +1692,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           if (frozen()) return
           const s = get()
           const region = regionOfLeaf(s.regions, leafId)
-          if (!region) return
-          const kind = contentKindOf(ref.kind)
-          if (kind?.regions && !kind.regions.includes(region)) return
+          if (!region || SINGLE_LEAF_REGIONS.includes(region)) return
+          if (!contentFits(ref, region)) return
           const host = T.findLeaf(s.regions[region], leafId)?.tabs[hostIndex]
           if (!host) return
           // 拖回自己身上不是一次并(不变量 3 的前半句)。
@@ -1913,8 +1895,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           const s = get()
           const region = regionOfLeaf(s.regions, leafId)
           if (!region) return
-          const kind = contentKindOf(to.kind)
-          if (kind?.regions && !kind.regions.includes(region)) return
+          if (!contentFits(to, region)) return
           const tree = s.regions[region]
           /*
            * **`from` 可能住在一格复合标签里**(W6-a):两格标签里那格会话被列表

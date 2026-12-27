@@ -41,6 +41,7 @@ export interface ToolRunContext {
   readonly detachable: boolean
   readonly workdir: string | null
   readonly fileWrites: boolean
+  readonly fileReads: boolean
   readonly tools: readonly string[]
   readonly askPolicy: AskPolicy
   readonly signal: AbortSignal
@@ -271,10 +272,10 @@ export class Toolkit {
   }
 
   private gateOf(item: PreparedCall, context: ToolRunContext, table: PermissionTable, recorder: ToolkitRecorder, life: CallLife): ToolGate {
-    const { sessionId, runId, workdir, fileWrites, askPolicy } = context
+    const { sessionId, runId, workdir, fileWrites, fileReads, askPolicy } = context
     const { permissions: desk, processGroups, clock, log, commands } = this.options
     const gate: ToolGate = new ToolGate({
-      sessionId, runId, callId: item.call.id, toolId: item.tool.id, touches: item.touches, workdir, fileWrites, askPolicy, table, desk, recorder, life, processGroups, clock, log,
+      sessionId, runId, callId: item.call.id, toolId: item.tool.id, touches: item.touches, workdir, fileWrites, fileReads, askPolicy, table, desk, recorder, life, processGroups, clock, log,
       yolo: () => context.yolo(),
       commands: { names: () => commands.names(), lend: () => commands.lend(this.toolContext(item, context, gate, life)) },
     })

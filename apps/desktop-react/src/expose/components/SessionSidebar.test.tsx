@@ -8,12 +8,10 @@ import type { SessionSidebarBackend, SessionSidebarState, SidebarCard, SidebarOu
 import { useSessionStatus } from '../../data/session-status'
 import { useSessionSidebarUi } from '../sidebar-store'
 import { pairRefOf } from '../../content/kinds/pair-ref'
-import { sessionRefOf } from '../../content/session-ref'
 import { pairContentKind } from '../../content/kinds/pair'
 import { CENTER_REGION } from '../../workbench/regions'
 import { makeLeaf } from '../../workbench/tree'
 import { useWorkbenchStore } from '../../workbench/store'
-import { useSessionGroupsStore } from '../../content/session-groups'
 import { useExposeStore } from '../store'
 import { ExposeView } from './ExposeView'
 import { SessionSidebar } from './SessionSidebar'
@@ -85,12 +83,10 @@ const CARDS = [
 beforeEach(() => {
   useSessionSidebarUi.setState({ mode: 'chat', query: '', searching: false, collapsed: {}, activeId: null, focusVisible: false, renamingId: null })
   useWorkbenchStore.getState().reset()
-  useSessionGroupsStore.setState({ groups: [] })
 })
 
 afterEach(() => {
   useWorkbenchStore.getState().reset()
-  useSessionGroupsStore.setState({ groups: [] })
   useSessionSidebarUi.setState({ mode: 'chat' })
   useSessionStatus.getState().reset()
   useExposeStore.setState({ currentSessionId: '' })
@@ -122,28 +118,6 @@ describe('SessionSidebar', () => {
     expect(screen.queryByTestId('session-row-chat-b')).toBeNull()
   })
 
-  it('多叶分屏:两条 session 在新列表里合成一个左右分开的 item', () => {
-    const tree = {
-      kind: 'split' as const,
-      id: 'split-center',
-      dir: 'row' as const,
-      ratio: 50,
-      a: makeLeaf('left', [sessionRefOf('chat-a')]),
-      b: makeLeaf('right', [sessionRefOf('chat-b')]),
-    }
-    useWorkbenchStore.setState({
-      regions: { [CENTER_REGION]: tree },
-      hidden: [],
-      focusLeafId: 'left',
-    })
-    const backend = fakeBackend([card('chat-a', { title: '聊天甲' }), card('chat-b', { title: '聊天乙' })], [])
-    render(<SessionSidebar backend={backend} />)
-    const row = screen.getByTestId('session-row-chat-a')
-    expect(row.textContent).toContain('聊天甲')
-    expect(row.textContent).toContain('聊天乙')
-    expect(screen.queryByTestId('session-row-chat-b')).toBeNull()
-  })
-
   it('两种模式的列表都常驻;切模式只翻显隐', () => {
     render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
     const chat = screen.getByTestId('session-sidebar-list-chat')
@@ -156,6 +130,17 @@ describe('SessionSidebar', () => {
     expect(chat.hasAttribute('data-shown')).toBe(false)
     // 切换不重挂行(同一个 DOM 节点)。
     expect(screen.getByTestId('session-row-code-1')).toBe(row)
+  })
+
+  it('开着的聊天选了工作目录:左栏跟着切到编程那一侧;别的会话变了不切', () => {
+    const backend = fakeBackend(CARDS, ['/w/alpha'])
+    useExposeStore.setState({ currentSessionId: 'chat-a' })
+    render(<SessionSidebar backend={backend} />)
+    const become = (changed: SidebarCard) => act(() => void backend.store.setState((state) => ({ cards: new Map(state.cards).set(changed.id, changed) })))
+    become(card('chat-b', { kind: 'coding', workdir: '/w/alpha' }))
+    expect(useSessionSidebarUi.getState().mode).toBe('chat')
+    become(card('chat-a', { title: '聊天甲', kind: 'coding', workdir: '/w/alpha' }))
+    expect(useSessionSidebarUi.getState().mode).toBe('coding')
   })
 
   /** 一组编程会话(`/w/alpha`),时刻从旧到新排好。 */

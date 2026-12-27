@@ -42,10 +42,3 @@
 .command {
   font-family: var(--font-mono);
 }
-
-.text {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}

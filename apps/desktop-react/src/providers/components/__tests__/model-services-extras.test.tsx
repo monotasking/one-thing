@@ -18,7 +18,7 @@ beforeEach(() => {
 })
 
 describe('ServiceModelList:卡头一句状态 + 「?」里一句来处 + 一颗「刷新」', () => {
-  it('交了 note 就画那一句,交了 help 就只画一枚「?」(悬停才浮出那一句),交了 refresh 就画「刷新」并在点的时候叫它;不知道的读数画破折号', async () => {
+  it('交了 note 就画那一句,交了 help 就只画一枚「?」(悬停才浮出那一句),交了 refresh 就画「刷新」并在点的时候叫它;不知道的读数不画', async () => {
     const onRefresh = vi.fn()
     const action = createMutation<void, void>('test.refresh', { run: async () => {} })
     render(
@@ -40,7 +40,7 @@ describe('ServiceModelList:卡头一句状态 + 「?」里一句来处 + 一颗�
     expect((await screen.findByRole('tooltip')).textContent).toBe('模型从 Acme 获取,14:03 更新。')
     fireEvent.click(screen.getByTestId('service-models-refresh-acme'))
     expect(onRefresh).toHaveBeenCalledTimes(1)
-    expect(screen.getByTestId('service-model-acme-brand-new').textContent).toContain('上下文 — · 最大输出 — · —')
+    expect(screen.getByTestId('service-model-acme-brand-new').textContent).toBe('brand-new')
   })
 
   it('思考那一格只在有得选时画:不思考的、总在思考只有一档的不画;能选的列「跟着模型(缺省档)」加声明的那几档', () => {
@@ -65,7 +65,7 @@ describe('ServiceModelList:卡头一句状态 + 「?」里一句来处 + 一颗�
     expect(screen.getAllByRole('option')).toHaveLength(3)
   })
 
-  it('标价 0:按量付费的标「免费」,套餐写「订阅内」,自定义端点没填价画破折号', () => {
+  it('标价 0:只有按量付费的标「免费」', () => {
     const model = { providerId: 'acme', id: 'zero', contextWindow: null, maxOutput: null, price: { input: 0, output: 0 }, thinking: { levels: ['off' as const], fallback: 'off' as const, configured: null } }
     const textWith = (billing: 'metered' | 'plan' | 'unpriced') => {
       const { unmount } = render(<ServiceModelList providerId="acme" models={[model]} billing={billing} pendingOf={() => false} onThinking={vi.fn()} />)
@@ -74,9 +74,9 @@ describe('ServiceModelList:卡头一句状态 + 「?」里一句来处 + 一颗�
       unmount()
       return { text, badge }
     }
-    expect(textWith('metered')).toEqual({ text: 'zero免费上下文 — · 最大输出 —', badge: '免费' })
-    expect(textWith('plan')).toEqual({ text: 'zero上下文 — · 最大输出 — · 订阅内', badge: null })
-    expect(textWith('unpriced')).toEqual({ text: 'zero上下文 — · 最大输出 — · —', badge: null })
+    expect(textWith('metered')).toEqual({ text: 'zero免费', badge: '免费' })
+    expect(textWith('plan')).toEqual({ text: 'zero', badge: null })
+    expect(textWith('unpriced')).toEqual({ text: 'zero', badge: null })
   })
 
   it('不交 note、help 与 refresh 就都不画(旧形)', () => {
@@ -101,15 +101,18 @@ describe('ServiceModelList:勾选与默认', () => {
     />
   )
 
-  it('勾上的排前面;点一下只换勾、不挪行;默认那一型写「默认」,别的都能设为默认(没勾的也有这颗钮,行高不随勾选变);只剩一个时去不掉', () => {
+  it('勾上的排前面;点一下只换勾、不挪行;默认那一型写「默认」,别的都能从「⋯」里设为默认;只剩一个时去不掉', () => {
     const onShown = vi.fn()
     const onDefault = vi.fn()
     const { rerender } = render(listOf(['a', 'b', 'c'], ['b', 'c'], { onShown, onDefault }))
     expect(orderOf()).toEqual(['b', 'c', 'a'])
     expect(screen.getByTestId('service-model-acme-b').textContent).toContain('默认')
-    fireEvent.click(screen.getByRole('button', { name: '把 c 设为默认' }))
+    fireEvent.click(screen.getByTestId('service-model-more-b'))
+    expect(screen.getByTestId('service-model-set-default-b').hasAttribute('data-disabled') || (screen.getByTestId('service-model-set-default-b') as HTMLButtonElement).disabled || screen.getByTestId('service-model-set-default-b').getAttribute('aria-disabled') === 'true').toBe(true)
+    fireEvent.click(screen.getByTestId('service-model-more-b'))
+    fireEvent.click(screen.getByTestId('service-model-more-c'))
+    fireEvent.click(screen.getByTestId('service-model-set-default-c'))
     expect(onDefault).toHaveBeenCalledWith('c')
-    expect(screen.getByRole('button', { name: '把 a 设为默认' })).toBeTruthy()
     fireEvent.click(screen.getByRole('checkbox', { name: '在模型选择器里显示 a' }))
     expect(onShown).toHaveBeenCalledWith('a', true)
     rerender(listOf(['a', 'b', 'c'], ['c'], { onShown, onDefault }))

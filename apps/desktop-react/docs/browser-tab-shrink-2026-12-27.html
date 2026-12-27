@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>网页标签变窄的过程</title>
+<style>
+:root { --bg: #fafaf9; --page: #f1f1ef; --text: #1b1b1a; --dim: #6f6f6b; --line: #e3e3e0; --on: #e6e6e4; --hover: #eeeeec; --accent: #2f5fc4; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1d1d1c; --page: #141413; --text: #ececea; --dim: #9a9a95; --line: #343432; --on: #333331; --hover: #292928; --accent: #7ea2f0; } }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 40px 24px 64px; background: var(--page); color: var(--text); font: 13px/1.4 -apple-system, "PingFang SC", sans-serif; }
+main { max-width: 960px; margin: auto; }
+h1 { font-size: 17px; margin: 0 0 20px; }
+h2 { font-size: 13px; margin: 40px 0 12px; }
+.bar { display: flex; height: 48px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.row { display: flex; min-width: 0; }
+.tab { position: relative; flex: 0 1 auto; width: 180px; min-width: 38px; height: 48px; overflow: hidden; }
+.tab + .tab::before { content: ''; position: absolute; left: 0; top: 33%; bottom: 33%; border-left: 1px solid var(--line); }
+.tab:hover { background: var(--hover); }
+.tab.on { background: var(--on); }
+.in { position: absolute; inset: 0 8px 0 0; display: flex; align-items: center; overflow: hidden; mask-image: linear-gradient(to left, transparent, #000 12px); }
+.ico { position: absolute; left: 12px; top: 17px; width: 14px; height: 14px; border-radius: 4px; color: #fff; font: 700 9px/14px sans-serif; text-align: center; }
+.name { position: absolute; left: 33px; white-space: nowrap; font-weight: 500; }
+.ctl { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.ctl input { flex: 1; accent-color: var(--accent); }
+.ctl output { width: 76px; color: var(--dim); font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 14px; }
+.steps { display: grid; grid-template-columns: 56px 1fr; row-gap: 8px; align-items: center; }
+.steps b { font-weight: 400; color: var(--dim); font-variant-numeric: tabular-nums; }
+.steps .tab { border: 1px solid var(--line); border-width: 1px 0; background: var(--bg); }
+</style>
+<main>
+  <h1>网页标签变窄的过程</h1>
+  <div class="bar"><div class="row" id="row"></div></div>
+  <div class="ctl"><button id="play">播放</button><input id="w" type="range" min="38" max="180" step="0.5" value="180" aria-label="每个标签的宽度"><output id="out"></output></div>
+  <h2>同一个标签,从 180 到 38</h2>
+  <div class="steps" id="steps"></div>
+</main>
+<script>
+const pages = [['G', '#24292f', 'Issues · electron/electron'], ['M', '#1a73e8', 'Array.prototype.map() 文档'], ['知', '#0b66e4', '标签栏应该怎么设计'], ['R', '#0a7ea4', 'React 官方文档'], ['V', '#6f42c1', 'Vite 配置参考']]
+const tab = ([letter, color, name], on) => {
+  const el = document.createElement('div')
+  el.className = on ? 'tab on' : 'tab'
+  el.title = name
+  el.innerHTML = '<div class="in"><span class="name"></span></div><span class="ico"></span>'
+  el.querySelector('.name').textContent = name
+  el.querySelector('.ico').textContent = letter
+  el.querySelector('.ico').style.background = color
+  return el
+}
+const row = document.getElementById('row'), slider = document.getElementById('w'), out = document.getElementById('out'), play = document.getElementById('play')
+pages.forEach((page, i) => {
+  const el = tab(page, i === 1)
+  el.onclick = () => { row.querySelector('.on').classList.remove('on'); el.classList.add('on') }
+  row.append(el)
+})
+const show = (w) => { slider.value = w; row.style.width = `${w * pages.length}px`; out.textContent = `宽 ${Math.round(w)}` }
+let frame = 0
+const stop = () => { cancelAnimationFrame(frame); frame = 0; play.textContent = '播放' }
+slider.oninput = () => { stop(); show(Number(slider.value)) }
+play.onclick = () => {
+  if (frame) return stop()
+  play.textContent = '停'
+  const t0 = performance.now()
+  const step = (now) => {
+    const t = Math.max(0, now - t0) / 4500 % 2
+    const k = t < 1 ? t : 2 - t
+    show(180 - 142 * k * k * (3 - 2 * k))
+    frame = requestAnimationFrame(step)
+  }
+  frame = requestAnimationFrame(step)
+}
+show(180)
+for (const w of [180, 150, 120, 100, 80, 64, 50, 38]) {
+  const n = document.createElement('b'), el = tab(pages[1], false)
+  n.textContent = w; el.style.width = `${w}px`
+  document.getElementById('steps').append(n, el)
+}
+</script>
+</html>

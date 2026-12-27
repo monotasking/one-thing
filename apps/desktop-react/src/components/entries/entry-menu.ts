@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
+import { fixedPlacementOf } from '../../stage/items'
 import type { ContentRef } from '../../workbench/kinds'
 
 export type EntryMenuTarget =
@@ -16,6 +17,7 @@ export interface EntryMenuState {
 export const useEntryMenu = create<{ open: EntryMenuState | null }>(() => ({ open: null }))
 
 export function openEntryMenu(next: EntryMenuState): void {
+  if (next.target.kind === 'item' && fixedPlacementOf(next.target.itemId)) return
   useEntryMenu.setState({ open: next })
 }
 

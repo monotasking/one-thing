@@ -1,3 +1,4 @@
+import { registerMessageRefKind } from '../message-ref-kinds'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, waitFor } from '@testing-library/react'
 import { ChatStream } from '../ChatStream'
@@ -226,6 +227,25 @@ describe('账本里的通知(新后端的 notice/posted,S4-b 笔 6b):照数据�
       await waitFor(() => expect(enterSession).toHaveBeenCalledWith('thread-t'))
     } finally {
       useExposeStore.setState({ enterSession: original })
+    }
+  })
+
+  it('自己的线程要授权:输入框上方已经在问,对话里不再留一行;别的会话的授权照旧在', async () => {
+    const off = registerMessageRefKind({ available: () => true, keyOf: () => null, useAsksHere: (_, from) => from === 'own-thread', Component: () => null })
+    try {
+      const { container } = await mountStream()
+      await act(async () => {
+        chatSources.ensure(SESSION).setState({
+          ledgerNotices: [
+            ledgerNotice({ id: 'n1', level: 'warn', openSessionId: 'own-thread' }),
+            ledgerNotice({ id: 'n2', level: 'warn', openSessionId: 'elsewhere' }),
+            ledgerNotice({ id: 'n3', openSessionId: 'own-thread' }),
+          ],
+        })
+      })
+      expect([...container.querySelectorAll('[data-ledger-notice]')].map((row) => row.getAttribute('data-agent-notice'))).toEqual(['n2', 'n3'])
+    } finally {
+      off()
     }
   })
 

@@ -4,9 +4,8 @@ import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { Clock, Folder, FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, Search, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
 import { sessionRefOf } from '../../content/session-ref'
-import { sessionGroupIdsOfRowId, sessionPairRefOfRowId, sessionSplitIdsOfRowId } from '../../content/session-pairs'
-import { openNewAutomation, openSessionGroup } from '../../content/session-open'
-import { unmergeSessionGroup, useSessionGroups } from '../../content/session-groups'
+import { sessionGroupIdsOfRowId, sessionPairRefOfRowId, unmergeSessionPair, useSessionPairs } from '../../content/session-pairs'
+import { openNewAutomation } from '../../content/session-open'
 import { PAIR_JOIN } from '../../content/kinds/pair-ref'
 import { hoverSessionRow, leaveSessionRow } from '../../data/chat-prefetch'
 import { refreshSessionStatuses, usePresenceOf, useSessionStatus } from '../../data/session-status'
@@ -39,6 +38,7 @@ import {
   AUTOMATIONS_HEAD_ID,
   NEW_AUTOMATION_NODE_ID,
   NO_AUTOMATION_SECTION,
+  withoutAutomationDirs,
   withoutAutomations,
   type AutomationSection,
   activityOf,
@@ -189,7 +189,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const focusVisible = useSessionSidebarUi((st) => st.focusVisible)
   const remembered = useSessionSidebarUi((st) => st.dirOrder[spaceId])
   const currentSessionId = useExposeStore((st) => st.currentSessionId)
-  const sessionPairs = useSessionGroups()
+  const sessionPairs = useSessionPairs()
   const pairsByMember = useMemo(() => {
     const map = new Map<string, SidebarPair>()
     for (const entry of sessionPairs) {
@@ -238,7 +238,10 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
       })),
     [attention, attentionNeeds, now, t],
   )
-  const listedDirs = dirs !== null && dirs.spaceId === spaceId ? dirs.items : null
+  const listedDirs = useMemo(
+    () => (dirs !== null && dirs.spaceId === spaceId ? withoutAutomationDirs(dirs.items, cards, automations) : null),
+    [dirs, spaceId, cards, automations],
+  )
   const dirOrder = useMemo(
     () => (listedDirs ? orderDirs(listedDirs, remembered, cards.values()) : []),
     [listedDirs, remembered, cards],
@@ -253,12 +256,18 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     if (complete && listedDirs) useSessionSidebarUi.getState().rememberDirOrder(spaceId, dirOrder)
   }, [complete, listedDirs, spaceId, dirOrder])
 
+  const openCard = useRef<{ readonly id: string; readonly mode: SidebarMode } | null>(null)
   useEffect(() => {
     if (!currentSessionId) return
     const card = cards.get(currentSessionId)
     if (!card) return
     const of: SidebarMode | null = card.parentId !== null ? 'coding' : sidebarModeOf(card)
-    if (of) useSessionSidebarUi.getState().rememberOpen(of, card.parentId ?? currentSessionId)
+    if (!of) return
+    const ui = useSessionSidebarUi.getState()
+    ui.rememberOpen(of, card.parentId ?? currentSessionId)
+    const before = openCard.current
+    openCard.current = { id: currentSessionId, mode: of }
+    if (before?.id === currentSessionId && before.mode !== of && ui.mode === before.mode) ui.setMode(of)
   }, [currentSessionId, cards])
 
   const selectedId = useMemo(() => {
@@ -375,12 +384,6 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
 
   const enterRow = useCallback((rowId: string) => {
     useSessionSidebarUi.getState().setActive(rowId, false)
-    const splitIds = sessionSplitIdsOfRowId(rowId)
-    if (splitIds) {
-      openSessionGroup(splitIds)
-      useSessionSidebarUi.getState().closePreviews()
-      return
-    }
     const ids = sessionGroupIdsOfRowId(rowId)
     const current = useExposeStore.getState().currentSessionId
     const target = ids ? (ids.includes(current) ? current : ids[0]) : rowId
@@ -822,7 +825,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                 threadCount: threads.get(menuCard.id)?.size,
                 remove: () => actions.remove(menuCard),
                 automation: menuAutomation ? automationMenu(menuAutomation) : undefined,
-                unmerge: menuPair ? () => unmergeSessionGroup(menuPair.ids) : undefined,
+                unmerge: menuPair ? () => unmergeSessionPair(menuPair.refId) : undefined,
               }}
             />
           )}
@@ -1520,7 +1523,11 @@ const SidebarRowView = memo(function SidebarRowView({
         : CODING_MARK)
   const tip = undefined
   const presence = usePresenceOf(card.id)
-  const { anchor, onHoverStart, onHoverEnd, onPreviewEnter } = usePreviewHover(active)
+  const { anchor, onHoverStart, onHoverEnd, onPreviewEnter, onPress } = usePreviewHover(active)
+  const onPointerDown = (id: string, event: ReactPointerEvent<HTMLElement>) => {
+    onPress()
+    hands.onDragPointerDown(id, event)
+  }
   return (
     <>
     <SessionRow
@@ -1550,7 +1557,7 @@ const SidebarRowView = memo(function SidebarRowView({
       t={t}
       onEnter={hands.onEnter}
       onToggleRoom={noop}
-      onDragPointerDown={hands.onDragPointerDown}
+      onDragPointerDown={onPointerDown}
       onRestore={noop}
       onMenu={project ? undefined : hands.onMenu}
       onRenameCommit={hands.onRenameCommit}

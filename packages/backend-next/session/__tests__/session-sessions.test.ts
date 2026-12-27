@@ -376,9 +376,9 @@ describe('分支', () => {
     await session.send({ text: '二' })
     await session.idle()
     const { branchId } = await session.branch({ fromMessageId: fork, title: '换个问法' })
-    expect(session.fold().branches[branchId]).toEqual({ id: branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: fork, title: '换个问法' })
+    expect(session.fold().branches[branchId]).toEqual({ id: branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: fork, title: '换个问法', aside: true })
     expect((await session.records()).at(-1)).toMatchObject({ type: 'branch/created', data: { branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: fork, title: '换个问法' } })
-    const sent = await session.send({ text: '二撇', branchId })
+    const sent = await session.send({ text: '二撇', source: 'job:1', branchId })
     expect(sent.steered).toBe(false)
     await session.idle()
     expect(userTexts(-1)).toEqual(['一', '二撇'])
@@ -388,8 +388,8 @@ describe('分支', () => {
     expect(session.fold().messages.at(-1)).toMatchObject({ role: 'assistant', branchId, status: 'completed' })
 
     const nested = await session.branch({ fromMessageId: sent.runId })
-    expect(session.fold().branches[nested.branchId]).toEqual({ id: nested.branchId, parentBranchId: branchId, fromMessageId: sent.runId })
-    await session.send({ text: '二撇撇', branchId: nested.branchId })
+    expect(session.fold().branches[nested.branchId]).toEqual({ id: nested.branchId, parentBranchId: branchId, fromMessageId: sent.runId, aside: true })
+    await session.send({ text: '二撇撇', source: 'job:1', branchId: nested.branchId })
     await session.idle()
     expect(userTexts(-1)).toEqual(['一', '二撇', '二撇撇'])
 
@@ -405,8 +405,8 @@ describe('分支', () => {
     const fork = session.fold().messages[1].id
     const a = (await session.branch({ fromMessageId: fork })).branchId
     const b = (await session.branch({ fromMessageId: fork })).branchId
-    const first = await session.send({ text: '!hang', branchId: a })
-    const second = await session.send({ text: '!hang', branchId: b })
+    const first = await session.send({ text: '!hang', source: 'job:1', branchId: a })
+    const second = await session.send({ text: '!hang', source: 'job:1', branchId: b })
     expect(second).toMatchObject({ steered: false })
     expect(second.runId).not.toBe(first.runId)
     expect(session.status()).toEqual({ running: true, runningBranches: [a, b], pendingPermissions: 0, lastRunOutcome: 'completed' })
@@ -415,7 +415,7 @@ describe('分支', () => {
     expect(session.inFlight(a)?.runId).toBe(first.runId)
     expect(session.inFlight()).toBeNull()
 
-    expect(await session.send({ text: '插一句', branchId: a })).toEqual({ messageId: expect.any(String), runId: first.runId, steered: true, queued: false })
+    expect(await session.send({ text: '插一句', source: 'job:1', branchId: a })).toEqual({ messageId: expect.any(String), runId: first.runId, steered: true, queued: false })
     expect(session.abort('user', a)).toBe(true)
     expect((await session.idle(a))?.outcome).toBe('completed')
     expect(session.status()).toMatchObject({ running: true, runningBranches: [b], lastRunOutcome: 'completed' })
@@ -430,7 +430,7 @@ describe('分支', () => {
     expect((await session.records()).filter((r) => r.type === 'run/start')).toHaveLength(4)
   })
 
-  it('落点不存在或已删除答 MESSAGE_NOT_FOUND、发到不存在的分支答 BRANCH_NOT_FOUND,都不落账;经 HTTP 也一样能开分支、往分支发话、按分支查在飞与中止', async () => {
+  it('落点不存在或已删除答 MESSAGE_NOT_FOUND、发到不存在的分支答 BRANCH_NOT_FOUND,都不落账;经 HTTP 开出来的分支就是当前对话,不写分支查在飞也是它', async () => {
     const ledger = await SessionLedger.open(world.storage, 'with-deleted')
     await ledger.append({ type: 'session/created', data: { kind: 'chat' } })
     await ledger.append({ type: 'message/user', data: { id: 'gone', branchId: ROOT_BRANCH_ID, content: '删掉的', attachments: [], source: 'user' } })
@@ -452,7 +452,8 @@ describe('分支', () => {
     expect(session.fold().branches[branchId]).toMatchObject({ parentBranchId: ROOT_BRANCH_ID, fromMessageId: sent.messageId, title: '经 HTTP' })
     const hung = await post('send', { sessionId: 'with-deleted', text: '!hang', branchId }) as { runId: string }
     expect(await post('inFlight', { sessionId: 'with-deleted', branchId })).toMatchObject({ runId: hung.runId })
-    expect(await post('inFlight', { sessionId: 'with-deleted' })).toBeNull()
+    expect(await post('inFlight', { sessionId: 'with-deleted' })).toMatchObject({ runId: hung.runId })
+    expect(await post('inFlight', { sessionId: 'with-deleted', branchId: ROOT_BRANCH_ID })).toBeNull()
     expect(await post('abort', { sessionId: 'with-deleted', branchId: ROOT_BRANCH_ID })).toEqual({ aborted: false })
     expect(await post('abort', { sessionId: 'with-deleted', branchId })).toEqual({ aborted: true })
     expect((await session.idle(branchId))?.outcome).toBe('aborted')

@@ -243,6 +243,8 @@ const BROWSER_ANSWERS: readonly ScopeAnswer[] = [
  */
 const TERMINAL_ANSWERS: readonly ScopeAnswer[] = [answer('view.find', 'terminal.find')]
 
+const CLOSE_ANSWERS: readonly ScopeAnswer[] = [answer('tab.close', 'common.close')]
+
 export const FOCUS_SCOPES: Readonly<Record<FocusScopeId, FocusScopeSpec>> = {
   /* ── root:整台壳,只有一个 ──────────────────────────────────────────── */
   root: { id: 'root', kind: 'root', labelKey: 'a11y.appTitle' },
@@ -393,10 +395,10 @@ export const FOCUS_SCOPES: Readonly<Record<FocusScopeId, FocusScopeSpec>> = {
   /* ── layer:三个 Placement 宿主 + 全屏那一层(§4.1 第二行;W2 起 `full-layer`
    *    顶掉了 `cover-layer` —— 全屏不是一种 Placement,但它同样是「装着一块面的
    *    一层」,行为档与那三个逐字相同)────────────────────────────────── */
-  'stage-layer': { id: 'stage-layer', kind: 'layer', labelKey: 'focus.scope.stageLayer' },
+  'stage-layer': { id: 'stage-layer', kind: 'layer', labelKey: 'focus.scope.stageLayer', answers: CLOSE_ANSWERS },
   'float-layer': { id: 'float-layer', kind: 'layer', labelKey: 'focus.scope.floatLayer' },
   'shelf-layer': { id: 'shelf-layer', kind: 'layer', labelKey: 'focus.scope.shelfLayer' },
-  'full-layer': { id: 'full-layer', kind: 'layer', labelKey: 'focus.scope.fullLayer' },
+  'full-layer': { id: 'full-layer', kind: 'layer', labelKey: 'focus.scope.fullLayer', answers: CLOSE_ANSWERS },
 
   /* ── float:非模态临时面,Esc 缺省关自己 ─────────────────────────────── */
   jumpbar: { id: 'jumpbar', kind: 'float', labelKey: 'focus.scope.jumpbar' },
@@ -417,7 +419,7 @@ export const FOCUS_SCOPES: Readonly<Record<FocusScopeId, FocusScopeSpec>> = {
    * aria-modal 是两件事:附属浮层要前者不要后者」)。归 float 会当场少掉圈禁 ——
    * 那是可感知的行为变化,而 R1 守的是逐条相同。所以按**它今天的行为**归档。
    */
-  popover: { id: 'popover', kind: 'modal', labelKey: 'focus.scope.popover' },
+  popover: { id: 'popover', kind: 'modal', labelKey: 'focus.scope.popover', answers: CLOSE_ANSWERS },
 }
 
 /** 全表,按声明序。 */

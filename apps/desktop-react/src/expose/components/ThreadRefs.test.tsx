@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
 import type { MessageRef } from '../../content/message-refs'
@@ -10,16 +10,20 @@ vi.mock('../../data/project-threads', () => ({ projectThreads: () => holder.thre
 
 const { ThreadRefs } = await import('./ThreadRefs')
 const { useExposeStore } = await import('../store')
+const { useClosedNotices } = await import('../closed-notices')
 const { sessionRefOf, sessionShownIn } = await import('../../content/session-ref')
 const { useWorkbenchStore } = await import('../../workbench/store')
 
 const ref = (ordinal: number): MessageRef =>
   ({
     key: `T${ordinal}`,
-    call: { id: `c${ordinal}`, toolId: 'thread_open', toolName: 'thread_open', status: 'completed', timestamp: 1, arguments: { title: `线程 ${ordinal}` }, result: { output: `线程 #T${ordinal} 已开` } },
+    call: { id: `c${ordinal}`, toolId: 'thread_open', toolName: 'thread_open', status: 'completed', timestamp: 1, arguments: { title: `线程 ${ordinal}`, instructions: `交代 ${ordinal}` }, result: { output: `线程 #T${ordinal} 已开` } },
   }) as unknown as MessageRef
 const row = (ordinal: number, patch: Partial<SidebarThreadRow>): SidebarThreadRow =>
   ({ id: `s${ordinal}`, ordinal, title: `线程 ${ordinal}`, status: 'idle', doing: null, wants: null, reason: null, summary: null, since: null, ...patch })
+
+const chat = vi.hoisted(() => ({ messages: [] as unknown[] }))
+vi.mock('../../data/chat-source', () => ({ useChatSourceOf: (_id: string, pick: (state: unknown) => unknown) => pick(chat) }))
 
 function board(...rows: SidebarThreadRow[]) {
   const threads = (list: SidebarThreadRow[]) => new Map([['proj', new Map(list.map((one) => [one.id, one]))]])
@@ -30,16 +34,9 @@ function board(...rows: SidebarThreadRow[]) {
 const draw = (...ordinals: number[]) => render(<ThreadRefs sessionId="proj" refs={ordinals.map(ref)} streaming={false} />)
 
 const order = () => [...document.querySelectorAll('[data-testid^="thread-ref-s"]')].map((el) => el.getAttribute('data-testid')!.slice('thread-ref-'.length))
-const asking = () => [...document.querySelectorAll('[data-asking]')].map((el) => el.getAttribute('data-testid')!.slice('thread-ref-'.length))
-const clock = { ahead: 0 }
-const settle = () => {
-  clock.ahead += 1000
-}
-
 beforeEach(() => {
-  const real = performance.now.bind(performance)
-  clock.ahead = 0
-  vi.spyOn(performance, 'now').mockImplementation(() => real() + clock.ahead)
+  chat.messages = []
+  useClosedNotices.setState({ faults: [], cards: [] })
   useWorkbenchStore.getState().reset()
   useExposeStore.setState({ enterSession: (id) => useWorkbenchStore.getState().openRef(sessionRefOf(id), { region: 'edge:right' }) })
 })
@@ -54,10 +51,10 @@ describe('ThreadRefs', () => {
     const set = board(row(1, { status: 'running', doing: { kind: 'tool', tool: 'bash', detail: 'curl -s https://pi.dev/docs' } }))
     draw(1)
     const line = screen.getByTestId('thread-ref-s1')
-    expect(line.textContent).toMatch(/(正在读取|Reading) pi\.dev$/)
+    expect(line.textContent).toMatch(/(正在读取|Reading) pi\.dev(打开|Open)$/)
     set(row(1, { status: 'completed', summary: '都过了。另附说明' }))
     expect(screen.getByTestId('thread-ref-s1')).toBe(line)
-    expect(line.textContent).toMatch(/都过了。$/)
+    expect(line.textContent).toMatch(/都过了。(打开|Open)$/)
   })
 
   it('认不出的命令照原样写', () => {
@@ -66,85 +63,51 @@ describe('ThreadRefs', () => {
     expect(screen.getByTestId('thread-ref-s1').textContent).toContain('python deploy.py')
   })
 
-  it('请求翻成人话时,原文也在;认不出的只写原文', () => {
-    const set = board(row(1, { status: 'waiting-approval', wants: 'curl -s https://pi.dev/docs' }))
-    draw(1)
-    expect(screen.getByTestId('thread-ref-s1').textContent).toMatch(/pi\.dev.*curl -s https:\/\/pi\.dev\/docs/)
-    set(row(1, { status: 'waiting-approval', wants: 'python deploy.py' }))
-    expect(screen.getByTestId('thread-ref-s1').textContent!.match(/python deploy\.py/g)).toHaveLength(1)
-  })
-
-  it('点一行:进那个线程的会话;受阻的「回复」也是', () => {
+  it('点一下在旁边打开那个线程,再点一下关掉', () => {
     board(row(1, { status: 'blocked', reason: '缺账号' }))
     draw(1)
-    expect(screen.getByTestId('thread-ref-s1').textContent).toContain('缺账号')
-    settle()
-    fireEvent.click(screen.getByTestId('thread-ref-reply-s1'))
-    expect(sessionShownIn(useWorkbenchStore.getState().regions, 's1')).toBe(true)
-    expect(screen.getByTestId('thread-ref-open-s1').getAttribute('aria-current')).toBe('true')
+    const card = screen.getByTestId('thread-ref-open-s1')
+    const shown = () => sessionShownIn(useWorkbenchStore.getState().regions, 's1')
+    expect(screen.getByTestId('thread-ref-s1').textContent).toMatch(/缺账号(打开|Open)$/)
+    fireEvent.click(screen.getByText('缺账号'))
+    expect(shown()).toBe(false)
+    fireEvent.click(card)
+    expect(shown()).toBe(true)
+    expect(card.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByTestId('thread-ref-s1').textContent).toMatch(/(收起|Close)$/)
+    fireEvent.click(card)
+    expect(shown()).toBe(false)
+    expect(card.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('允许:带着屏上那件事去答;在飞时两颗钮都按不动,状态变了才算完', async () => {
-    const set = board(row(1, { status: 'waiting-approval', wants: '删除 a.ts' }))
-    const answer = vi.fn(async () => ({ ok: true as const }))
-    holder.threads = { answer }
+  it('做完了只写做完,不把回话放上来', () => {
+    board(row(1, { status: 'idle', ending: { outcome: 'completed', runId: 'r1', fault: null } }))
+    chat.messages = [{ id: 'm1', role: 'user', content: '[#T1「线程 1」做完了;下面是它最后的回复]\n**八个图标**都画好了', timestamp: 1, sentBy: 's1' }]
     draw(1)
-    settle()
-    fireEvent.click(screen.getByTestId('thread-ref-allow-s1'))
-    expect(answer).toHaveBeenCalledWith('s1', '删除 a.ts', 'allow')
-    expect((screen.getByTestId('thread-ref-allow-s1') as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByTestId('thread-ref-deny-s1') as HTMLButtonElement).disabled).toBe(true)
-    set(row(1, { status: 'running' }))
-    await waitFor(() => expect(screen.queryByTestId('thread-ref-allow-s1')).toBeNull())
+    const card = screen.getByTestId('thread-ref-s1')
+    expect(card.getAttribute('data-status')).toBe('completed')
+    expect(card.textContent).not.toContain('八个图标')
+    expect(screen.queryByTestId('thread-ref-close-s1')).toBeNull()
   })
 
-  it('重试:发一句话让它接着做', async () => {
-    const set = board(row(1, { status: 'failed', reason: '连不上模型服务' }))
-    const send = vi.fn(async () => ({ ok: true as const }))
-    holder.threads = { send }
+  it('停下的能关掉;再跑起来又回来', () => {
+    const fault = { kind: 'quota', message: 'x', providerId: 'opencode', resetsAt: null, at: null, size: null } as const
+    const set = board(row(1, { status: 'failed', ending: { outcome: 'failed', runId: 'r1', fault } }))
     draw(1)
-    settle()
-    fireEvent.click(screen.getByTestId('thread-ref-retry-s1'))
-    expect(send).toHaveBeenCalledWith('s1', expect.any(String))
+    expect(screen.getByTestId('thread-ref-s1').textContent).toMatch(/额度用完了|Usage limit reached/)
+    fireEvent.click(screen.getByTestId('thread-ref-close-s1'))
+    expect(screen.queryByTestId('thread-refs')).toBeNull()
+    expect(useClosedNotices.getState().faults).toEqual(['r1'])
     set(row(1, { status: 'running' }))
-    await waitFor(() => expect(screen.queryByTestId('thread-ref-retry-s1')).toBeNull())
+    expect(screen.getByTestId('thread-ref-s1')).toBeTruthy()
   })
 
   it('顺序固定:状态怎么变,行都不挪', () => {
     const set = board(row(1, { status: 'completed' }), row(2, { status: 'running' }), row(3, { status: 'failed' }))
-    draw(3, 1, 2)
+    draw(1, 2, 3)
     expect(order()).toEqual(['s1', 's2', 's3'])
     set(row(1, { status: 'failed' }), row(2, { status: 'completed' }), row(3, { status: 'running' }))
     expect(order()).toEqual(['s1', 's2', 's3'])
-  })
-
-  it('一次只展开一个请求:后来的抢不走,答完接着往下,点别的就换过去', () => {
-    const wants = { status: 'waiting-approval', wants: 'python a.py' } as const
-    const busy = { status: 'running' } as const
-    const set = board(row(1, busy), row(2, wants), row(3, wants))
-    draw(1, 2, 3)
-    expect(asking()).toEqual(['s2'])
-    set(row(1, wants), row(2, wants), row(3, wants))
-    expect(asking()).toEqual(['s2'])
-    set(row(1, wants), row(2, busy), row(3, wants))
-    expect(asking()).toEqual(['s3'])
-    fireEvent.click(screen.getByTestId('thread-ref-open-s1'))
-    expect(asking()).toEqual(['s1'])
-    expect(useWorkbenchStore.getState().regions['edge:right']).toBeUndefined()
-  })
-
-  it('刚换上来的那一下点不动,过半秒才认', () => {
-    const wants = { status: 'waiting-approval', wants: 'python a.py' } as const
-    const set = board(row(1, wants), row(2, wants))
-    const answer = vi.fn(async () => ({ ok: true as const }))
-    holder.threads = { answer }
-    draw(1, 2)
-    set(row(1, { status: 'running' }), row(2, wants))
-    fireEvent.click(screen.getByTestId('thread-ref-allow-s2'))
-    expect(answer).not.toHaveBeenCalled()
-    settle()
-    fireEvent.click(screen.getByTestId('thread-ref-allow-s2'))
-    expect(answer).toHaveBeenCalledWith('s2', 'python a.py', 'allow')
   })
 
   it('五个起:队伍站着,要你处理的不用展开就在;点头一行露出其余', () => {

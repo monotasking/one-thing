@@ -49,7 +49,7 @@ function fakeEnv(patch: Partial<SidebarActionEnv> = {}) {
     t,
     notify: vi.fn(),
     announce: vi.fn(),
-    newSession: vi.fn(async (_workdir: string | null): Promise<string | undefined> => 'new-id'),
+    newSession: vi.fn(async (_workdir: string | null): Promise<void> => undefined),
     closeSession: vi.fn(),
     pickDirectory: vi.fn(async (_title: string): Promise<PickDirectoryOutcome> => ({ kind: 'picked', path: '/picked' })),
   }
@@ -120,7 +120,7 @@ describe('createSidebarActions', () => {
     expect(useSessionSidebarUi.getState().lastOpen.chat).toBeNull()
   })
 
-  it('新建:聊天不带目录;编程带目录,**不展开那一组**(2026-11-14),建成后重拉目录清单', async () => {
+  it('新建:一切入口都只开空白页(聊天不带目录、编程带目录),不落库、不重拉清单、**不展开那一组**', async () => {
     const backend = fakeBackend()
     const env = fakeEnv()
     useSessionSidebarUi.setState({ collapsed: { 'dir:/w': true } })
@@ -129,25 +129,18 @@ describe('createSidebarActions', () => {
     expect(env.newSession).toHaveBeenLastCalledWith(null)
     await actions.newCodingIn('/w')
     expect(env.newSession).toHaveBeenLastCalledWith('/w')
-    // 收着就收着:新会话由列表那一头的 live 规则摊出来,不靠把整组撑开。
+    // 收着就收着:首次发送落库后那一行由列表那一头的 live 规则摊出来,不靠把整组撑开。
     expect(useSessionSidebarUi.getState().collapsed['dir:/w']).toBe(true)
-    expect(backend.refreshDirs).toHaveBeenCalledTimes(1)
+    expect(backend.refreshDirs).not.toHaveBeenCalled()
   })
 
-  it('在某目录开项目:走同一个建会话入口、带上项目这一种,展开「项目」那一节,建成后重拉目录清单', async () => {
+  it('在某目录开项目:同样只开空白页、带上项目这一种,展开「项目」那一节,不重拉清单', async () => {
     const backend = fakeBackend()
     const env = fakeEnv()
     useSessionSidebarUi.setState({ collapsed: { 'coding:projects': true } })
     await createSidebarActions(backend, env).newProjectIn('/w')
     expect(env.newSession).toHaveBeenLastCalledWith('/w', { sessionKind: 'project' })
     expect(useSessionSidebarUi.getState().collapsed['coding:projects']).toBeUndefined()
-    expect(backend.refreshDirs).toHaveBeenCalledTimes(1)
-  })
-
-  it('新建没成(单飞闸挡住 / 后端拒了):不重拉清单', async () => {
-    const backend = fakeBackend()
-    const env = fakeEnv({ newSession: vi.fn(async (): Promise<string | undefined> => undefined) })
-    await createSidebarActions(backend, env).newCodingIn('/w')
     expect(backend.refreshDirs).not.toHaveBeenCalled()
   })
 

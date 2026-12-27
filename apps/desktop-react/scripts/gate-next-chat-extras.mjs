@@ -108,6 +108,25 @@ function readRows(page) {
   })))
 }
 
+function readOldVersion(page) {
+  return page.evaluate(() => {
+    const pane = document.querySelector('[data-pane-on]:has([data-testid="composer-dock"])')
+    return {
+      bar: pane?.querySelector('[data-testid="old-version-bar"]')?.textContent ?? null,
+      composer: Boolean(pane?.querySelector('[data-testid="composer-capsule"]')),
+      editable: Boolean(pane?.querySelector('[data-testid="chat-action-edit"], [data-testid="chat-action-compare"]')),
+      retryable: Boolean(pane?.querySelector('[data-testid="chat-action-retry"]')),
+    }
+  })
+}
+
+function clickInBar(page, index) {
+  return page.evaluate((at) => {
+    const buttons = [...document.querySelectorAll('[data-pane-on] [data-testid="old-version-bar"] [data-old-version-actions] button')]
+    buttons[at]?.click()
+  }, index)
+}
+
 const userRow = (rows, text) => rows.find((row) => row.role === 'user' && row.text.includes(text))
 const assistantRows = (rows) => rows.filter((row) => row.role === 'assistant')
 
@@ -226,13 +245,13 @@ async function main() {
     check(outlines.rails === 0 && outlines.keys === 0, 'rail 与键都不在聊天区里', JSON.stringify(outlines))
     await shot(page, '03-no-outline')
 
-    process.stdout.write('\n[6/8] ④ 改了再发:第三句「编辑」→ 改字发出去 → 新分支「2 / 2」→ 切回原来那句「1 / 2」\n')
+    process.stdout.write('\n[6/8] ④ 改了再发:第三句「编辑」→ 改字发出去 → 新的一版「2 / 2」→ 翻回原来那句「1 / 2」只能看 → 恢复这一版\n')
     const actionsShown = await page.evaluate(() => {
       const row = [...document.querySelectorAll('[data-pane-on] article[data-role="user"]')].find((el) => (el.textContent ?? '').includes('hello translate'))
       row?.scrollIntoView({ block: 'center' })
       return [...(row?.querySelectorAll('[data-testid="chat-user-actions"] button') ?? [])].map((el) => el.getAttribute('data-testid'))
     })
-    check(JSON.stringify(actionsShown) === JSON.stringify(['chat-action-edit', 'chat-action-compare']), `用户消息下那一排:${actionsShown.join(' / ')}`)
+    check(JSON.stringify(actionsShown) === JSON.stringify(['chat-action-edit', 'chat-action-compare', 'chat-action-repeat']), `用户消息下那一排:${actionsShown.join(' / ')}`)
     await hoverUserRow(page, 'hello translate')
     await shot(page, '04-user-actions-hover')
     await clickInRow(page, 'hello translate', 'chat-action-edit')
@@ -276,8 +295,22 @@ async function main() {
       return row?.branch === '1/2' ? row : undefined
     }, 10_000, 20)
     check(!userRow(await readRows(page), 'hello edited'), `原来那句「hello translate」回来了、下面是「${original.branch}」`)
+    const reading = await readOldVersion(page)
+    check(reading.bar !== null && !reading.composer, `旧版本只能看:输入框换成了「${reading.bar}」`)
+    check(!reading.editable && !reading.retryable, '旧版本上没有编辑、对比、重试')
+    await axeScan(page, ['[data-pane-on] [data-testid="old-version-bar"]'], '旧版本那一行')
+    await shot(page, '05b-old-version')
+    await clickInBar(page, 1)
+    await waitFor('回到当前:改过的那句回来、输入框回来', async () => Boolean(userRow(await readRows(page), 'hello edited')) && (await readOldVersion(page)).composer, 10_000, 20)
+    check(true, '「回到当前」:改过的那句与输入框都回来了')
+    await page.evaluate(() => document.querySelector('[data-pane-on] [data-branch-step="prev"]:not(:disabled)')?.click())
+    await waitFor('又翻到旧版本', async () => (await readOldVersion(page)).bar !== null, 10_000, 20)
+    await clickInBar(page, 0)
+    await waitFor('恢复这一版:原来那句留着、输入框回来', async () => Boolean(userRow(await readRows(page), 'hello translate')) && (await readOldVersion(page)).composer, 10_000, 20)
+    const restoredFold = await nextCall(record, 'session', 'get', { sessionId })
+    check(restoredFold.currentBranchId === 'main' && Object.keys(restoredFold.branches).length === 2, '「恢复这一版」:账本里当前对话是原来那一版,改过的那一版还在')
 
-    process.stdout.write('\n[7/8] ⑤ 换几个模型对比:原来那句「对比模型」→ 勾两家 → 开始 → 对比卡跑完、写出对比;点一家换过去\n')
+    process.stdout.write('\n[7/8] ⑤ 换几个模型对比:原来那句「对比模型」→ 勾两家 → 开始 → 对比卡跑完、写出对比;点一家只是看,点「用这个」才接着聊\n')
     await clickInRow(page, 'hello translate', 'chat-action-compare')
     await waitFor('选模型的浮层开了', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="chat-compare-picker"] [data-compare-model]'))), 10_000, 20)
     const listed = await page.evaluate(() => [...document.querySelectorAll('[data-testid="chat-compare-picker"] [data-compare-model]')].map((el) => el.getAttribute('data-compare-model')))
@@ -316,10 +349,30 @@ async function main() {
       return row?.branch === '4/4' && entry?.current ? { row, answer: assistantRows(rows).at(-1) } : undefined
     }, 10_000, 20)
     check(viewing.answer?.text.includes('hello translate'), `看的是那一家的回答,卡上那一行标「正在看」:${viewing.row.branch}`)
+    const stillMain = await nextCall(record, 'session', 'get', { sessionId })
+    check(stillMain.currentBranchId === 'main' && (await readOldVersion(page)).bar !== null, '对比跑完、点开看都不动当前对话')
     const compareLedger = await nextCall(record, 'session', 'ledger', { sessionId })
     const compareTypes = compareLedger.records.map((r) => r.type).filter((type) => type.startsWith('ext/model-compare/'))
     check(JSON.stringify(compareTypes) === JSON.stringify(['ext/model-compare/started', 'ext/model-compare/forked', 'ext/model-compare/ended']), `账本里三条齐全:${compareTypes.join(' → ')}`)
     await shot(page, '08-compare-switched')
+    await page.evaluate(() => document.querySelector('[data-pane-on] [data-compare-use="fake/fake-counted"]')?.click())
+    await waitFor('用这个:输入框回来', async () => (await readOldVersion(page)).composer, 10_000, 20)
+    await sendAndSettle(page, 'after choosing', '选中之后接着聊')
+    const chosen = await nextCall(record, 'session', 'get', { sessionId })
+    const spoken = chosen.messages.find((m) => m.role === 'user' && m.content === 'after choosing')
+    check(chosen.branches[chosen.currentBranchId]?.title === 'fake/fake-counted' && spoken?.branchId === chosen.currentBranchId, '「用这个」:那一家的回答成了当前对话,接着聊的话落在上面')
+    await shot(page, '09-compare-chosen')
+    await typeIntoComposer(page, '!stream 300 20')
+    await clickComposerSend(page)
+    await waitFor('当前对话跑起来了', async () => (await composerMode(page)) === 'stop', 10_000, 10)
+    await page.evaluate(() => document.querySelector('[data-pane-on] [data-compare-entry="fake/fake-1"]')?.click())
+    const running = await waitFor('翻到旧版本', () => page.evaluate(() => {
+      const bar = document.querySelector('[data-pane-on] [data-testid="old-version-bar"]')
+      const buttons = [...(bar?.querySelectorAll('[data-old-version-actions] button') ?? [])]
+      return bar ? { text: bar.textContent, disabled: buttons.map((button) => button.disabled) } : null
+    }), 10_000, 10)
+    check(running.text.includes('running') && running.disabled.join() === 'true,false', `当前对话在跑:说出来、恢复灰着、回到当前能点:「${running.text}」`)
+    await shot(page, '10-old-while-running')
 
     process.stdout.write('\n[8/8] 收尾:全程页面零报错\n')
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))

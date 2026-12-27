@@ -213,10 +213,24 @@ async function openSettingsPage(page, id) {
 
 async function openExtension(page, id) {
   await openSettingsPage(page, 'extensions')
-  if (await exists(page, '[data-testid="extension-back"]')) await clickTestId(page, 'extension-back')
   await waitFor('扩展列表画出来', () => exists(page, `[data-testid="extension-row"][data-extension-id="${id}"]`), 15_000, 20)
-  await clickIn(page, `[data-testid="extension-row"][data-extension-id="${id}"] [data-testid="extension-open"]`, `「${id}」那一行`)
+  await clickIn(page, `[data-testid="extension-row"][data-extension-id="${id}"]`, `「${id}」那一行`)
   await waitFor(`「${id}」详情上屏`, () => page.evaluate((target) => document.querySelector('[data-testid="extension-detail"]')?.getAttribute('data-extension-id') === target, id), 10_000, 20)
+}
+
+async function settledReply(page) {
+  const read = async () => (await readPaneMessages(page)).filter((one) => one.role === 'assistant').at(-1)?.text ?? ''
+  let last = await read()
+  let since = Date.now()
+  return waitFor('回答播完(半秒多没再长)', async () => {
+    const now = await read()
+    if (now !== last) {
+      last = now
+      since = Date.now()
+      return undefined
+    }
+    return Date.now() - since >= 600 ? now : undefined
+  }, 20_000, 100)
 }
 
 async function sendInSession(page, sessionId, text) {
@@ -226,10 +240,11 @@ async function sendInSession(page, sessionId, text) {
   const before = (await readPaneMessages(page)).filter((m) => m.role === 'assistant').length
   await typeIntoComposer(page, text)
   await clickComposerSend(page)
-  return waitFor(`「${text}」的回答上屏`, async () => {
+  await waitFor(`「${text}」的回答上屏`, async () => {
     const replies = (await readPaneMessages(page)).filter((m) => m.role === 'assistant')
     return replies.length > before && (await composerMode(page)) === 'send' ? replies.at(-1).text : undefined
   }, 20_000, 50)
+  return settledReply(page)
 }
 
 async function openTasksPanel(page) {
@@ -329,7 +344,9 @@ async function main() {
 
     process.stdout.write('\n[5/8] ② 工作区:建(照搬设置)、改名、删(连会话)\n')
     await clickTestId(page, 'entry-workspace')
-    await waitFor('工作区总览开出来', () => exists(page, '[data-testid="workspace-overview"]'), 10_000, 20)
+    await waitFor('工作区菜单里有总览', () => exists(page, '[data-testid="workspace-overview"]'), 10_000, 20)
+    if (!(await exists(page, '[data-testid="workspace-create"]'))) await clickTestId(page, 'workspace-overview')
+    await waitFor('工作区总览开出来', () => exists(page, '[data-testid="workspace-create"]'), 10_000, 20)
     check(!(await exists(page, '[data-testid="workspace-recolor-default"]')), '新后端没有颜色这一格:不画「换色」')
     const spacesBefore = (await call('spaces', 'list', {})).map((card) => card.id)
     await clickTestId(page, 'workspace-create')

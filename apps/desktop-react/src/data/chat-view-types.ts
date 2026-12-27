@@ -1,3 +1,4 @@
+import type { RunFault } from './run-fault'
 
 export type ProjectedToolCallStatus =
   | 'pending'
@@ -107,6 +108,7 @@ export interface ProjectedTurnContext {
 export interface ProjectedBranches {
   index: number
   ids: readonly string[]
+  current?: number
 }
 
 export function projectedBranchesOf(message: ProjectedMessage): ProjectedBranches | undefined {
@@ -154,6 +156,16 @@ export function projectedTurnStartOf(message: ProjectedMessage): boolean {
 
 export function projectedSenderOf(message: ProjectedMessage): string | undefined {
   return typeof message.sentBy === 'string' ? message.sentBy : undefined
+}
+
+export interface ProjectedFailedRun {
+  readonly runId: string
+  readonly fault: RunFault
+}
+
+export function projectedFailedRunOf(message: ProjectedMessage): ProjectedFailedRun | undefined {
+  const raw = message.failedRun as Partial<ProjectedFailedRun> | undefined
+  return raw && typeof raw.runId === 'string' && raw.fault !== undefined ? (raw as ProjectedFailedRun) : undefined
 }
 
 export interface ProjectedMessage {

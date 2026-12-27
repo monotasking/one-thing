@@ -110,7 +110,6 @@ export function judgeRecord(target: SessionsPushTarget, sessionId: string, recor
 
 export class NextSessionsBackend implements SessionsBackend {
   readonly #deps: NextSessionsDeps
-  readonly workdirCanBeAddedLater = false
 
   constructor(deps: NextSessionsDeps = DEFAULT_DEPS) {
     this.#deps = deps

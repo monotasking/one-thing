@@ -20,6 +20,7 @@ import {
   shownRows,
   visibleNodes,
   automationSection,
+  withoutAutomationDirs,
   withoutAutomations,
   NO_AUTOMATION_SECTION,
   AUTOMATIONS_HEAD_ID,
@@ -417,6 +418,18 @@ describe('自动化一节', () => {
   it('进了这一节的会话不在别的节里再出现一次;没有自动化时原样还回去', () => {
     expect([...withoutAutomations(cards, [due('a', 1)]).keys()]).toEqual(['b', 'c', 'other'])
     expect(withoutAutomations(cards, [])).toBe(cards)
+  })
+
+  it('只有自动化在用的目录不单独成组;手动加过的、还有别的会话在用的照旧', () => {
+    const dir = (path: string, addedAt: number | null = null) => ({ path, addedAt, activeAt: 1 })
+    const used = new Map([
+      ['a', card('a', { kind: 'coding', workdir: '/own' })],
+      ['b', card('b', { kind: 'coding', workdir: '/kept' })],
+      ['c', card('c', { kind: 'coding', workdir: '/shared' })],
+      ['d', card('d', { kind: 'coding', workdir: '/shared' })],
+    ])
+    const dirs = [dir('/own'), dir('/kept', 5), dir('/shared'), dir('/other')]
+    expect(withoutAutomationDirs(dirs, used, ['a', 'b', 'c'].map((id) => due(id, 1))).map((one) => one.path)).toEqual(['/kept', '/shared', '/other'])
   })
 
   it('两种模式都在最上面;空的时候那一行键盘走得到,收起就没有', () => {

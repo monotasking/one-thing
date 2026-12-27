@@ -189,6 +189,16 @@ export function ComposerInput({
       for (const ghost of Array.from(ref.current.querySelectorAll('[data-arg-ghost]'))) {
         ghost.remove()
       }
+      /*
+       * 光标落到内容末尾:恢复草稿是「接着写」,不是「从头改」。
+       * 只设 selection 不抢焦点(后台叶也会恢复),落焦那一拍由 focusComposerAfterCommit 给。
+       */
+      const range = document.createRange()
+      range.selectNodeContents(ref.current)
+      range.collapse(false)
+      const sel = window.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(range)
       syncHosts()
     },
     insert: (kindId, value, opts) => {

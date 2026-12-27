@@ -4,6 +4,7 @@ import { t } from '../../i18n'
 import { browserOps, browserTabOf } from '../../data/browser-source'
 import { BROWSER_KIND, browserRef } from '../browser/browser-ref'
 import { requestBrowserFocus } from '../browser/focus-request'
+import { SiteIcon } from '../browser/SiteIcon'
 import type { ContentRef } from '../../workbench/kinds'
 
 
@@ -14,7 +15,7 @@ const BrowserLeaf = lazy(() =>
 function titleOf(ref: ContentRef): { text: string; tip?: string } {
   const row = browserTabOf(ref.key)
   const live = row?.title || (row?.url ? hostnameOf(row.url) : '')
-  return live ? { text: live, tip: row?.url } : { text: t('item.browser') }
+  return live ? { text: live, tip: row?.url } : { text: t('browser.newTab') }
 }
 
 function hostnameOf(url: string): string {
@@ -32,6 +33,8 @@ registerContentKind(
     level: 'app',
     title: titleOf,
     icon: () => 'Globe',
+    tabIcon: (ref) => <SiteIcon id={ref.key} />,
+    tabShrink: true,
     render: (ref) => (
       <Suspense fallback={null}>
         <BrowserLeaf id={ref.key} />

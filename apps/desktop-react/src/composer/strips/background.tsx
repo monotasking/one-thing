@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { resolveIcon, Square } from '../../components/icons'
 import { openFileAt } from '../../content/viewer/open-target'
 import { backgroundCommandsBackend, type BackgroundCommandRow, type BackgroundCommandsSlot } from '../../data/background-commands'
@@ -10,6 +10,7 @@ import { IconButton } from '../../ui/IconButton'
 import { StatusDot, type StatusDotTone } from '../../ui/StatusDot'
 import { Tooltip } from '../../ui/Tooltip'
 import type { ComposerStrip, StripBarModel } from '../strip'
+import { useComposerStoreOf } from '../store'
 import { truncate } from '../transitions'
 import s from './background.module.css'
 
@@ -104,11 +105,26 @@ function BackgroundRow({ row, now, slot, sessionId, t }: {
   )
 }
 
-function BackgroundList({ slot, sessionId }: { slot: BackgroundCommandsSlot; sessionId: string }) {
+export function BackgroundList({ slot, sessionId }: { slot: BackgroundCommandsSlot; sessionId: string }) {
   const t = useT()
+  const closeDrawer = useComposerStoreOf(sessionId, (st) => st.closeDrawer)
   const rows = slot.useCommands(sessionId) ?? []
   const now = useNowWhile(rows.some((row) => row.running))
   const exited = rows.some((row) => !row.running)
+  /*
+   * **清空了就自己收起来**(2026-12-26 用户报:展开命令面板点 Clear exited 后留白)。
+   * 行被清掉(点 Clear exited 的乐观补丁 / 后端重拉)而条也随之消失时,
+   * 抽屉还开着就只剩一个空壳 —— 有内容过才关,初次打开数据还在拉不凑热闹。
+   */
+  const hadRows = useRef(false)
+  useEffect(() => {
+    if (rows.length > 0) {
+      hadRows.current = true
+      return
+    }
+    if (hadRows.current) closeDrawer()
+  }, [rows.length, closeDrawer])
+  if (rows.length === 0 && hadRows.current) return null
   return (
     <div className={s.body} data-testid="background-drawer">
       <ul className={s.list} aria-label={t('background.title')}>

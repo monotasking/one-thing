@@ -9,6 +9,12 @@
         "sidebar": "#282726",
         "accent": "#4385BE",
         "text": "#E9E7DC"
+      },
+      "lightPreview": {
+        "background": "#FFFCF0",
+        "sidebar": "#F7F4E9",
+        "accent": "#205EA6",
+        "text": "#363433"
       }
     },
     {

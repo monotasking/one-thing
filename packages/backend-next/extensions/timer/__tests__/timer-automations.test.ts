@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Client, Transport, type ContractClient } from '@onething/client-next/client-next'
 import type { FoldedUserMessage } from '@onething/contract/session-fold'
 import { TIMER_PROPOSAL_DISMISSED_RECORD, timerContract, type TimerCard } from '@onething/contract/timer'
 import { createManualClock } from '@onething/backend-next/clock'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
-import { automationTitle } from '../timer-automations.js'
-import { timerExtension } from '../timer-extension.js'
+import { automationFolderName, automationTitle } from '../timer-automations.js'
+import { createTimerExtension } from '../timer-extension.js'
 
 const MINUTE = 60_000
 const at = (iso: string): number => Date.parse(iso)
@@ -15,13 +18,18 @@ const DUE = at('2026-12-24T09:00:00Z')
 const UNTIL_DUE = DUE - START
 
 let world: World | null = null
+let home: string
+beforeEach(async () => {
+  home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'next-timer-home-')))
+})
 afterEach(async () => {
   await world?.dispose()
   world = null
+  await fs.rm(home, { recursive: true, force: true })
 })
 
 async function open(): Promise<World> {
-  world = await buildWorld({ extensions: [timerExtension], clock: createManualClock(START), http: true })
+  world = await buildWorld({ extensions: [createTimerExtension(() => home)], clock: createManualClock(START), http: true })
   return world
 }
 
@@ -65,10 +73,25 @@ describe('自动化:到点往自己的会话里发一句话', () => {
     expect(await waitSent(w, card.id, 2)).toHaveLength(2)
   })
 
-  it('没有目录是 chat;给了已有会话就用那个会话、不改它的标题,再建一次是整条换掉', async () => {
+  it('没给目录:在家目录的 onething 下建一个以标题命名的空文件夹,重名加序号;工具与编程会话相同;取消之后文件夹留着', async () => {
+    const w = await open()
+    const [first, second] = [await timerOf(w).commands.create(DAILY), await timerOf(w).commands.create({ ...DAILY, title: '../总结昨天的提交' })]
+    const own = path.join(home, 'onething')
+    const { meta } = await w.sessions.fold(first.id)
+    expect([meta.kind, meta.settings.workdir?.value]).toEqual(['coding', path.join(own, '总结昨天的提交')])
+    expect((await w.sessions.fold(second.id)).meta.settings.workdir?.value).toBe(path.join(own, '总结昨天的提交 2'))
+    expect((await w.sessions.open(first.id)).task().settings.workdir).toBe(path.join(own, '总结昨天的提交'))
+    await timerOf(w).commands.remove({ sessionId: first.id })
+    expect((await fs.readdir(own)).sort()).toEqual(['总结昨天的提交', '总结昨天的提交 2'])
+  })
+
+  it('文件夹名:去掉路径与系统不许的字、首尾的点;什么都不剩就叫自动化', () => {
+    expect(['a/b:c', '..隐藏', '看新闻…', '???'].map(automationFolderName)).toEqual(['a b c', '隐藏', '看新闻', '自动化'])
+  })
+
+  it('给了已有会话就用那个会话、不改它的标题,再建一次是整条换掉', async () => {
     const w = await open()
     const fresh = await timerOf(w).commands.create(DAILY)
-    expect((await w.sessions.fold(fresh.id)).meta.kind).toBe('chat')
     const session = await w.sessions.create({ title: '昨天的提交' })
     await timerOf(w).commands.create({ ...DAILY, sessionId: session.id })
     await timerOf(w).commands.create({ ...DAILY, sessionId: session.id, cron: '30 9 * * *' })

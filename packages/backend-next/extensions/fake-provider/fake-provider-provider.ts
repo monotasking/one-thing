@@ -108,6 +108,7 @@ function echoResponse(request: ProviderStreamRequest): FakeScriptedResponse {
   const lines = directiveLines(last)
   if (lines !== null) return lineResponse(lines, request, texts.length) ?? echo
   const directive = parseDirective(last)
+  if (directive?.kind === 'fail') return { fail: { name: 'ProviderHttpError', message: directive.message } }
   if (directive?.kind === 'system') return { parts: [{ kind: 'text', text: request.system }] }
   if (directive?.kind === 'hang') return { parts: [{ kind: 'text', text: '我想想……', chunkSize: 2 }], hangUntilAbort: true }
   if (directive?.kind === 'stream') return { parts: [{ kind: 'text', text: STREAM_DIGITS.repeat(Math.ceil(directive.chars / STREAM_DIGITS.length)).slice(0, directive.chars), chunkSize: 1, paceMs: directive.paceMs }] }
@@ -145,10 +146,12 @@ function cutoffResponse(directive: CutoffDirective, request: ProviderStreamReque
   return { parts: [{ kind: 'text', text }], finish: 'length', usage: { inputTokens, outputTokens: directive.chars } }
 }
 
-function parseDirective(text: string): { kind: 'hang' } | { kind: 'system' } | StreamDirective | CutoffDirective | ToolDirective | null {
+function parseDirective(text: string): { kind: 'fail'; message: string } | { kind: 'hang' } | { kind: 'system' } | StreamDirective | CutoffDirective | ToolDirective | null {
   const trimmed = text.trim()
   if (trimmed === '!hang') return { kind: 'hang' }
   if (trimmed === '!system') return { kind: 'system' }
+  const fail = /^!fail\s+(.+)$/.exec(trimmed)
+  if (fail !== null) return { kind: 'fail', message: fail[1] }
   const stream = /^!stream\s+(\d+)\s+(\d+)$/.exec(trimmed)
   if (stream !== null) return { kind: 'stream', chars: Number(stream[1]), paceMs: Number(stream[2]) }
   const cutoff = /^!cutoff\s+(?:(\d+)|thinking)$/.exec(trimmed)

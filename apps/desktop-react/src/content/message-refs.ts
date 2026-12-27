@@ -63,3 +63,13 @@ export function placeRefs(messages: readonly ProjectedMessage[], previous: Messa
   }
   return next.size === 0 ? NOWHERE : next
 }
+
+export function placedKeys(placement: MessageRefPlacement): ReadonlySet<string> {
+  return new Set([...placement.values()].flatMap((refs) => refs.map(({ key }) => key)))
+}
+
+export function isSentIntoRef(keys: ReadonlySet<string>, senderId: string, text: string): boolean {
+  if (keys.has(senderId)) return true
+  const key = messageRefKind()?.keyOfSent?.(text) ?? null
+  return key !== null && keys.has(key)
+}

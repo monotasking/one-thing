@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { KeymapSettings } from '../KeymapSettings'
-import { FOCUS_SCOPES } from '../../focus/scopes'
 import { useKeymapStore } from '../../keymap/store'
 import { useStageStore } from '../../stage/store'
 import { zh } from '../../i18n/zh'
@@ -10,9 +9,7 @@ import type { Combo } from '../../keymap/types'
 
 const MOD_I: Combo[] = [{ meta: true, key: 'i' }]
 
-const FILES_LABEL = zh[FOCUS_SCOPES.files.labelKey]
 const DETAIL_LABEL = zh['files.detailAction']
-const READING_LABEL = zh['settings.readingTypography']
 
 beforeEach(() => {
   cleanup()
@@ -29,63 +26,40 @@ afterEach(() => {
   })
 })
 
-describe('设置页快捷键区:「谁答」那一列', () => {
-  it('跟随焦点那一节在场,而且「详情」那一行说得出是**文件**答的', () => {
+const rowOf = (container: HTMLElement, id: string) => container.querySelector(`[data-key-slot="${id}"]`)!.closest('[data-dense]') as HTMLElement
+const helpIn = (row: HTMLElement) => row.querySelector<HTMLElement>(`button[aria-label="${zh['common.help']}"]`)
+
+describe('设置页快捷键区:按用途分组,能按名字也能按键搜', () => {
+  it('每一组有自己的标题,搜不到时说没有', () => {
     render(<KeymapSettings />)
-    expect(screen.getByText(zh['keymap.sectionScoped'])).toBeTruthy()
-    const expected = zh['keymap.answerer']
-      .replace('{scope}', FILES_LABEL)
-      .replace('{action}', DETAIL_LABEL)
-    expect(screen.getByText(expected)).toBeTruthy()
+    for (const key of ['keymap.groupPanels', 'keymap.groupTabs', 'keymap.groupContent'] as const) expect(screen.getByRole('heading', { name: zh[key] })).toBeTruthy()
+    fireEvent.change(screen.getByTestId('keymap-search'), { target: { value: '不会有这一条' } })
+    expect(screen.getByText(zh['keymap.searchEmpty'])).toBeTruthy()
   })
 
-  it('**一条命令三个响应者**:⌘F 那一行同时列出浏览器 / 终端 / 查看器', () => {
-    render(<KeymapSettings />)
-    for (const [scopeKey, actionKey] of [
-      ['item.browser', 'browser.find'],
-      ['item.terminal', 'terminal.find'],
-      ['viewer.label', 'viewer.findLabel'],
-    ] as const) {
-      const line = zh['keymap.answerer']
-        .replace('{scope}', zh[scopeKey])
-        .replace('{action}', zh[actionKey])
-      expect(screen.getByText(line), line).toBeTruthy()
-    }
-  })
-
-  it('填的是作用域的 labelKey(人读的名字),不是它的 id', () => {
-    render(<KeymapSettings />)
-    const line = screen.getByText(
-      new RegExp(zh['keymap.answerer'].replace('{scope}', '.+').replace('{action}', DETAIL_LABEL)),
-    )
-    expect(line.textContent ?? '').toContain(FILES_LABEL)
-    expect(line.textContent ?? '').not.toMatch(/files/)
-    expect(FILES_LABEL).not.toBe('files')
-  })
-
-  it('「⌘P 在终端里交给终端」说得出口(认领不是命令,但不许静默)', () => {
-    render(<KeymapSettings />)
-    const line = zh['keymap.answerer']
-      .replace('{scope}', zh['item.terminal'])
-      .replace('{action}', zh['terminal.keyToPty'])
-    expect(screen.getAllByText(line).length).toBeGreaterThan(0)
+  it('搜按键只留下绑着这个键的', () => {
+    const { container } = render(<KeymapSettings />)
+    const all = container.querySelectorAll('[data-key-slot]').length
+    const keys = [...container.querySelectorAll('[data-key-slot="view.find"] kbd')].map((el) => el.textContent).join('')
+    fireEvent.change(screen.getByTestId('keymap-search'), { target: { value: keys } })
+    const left = [...container.querySelectorAll('[data-key-slot]')].map((el) => el.getAttribute('data-key-slot'))
+    expect(left).toContain('view.find')
+    expect(left.length).toBeLessThan(all)
   })
 })
 
 describe('设置页快捷键区:共键说得出口', () => {
   it('出厂档下「阅读排版」那一行没有共键提示(它出厂不绑键)', () => {
-    render(<KeymapSettings />)
-    const shared = zh['keymap.sharedChord'].replace('{name}', DETAIL_LABEL)
-    expect(screen.queryByText(shared)).toBeNull()
+    const { container } = render(<KeymapSettings />)
+    expect(helpIn(rowOf(container, 'reading.typography'))).toBeNull()
   })
 
-  it('把「阅读排版」改绑到 ⌘I:那一行说出「与『详情』共用这个键」,而且**不拦写入**', () => {
+  it('把「阅读排版」改绑到 ⌘I:那一行的「?」说出「与『详情』共用这个键」,而且**不拦写入**', async () => {
     useKeymapStore.setState({ overrides: { 'reading.typography': MOD_I } })
-    render(<KeymapSettings />)
-    expect(
-      screen.getByText(zh['keymap.sharedChord'].replace('{name}', DETAIL_LABEL)),
-    ).toBeTruthy()
-    expect(screen.getByText(zh['keymap.sharedChord'].replace('{name}', READING_LABEL))).toBeTruthy()
+    const { container } = render(<KeymapSettings />)
+    expect(helpIn(rowOf(container, 'files.detail'))).toBeTruthy()
+    fireEvent.mouseOver(helpIn(rowOf(container, 'reading.typography'))!)
+    expect((await screen.findByRole('tooltip')).textContent).toContain(zh['keymap.sharedChord'].replace('{name}', DETAIL_LABEL))
     expect(screen.getAllByText('I').length).toBeGreaterThan(0)
   })
 
@@ -109,15 +83,13 @@ describe('设置页快捷键区:键位组', () => {
     expect(picker.textContent).toContain(zh['keymap.profileDefault'])
   })
 
-  it('换到 VS Code 组之后,命令面板那一行当场画成 ⌘⇧P,并说出这一行来自哪一组', () => {
+  it('换到 VS Code 组之后,命令面板那一行当场画成 ⌘⇧P', () => {
     const { container } = render(<KeymapSettings />)
     const slotOf = () =>
       container.querySelector('[data-key-slot="workspace.palette"]') as HTMLElement
     expect(slotOf().textContent).toContain('W')
     act(() => void useKeymapStore.getState().setProfile('vscode'))
     expect(slotOf().textContent).toContain('P')
-    expect(screen.getAllByText(zh['keymap.fromProfile'].replace('{name}', 'VS Code')).length)
-      .toBeGreaterThan(0)
   })
 
   it('删掉一枚键面:剩下的那一枚还在,而且这一行随即出现「恢复默认」', () => {

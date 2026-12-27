@@ -14,17 +14,13 @@ const browsing = (unseen: FollowState['unseen'] = 'none', far = false): FollowSt
   mode: 'browsing',
   unseen,
   far,
-  canReturn: false,
 })
-
-const returnable: FollowState = { ...FOLLOW_PINNED, canReturn: true }
 
 const scrolled = (gap: number) => ({ type: 'scrolled', gap, view: VIEW }) as const
 
 describe('贴底与浏览', () => {
   it('进会话 → 贴底', () => {
     expect(reduceFollow(browsing('reply'), { type: 'enter' })).toEqual(FOLLOW_PINNED)
-    expect(reduceFollow(returnable, { type: 'enter' })).toEqual(FOLLOW_PINNED)
   })
 
   it('贴底时滚动离底 → 浏览;滚回底 → 贴底且未读清空', () => {
@@ -66,44 +62,18 @@ describe('浏览时攒着的未读', () => {
     expect(reduceFollow(state, scrolled(VIEW / 2))).toBe(state)
     expect(reduceFollow(state, scrolled(VIEW / 2 + 1))).toEqual(browsing('reply', true))
   })
-})
 
-describe('点完能返回', () => {
-  it('跳到底时带着可返回,仍然算贴底', () => {
-    const next = reduceFollow(browsing('sent', true), { type: 'jumpToBottom', canReturn: true })
-    expect(next).toEqual(returnable)
+  it('点回到底 = 贴底,按钮收起', () => {
+    const next = reduceFollow(browsing('sent', true), { type: 'jumpToBottom' })
+    expect(next).toEqual(FOLLOW_PINNED)
     expect(followShouldStick(next)).toBe(true)
-  })
-
-  it('不够一屏的跳转不带可返回', () => {
-    expect(reduceFollow(browsing('sent'), { type: 'jumpToBottom', canReturn: false })).toEqual(FOLLOW_PINNED)
-  })
-
-  it('返回 → 浏览;过期、发送、自己滚动都收掉它', () => {
-    expect(reduceFollow(returnable, { type: 'returned' })).toEqual(browsing('none', true))
-    expect(reduceFollow(returnable, { type: 'returnExpired' })).toEqual(FOLLOW_PINNED)
-    expect(reduceFollow(returnable, { type: 'sent' })).toEqual(FOLLOW_PINNED)
-    expect(reduceFollow(returnable, scrolled(40))).toEqual(browsing())
-  })
-
-  it('还贴着底时的滚动事件与新内容不收它', () => {
-    expect(reduceFollow(returnable, scrolled(0))).toBe(returnable)
-    expect(reduceFollow(returnable, { type: 'grew' })).toBe(returnable)
-    expect(reduceFollow(returnable, { type: 'reply' })).toBe(returnable)
-  })
-
-  it('已经在浏览时的过期什么都不改', () => {
-    const state = browsing('reply', true)
-    expect(reduceFollow(state, { type: 'returnExpired' })).toBe(state)
   })
 })
 
 describe('按钮此刻的样子', () => {
-  it('贴底不画;能返回时画返回', () => {
+  it('贴底不画', () => {
     expect(followFace(FOLLOW_PINNED, false)).toBeUndefined()
     expect(followFace(FOLLOW_PINNED, true)).toBeUndefined()
-    expect(followFace(returnable, false)).toBe('return')
-    expect(followFace(returnable, true)).toBe('return')
   })
 
   it('没有新东西时,离底超过半屏才画', () => {

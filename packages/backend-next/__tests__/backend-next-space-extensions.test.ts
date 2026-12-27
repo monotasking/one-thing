@@ -88,7 +88,7 @@ describe('agent 按空间', () => {
     expect(atWork.task().memory.system[0].text).toBe('你是写代码的助手。')
     expect(atWork.task().settings.tools).toEqual(['read'])
     expect(atHome.task().memory.system[0].text).not.toBe('你是写代码的助手。')
-    expect(atHome.task().settings.tools).toEqual([])
+    expect(atHome.task().settings.tools).toEqual(['read'])
     await expect(agent.commands.activate({ kind: 'chat', name: 'coder', spaceId: 'nowhere' })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
     await expect(agent.queries.list({ spaceId: 'nowhere' })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
   })

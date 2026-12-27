@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { createFileToken } from '@shared/prompts/prompt-references'
 import type { FilesListRequest } from '@shared/ipc/files'
@@ -8,7 +9,7 @@ import { FocusDispatchHarness } from '../../test/focus-harness'
 import { composerStoreFor, resetComposerStore } from '../store'
 import type { ComposerState } from '../types'
 import { pickDrawer } from '../types'
-import { composerDraftKeys, readComposerDraft } from '../drafts'
+import { composerDraftKeys, readComposerDraft, saveComposerDraft } from '../drafts'
 import { configureComposerSink } from '../sink'
 import { ASK_DEMO_SPEC } from '../data'
 import { configureInteractionPort, type InteractionPort } from '../../data/interaction-port'
@@ -224,11 +225,11 @@ describe('抽屉:一个槽,后来者顶替先来者', () => {
     vi.useFakeTimers()
     renderComposer()
     fireEvent.click(modelPill())
-    expect(screen.getByLabelText('搜索模型或服务商…')).toBeTruthy()
+    expect(screen.getByTestId('model-picker-menu')).toBeTruthy()
 
     type(inputBox(), '看看 @model')
     expect(state().drawerKind).toEqual(pickDrawer('@'))
-    expect(screen.queryByLabelText('搜索模型或服务商…')).toBeNull()
+    expect(screen.queryByTestId('model-picker-menu')).toBeNull()
     expect(screen.getByText('引用文件')).toBeTruthy()
 
     await settleMentions()
@@ -252,16 +253,31 @@ describe('抽屉:一个槽,后来者顶替先来者', () => {
     expect(state().drawerKind).toBeNull()
   })
 
-  it('抽屉一开焦点就在搜索行(开它的那一下手已经离开键盘了)', () => {
+  it('点选择器面板之外(哪怕还在 composer 里)也当场收起', () => {
     renderComposer()
     fireEvent.click(modelPill())
-    expect(document.activeElement).toBe(screen.getByLabelText('搜索模型或服务商…'))
+    expect(state().drawerKind).toBe('model')
+    fireEvent.pointerDown(screen.getByTestId('composer-panel'))
+    expect(state().drawerKind).toBeNull()
+  })
+
+  it('点选择器面板内部不收起', () => {
+    renderComposer()
+    fireEvent.click(modelPill())
+    fireEvent.pointerDown(screen.getByTestId('model-picker-menu'))
+    expect(state().drawerKind).toBe('model')
+  })
+
+  it('抽屉一开焦点就在模型行(开它的那一下手已经离开键盘了)', () => {
+    renderComposer()
+    fireEvent.click(modelPill())
+    expect(document.activeElement).toBe(screen.getByTestId('model-row-grok-4'))
   })
 
   it('选一个模型:pill 换名,抽屉收起', () => {
     renderComposer()
     fireEvent.click(modelPill())
-    fireEvent.mouseDown(screen.getByText('grok-4'))
+    fireEvent.click(screen.getByTestId('model-row-grok-4'))
     expect(state().drawerKind).toBeNull()
     expect(useModelsSource.getState().pending).toEqual({ provider: 'xai', model: 'grok-4' })
     expect(modelPill().textContent).toContain('grok-4')
@@ -276,7 +292,7 @@ describe('抽屉:一个槽,后来者顶替先来者', () => {
     act(() => {
       focusTree.activateScope('drawer')
     })
-    fireEvent.mouseDown(screen.getByText('grok-4'))
+    fireEvent.click(screen.getByTestId('model-row-grok-4'))
     expect(useModelsSource.getState().pending).toEqual({ provider: 'xai', model: 'grok-4' })
   })
 
@@ -1015,11 +1031,8 @@ describe('发送', () => {
   })
 })
 
-describe('模型抽屉打开时对准当前模型', () => {
+describe('模型面板只列当前服务商的模型,并标出当前项', () => {
   const roster = [{ id: 'deepseek', name: 'DeepSeek' }, { id: 'xai', name: 'Grok' }]
-  const rows = () => screen.getAllByRole('button').filter((button) => /pickRow/.test(button.className))
-  const activeRow = () => rows().find((button) => /pickSel/.test(button.className))!
-  const search = () => screen.getByRole('textbox', { name: '搜索模型或服务商…' })
 
   function stageModels() {
     providersQuery.patch(roster)
@@ -1037,57 +1050,50 @@ describe('模型抽屉打开时对准当前模型', () => {
     catalogQuery.get(catalogKey('xai')).patch([openRouterModel('grok-4.5', 500_000), openRouterModel('grok-4.6', 500_000)])
   }
 
-  it('跨服务商的末项为当前模型时，首次高亮并滚到该项，直接回车不切到首项', () => {
-    stageModels()
-    const scrolled: HTMLElement[] = []
-    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement) {
-      scrolled.push(this)
-    })
-    try {
-      renderComposer()
-      fireEvent.click(modelPill())
-      expect(activeRow().textContent).toContain('grok-4.6')
-      expect(scrolled.at(-1)).toBe(activeRow())
-      expect(spy).toHaveBeenLastCalledWith({ block: 'nearest' })
-      fireEvent.keyDown(search(), { key: 'Enter' })
-      expect(modelPill().textContent).toContain('grok-4.6')
-    } finally {
-      spy.mockRestore()
-    }
-  })
-
-  it('键盘浏览不被目录读数刷新重置，重新打开回到实际选中模型', () => {
+  it('当前模型那一行带 data-current,其它服务商的模型不在面板里', () => {
     stageModels()
     renderComposer()
     fireEvent.click(modelPill())
-    fireEvent.keyDown(search(), { key: 'ArrowUp' })
-    expect(activeRow().textContent).toContain('grok-4.5')
+    expect(screen.getByTestId('model-row-grok-4.6').dataset.current).toBe('true')
+    expect(screen.getByTestId('model-row-grok-4.5').dataset.current).toBeUndefined()
+    expect(screen.queryByTestId('model-row-deepseek-v4-flash')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByTestId('model-row-grok-4.6'))
+  })
+
+  it('目录读数刷新不会把当前项挪走', () => {
+    stageModels()
+    renderComposer()
+    fireEvent.click(modelPill())
     act(() => catalogQuery.get(catalogKey('xai')).patch([
       openRouterModel('grok-4.5', 1_000_000), openRouterModel('grok-4.6', 1_000_000),
     ]))
-    expect(activeRow().textContent).toContain('grok-4.5')
-    fireEvent.click(modelPill())
-    fireEvent.click(modelPill())
-    expect(activeRow().textContent).toContain('grok-4.6')
+    expect(screen.getByTestId('model-row-grok-4.6').dataset.current).toBe('true')
   })
 
-  it('搜索定位首个结果，清空搜索恢复当前模型', () => {
+  it('More providers 只换列表,不切 provider;选了模型才切过去', () => {
     stageModels()
     renderComposer()
     fireEvent.click(modelPill())
-    fireEvent.change(search(), { target: { value: 'grok' } })
-    expect(activeRow().textContent).toContain('grok-4.5')
-    fireEvent.change(search(), { target: { value: '' } })
-    expect(activeRow().textContent).toContain('grok-4.6')
+    fireEvent.click(screen.getByTestId('model-more-providers'))
+    fireEvent.click(screen.getByTestId('provider-option-deepseek'))
+    expect(state().drawerKind).toBe('model')
+    expect(screen.queryByTestId('providers-pop')).toBeNull()
+    expect(useModelsSource.getState().pending).toBeNull()
+    expect(screen.getByTestId('model-row-deepseek-v4-flash')).toBeTruthy()
+    expect(screen.queryByTestId('model-row-grok-4.6')).toBeNull()
+    expect(screen.getByTestId('model-row-deepseek-v4-flash').dataset.current).toBeUndefined()
+    fireEvent.click(screen.getByTestId('model-row-deepseek-v4-flash'))
+    expect(state().drawerKind).toBeNull()
+    expect(useModelsSource.getState().pending).toEqual({ provider: 'deepseek', model: 'deepseek-v4-flash' })
   })
 
-  it('名册晚到时仍按当前 provider/model 定位', () => {
+  it('名册晚到时仍按当前 provider/model 标出当前项', () => {
     stageModels()
     providersQuery.patch([])
     renderComposer()
     fireEvent.click(modelPill())
     act(() => providersQuery.patch(roster))
-    expect(activeRow().textContent).toContain('grok-4.6')
+    expect(screen.getByTestId('model-row-grok-4.6').dataset.current).toBe('true')
   })
 })
 
@@ -1386,7 +1392,7 @@ describe('律③:切模型在飞时,药丸自报忙、抽屉不接第二下', ()
   it('在飞时药丸 aria-busy,而且它自己不被禁用', async () => {
     renderComposer(SESSION)
     fireEvent.click(pill())
-    await act(async () => void fireEvent.mouseDown(row()))
+    await act(async () => void fireEvent.click(row()))
 
     expect(updates).toEqual(['grok-4'])
     expect(pill().getAttribute('aria-busy')).toBe('true')
@@ -1399,12 +1405,12 @@ describe('律③:切模型在飞时,药丸自报忙、抽屉不接第二下', ()
   it('在飞时抽屉的第二下**不发**(闸在 commit,不在 store)', async () => {
     renderComposer(SESSION)
     fireEvent.click(pill())
-    await act(async () => void fireEvent.mouseDown(row()))
+    await act(async () => void fireEvent.click(row()))
     expect(updates).toEqual(['grok-4'])
     expect(state().drawerKind).toBeNull()
 
     fireEvent.click(pill())
-    await act(async () => void fireEvent.mouseDown(row()))
+    await act(async () => void fireEvent.click(row()))
     expect(updates).toEqual(['grok-4'])
     expect(state().drawerKind).toBe('model')
   })
@@ -1458,7 +1464,7 @@ describe('选中即默认', () => {
     renderComposer()
     fireEvent.click(pill())
     await act(async () => {
-      fireEvent.mouseDown(rowOf('grok-4-fast'))
+      fireEvent.click(rowOf('grok-4-fast'))
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
 
@@ -1471,9 +1477,13 @@ describe('选中即默认', () => {
 
 describe('庚:模型选择器带思考档位', () => {
   const pill = () => screen.getAllByRole('button').find((b) => b.hasAttribute('aria-expanded'))!
-  const ladder = () => screen.queryByRole('radiogroup')
+  const effortRow = () => screen.getByTestId('model-effort-row')
+  const ladder = () => screen.queryByTestId('effort-pop')
   const rungs = () =>
-    screen.queryAllByRole('radio').map((r) => (r.closest('label')?.textContent ?? '').trim())
+    screen.queryAllByTestId(/^effort-rung-/).map((r) => (r.textContent ?? '').trim())
+  const openEffort = () => {
+    if (!screen.queryByTestId('effort-pop')) fireEvent.click(effortRow())
+  }
 
   function stage(
     modelId: string,
@@ -1522,7 +1532,8 @@ describe('庚:模型选择器带思考档位', () => {
     })
     renderComposer()
     fireEvent.click(pill())
-    expect(rungs()).toEqual(['关', '高', '最大'])
+    openEffort()
+    expect(rungs()).toEqual(['off', 'high', 'max'])
   })
 
   it('gpt-5 那一形(不可关)→ 阶梯上**没有**「关」,为什么没有收进「思考」旁的「?」', () => {
@@ -1534,9 +1545,9 @@ describe('庚:模型选择器带思考档位', () => {
     })
     renderComposer()
     fireEvent.click(pill())
-    expect(rungs().some((text) => text.startsWith('关'))).toBe(false)
+    openEffort()
+    expect(rungs().some((text) => text.startsWith('off'))).toBe(false)
     expect(rungs()).toHaveLength(4)
-    expect(screen.getByTestId('model-detail-card').querySelector('button[aria-label="说明"]')).toBeTruthy()
   })
 
   it('kimi k3 那一形(一档 + 可关)→ 关 / 最大', () => {
@@ -1548,7 +1559,8 @@ describe('庚:模型选择器带思考档位', () => {
     })
     renderComposer()
     fireEvent.click(pill())
-    expect(rungs()).toEqual(['关', '最大'])
+    openEffort()
+    expect(rungs()).toEqual(['off', 'max'])
   })
 
   it('qwen3.5 那一形(能开关但一档都没有)→ 只有开 / 关', () => {
@@ -1560,7 +1572,8 @@ describe('庚:模型选择器带思考档位', () => {
     })
     renderComposer()
     fireEvent.click(pill())
-    expect(rungs()).toEqual(['关', '开'])
+    openEffort()
+    expect(rungs()).toEqual(['off', 'on'])
   })
 
   it('不思考的型 → 一句实话,一个控件都不画', () => {
@@ -1568,7 +1581,8 @@ describe('庚:模型选择器带思考档位', () => {
     renderComposer()
     fireEvent.click(pill())
     expect(ladder()).toBeNull()
-    expect(screen.getByText('不支持思考')).toBeTruthy()
+    expect(effortRow().textContent).toContain('不支持思考')
+    expect(effortRow().hasAttribute('disabled')).toBe(true)
   })
 
 
@@ -1597,15 +1611,17 @@ describe('庚:模型选择器带思考档位', () => {
     stage('grok-4', THINKS_4)
     renderComposer()
     fireEvent.click(pill())
+    openEffort()
 
     await act(async () => {
-      fireEvent.click(screen.getAllByRole('radio')[3])
+      fireEvent.click(screen.getByTestId('effort-rung-high'))
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
 
     expect(writes).toHaveLength(1)
     expect(writes[0].thinkingByModel).toEqual({ 'grok-4': true })
     expect(writes[0].thinkingEffortByModel).toEqual({ 'grok-4': 'high' })
+    expect(state().drawerKind).toBeNull()
   })
 
   it('点「关」:只写开关那一张表,不给它钉一个档', async () => {
@@ -1633,9 +1649,10 @@ describe('庚:模型选择器带思考档位', () => {
     stage('grok-4', THINKS_4, { thinking: { 'grok-4': true } })
     renderComposer()
     fireEvent.click(pill())
+    openEffort()
 
     await act(async () => {
-      fireEvent.click(screen.getAllByRole('radio')[0])
+      fireEvent.click(screen.getByTestId('effort-rung-off'))
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
 
@@ -1644,36 +1661,15 @@ describe('庚:模型选择器带思考档位', () => {
   })
 
 
-  it('右栏是兄弟不是内容;移动键盘位时 `.pickScroll` 是同一个节点、scrollTop 不动', () => {
-    providersQuery.patch([{ id: 'xai', name: 'xAI' }])
-    prefsQuery.get('default').patch({
-      prefs: {
-        defaultProvider: 'xai',
-        configs: {
-          xai: providerModelPrefs({ selectedModels: ['grok-4', 'grok-4-fast'], model: 'grok-4' }),
-        },
-      },
-      custom: [],
-    })
-    catalogQuery.reset()
-    catalogQuery
-      .get(catalogKey('xai'))
-      .patch([
-        openRouterModel('grok-4', 200_000, THINKS_4),
-        openRouterModel('grok-4-fast', 128_000, THINKS_4),
-      ])
-
-    const { container } = renderComposer()
+  it('思考档位面板浮在主面板外侧,主面板里的模型列表保持原样', () => {
+    stage('grok-4', THINKS_4)
+    renderComposer()
     fireEvent.click(pill())
-    const scroll = container.querySelector('[class*="pickScroll"]') as HTMLElement
-    expect(scroll).toBeTruthy()
-    expect(scroll.contains(screen.getByTestId('model-detail-card'))).toBe(false)
-    scroll.scrollTop = 120
-
-    fireEvent.keyDown(screen.getByLabelText('搜索模型或服务商…'), { key: 'ArrowDown' })
-
-    expect(container.querySelector('[class*="pickScroll"]')).toBe(scroll)
-    expect(scroll.scrollTop).toBe(120)
+    openEffort()
+    const panel = document.querySelector('[class*="modelPanel"]') as HTMLElement
+    const pop = screen.getByTestId('effort-pop')
+    expect(panel.contains(pop)).toBe(false)
+    expect(screen.getByTestId('model-row-grok-4')).toBeTruthy()
   })
 
   it('ACP agent:右栏换成 agent 自述的选项,改一格原样交回', async () => {
@@ -1953,7 +1949,7 @@ describe('庚:模型选择器带思考档位', () => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(screen.getByTestId('model-detail-card')).toBeTruthy()
+    expect(screen.getByTestId('model-picker-menu')).toBeTruthy()
     expect(screen.queryByTestId('picker-leave-agent-note')).toBeNull()
     expect(screen.queryByTestId('agent-model-note')).toBeNull()
   })
@@ -1975,8 +1971,8 @@ describe('庚:模型选择器带思考档位', () => {
     expect(await pillText({ thinkingLevels: null })).toBe('m-1')
   })
 
-  it('明确关掉:写「关」', async () => {
-    expect(await pillText(THINKS_4, { thinking: { 'm-1': false } })).toContain('关')
+  it('明确关掉:写原语 off', async () => {
+    expect(await pillText(THINKS_4, { thinking: { 'm-1': false } })).toContain('off')
   })
 
   it('明确开着并钉了档:写那一档', async () => {
@@ -1985,7 +1981,7 @@ describe('庚:模型选择器带思考档位', () => {
         thinking: { 'm-1': true },
         thinkingEffort: { 'm-1': 'max' } as never,
       }),
-    ).toContain('最大')
+    ).toContain('max')
   })
 
   it('不可关、没设过:写 profile 的缺省档(那一发真的会这么跑)', async () => {
@@ -1996,11 +1992,11 @@ describe('庚:模型选择器带思考档位', () => {
         thinkingDefaultOn: true,
         thinkingDefaultLevel: 'medium',
       }),
-    ).toContain('中')
+    ).toContain('medium')
   })
 
-  it('可关、没设过、服务端缺省不想:写「关」', async () => {
-    expect(await pillText(THINKS_4)).toContain('关')
+  it('可关、没设过、服务端缺省不想:写原语 off', async () => {
+    expect(await pillText(THINKS_4)).toContain('off')
   })
 
   it('能开关但一档都没有、开着:写「开」', async () => {
@@ -2014,7 +2010,7 @@ describe('庚:模型选择器带思考档位', () => {
         },
         { thinking: { 'm-1': true } },
       ),
-    ).toContain('开')
+    ).toContain('on')
   })
 
 
@@ -2036,9 +2032,9 @@ describe('庚:模型选择器带思考档位', () => {
       thinking: { 'm-1': true },
       thinkingEffort: { 'm-1': 'max' } as never,
     })
-    expect(label).toBe('选择模型:m-1,思考 最大')
-    expect(text).toContain('最大')
-    expect(label).toContain('最大')
+    expect(label).toBe('选择模型:m-1,思考 max')
+    expect(text).toContain('max')
+    expect(label).toContain('max')
   })
 
   it('不思考的型:仍是旧名 —— 不念一个「思考 无」出来', async () => {
@@ -2048,6 +2044,55 @@ describe('庚:模型选择器带思考档位', () => {
   })
 })
 
+
+describe('模型面板的能力提示', () => {
+  function stageCaps() {
+    providersQuery.patch([{ id: 'xai', name: 'xAI' }])
+    prefsQuery.get('default').patch({
+      prefs: {
+        defaultProvider: 'xai',
+        configs: {
+          xai: providerModelPrefs({
+            selectedModels: ['m-full', 'm-novision', 'm-image', 'm-embed'],
+            model: 'm-full',
+          }),
+        },
+      },
+      custom: [],
+    })
+    catalogQuery.reset()
+    catalogQuery.get(catalogKey('xai')).patch([
+      openRouterModel('m-full', 200_000, {
+        architecture: { modality: '', input_modalities: ['text', 'image', 'pdf'], output_modalities: ['text'], tokenizer: '' },
+        supported_parameters: ['tools', 'reasoning'],
+      } as Partial<OpenRouterModel>),
+      openRouterModel('m-novision', 200_000, {
+        architecture: { modality: '', input_modalities: ['text'], output_modalities: ['text'], tokenizer: '' },
+        supported_parameters: ['tools', 'reasoning'],
+      } as Partial<OpenRouterModel>),
+      openRouterModel('m-image', 200_000, {
+        architecture: { modality: '', input_modalities: ['text'], output_modalities: ['image'], tokenizer: '' },
+        supported_parameters: [],
+      } as Partial<OpenRouterModel>),
+      openRouterModel('m-embed', 200_000, {
+        architecture: { modality: '', input_modalities: ['text'], output_modalities: ['embeddings'], tokenizer: '' },
+        supported_parameters: [],
+      } as Partial<OpenRouterModel>),
+    ])
+  }
+
+  it('普通模型写它不具备的能力;图像与嵌入模型写它具备的能力', () => {
+    stageCaps()
+    renderComposer()
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.hasAttribute('aria-expanded'))!)
+    expect(within(screen.getByTestId('model-row-m-full')).queryByText(/无法看图|不支持文件/)).toBeNull()
+    const noVision = screen.getByTestId('model-row-m-novision')
+    expect(within(noVision).getByText('无法看图')).toBeTruthy()
+    expect(within(noVision).getByText('不支持文件')).toBeTruthy()
+    expect(within(screen.getByTestId('model-row-m-image')).getByText('图像生成')).toBeTruthy()
+    expect(within(screen.getByTestId('model-row-m-embed')).getByText('向量嵌入')).toBeTruthy()
+  })
+})
 
 describe('B2:一条会话一份草稿', () => {
 
@@ -2120,6 +2165,35 @@ describe('B2:一条会话一份草稿', () => {
     switchTo('B')
     expect(composerDraftKeys()).toEqual([])
     expect(readComposerDraft('A').html).toBe('')
+  })
+
+  it('恢复草稿后光标落在末尾(接着写,不是从头改)', () => {
+    renderComposer('A')
+    act(() => type(inputBox(), '前半句'))
+    switchTo('B')
+    switchTo('A')
+    const box = inputBox()
+    const sel = window.getSelection()
+    expect(sel?.anchorNode).toBe(box)
+    expect(sel?.anchorOffset).toBe(box.childNodes.length)
+    expect(sel?.isCollapsed).toBe(true)
+  })
+
+  it('StrictMode 模拟卸载重挂:带附件的稿恢复后附件还在(真机:空白页切走再切回,字在、附件丢)', () => {
+    saveComposerDraft('', { html: '<p>稿</p>', attachments: [{ id: 'a1', name: 'a.png' }], attOpen: false })
+    rendered?.unmount()
+    shown = ''
+    rendered = render(
+      <StrictMode>
+        <FocusDispatchHarness />
+        <Composer sessionId="" owner="session:new" />
+      </StrictMode>,
+    )
+    /*
+     * 病灶:模拟卸载那句 cleanup 存完稿顺手清了 store,而重挂时恢复 effect 因
+     * `prev === sessionId` 提前返回 —— 清了就没有人把附件写回去。存稿不该清 store。
+     */
+    expect(composerStoreFor('').getState().attachments.map((a) => a.id)).toEqual(['a1'])
   })
 })
 

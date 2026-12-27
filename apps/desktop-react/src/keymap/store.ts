@@ -19,6 +19,7 @@ interface KeymapStore extends KeymapState {
   removeCombo: (id: CommandId, combo: Combo) => void
   unbind: (id: CommandId) => void
   reset: (id: CommandId) => void
+  resetAll: () => void
   /** 换一组。覆盖层一个字不动 —— 「换组不丢手」。 */
   setProfile: (profileId: string) => void
   /** 收一个导入进来的组(同 id 覆盖),并当场切过去。 */
@@ -46,6 +47,7 @@ export const useKeymapStore = create<KeymapStore>()(
       removeCombo: (id, combo) => set((s) => T.removeCombo(s, id, combo)),
       unbind: (id) => set((s) => T.unbindCombo(s, id)),
       reset: (id) => set((s) => T.resetCombo(s, id)),
+      resetAll: () => set((s) => T.resetAllCombos(s)),
       setProfile: (profileId) => set((s) => T.setProfile(s, profileId)),
       addUserProfile: (profile) => set((s) => T.addUserProfile(s, profile)),
     }),

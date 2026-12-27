@@ -9,7 +9,7 @@ import { PermissionDesk, type PermissionRequest } from '@onething/backend-next/p
 import { DetachedCalls } from '@onething/backend-next/process'
 import { SignalBus } from '@onething/backend-next/signal'
 import type { ToolResultData } from '@onething/contract/stages'
-import { FILE_WRITES_REFUSAL } from '../toolkit-gate.js'
+import { FILE_READS_REFUSAL, FILE_WRITES_REFUSAL } from '../toolkit-gate.js'
 import { ToolOutputs } from '../toolkit-outputs.js'
 import { ShellCommands } from '../toolkit-shell-commands.js'
 import { Toolkit, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
@@ -78,7 +78,7 @@ function run(tools: readonly Tool[], toolCalls: ReadonlyArray<readonly [string, 
   })
   const context: ToolRunContext = {
     sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 's', messageId: 'm' }, detachable: true, workdir, tools: tools.map((tool) => tool.id),
-    fileWrites: true, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal, stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo: () => false,
+    fileWrites: true, fileReads: true, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal, stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo: () => false,
     keepBlob: () => Promise.reject(new Error('这里不存 blob')), exit: () => Promise.resolve(),
     handles: { open: (draft) => { draft(1); return Promise.resolve(1) }, read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')), stop: () => Promise.reject(new Error('这里不停名字')) },
     ...patch,
@@ -170,6 +170,14 @@ describe('做的那一刻才问', () => {
     expect([...asked, ...readOnly.asked]).toEqual([])
   })
 
+  it('只能读 #号的会话:读文件直接拒、说清怎么办,不问', async () => {
+    await fs.writeFile(path.join(workdir, 'here.txt'), '内容')
+    const { results, asked, batch } = run(CORE_TOOLS, [['c1', 'read', { path: path.join(workdir, 'here.txt') }]], { fileReads: false })
+    await batch
+    expect(results.get('c1')).toEqual({ text: FILE_READS_REFUSAL, ok: false, decision: null })
+    expect(asked).toEqual([])
+  })
+
   it('打开之后把链接换到别处:写的还是问过的那个真实文件', async () => {
     const link = path.join(workdir, 'link.txt')
     await fs.writeFile(path.join(workdir, 'real.txt'), '')
@@ -217,5 +225,33 @@ describe('等人答的时间不算工具跑的时间', () => {
     desk.respond('s', 'perm-r-c1', 'allow')
     await batch
     expect(results.get('c1')?.text).toContain('记为 #1')
+  })
+})
+
+describe('YOLO 下也要问的问题', () => {
+  it('waivable: false 的问题在 YOLO 下照样出卡,且不带 always;普通问题 YOLO 下不出卡', async () => {
+    const tool = new ProbeTool('strict', TOUCHES_NOTHING, async (ctx) => {
+      await ctx.sys.ask({ kind: 'probe_plain', title: '普通的' })
+      await ctx.sys.ask({ kind: 'probe_strict', title: '敏感的', waivable: false, always: { label: '以后不问', remember: () => Promise.resolve() } })
+      return '做了'
+    })
+    const { results, asked, batch } = run([tool], [['c1', 'strict']], { yolo: () => true })
+    await until(() => asked.length === 1)
+    expect(asked.map((card) => [card.title, card.effects, card.alwaysLabel])).toEqual([['敏感的', ['probe_strict'], null]])
+    desk.respond('s', asked[0]?.requestId ?? '', 'allow')
+    await batch
+    expect(results.get('c1')).toMatchObject({ ok: true, text: '做了' })
+  })
+
+  it('waivable: false 的问题即使效果在自动放行表里也要问', async () => {
+    const tool = new ProbeTool('strict-read', TOUCHES_NOTHING, async (ctx) => {
+      await ctx.sys.ask({ kind: 'fs_read', title: '读一下', waivable: false })
+      return '读了'
+    })
+    const { results, asked, batch } = run([tool], [['c1', 'strict-read']])
+    await until(() => asked.length === 1)
+    desk.respond('s', asked[0]?.requestId ?? '', 'deny')
+    await batch
+    expect(results.get('c1')).toMatchObject({ ok: false, decision: 'deny' })
   })
 })

@@ -38,6 +38,7 @@ function memoryFiles() {
     watch: (target, onChange) => arm(target, 'file', onChange),
     watchDir: (target, onChange) => arm(target, 'directory', onChange),
     readText: () => { throw new Error('不该读') },
+    makeFreshDir: () => { throw new Error('不该建') },
     readHead: () => { throw new Error('不该读') },
     rename: () => { throw new Error('不该改名') },
   }

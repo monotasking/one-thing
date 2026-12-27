@@ -4,8 +4,8 @@
 # tool-image-unsupported
 [图片 {{name}} 没有给你看:当前模型看不了图片。别猜图里有什么;非看不可就告诉用户换一个看得了图片的模型]
 
-# tool-image-early
-[图片 {{name}} 是早先读的,图太多,没有再带上;还要看就再读一次]
+# tool-image-over
+[图片 {{name}} 没有随这次请求带上。一次请求最多带 {{limit}} 张图,工具读的图合计不超过 {{megabytes}}MB、不超过上下文的一半;带不下时早先看过的先让位]
 
 # tool-document-unsupported
 [PDF {{name}} 没有给你看:当前模型看不了 PDF。别猜里面写了什么;可以用 bash 抽出文字,或者告诉用户换一个看得了 PDF 的模型]

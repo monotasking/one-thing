@@ -11,6 +11,7 @@ import { useLiveTitleStore } from '../../stage/live-title'
 import { refId } from '../../workbench/kinds'
 import { createTerminal, hasTerminalFocusRequest, takeTerminalFocusRequest, terminalSessionOf } from './registry'
 import './screen'
+import { terminalTabName } from './tab-name'
 import { terminalCwdOf } from './terminal-memory'
 import { terminalRef } from './terminal-ref'
 import { useStageStore } from '../../stage/store'
@@ -56,7 +57,8 @@ export function TerminalLeaf({ id }: { id: string }) {
 
   useEffect(() => {
     const key = refId(terminalRef(id))
-    if (snapshot.title) setLiveTitle(key, { text: snapshot.title, tip: snapshot.cwd })
+    const name = terminalTabName(snapshot.title, snapshot.cwd)
+    if (name.text) setLiveTitle(key, { ...name, ...(snapshot.cwd ? { tip: { path: snapshot.cwd, dir: true } } : {}) })
     return () => setLiveTitle(key, null)
   }, [id, snapshot.title, snapshot.cwd, setLiveTitle])
 

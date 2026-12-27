@@ -27,6 +27,13 @@ describe('拉回来的与资料表合并', () => {
     expect(merged[0].inputs).toEqual({ image: false, document: false })
   })
 
+  it('一次收几张图:接口列表先说,再听 models.dev 与资料表;谁都没说就不写这一格', () => {
+    const catalog = [{ ...CATALOG[0], maxImages: 5 }]
+    expect(mergedModels(catalog, [{ id: 'thinker' }])[0].maxImages).toBe(5)
+    expect(mergedModels(catalog, [{ id: 'thinker', maxImages: 3 }])[0].maxImages).toBe(3)
+    expect(mergedModels(CATALOG, [{ id: 'thinker' }])[0]).not.toHaveProperty('maxImages')
+  })
+
   it('四层次序:厂商接口 → models.dev → 资料表 → 家族规则 → 缺省,每一格各自往下找', () => {
     const rules: ThinkingRule[] = [{ id: /^family-/, thinking: { levels: ['off', 'high'], default: 'high' } }]
     const reference = new Map<string, ListedModel>([

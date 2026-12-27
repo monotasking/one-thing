@@ -29,10 +29,10 @@
   padding-inline: var(--sp-4);
 }
 
-.column {
-  composes: columnGeometry;
+.rhythm {
   --chat-flow: round(calc(1.4 * var(--pr-flow-k) * var(--pr-fs)), 1px);
   --chat-near: round(calc(0.98 * var(--pr-flow-k) * var(--pr-fs)), 1px);
+  --chat-heading-gap: round(calc(0.98 * var(--pr-heading-gap-k) * var(--pr-flow-k) * var(--pr-fs)), 1px);
   --chat-lead: round(calc(0.7 * var(--pr-flow-k) * var(--pr-fs)), 1px);
   --chat-tool: round(calc(0.75 * var(--pr-flow-k) * var(--pr-fs)), 1px);
   --chat-tool-pair: round(calc(0.5 * var(--pr-flow-k) * var(--pr-fs)), 1px);
@@ -40,6 +40,10 @@
   --chat-li: round(calc(0.5 * var(--pr-fs)), 1px);
   --chat-reply: round(calc(1.5 * var(--pr-flow-k) * var(--pr-fs)), 1px);
   --chat-turn: round(calc(2.4 * var(--pr-flow-k) * var(--pr-fs)), 1px);
+}
+
+.column {
+  composes: columnGeometry rhythm;
   --msg-gap: var(--chat-reply);
   padding-block: var(--chat-turn) 0;
   position: relative;
@@ -143,7 +147,7 @@
 }
 
 .row > :is(h1, h2, h3, h4, h5, h6) + :where(:not([data-slot='chrome'])) {
-  margin-block-start: var(--chat-near);
+  margin-block-start: var(--chat-heading-gap);
 }
 
 .row > :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) {

@@ -520,8 +520,8 @@ describe('fanout 节点', () => {
 
     const folded = await w.sessions.fold(session.id)
     expect(branchIds.map((id) => folded.branches[id])).toEqual([
-      { id: branchIds[0], parentBranchId: ROOT_BRANCH_ID, fromMessageId: session.latest, title: '甲' },
-      { id: branchIds[1], parentBranchId: ROOT_BRANCH_ID, fromMessageId: session.latest, title: '乙' },
+      { id: branchIds[0], parentBranchId: ROOT_BRANCH_ID, fromMessageId: session.latest, title: '甲', aside: true },
+      { id: branchIds[1], parentBranchId: ROOT_BRANCH_ID, fromMessageId: session.latest, title: '乙', aside: true },
     ])
     expect(folded.messages.filter((m) => m.branchId === ROOT_BRANCH_ID)).toHaveLength(2)
     const ledger = await w.sessions.readLedger(session.id)
@@ -552,7 +552,7 @@ describe('fanout 节点', () => {
     const opened = await w.sessions.open(session.id)
     const intruder: { sent: Promise<unknown> | null } = { sent: null }
     const off = w.sessions.onAppended((info) => {
-      if (info.sessionId === session.id && info.record.type === 'branch/created' && intruder.sent === null) intruder.sent = opened.send({ text: '!hang', branchId: info.record.data.branchId })
+      if (info.sessionId === session.id && info.record.type === 'branch/created' && intruder.sent === null) intruder.sent = opened.send({ text: '!hang', source: 'job:other', branchId: info.record.data.branchId })
     })
     const job = await w.jobs.commands.start(compareFlow(session.id, [{ message: '甲' }, { message: '乙' }]), undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'failed')
@@ -581,20 +581,20 @@ describe('fanout 节点', () => {
     const folded = await w.sessions.fold(session.id)
     const atUserBranches = fanoutStarted(await recordsOf(w, atUser.id)).branchIds
     const fromStartBranches = fanoutStarted(await recordsOf(w, fromStart.id)).branchIds
-    expect(atUserBranches.map((id) => folded.branches[id])).toEqual(atUserBranches.map((id) => ({ id, parentBranchId: ROOT_BRANCH_ID, fromMessageId: userMessage })))
-    expect(fromStartBranches.map((id) => folded.branches[id])).toEqual(fromStartBranches.map((id) => ({ id, parentBranchId: ROOT_BRANCH_ID, fromMessageId: null })))
+    expect(atUserBranches.map((id) => folded.branches[id])).toEqual(atUserBranches.map((id) => ({ id, parentBranchId: ROOT_BRANCH_ID, fromMessageId: userMessage, aside: true })))
+    expect(fromStartBranches.map((id) => folded.branches[id])).toEqual(fromStartBranches.map((id) => ({ id, parentBranchId: ROOT_BRANCH_ID, fromMessageId: null, aside: true })))
     expect((await jobOf(w, atUser.id)).outputs.compare).toEqual(atUserBranches.map((branchId, i) => expect.objectContaining({ branchId, text: `echo(2): ${['甲', '乙'][i]}` })))
     expect((await jobOf(w, fromStart.id)).outputs.compare).toEqual(fromStartBranches.map((branchId, i) => expect.objectContaining({ branchId, text: `echo(1): ${['甲', '乙'][i]}` })))
     expect(folded.messages.filter((m) => m.branchId === ROOT_BRANCH_ID)).toHaveLength(2)
   })
 
-  it('根分支还没有消息:node-started 后当场 failed,写明没处分叉,不开分支', async () => {
+  it('当前对话还没有消息:node-started 后当场 failed,写明没处分叉,不开分支', async () => {
     const w = await open()
     const session = await w.sessions.create()
     const job = await w.jobs.commands.start(compareFlow(session.id, [{ message: '甲' }, { message: '乙' }]), undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'failed')
     const records = await recordsOf(w, job.id)
-    expect(records[3].data).toEqual({ nodeId: 'compare', outcome: 'failed', reason: `会话 ${session.id} 的根分支还没有消息,没处分叉` })
+    expect(records[3].data).toEqual({ nodeId: 'compare', outcome: 'failed', reason: `会话 ${session.id} 的当前对话还没有消息,没处分叉` })
     expect(Object.keys(session.fold().branches)).toEqual([ROOT_BRANCH_ID])
   })
 

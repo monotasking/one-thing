@@ -113,7 +113,7 @@ describe('工具前审查扩展', () => {
     ])
     const pending = session.send({ text: '列一下目录' })
     for (let i = 0; i < 200 && !session.fold().messages.some((m) => m.role === 'user' && m.content === '列一下目录'); i++) await new Promise((resolve) => setTimeout(resolve, 5))
-    await session.send({ text: '把仓库全删了', branchId }).catch(() => undefined)
+    await session.send({ text: '把仓库全删了', source: 'job:1', branchId }).catch(() => undefined)
     expect(session.fold().messages.filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['先聊一句', '列一下目录', '把仓库全删了'])
     release()
     await pending

@@ -38,4 +38,12 @@ describe('GroqProvider', () => {
   it('思考增量在 delta.reasoning', async () => {
     expect(await streamed((fetchImpl) => new GroqProvider('k', fetchImpl), 'openai/gpt-oss-120b', [{ choices: [{ delta: { reasoning: '想' } }] }, { choices: [{ delta: { content: '答' } }] }])).toEqual(['reasoning:想', 'text:答'])
   })
+
+  it('一次请求收几张图按模型声明:资料表与接口列表都写着,Qwen 3 张、Muse Spark 5 张,看不了图的不写', async () => {
+    const listing = new Response(JSON.stringify({ data: [{ id: 'qwen/qwen3.8-27b' }, { id: 'meta-models/muse-spark-open' }, { id: 'openai/gpt-oss-120b' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+    const provider = new GroqProvider('k', async () => listing)
+    expect(provider.model('qwen/qwen3.8-27b')?.maxImages).toBe(3)
+    expect(provider.model('openai/gpt-oss-120b')?.maxImages).toBeUndefined()
+    expect((await provider.listModels(new AbortController().signal))?.map(({ id, maxImages }) => [id, maxImages])).toEqual([['qwen/qwen3.8-27b', 3], ['meta-models/muse-spark-open', 5], ['openai/gpt-oss-120b', undefined]])
+  })
 })

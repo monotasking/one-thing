@@ -1,15 +1,15 @@
 import { useEffect, useState, type ComponentProps } from 'react'
-import { CircleAlert, Pencil, Trash2 } from '../../components/icons'
+import { LogOut, Pencil, Plus, RotateCw, Trash2 } from '../../components/icons'
+import { AlertDialog } from '../../ui/AlertDialog'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { Field, useFieldControlProps } from '../../ui/Field'
 import { IconButton } from '../../ui/IconButton'
 import { Input } from '../../ui/Input'
-import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from '../../ui/Item'
+import { MenuItem, MenuSeparator } from '../../ui/Menu'
+import { Row, RowGroup } from '../../ui/RowGroup'
 import { Segmented } from '../../ui/Segmented'
-import { StatusDot, type StatusDotTone } from '../../ui/StatusDot'
 import { Switch } from '../../ui/Switch'
 import { useAsyncPending, useMutation, useQuery } from '../../data/kernel'
 import {
@@ -29,20 +29,27 @@ import {
   type ConnectorRow,
 } from '../../data/mcp-connectors-source'
 import { canRunClientActions, openExternalViaHost } from '../../platform/host'
-import { useT, type MessageKey, type TFn } from '../../i18n'
-import { Section } from './Section'
-import s from './ConnectorsSettings.module.css'
+import { useT, type MessageKey } from '../../i18n'
+import { LoadFailed } from './LoadFailed'
+import { MoreMenu } from './MoreMenu'
+import { DetailHead, Roster, RosterInitial, type RosterTone } from './Roster'
+import { SettingsBlock } from './SettingsPage'
+import { useSettingsNav } from './store'
+import s from './SettingsLayout.module.css'
 import type { MCPTransportType } from '@shared/mcp/types'
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '../../ui/Alert'
-import { AlertDialog } from '../../ui/AlertDialog'
+
+const SETTLE_POLL_MS = 2000
 
 export function ConnectorsSettings() {
   const t = useT()
   const backend = connectorsBackend()
   const { data: rows, phase, error, inflight } = useQuery(connectorsQuery)
+  const setView = useSettingsNav((st) => st.setView)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editing, setEditing] = useState<ConnectorDraft | null>(null)
   const [doomed, setDoomed] = useState<ConnectorRow | null>(null)
   const settling = connectorsStillSettling(rows)
+  const current = rows?.find((row) => row.id === selectedId) ?? rows?.[0] ?? null
 
   useEffect(() => { void connectorsQuery.ensure() }, [])
   useEffect(() => {
@@ -51,48 +58,52 @@ export function ConnectorsSettings() {
     return () => clearInterval(timer)
   }, [settling])
 
+  const add = () => setEditing(emptyConnectorDraft())
+
   return (
-    <Section titleKey="settings.sectionConnectors" help={t(backend.knownServers ? 'connectors.intro' : 'connectors.introPlain')}>
-
-      {phase === 'initial' && !error ? (
-        <div className={s.feedback} role="status">{t('connectors.loading')}</div>
-      ) : null}
-      {error ? (
-        <Alert variant="destructive">
-          <CircleAlert aria-hidden="true" />
-          <AlertTitle>{t('connectors.loadFailed')}</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-          <AlertAction>
-            <Button size="xs" disabled={inflight} onClick={() => { void connectorsQuery.refetch() }}>{t('connectors.retry')}</Button>
-          </AlertAction>
-        </Alert>
-      ) : null}
-
-      {rows && rows.length === 0 ? (
-        <Empty variant="outline">
-          <EmptyHeader>
-            <EmptyTitle>{t('connectors.empty')}</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
-      ) : null}
-      {rows && rows.length > 0 ? (
-        <ItemGroup data-testid="connectors-list">
-          {rows.map((row) => (
-            <ConnectorRowView
-              key={row.id}
-              row={row}
-              onEdit={() => setEditing(draftFromRow(row))}
-              onRemove={() => setDoomed(row)}
-            />
-          ))}
-        </ItemGroup>
-      ) : null}
-
-      <div className={s.actions}>
-        <Button variant="secondary" disabled={!rows} onClick={() => setEditing(emptyConnectorDraft())} data-testid="connectors-add">
-          {t('connectors.add')}
-        </Button>
-      </div>
+    <>
+      <Roster
+        testId="connectors-list"
+        title={t('settings.pageConnectors')}
+        action={<IconButton icon={Plus} size="md" label={t('connectors.add')} disabled={!rows} onClick={add} testId="connectors-add" />}
+        sections={[
+          {
+            id: 'all',
+            items: (rows ?? []).map((row) => ({
+              id: row.id,
+              name: row.name,
+              lead: <RosterInitial name={row.name} />,
+              off: !row.enabled,
+              ...rosterStatusOf(row, t),
+              data: { 'data-testid': 'connector-row', 'data-connector-id': row.id, 'data-connector-status': row.status },
+            })),
+          },
+        ]}
+        selectedId={current?.id ?? null}
+        onSelect={setSelectedId}
+        empty={
+          <>
+            {phase === 'initial' && !error ? <p className={s.blank} role="status">{t('connectors.loading')}</p> : null}
+            {error ? (
+              <LoadFailed
+                title={t('connectors.loadFailed')}
+                error={error}
+                retryLabel={t('connectors.retry')}
+                busy={inflight}
+                onRetry={() => { void connectorsQuery.refetch() }}
+              />
+            ) : null}
+            {rows?.length === 0 ? (
+              <div className={s.blank}>
+                {t('connectors.empty')}
+                <Button onClick={add}>{t('connectors.add')}</Button>
+              </div>
+            ) : null}
+          </>
+        }
+      >
+        {current ? <ConnectorDetail row={current} onEdit={() => setEditing(draftFromRow(current))} onRemove={() => setDoomed(current)} /> : null}
+      </Roster>
 
       <ConnectorDialog draft={editing} onClose={() => setEditing(null)} />
 
@@ -113,6 +124,7 @@ export function ConnectorsSettings() {
               onClick={() => {
                 if (doomed) void removeConnectorMutation.run(doomed.id)
                 setDoomed(null)
+                setView('page')
               }}
             >
               {t('connectors.remove')}
@@ -120,24 +132,15 @@ export function ConnectorsSettings() {
           </>
         }
       />
-    </Section>
+    </>
   )
 }
 
-const SETTLE_POLL_MS = 2000
-
-function toneOf(row: ConnectorRow): StatusDotTone {
-  if (!row.enabled) return 'off'
-  switch (row.status) {
-    case 'connected': return 'ok'
-    case 'connecting': return 'info'
-    case 'error': return 'bad'
-    default: return 'idle'
-  }
-}
+const needsLogin = (row: ConnectorRow): boolean => row.enabled && row.oauth?.status === 'required'
 
 function statusKeyOf(row: ConnectorRow): MessageKey {
   if (!row.enabled) return 'connectors.statusDisabled'
+  if (needsLogin(row)) return 'connectors.loginHint'
   switch (row.status) {
     case 'connected': return 'connectors.statusConnected'
     case 'connecting': return 'connectors.statusConnecting'
@@ -146,96 +149,120 @@ function statusKeyOf(row: ConnectorRow): MessageKey {
   }
 }
 
+function toneOf(row: ConnectorRow): RosterTone | undefined {
+  if (!row.enabled) return undefined
+  if (needsLogin(row)) return 'warn'
+  return row.status === 'error' ? 'danger' : undefined
+}
+
+function rosterStatusOf(row: ConnectorRow, t: ReturnType<typeof useT>): { status?: string; tone?: RosterTone } {
+  if (row.enabled && row.status === 'connected' && !needsLogin(row)) return {}
+  const tone = toneOf(row)
+  return { status: t(statusKeyOf(row)), ...(tone ? { tone } : {}) }
+}
+
+function statusClassOf(row: ConnectorRow): string {
+  const tone = toneOf(row)
+  if (tone) return s[tone]!
+  return row.enabled && row.status === 'connected' ? s.ok! : s.value!
+}
+
 const TRANSPORT_KEYS: Record<MCPTransportType, MessageKey> = {
   stdio: 'connectors.transportStdio',
   http: 'connectors.transportHttp',
   sse: 'connectors.transportSse',
 }
 
-function summaryOf(row: ConnectorRow, t: TFn): string {
-  const parts = [row.url ?? t(TRANSPORT_KEYS[row.transport])]
-  if (row.status === 'connected') parts.push(t('connectors.tools', { count: row.toolCount }))
-  parts.push(t(statusKeyOf(row)))
-  return parts.join(' · ')
-}
+type AskChoice = 'ask' | 'auto'
 
-function ConnectorRowView({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit: () => void; onRemove: () => void }) {
+function ConnectorDetail({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit: () => void; onRemove: () => void }) {
   const t = useT()
   const toggling = useAsyncPending(setConnectorEnabledMutation, row.id)
   const asking = useAsyncPending(setConnectorAskMutation, row.id)
   const removing = useAsyncPending(removeConnectorMutation, row.id)
-  const needsLogin = row.enabled && row.oauth?.status === 'required'
+  const commandLine = row.url ? '' : draftFromRow(row).commandLine
+  const authorizationUrl = needsLogin(row) ? row.oauth?.authorizationUrl : undefined
 
   return (
-    <Item variant="outline" size="sm" data-testid="connector-row" data-connector-id={row.id} data-connector-status={row.status}>
-      <ItemMedia variant="icon">
-        <StatusDot tone={toneOf(row)} size="sm" label={t(statusKeyOf(row))} />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle>{row.name}</ItemTitle>
-        <ItemDescription>{summaryOf(row, t)}</ItemDescription>
-      </ItemContent>
-      <ItemActions>
+    <>
+      <DetailHead lead={<RosterInitial name={row.name} size="lg" />} title={row.name}>
+        <MoreMenu label={t('settings.moreOf', { name: row.name })} disabled={removing} testId="connector-more">
+          {(close) => (
+            <>
+              <MenuItem icon={Pencil} testId="connector-edit" onClick={() => (close(), onEdit())}>{t('connectors.editMenu')}</MenuItem>
+              {row.enabled ? (
+                <MenuItem icon={RotateCw} onClick={() => (close(), void reconnectConnectorMutation.run(row.id))}>{t('connectors.reconnect')}</MenuItem>
+              ) : null}
+              {row.oauth?.status === 'authorized' ? (
+                <MenuItem icon={LogOut} onClick={() => (close(), void logoutConnectorMutation.run(row.id))}>{t('connectors.logout')}</MenuItem>
+              ) : null}
+              <MenuSeparator />
+              <MenuItem icon={Trash2} danger testId="connector-remove" onClick={() => (close(), onRemove())}>{t('connectors.removeMenu')}</MenuItem>
+            </>
+          )}
+        </MoreMenu>
         <Switch
           label={t('connectors.enable', { name: row.name })}
           checked={row.enabled}
           disabled={toggling || removing}
           onChange={(enabled) => { void setConnectorEnabledMutation.run({ id: row.id, enabled }) }}
         />
-        <IconButton icon={Pencil} size="xs" label={t('connectors.edit')} disabled={removing} onClick={onEdit} testId="connector-edit" />
-        <IconButton icon={Trash2} size="xs" tone="danger" label={t('connectors.remove')} disabled={removing} onClick={onRemove} testId="connector-remove" />
-      </ItemActions>
+      </DetailHead>
 
-      {row.ask !== undefined ? (
-        <ItemFooter>
-          <span className={s.optionLabel}>{t('connectors.askFirst')}</span>
-          <Switch
-            label={t('connectors.askFirstOf', { name: row.name })}
-            checked={row.ask}
-            disabled={asking || removing}
-            onChange={(ask) => { void setConnectorAskMutation.run({ id: row.id, ask }) }}
-          />
-        </ItemFooter>
-      ) : null}
-
-      {row.error && row.enabled ? (
-        <ItemFooter className={s.feedback} role="alert">
-          {row.error}
-          <AsyncButton
-            action={reconnectConnectorMutation}
-            pendingLabel={t('connectors.statusConnecting')}
-            onClick={() => { void reconnectConnectorMutation.run(row.id) }}
-          >
-            {t('connectors.reconnect')}
-          </AsyncButton>
-        </ItemFooter>
-      ) : null}
-
-      {needsLogin ? (
-        <ItemFooter className={s.feedback} role="status">
-          {t('connectors.loginHint')}
-          {row.oauth?.authorizationUrl ? (
-            canRunClientActions() ? (
-              <Button onClick={() => { void openExternalViaHost(row.oauth!.authorizationUrl!) }}>{t('connectors.login')}</Button>
-            ) : (
-              <span className={s.url}>{t('connectors.loginUrlNote', { url: row.oauth.authorizationUrl })}</span>
-            )
+      <RowGroup>
+        <Row
+          label={t('connectors.status')}
+          note={
+            row.enabled && row.error ? row.error
+              : authorizationUrl && !canRunClientActions() ? t('connectors.loginUrlNote', { url: authorizationUrl }) : null
+          }
+          {...(row.enabled && row.error ? { noteTone: 'danger' as const } : {})}
+        >
+          <span className={statusClassOf(row)}>{t(statusKeyOf(row))}</span>
+          {authorizationUrl && canRunClientActions() ? (
+            <Button variant="primary" onClick={() => { void openExternalViaHost(authorizationUrl) }}>{t('connectors.login')}</Button>
           ) : null}
-        </ItemFooter>
-      ) : null}
+          {row.enabled && row.error && !authorizationUrl ? (
+            <AsyncButton
+              action={reconnectConnectorMutation}
+              pendingLabel={t('connectors.statusConnecting')}
+              onClick={() => { void reconnectConnectorMutation.run(row.id) }}
+            >
+              {t('connectors.reconnect')}
+            </AsyncButton>
+          ) : null}
+        </Row>
+        {row.ask !== undefined ? (
+          <Row label={t('connectors.beforeCall')} wrap>
+            <Segmented<AskChoice>
+              label={t('connectors.beforeCall')}
+              value={row.ask ? 'ask' : 'auto'}
+              disabled={asking || removing}
+              options={[
+                { value: 'ask', label: t('connectors.askChoice') },
+                { value: 'auto', label: t('connectors.autoChoice') },
+              ]}
+              onChange={(choice) => { void setConnectorAskMutation.run({ id: row.id, ask: choice === 'ask' }) }}
+            />
+          </Row>
+        ) : null}
+        {row.url || commandLine ? (
+          <Row label={t(row.url ? 'connectors.url' : 'connectors.command')} wrap>
+            <span className={`${s.mono} ${s.value}`}>{row.url ?? commandLine}</span>
+          </Row>
+        ) : null}
+      </RowGroup>
 
-      {row.oauth?.status === 'authorized' ? (
-        <ItemFooter className={s.feedback}>
-          <AsyncButton
-            action={logoutConnectorMutation}
-            pendingLabel={t('connectors.logout')}
-            onClick={() => { void logoutConnectorMutation.run(row.id) }}
-          >
-            {t('connectors.logout')}
-          </AsyncButton>
-        </ItemFooter>
+      {row.tools.length > 0 ? (
+        <SettingsBlock title={t('connectors.toolsTitle')} testId="connector-tools">
+          <RowGroup>
+            <div className={`${s.tokens} ${s.tokensBox}`}>
+              {row.tools.map((tool) => <span key={tool} className={s.token}>{tool}</span>)}
+            </div>
+          </RowGroup>
+        </SettingsBlock>
       ) : null}
-    </Item>
+    </>
   )
 }
 
@@ -323,7 +350,7 @@ function ConnectorDialog({ draft, onClose }: { draft: ConnectorDraft | null; onC
               <FieldInput value={current.url} autoComplete="off" spellCheck={false} placeholder="https://" onValueChange={(url) => patch({ url })} />
             </Field>
           )}
-          <div className={s.feedback} role={saving.error ? 'alert' : 'status'} aria-live="polite">
+          <div className={s.quiet} role={saving.error ? 'alert' : 'status'} aria-live="polite">
             {saving.error ? `${t('connectors.saveFailed')} · ${saving.error}` : invalid ? t(invalid) : ''}
           </div>
         </div>

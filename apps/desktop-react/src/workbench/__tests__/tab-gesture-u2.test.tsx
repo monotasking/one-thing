@@ -179,7 +179,7 @@ describe('useTabDrag:取消那三条路都滑回原位', () => {
       <Tabs
         items={TABS}
         activeId={ids[0]}
-        look="soft"
+
         label="tabs"
         onSelect={() => {}}
         onTabPointerDown={onTabPointerDown}

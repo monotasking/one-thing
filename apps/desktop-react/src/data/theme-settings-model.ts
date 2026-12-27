@@ -5,11 +5,13 @@ import type { ThemeMeta } from '@shared/ipc/themes'
 
 export type ThemeMode = AppSettings['theme']
 
+export type ThemeRow = ThemeMeta & { readonly lightPreviewColors?: ThemeMeta['previewColors'] }
+
 export interface ThemeSettingsView {
   mode: ThemeMode
   lightThemeId: string
   darkThemeId: string
-  themes: ThemeMeta[]
+  themes: ThemeRow[]
   accent?: AccentView
 }
 
@@ -37,10 +39,10 @@ export function projectThemeSettings(
 }
 
 export function themesFor(
-  themes: readonly ThemeMeta[],
+  themes: readonly ThemeRow[],
   mode: 'light' | 'dark',
   current?: string,
-): ThemeMeta[] {
+): ThemeRow[] {
   const rows = themes.filter((row) => row.colorScheme === mode || row.colorScheme === 'both')
   if (!current || rows.some((row) => row.id === current)) return rows
   return [...rows, { id: current, name: current, type: 'full', source: 'user', colorScheme: mode }]

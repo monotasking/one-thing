@@ -123,18 +123,14 @@ describe('一格一檐:叶檐就是 tab 条', () => {
    * **2026-11-18 用户口径**:分屏之后每片叶不再自带标签条;title / header 都在顶栏,
    * 而且只画**焦点叶**那一组。
    */
-  it('分屏后每片叶不再自带标签条;顶栏仍只有焦点叶那一组', () => {
+  it('中间不分屏:切了也还是一片叶,标签都在顶栏那一组', () => {
     act(() => {
       store().openRef(doc('a'))
       store().openRef(doc('b'))
     })
     renderCenter()
-    expect(document.querySelectorAll('[data-topbar-leaf]')).toHaveLength(1)
     act(() => store().splitLeaf(centerLeaves()[0].id, 'row'))
-    expect(document.querySelectorAll('[data-topbar-leaf]')).toHaveLength(1)
-    expect(document.querySelectorAll('[data-pane-leaf] [data-pane-chrome]')).toHaveLength(0)
-    const fresh = centerLeaves()[1]
-    act(() => store().closeTab(fresh.id, 0))
+    expect(centerLeaves()).toHaveLength(1)
     expect(document.querySelectorAll('[data-topbar-leaf]')).toHaveLength(1)
     expect(document.querySelectorAll('[data-pane-leaf] [data-pane-chrome]')).toHaveLength(0)
   })
@@ -156,12 +152,11 @@ describe('一格一檐:叶檐就是 tab 条', () => {
       .toBe(leaf.id)
   })
 
-  it('W1-b:「这一组的家」= 种类自述自己常驻(图标上主题色那一格数据)', () => {
+  it('中间那条的会话标签与别的标签在同一排里,一起滑动', () => {
     act(() => store().openRef(doc('a')))
     renderCenter()
-    // `home` 那一种(注册时声明了 resident)拿到 home 那一格,别的没有。
-    expect(tabRow('家').className).toMatch(/tabHome/)
-    expect(tabRow('a').className).not.toMatch(/tabHome/)
+    expect(tabRow('家').closest('[data-tab-row]')).not.toBeNull()
+    expect(tabRow('a').closest('[data-tab-row]')).not.toBeNull()
   })
 
   /*
@@ -191,11 +186,10 @@ describe('一格一檐:叶檐就是 tab 条', () => {
 
   it('单 tab 不画标签的底,静止与悬停一个样', () => {
     const css = readFileSync(resolve(__dirname, '../LeafStrip.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(css).toMatch(/\.chrome\[data-single\]\s*\{[^}]*--tab-soft-on-face:\s*transparent;/)
-    expect(css).toMatch(/\.chrome\[data-single\]\s*\{[^}]*--tab-soft-hover-face:\s*transparent;/)
+    expect(css).toMatch(/\.chrome\[data-single\] \[data-look='soft'\]\s*\{[^}]*--tab-soft-on-face:\s*transparent;/)
+    expect(css).toMatch(/\.chrome\[data-single\] \[data-look='soft'\]\s*\{[^}]*--tab-soft-hover-face:\s*transparent;/)
     expect(css).not.toMatch(/\[data-single\][^{]*:hover\s*\{/)
-    // `soft` 档的格在檐里**垂直居中**(中线 = 顶栏中线;连体那条「贴底」前提随 joined 退役)。
-    expect(css).toMatch(/\.tabs\s*\{[^}]*align-items:\s*center;/)
+    expect(css).toMatch(/\.tabs\s*\{[^}]*align-items:\s*stretch;/)
   })
 })
 

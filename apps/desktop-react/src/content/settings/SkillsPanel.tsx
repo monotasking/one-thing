@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CircleAlert, Search } from '../../components/icons'
+import { Search } from '../../components/icons'
 import { useQuery } from '../../data/kernel'
 import type { NextSkillsBackend, SkillSwitch } from '../../data/next/skills-next'
 import { skillSwitchesBackend } from '../../data/skill-switches-source'
 import { useT } from '../../i18n'
-import { Alert, AlertDescription, AlertTitle } from '../../ui/Alert'
 import { Button } from '../../ui/Button'
-import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 import { Input } from '../../ui/Input'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '../../ui/Item'
+import { Row, RowEmpty, RowGroup } from '../../ui/RowGroup'
 import { Switch } from '../../ui/Switch'
-import shared from './Settings.module.css'
-import s from './SkillsPanel.module.css'
+import { Tooltip } from '../../ui/Tooltip'
+import { LoadFailed } from './LoadFailed'
+import { SettingsBlock } from './SettingsPage'
+import s from './SettingsLayout.module.css'
 
 export function SkillsPanel() {
   const backend = skillSwitchesBackend()
@@ -26,7 +26,7 @@ export function skillsNamed(skills: readonly SkillSwitch[], query: string): read
 
 function SkillSwitches({ backend }: { backend: NextSkillsBackend }) {
   const t = useT()
-  const { data, error } = useQuery(backend.switches)
+  const { data, error, inflight } = useQuery(backend.switches)
   const [query, setQuery] = useState('')
   useEffect(() => {
     void backend.switches.refetch()
@@ -34,57 +34,58 @@ function SkillSwitches({ backend }: { backend: NextSkillsBackend }) {
   const shown = useMemo(() => skillsNamed(data ?? [], query), [data, query])
 
   if (!data) {
-    if (error) return <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('skills.loadFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>
-    return <div className={shared.sectionNote} role="status">{t('skills.loading')}</div>
+    if (error) return <LoadFailed title={t('skills.loadFailed')} error={error} retryLabel={t('extensions.retry')} busy={inflight} onRetry={() => void backend.switches.refetch()} />
+    return <p className={s.quiet} role="status">{t('skills.loading')}</p>
   }
-  if (data.length === 0) return <Empty variant="outline"><EmptyHeader><EmptyTitle>{t('skills.empty')}</EmptyTitle></EmptyHeader></Empty>
+  if (data.length === 0) return <RowGroup><RowEmpty>{t('skills.empty')}</RowEmpty></RowGroup>
 
   const groups = [
-    { title: t('skills.groupOwn'), skills: shown.filter((skill) => skill.own) },
-    { title: t('skills.groupUser'), skills: shown.filter((skill) => !skill.own) },
+    { id: 'own', title: t('skills.groupOwn'), skills: shown.filter((skill) => skill.own) },
+    { id: 'user', title: t('skills.groupUser'), skills: shown.filter((skill) => !skill.own) },
   ].filter(({ skills }) => skills.length > 0)
-  const switchShown = (enabled: boolean) => {
-    const names = shown.filter((skill) => skill.enabled !== enabled).map((skill) => skill.name)
+  const switchAll = (skills: readonly SkillSwitch[], enabled: boolean) => {
+    const names = skills.filter((skill) => skill.enabled !== enabled).map((skill) => skill.name)
     void backend.setEnabled.run({ names, enabled })
   }
   return (
-    <div className={s.panel} data-testid="skills-panel">
-      <div className={s.bar}>
-        <Input
-          className={s.search}
-          size="sm"
-          prefix={<Search strokeWidth={1.75} />}
-          value={query}
-          onValueChange={setQuery}
-          placeholder={t('skills.search')}
-          aria-label={t('skills.search')}
-          data-testid="skills-search"
-        />
-        <Button size="sm" variant="ghost" disabled={shown.every((skill) => skill.enabled)} data-testid="skills-all-on" onClick={() => switchShown(true)}>{t('skills.allOn')}</Button>
-        <Button size="sm" variant="ghost" disabled={shown.every((skill) => !skill.enabled)} data-testid="skills-all-off" onClick={() => switchShown(false)}>{t('skills.allOff')}</Button>
-      </div>
-      {shown.length === 0 ? (
-        <div className={shared.sectionNote} role="status">{t('skills.noMatch')}</div>
-      ) : (
-        groups.map(({ title, skills }) => (
-          <section key={title} className={s.group} aria-label={title} data-testid="skills-group">
-            <div className={shared.sectionTitle}>{title}</div>
-            <ItemGroup>
-              {skills.map((skill) => (
-                <Item key={skill.name} variant="outline" size="sm" data-testid="skill-row" data-skill-name={skill.name}>
-                  <ItemContent>
-                    <ItemTitle>{skill.name}</ItemTitle>
-                    <ItemDescription>{skill.description}</ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <Switch label={t('skills.toggleOf', { name: skill.name })} checked={skill.enabled} onChange={(enabled) => void backend.setEnabled.run({ names: [skill.name], enabled })} />
-                  </ItemActions>
-                </Item>
-              ))}
-            </ItemGroup>
-          </section>
-        ))
-      )}
+    <div className={s.stack} data-testid="skills-panel">
+      <Input
+        className={s.search}
+        prefix={<Search strokeWidth={1.75} />}
+        value={query}
+        onValueChange={setQuery}
+        placeholder={t('skills.search')}
+        aria-label={t('skills.search')}
+        data-testid="skills-search"
+      />
+      {shown.length === 0 ? <p className={s.quiet} role="status">{t('skills.noMatch')}</p> : null}
+      {groups.map(({ id, title, skills }) => (
+        <SettingsBlock
+          key={id}
+          title={title}
+          testId="skills-group"
+          actions={
+            <>
+              <Button variant="ghost" disabled={skills.every((skill) => skill.enabled)} data-testid="skills-all-on" onClick={() => switchAll(skills, true)}>{t('skills.allOn')}</Button>
+              <Button variant="ghost" disabled={skills.every((skill) => !skill.enabled)} data-testid="skills-all-off" onClick={() => switchAll(skills, false)}>{t('skills.allOff')}</Button>
+            </>
+          }
+        >
+          <RowGroup>
+            {skills.map((skill) => (
+              <Row
+                key={skill.name}
+                dense
+                data-testid="skill-row"
+                data-skill-name={skill.name}
+                label={<Tooltip content={skill.description}><span>{skill.name}</span></Tooltip>}
+              >
+                <Switch label={t('skills.toggleOf', { name: skill.name })} checked={skill.enabled} onChange={(enabled) => void backend.setEnabled.run({ names: [skill.name], enabled })} />
+              </Row>
+            ))}
+          </RowGroup>
+        </SettingsBlock>
+      ))}
     </div>
   )
 }

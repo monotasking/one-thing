@@ -14,8 +14,8 @@
  *  ⑤ 在磁盘上另建文件(工作目录一层、展开着的 `src` 一层)→ 不点「重新读取」,树里自己出现(`workspace.dirChanged`),报用时;
  *  ⑥ `kill -9` 后端(先核对:发现文件在门的临时 store 里、pid 是门拉起的那扇窗的子进程)→ 监督件重拉(新端口、新 token)→
  *    界面连到新端口 → 再在磁盘上建一个文件 → 树里照样自己出现(订阅重订了),报用时;
- *  ⑦ 进聊天会话(没有工作目录)、点瓦 → 开的是家目录,告知条「这条会话没有工作目录」在,而且**没有**「绑定…」
- *    (新后端下聊天会话不许后补工作目录,`CHAT_WITH_WORKDIR`);
+ *  ⑦ 进聊天会话(没有工作目录)、点瓦 → 开的是家目录,告知条「这条会话没有工作目录」在,带着「绑定…」
+ *    (选了工作目录,聊天会话就变成编程会话);
  *  全程页面零报错。
  *
  * 纪律(harness 文件头):产物进门自己的构建目录(不碰 `dist/` 与 `dist-electron/`)、屏外档、临时 `--user-data-dir`、
@@ -365,7 +365,7 @@ async function main() {
       return bar ? { text: bar.textContent ?? '', buttons: [...bar.querySelectorAll('button')].map((b) => (b.textContent ?? '').trim()) } : undefined
     }), 10_000)
     check(msg('files.rootFallback').some((text) => notice.text.includes(text)), '告知条说「这条会话没有工作目录,显示的是主目录」', notice.text)
-    check(!notice.buttons.some((text) => msg('files.bind').includes(text)), '新后端下聊天会话不画「绑定…」(契约不许后补工作目录)', JSON.stringify(notice.buttons))
+    check(notice.buttons.some((text) => msg('files.bind').includes(text)), '聊天会话可以后补工作目录,告知条有「绑定…」', JSON.stringify(notice.buttons))
     await waitFor('家目录那一层画出来', () => rowShown(page, path.join(fakeHome, 'home-note.txt')), 10_000)
     check(true, '家目录那一层画得出(home-note.txt)')
     await shot(page, '08-no-workdir')

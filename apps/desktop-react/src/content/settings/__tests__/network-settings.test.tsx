@@ -59,7 +59,7 @@ describe('network proxy settings', () => {
     port.readSettings.mockImplementationOnce(() => loading.promise as ReturnType<typeof port.readSettings>)
     await mount()
     expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true)
-    expect(screen.getByLabelText(t('network.url')).hasAttribute('disabled')).toBe(true)
+    expect(screen.queryByLabelText(t('network.url'))).toBeNull()
     expect(screen.getByText(t('network.loading'))).toBeTruthy()
     await act(async () => { loading.resolve({ success: false, error: 'offline' }) })
     expect(screen.getByRole('alert').textContent).toContain('offline')
@@ -77,7 +77,8 @@ describe('network proxy settings', () => {
     expect(screen.getByText(t('common.saving'))).toBeTruthy()
     expect(screen.getByRole('button', { name: t('network.test') }).hasAttribute('disabled')).toBe(true)
     await act(async () => { saving.resolve({ success: true }) })
-    expect(screen.getByText(t('network.enabledStatus'))).toBeTruthy()
+    expect(screen.queryByText(t('common.saving'))).toBeNull()
+    expect(screen.getByRole('button', { name: t('network.test') }).hasAttribute('disabled')).toBe(false)
   })
 
   it('debounces typing, preserves unrelated settings, and saves even after leaving the page', async () => {
@@ -121,7 +122,7 @@ describe('network proxy settings', () => {
     expect(port.saveSettings).not.toHaveBeenCalled()
     await act(async () => { fireEvent.click(screen.getByRole('switch')) })
     expect(port.saveSettings.mock.calls[0]![0].network?.proxy.enabled).toBe(false)
-    expect(screen.getByText(t('network.disabledStatus'))).toBeTruthy()
+    expect(screen.queryByLabelText(t('network.url'))).toBeNull()
   })
 
   it('keeps failed edits visible, does not silently retry, and retries on request', async () => {
@@ -135,7 +136,7 @@ describe('network proxy settings', () => {
     expect(port.saveSettings).toHaveBeenCalledTimes(1)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('network.retrySave') })) })
     expect(port.saveSettings).toHaveBeenCalledTimes(2)
-    expect(screen.getByText(t('network.enabledStatus'))).toBeTruthy()
+    expect(screen.queryByText(t('network.saveFailed'))).toBeNull()
   })
 
   it('serializes rapid changes and never replaces a newer draft with an older response', async () => {

@@ -73,6 +73,14 @@ export function catalogModelOf(card: ModelCard, billing: ProviderCard['billing']
     contextLength: card.contextWindow > 0 ? card.contextWindow : null,
     pricing: priced ? { input, output } : null,
     ...(priced && isFreePrice({ input, output }) ? { free: true } : {}),
+    capabilities: {
+      vision: card.inputs.image,
+      tools: null,
+      reasoning: null,
+      imageOutput: null,
+      fileInput: card.inputs.document,
+      embedding: null,
+    },
     ...thinkingReadingsOf(card.thinking),
   }
 }

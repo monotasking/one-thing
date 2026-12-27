@@ -14,9 +14,7 @@ import { openStateOf, useWorkbenchStore } from '../../workbench/store'
 import type { ContentRef } from '../../workbench/kinds'
 import { sessionRefOf } from '../../content/session-ref'
 import { sessionPairRefOfRowId } from '../../content/session-pairs'
-import { openSessionGroup } from '../../content/session-open'
-import { unmergeSessionGroup } from '../../content/session-groups'
-import { useSessionGroups } from '../../content/session-groups'
+import { useSessionPairs } from '../../content/session-pairs'
 import { SessionActionsMenu } from './SessionActionsMenu'
 import { acpAgentsQuery } from '../../data/acp-agents-source'
 import { forkAgentOf } from '../../data/acp-sessions-source'
@@ -78,7 +76,7 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
    * 名册里只剩一条左格会话;渲染时按 `byRow` 把两个名字拼在那一行上。
    * 键盘序列那边的同一条折叠在 `transitions.listModelOf`。
    */
-  const sessionPairs = useSessionGroups()
+  const sessionPairs = useSessionPairs()
   const collapsed = useMemo(() => collapseSessionPairs(sessions, sessionPairs), [sessions, sessionPairs])
   /* 回调与拖拽都读这一格:列表一变不换身份,行的 memo 才立得住。 */
   const collapsedRef = useRef(collapsed)
@@ -137,15 +135,6 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
    * (store 的动作引用本来就稳定,不必进依赖表),id 由行自己交回来。
    */
   const onEnter = useCallback((rowId: string) => {
-    /*
-     * **合并项 = 这一组作为一个 session**(2026-11-18)。点它把 A+B 整组摆回来;
-     * 不把行 id 当成一条会话去进门(那会被正常 replace 拆掉一半)。
-     */
-    const pair = collapsedRef.current.byRow.get(rowId)
-    if (pair?.kind === 'split') {
-      openSessionGroup(pair.ids)
-      return
-    }
     useExposeStore.getState().enterSession(rowId)
   }, [])
   const onToggleRoom = useCallback(
@@ -341,7 +330,7 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
                     expandable={row.expandable}
                     expanded={row.expanded}
                     current={current}
-                    openState={openStateOfSession(pair?.kind === 'pair' ? pair.refId : row.id)}
+                    openState={openStateOfSession(pair ? pair.refId : row.id)}
                     active={row.id === activeId}
                     menuOpen={menuOpen}
                     renaming={renaming}
@@ -393,7 +382,6 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
     )
   }
 
-  const menuUnmerge = menu ? collapsed.byRow.get(menu.id) : undefined
   return (
     /*
      * `data-testid="expose-overview-scroll"` 留在**滚动容器**上(工作区门按它问
@@ -431,7 +419,6 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
           x={menu.x}
           y={menu.y}
           onClose={closeMenu}
-          onUnmerge={menuUnmerge?.kind === 'split' ? () => unmergeSessionGroup(menuUnmerge.ids) : undefined}
         />
       )}
     </div>

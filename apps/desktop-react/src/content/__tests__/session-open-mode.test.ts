@@ -8,10 +8,8 @@ import { CENTER_REGION } from '../../workbench/regions'
 import { useWorkbenchStore } from '../../workbench/store'
 import { leavesOf, previewIndexOf, refIdsOf } from '../../workbench/tree'
 import '../kinds'
-import { enterSessionInWorkbench, openSessionGroup, promoteSessionSeat } from '../session-open'
-import { unmergeSessionGroup, useSessionGroupsStore } from '../session-groups'
+import { enterSessionInWorkbench, promoteSessionSeat } from '../session-open'
 import { sessionRefOf } from '../session-ref'
-import { pairRefOf } from '../kinds/pair-ref'
 import type { SessionOpenMode } from '../../data/session-open-mode'
 import type { PaneLeafNode, PaneNode } from '../../workbench/tree'
 
@@ -35,7 +33,6 @@ beforeEach(() => {
   useSessionOpenMode.setState({ mode: FACTORY_SESSION_OPEN_MODE, byWorkspace: {} })
   useWorkbenchStore.getState().reset()
   useWorkbenchStore.getState().seed()
-  useSessionGroupsStore.setState({ groups: [] })
 })
 
 afterEach(() => {
@@ -58,69 +55,6 @@ describe('三档', () => {
     enterSessionInWorkbench(B)
     expect(ids()).toEqual([`session:${B}`])
     expect(previewIndexOf(leaf())).toBeUndefined()
-  })
-
-  it('活动格是分屏(两格标签)时,点另一条会话在末尾新开一格,两半原样留着', () => {
-    mode('newTab')
-    enterSessionInWorkbench(A)
-    enterSessionInWorkbench(B)
-    mode('replace')
-    const store = useWorkbenchStore.getState()
-    const leafId = leaf().id
-    const atA = leaf().tabs.findIndex((ref) => ref.kind === 'session' && ref.key === A)
-    store.pairRefs(leafId, atA, sessionRefOf(B), 'right')
-    const made = pairRefOf(sessionRefOf(A), sessionRefOf(B))
-    expect(ids()).toEqual([`pair:${made.key}`])
-
-    enterSessionInWorkbench(C)
-    expect(ids()).toEqual([`pair:${made.key}`, `session:${C}`])
-    expect(leaf().tabs[leaf().active]).toEqual(sessionRefOf(C))
-  })
-
-  it('中央区两片叶分屏时,选另一条会话 = 整组替换成单叶 C', () => {
-    mode('replace')
-    enterSessionInWorkbench(A)
-    const leafId = leaf().id
-    useWorkbenchStore.getState().splitWithRef(leafId, 'right', sessionRefOf(B))
-    expect(leavesOf(center())).toHaveLength(2)
-
-    enterSessionInWorkbench(C)
-    expect(leavesOf(center())).toHaveLength(1)
-    expect(ids()).toEqual([`session:${C}`])
-  })
-
-  it('拆开合并:分屏收成左格,组从账上摘掉', () => {
-    mode('replace')
-    enterSessionInWorkbench(A)
-    useWorkbenchStore.getState().splitWithRef(leaf().id, 'right', sessionRefOf(B))
-    useSessionGroupsStore.getState().observe([A, B])
-
-    unmergeSessionGroup([A, B])
-    expect(useSessionGroupsStore.getState().groups).toEqual([])
-    expect(leavesOf(center())).toHaveLength(1)
-    expect(ids()).toEqual([`session:${A}`])
-  })
-
-  it('合并项作为一组切回:C 单独在时,openSessionGroup 把 A|B 两片叶摆回来', () => {
-    mode('replace')
-    enterSessionInWorkbench(A)
-    useWorkbenchStore.getState().splitWithRef(leaf().id, 'right', sessionRefOf(B))
-    enterSessionInWorkbench(C)
-    expect(leavesOf(center())).toHaveLength(1)
-
-    openSessionGroup([A, B])
-    expect(leavesOf(center())).toHaveLength(2)
-    expect(leavesOf(center()).map((one) => one.tabs[0].key)).toEqual([A, B])
-  })
-
-  it('分屏开着时点合并项(左格 A)= 整组仍在,焦点落在左格', () => {
-    mode('replace')
-    enterSessionInWorkbench(A)
-    useWorkbenchStore.getState().splitWithRef(leaf().id, 'right', sessionRefOf(B))
-    const left = leavesOf(center())[0]
-    enterSessionInWorkbench(A)
-    expect(leavesOf(center())).toHaveLength(2)
-    expect(useWorkbenchStore.getState().focusLeafId).toBe(left.id)
   })
 
   it('`newTab`:第二下起在末尾新开一格,一格都不覆盖', () => {
@@ -260,7 +194,6 @@ describe('保留键那一格', () => {
     for (const each of ['preview', 'newTab', 'replace'] as const) {
       useWorkbenchStore.getState().reset()
       useWorkbenchStore.getState().seed()
-  useSessionGroupsStore.setState({ groups: [] })
       mode(each)
       expect(ids()).toEqual([`session:${sessionRefOf('').key}`])
       enterSessionInWorkbench(A)

@@ -18,7 +18,7 @@ import type { PaneNode } from './tree'
  */
 
 /** 一格 ref 的翻译。答 `null` = 这一格该整个丢掉;答同一个对象 = 不动。 */
-export type RefRewrite = (ref: ContentRef) => ContentRef | null
+export type RefRewrite = (ref: ContentRef, region: string | null) => ContentRef | null
 
 /**
  * 走一遍整份落盘档案。**形状闸在每一层**:落盘的 JSON 可能是任何东西
@@ -55,20 +55,20 @@ function rewriteRegions(regions: unknown, rewrite: RefRewrite): unknown {
   let changed = false
   const next: Record<string, unknown> = {}
   for (const [region, tree] of Object.entries(regions as Record<string, unknown>)) {
-    const migrated = rewriteNode(tree, rewrite)
+    const migrated = rewriteNode(tree, region, rewrite)
     if (migrated !== tree) changed = true
     next[region] = migrated
   }
   return changed ? next : regions
 }
 
-function rewriteNode(node: unknown, rewrite: RefRewrite): unknown {
+function rewriteNode(node: unknown, region: string, rewrite: RefRewrite): unknown {
   if (!node || typeof node !== 'object') return node
   const shape = node as Partial<PaneNode>
   if (shape.kind === 'split') {
     const split = node as { a: unknown; b: unknown }
-    const a = rewriteNode(split.a, rewrite)
-    const b = rewriteNode(split.b, rewrite)
+    const a = rewriteNode(split.a, region, rewrite)
+    const b = rewriteNode(split.b, region, rewrite)
     if (a === split.a && b === split.b) return node
     return { ...split, a, b }
   }
@@ -82,7 +82,7 @@ function rewriteNode(node: unknown, rewrite: RefRewrite): unknown {
       tabs.push(tab as ContentRef)
       continue
     }
-    const to = rewrite(tab)
+    const to = rewrite(tab, region)
     if (to === tab) {
       tabs.push(tab)
       continue
@@ -92,6 +92,11 @@ function rewriteNode(node: unknown, rewrite: RefRewrite): unknown {
   }
   if (!changed) return node
   return { ...leaf, tabs }
+}
+
+function regionOfHidden(entry: unknown): string | null {
+  const region = (entry as { returnTo?: { region?: unknown } }).returnTo?.region
+  return typeof region === 'string' ? region : null
 }
 
 function rewriteHidden(hidden: unknown, rewrite: RefRewrite): unknown {
@@ -104,7 +109,7 @@ function rewriteHidden(hidden: unknown, rewrite: RefRewrite): unknown {
       out.push(entry)
       continue
     }
-    const to = rewrite(ref)
+    const to = rewrite(ref, regionOfHidden(entry))
     if (to === ref) {
       out.push(entry)
       continue

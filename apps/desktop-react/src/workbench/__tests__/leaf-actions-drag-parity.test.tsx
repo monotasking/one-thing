@@ -4,6 +4,7 @@ import { LeafActions } from '../LeafActions'
 import { dropRef, pairIntoIndex, reorderTab, unpairTab } from '../drop-commit'
 import { openLeafMenuAt } from '../leaf-menu'
 import { CENTER_REGION, edgeRegion } from '../regions'
+import type { RegionId } from '../regions'
 import { registerContentKind, refId, resetContentKinds } from '../kinds'
 import { useWorkbenchStore } from '../store'
 import { useStageStore } from '../../stage/store'
@@ -227,10 +228,10 @@ describe('叶动作组菜单 = 拖拽落定,同一个事务', () => {
 })
 
 /** 出厂:一片叶两格,活动 = 第二格。 */
-function seedTwo(): PaneLeafNode {
+function seedTwo(region: RegionId = CENTER_REGION): PaneLeafNode {
   const leaf = makeLeaf('leaf-reorder', [A, B], 1)
   useWorkbenchStore.setState({
-    regions: { [CENTER_REGION]: leaf },
+    regions: { [region]: leaf },
     hidden: [],
     focusLeafId: leaf.id,
     dragging: false,
@@ -256,7 +257,9 @@ function clearLive(): void {
 }
 
 function leafNow(id: string): PaneLeafNode {
-  const found = findLeaf(useWorkbenchStore.getState().regions[CENTER_REGION], id)
+  const found = Object.values(useWorkbenchStore.getState().regions)
+    .map((tree) => findLeaf(tree, id))
+    .find((leaf) => leaf)
   if (!found) throw new Error(`没有这片叶:${id}`)
   return found
 }
@@ -370,7 +373,7 @@ describe('二合一:菜单与拖拽是同一个动作', () => {
      * 反证仍旧成立 —— 把 `LeafActions` 那一项的 side 换一边,第二条断言当场红。
      */
     // ① 拖拽那条路:把 B 压到左边那格 A 上。
-    seedTwo()
+    seedTwo(edgeRegion('right'))
     act(() => {
       pairIntoIndex(B, 'leaf-reorder', 0, 'right')
     })
@@ -383,7 +386,7 @@ describe('二合一:菜单与拖拽是同一个动作', () => {
     // ② 菜单那条路。活动格 = A(第 0 格),右边那格是 B。
     const leaf = makeLeaf('leaf-reorder', [A, B], 0)
     useWorkbenchStore.setState({
-      regions: { [CENTER_REGION]: leaf },
+      regions: { [edgeRegion('right')]: leaf },
       hidden: [],
       focusLeafId: leaf.id,
       dragging: false,
@@ -586,14 +589,14 @@ describe('分屏 ▸:四向各与 splitLeaf 平局', () => {
     expect(shapeMenu, '真的切成了两片').toBe(2)
   })
 
-  it('中央叶上也画,而且真分得开(09-24 中央区可分屏)', () => {
+  it('中间那块区域的菜单没有分屏,也没有并排', () => {
     const leaf = seedTwo()
     render(<LeafActions leaf={leaf} />)
     openLeafMenu(leaf.id)
     const texts = screen.getAllByRole('menuitem').map((el) => (el.textContent ?? '').trim())
-    expect(texts.filter((x) => /^(分屏|Split)$/.test(x))).toHaveLength(1)
-    clickSubItem(/^(分屏|Split)$/, SPLITS[0].label)
-    expect(leafCount(useWorkbenchStore.getState().regions[CENTER_REGION])).toBe(2)
+    expect(texts.filter((x) => /^(分屏|Split)$|二合一|Join with/.test(x))).toEqual([])
+    act(() => useWorkbenchStore.getState().splitLeaf(leaf.id, 'row'))
+    expect(leafCount(useWorkbenchStore.getState().regions[CENTER_REGION])).toBe(1)
   })
 })
 
@@ -617,7 +620,7 @@ describe('右键非活动格:表的目标是那一格(U3)', () => {
   function seedThree(): PaneLeafNode {
     const leaf = makeLeaf('leaf-u3', [A, B, C], 2)
     useWorkbenchStore.setState({
-      regions: { [CENTER_REGION]: leaf },
+      regions: { [edgeRegion('right')]: leaf },
       hidden: [],
       focusLeafId: leaf.id,
       dragging: false,

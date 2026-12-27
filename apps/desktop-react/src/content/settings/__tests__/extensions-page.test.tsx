@@ -57,49 +57,60 @@ afterEach(() => {
   ;(holder.backend as NextExtensionsBackend | undefined)?.close()
 })
 
+const openRow = async (id: string) => void (await act(async () => void fireEvent.click(rowOf(id))))
+const detail = () => screen.getByTestId('extension-detail')
+
 describe('ExtensionsPage', () => {
-  it('① 只列功能类扩展;名字从字典来,说明只在「?」里,装的扩展用清单的名字', async () => {
+  it('① 只列功能类扩展,按分组排;正常的连接器与没有要设的不占位;名字从字典来,装的扩展用清单的名字', async () => {
     setup()
     await mount()
-    expect(screen.getAllByTestId('extension-row').map((el) => el.getAttribute('data-extension-id'))).toEqual(['auto-title', 'translate', 'timer', 'model-compare', 'mcp', 'code-stats'])
+    const ids = screen.getAllByTestId('extension-row').map((el) => el.getAttribute('data-extension-id'))
+    expect(ids).toEqual(expect.arrayContaining(['auto-title', 'translate', 'code-stats']))
+    expect(ids).not.toContain('mcp')
+    expect(ids).not.toContain('timer')
+    expect(ids).not.toContain('deepseek')
     expect(rowOf('translate').textContent).toContain(t('extension.translate.name'))
-    expect(rowOf('translate').textContent).not.toContain(t('extension.translate.summary'))
-    const tip = rowOf('translate').querySelector(`button[aria-label="${t('common.help')}"]`)!
-    expect(tip).toBeTruthy()
-    fireEvent.mouseOver(tip)
-    expect((await screen.findByRole('tooltip')).textContent).toBe(t('extension.translate.summary'))
-    expect(rowOf('auto-title').querySelector(`button[aria-label="${t('common.help')}"]`)).toBeNull()
     expect(rowOf('code-stats').textContent).toContain('代码统计')
-    expect(screen.queryByText('DeepSeek')).toBeNull()
   })
 
-  it('② 只有带 enabled 的行有开关;切了写那一节的 enabled', async () => {
+  it('② 说明只在详情标题旁的「?」里', async () => {
+    setup()
+    await mount()
+    await openRow('translate')
+    expect(detail().textContent).not.toContain(t('extension.translate.summary'))
+    fireEvent.mouseOver(detail().querySelector(`button[aria-label="${t('common.help')}"]`)!)
+    expect((await screen.findByRole('tooltip')).textContent).toContain(t('extension.translate.summary'))
+  })
+
+  it('③ 开关在详情里,切了写那一节的 enabled;关着的在名册上写「关」', async () => {
     const { store } = setup()
     await mount()
-    expect(rowOf('timer').querySelector('[role="switch"]')).toBeNull()
-    expect(rowOf('mcp').querySelector('[role="switch"]')).toBeNull()
-    const toggle = rowOf('translate').querySelector('[role="switch"]')!
+    expect(rowOf('translate').textContent).toContain(t('extensions.off'))
+    await openRow('translate')
+    const toggle = detail().querySelector('[role="switch"]')!
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     await act(async () => void fireEvent.click(toggle))
     expect(toggle.getAttribute('aria-checked')).toBe('true')
     await waitFor(() => expect(store.sections.translate!.value.enabled).toBe(true))
     expect(store.calls.patch.at(-1)).toEqual({ id: 'translate', patch: { enabled: true } })
+    expect(rowOf('translate').textContent).not.toContain(t('extensions.off'))
   })
 
-  it('③ 不正常才写状态', async () => {
+  it('④ 不正常才写状态,原因在详情里', async () => {
     setup()
     await mount()
     expect(rowOf('auto-title').getAttribute('data-extension-condition')).toBe('paused')
-    expect(rowOf('auto-title').textContent).toMatch(new RegExp(t('extensions.pausedUntil', { time: '__' }).split('__')[0]!))
     expect(rowOf('translate').getAttribute('data-extension-condition')).toBe('ok')
+    await openRow('translate')
+    expect(screen.queryByTestId('extension-condition')).toBeNull()
+    await openRow('auto-title')
+    expect(screen.getByTestId('extension-condition').textContent).toContain('答不出')
   })
 
-  it('④ 进详情 → 焦点在返回钮;表单只画有名字的格;改一格失焦就写;返回后焦点回到那一行', async () => {
+  it('⑤ 表单只画有名字的格;填错当场说,改一格失焦就写', async () => {
     const { store } = setup()
     await mount()
-    await act(async () => void fireEvent.click(rowOf('auto-title').querySelector('[data-testid="extension-open"]')!))
-    const back = await screen.findByTestId('extension-back')
-    expect(document.activeElement).toBe(back)
+    await openRow('auto-title')
     const input = await waitFor(() => {
       const found = document.querySelector('[data-testid="settings-field"][data-setting-key="maxChars"] input')
       if (!(found instanceof HTMLInputElement)) throw new Error('no field')
@@ -114,17 +125,12 @@ describe('ExtensionsPage', () => {
     await act(async () => void fireEvent.blur(input))
     await waitFor(() => expect(store.sections['auto-title']!.value.maxChars).toBe(30))
     expect(store.calls.patch.at(-1)).toEqual({ id: 'auto-title', patch: { maxChars: 30 } })
-    await act(async () => void fireEvent.click(back))
-    await waitFor(() => expect(document.activeElement).toBe(rowOf('auto-title').querySelector('[data-testid="extension-open"]')))
   })
 
-  it('⑤ 没有要设的说「没有要你设的」;连接器给一颗去连接器页的钮', async () => {
+  it('⑥ 没有要设的说「没有要你设的」', async () => {
     setup()
     await mount()
-    await act(async () => void fireEvent.click(rowOf('model-compare').querySelector('[data-testid="extension-open"]')!))
-    await waitFor(() => expect(screen.getByTestId('extension-detail').textContent).toContain(t('extensions.nothingToSet')))
-    await act(async () => void fireEvent.click(screen.getByTestId('extension-back')))
-    await act(async () => void fireEvent.click(rowOf('mcp').querySelector('[data-testid="extension-open"]')!))
-    expect(await screen.findByTestId('extension-open-connectors')).toBeTruthy()
+    await openRow('code-stats')
+    await waitFor(() => expect(detail().textContent).toContain(t('extensions.nothingToSet')))
   })
 })

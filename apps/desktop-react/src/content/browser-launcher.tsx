@@ -13,6 +13,7 @@ import { profileDisplayName } from './settings/BrowserSettings'
 import { registerStageLauncher } from '../stage/launchers'
 import { placeEntryRef } from '../stage/entries'
 import { useStageStore } from '../stage/store'
+import { seatInLeaf } from '../workbench/new-tab'
 import { refId } from '../workbench/kinds'
 import { findLeaf, firstRefOfKindIn, locateRef } from '../workbench/tree'
 import { regionOfLeafIn, useWorkbenchStore } from '../workbench/store'
@@ -112,6 +113,17 @@ export async function openBrowser(
   return true
 }
 
+async function openBrowserInLeaf(leafId: string, profile?: string): Promise<void> {
+  const seat = seatInLeaf(leafId)
+  const tabId = await createBrowserTab(profile ? { profile } : {})
+  if (!tabId) return
+  requestBrowserFocus(tabId)
+  seat(browserRef(tabId))
+}
+
+const newBrowser = (leafId?: string, profile?: string): Promise<unknown> =>
+  leafId ? openBrowserInLeaf(leafId, profile) : openBrowser(undefined, profile ? { profile } : {})
+
 export async function summonBrowser(region?: RegionId): Promise<void> {
   await browserTabsQuery.ensure()
   const table = browserTabsQuery.get().data
@@ -129,7 +141,7 @@ export async function summonBrowser(region?: RegionId): Promise<void> {
   else focusTree.activateScope('browser', { owner: refId(ref), reason: 'open' })
 }
 
-function BrowserLauncherMenuRows({ onDone }: { onDone: () => void }) {
+function BrowserLauncherMenuRows({ onDone, leafId }: { onDone: () => void; leafId?: string }) {
   const tabs = useQuery(browserTabsQuery)
   const settings = useQuery(browserSettingsQuery)
   useEffect(() => {
@@ -149,7 +161,10 @@ function BrowserLauncherMenuRows({ onDone }: { onDone: () => void }) {
               key={row.id}
               onClick={() => {
                 const ref = browserRef(row.id)
-                if (useStageStore.getState().summonRef(ref) === null) placeBrowserTab(row.id)
+                if (leafId) {
+                  requestBrowserFocus(row.id)
+                  seatInLeaf(leafId)(ref)
+                } else if (useStageStore.getState().summonRef(ref) === null) placeBrowserTab(row.id)
                 else focusTree.activateScope('browser', { owner: refId(ref), reason: 'open' })
                 void browserOps.activate.run({ tabId: row.id })
                 onDone()
@@ -180,7 +195,7 @@ function BrowserLauncherMenuRows({ onDone }: { onDone: () => void }) {
             <MenuItem
               key={profile.id}
               onClick={() => {
-                void openBrowser(undefined, { profile: profile.id })
+                void newBrowser(leafId, profile.id)
                 onDone()
               }}
             >
@@ -191,7 +206,7 @@ function BrowserLauncherMenuRows({ onDone }: { onDone: () => void }) {
       ) : (
         <MenuItem
           onClick={() => {
-            void openBrowser()
+            void newBrowser(leafId)
             onDone()
           }}
         >
@@ -206,6 +221,7 @@ registerStageLauncher(
   BROWSER_ITEM_ID,
   {
     open: () => void summonBrowser(),
+    create: (leafId) => newBrowser(leafId),
     dragRef: visibleBrowserRef,
     residentKind: BROWSER_KIND,
     MenuRows: BrowserLauncherMenuRows,

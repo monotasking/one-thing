@@ -35,6 +35,8 @@ export interface ToolMedia {
   readonly name: string
   readonly ref: Ref
   readonly pages?: number
+  /** 只画在桌面的工具卡上、不交给模型(比如电脑操控每一步之后的截图,省 token)。 */
+  readonly cardOnly?: true
 }
 
 export type ToolResult = { readonly text: Inline; readonly fullBytes?: number; readonly read?: HandleRead; readonly media?: readonly ToolMedia[] } | { readonly ref: Ref }
@@ -106,7 +108,7 @@ export type SessionReopened = Rec<'session/reopened', { readonly by: 'user' }>
 
 export type SessionCompacted = Rec<'session/compacted', { readonly throughMessageId: string; readonly summary: Inline; readonly by: `ext:${string}`; readonly reason?: string }>
 
-export type BranchCreated = Rec<'branch/created', { readonly branchId: string; readonly parentBranchId: string; readonly fromMessageId: string | null; readonly title?: string }>
+export type BranchCreated = Rec<'branch/created', { readonly branchId: string; readonly parentBranchId: string; readonly fromMessageId: string | null; readonly title?: string; readonly current?: boolean }>
 
 export type MessageUser = Rec<'message/user', {
   readonly id: string
@@ -246,10 +248,12 @@ export type HandleOpened = Rec<'handle/opened', {
 
 export type ExtRecord = Rec<`ext/${string}`, unknown>
 
+export type BranchRestored = Rec<'branch/restored', { readonly branchId: string }>
+
 export type SessionRecord =
   | LedgerOpened
   | SessionCreated | SessionRenamed | SessionArchived | SessionDeleted | SessionWorkdirChanged | SessionModelChanged | SessionYoloChanged | SessionConfigured | SessionPinned | SessionExited | SessionReopened | SessionCompacted
-  | BranchCreated
+  | BranchCreated | BranchRestored
   | MessageUser | MessageDeleted
   | RunStart | RunRejected | RunEnd | RunStageChanged
   | RequestRecipe | RequestResponse | RequestError
@@ -266,7 +270,7 @@ export type SealedSessionRecord = SessionRecord & { readonly seq: number; readon
 export const SESSION_RECORD_TYPES = [
   'ledger/opened',
   'session/created', 'session/renamed', 'session/archived', 'session/deleted', 'session/workdir-changed', 'session/model-changed', 'session/yolo-changed', 'session/configured', 'session/pinned', 'session/exited', 'session/reopened', 'session/compacted',
-  'branch/created',
+  'branch/created', 'branch/restored',
   'message/user', 'message/deleted',
   'run/start', 'run/rejected', 'run/end', 'run/stage-changed',
   'request/recipe', 'request/response', 'request/error',

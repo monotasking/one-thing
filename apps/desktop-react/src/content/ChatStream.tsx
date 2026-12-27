@@ -18,10 +18,12 @@ import { sessionCwdOf } from '../data/files-source'
 import { OrphanPermissions } from './permission/PermissionSlot'
 import { readSessionScrollAnchor, type ScrollAnchor } from '../data/session-view-state'
 import { CHAT_WINDOW_STEP, growChatWindow, useChatWindowStart } from './chat-window'
+import { messageRefKind } from './message-ref-kinds'
 import { sessionRefIdOf } from './session-ref'
 import {
   projectedBranchesOf,
   projectedCompareOf,
+  projectedFailedRunOf,
   projectedTranslationOf,
   projectedDeclinedProposalsOf,
   projectedSenderOf,
@@ -32,6 +34,7 @@ import {
   type ProjectedCompare,
   type ProjectedMessage,
 } from '../data/chat-view-types'
+import type { OverlayEntry } from '../data/chat-fold'
 import { ReferenceHost } from '../references/host-context'
 import type { ResolvedSegment } from '../references/segment'
 import { useT, type TFn } from '../i18n'
@@ -39,8 +42,8 @@ import { resolveIcon } from '../components/icons'
 import { CARD_FLIP_MS, currentMotionTier } from '../components/motion'
 import { ButtonBase } from '../ui/ButtonBase'
 import { assembleMessage } from './assemble'
-import { messageSender } from './message-senders'
-import { ownRefsOf, placeRefs, type MessageRef, type MessageRefPlacement } from './message-refs'
+import { isFailedSent, messageSender } from './message-senders'
+import { isSentIntoRef, ownRefsOf, placedKeys, placeRefs, type MessageRef, type MessageRefPlacement } from './message-refs'
 import { RowElementBook } from './row-elements'
 import { RowHeightObserver, rowHeightsOf } from './row-heights'
 import { Seam, SeamLabel, SeamLine } from './seam/Seam'
@@ -98,7 +101,7 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
   const error = useChatSourceOf(sessionId, (st) => st.error)
   const messages = useChatSourceOf(sessionId, (st) => st.messages)
   const activeMessageId = useChatSourceOf(sessionId, (st) => st.activeMessageId)
-  const overlay = useChatSourceOf(sessionId, (st) => st.overlay)
+  const overlay = useChatSourceOf(sessionId, (st) => (st.oldVersion ? NO_OVERLAY : st.overlay))
   const hasMoreBefore = useChatSourceOf(sessionId, (st) => st.hasMoreBefore)
   const loadingOlder = useChatSourceOf(sessionId, (st) => st.loadingOlder)
   const olderTick = useChatSourceOf(sessionId, (st) => st.olderTick)
@@ -128,6 +131,7 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
   useLayoutEffect(() => {
     placedRefs.current = refsByMessage
   }, [refsByMessage])
+  const refKeys = useMemo(() => placedKeys(refsByMessage), [refsByMessage])
   const seatRef = useRef<HTMLDivElement | null>(null)
 
   const scrollRefBox = useRef(scrollRef)
@@ -167,8 +171,6 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
   const {
     follow,
     jumpToBottom,
-    returnToReading,
-    forgetReading,
     onScrollWithFollow,
     report: geometryReport,
     noteRowHeight,
@@ -234,7 +236,7 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
   }
   const flushLedgerNotices = (beforeMessageId: string | undefined) => {
     while (ledgerIndex < ledgerNotices.length && ledgerNotices[ledgerIndex].beforeMessageId === beforeMessageId) {
-      ledgerRowElements.push(ledgerNoticeRow(ledgerNotices[ledgerIndex]))
+      ledgerRowElements.push(<LedgerNoticeRow key={ledgerNotices[ledgerIndex].id} notice={ledgerNotices[ledgerIndex]} sessionId={sessionId} />)
       ledgerIndex += 1
     }
   }
@@ -251,13 +253,15 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
       const automated = isAutomatedMessage(message)
       const repeated = automated && message.content === lastRunText
       if (automated) lastRunText = message.content
+      const sender = messageSender() === undefined ? undefined : projectedSenderOf(message)
+      const elsewhere = sender !== undefined && (isFailedSent(message.content) || isSentIntoRef(refKeys, sender, message.content))
       const rows = rowBooks.ledger.take(
         message.id,
-        [message, flash, t, sessionId, rowRef, intrinsic, repeated, automated ? today : undefined],
+        [message, flash, t, sessionId, rowRef, intrinsic, repeated, automated ? today : undefined, elsewhere],
         () => {
-        const sender = messageSender() === undefined ? undefined : projectedSenderOf(message)
+        if (elsewhere && projectedBranchesOf(message) === undefined) return []
         const row = sender !== undefined ? (
-          <SentRow key={message.id} message={message} sender={sender} sessionId={sessionId} flash={flash} rowRef={rowRef} intrinsicHeight={intrinsic} />
+          <SentRow key={message.id} message={message} sender={sender} bare={elsewhere} sessionId={sessionId} flash={flash} rowRef={rowRef} intrinsicHeight={intrinsic} />
         ) : (
           <UserBubble
             key={message.id}
@@ -297,6 +301,7 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
       message.id,
       [message, refs, streaming, flash, retiring, t, sessionId, cwd, rowRef, intrinsic, routeRef, routeIntrinsic],
       () => {
+        if (failedSilently(message, streaming)) return []
         const row = (
           <MessageRow
             key={message.id}
@@ -425,8 +430,6 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
           key={sessionId}
           face={followFace(follow, activeMessageId !== undefined)}
           onJump={jumpToBottom}
-          onReturn={returnToReading}
-          onForget={forgetReading}
         />
         </>
         </GeometryReportContext.Provider>
@@ -636,7 +639,7 @@ const MessageRow = memo(function MessageRow({
             </div>
           )}
           
-          {role === 'assistant' && !streaming && message.errorDetails && (
+          {role === 'assistant' && !streaming && message.errorDetails && projectedFailedRunOf(message) === undefined && (
             <div className={s.lateRow}>
               <div className={s.errorCard} role="alert" data-slot="error">
                 <span className={s.errorTitle}>{t('chat.errorCard')}</span>
@@ -714,8 +717,8 @@ const UserBubble = memo(function UserBubble({
 }) {
   const intrinsicStyle = useIntrinsicStyle(intrinsicHeight)
   const [editing, setEditing] = useState(false)
-  const canEdit = useChatSourceOf(sessionId, (st) => st.editMessage !== undefined && st.retryHidden !== true)
-  const canCompare = useChatSourceOf(sessionId, (st) => st.compareModels !== undefined && st.retryHidden !== true)
+  const canEdit = useChatSourceOf(sessionId, (st) => st.editMessage !== undefined && st.retryHidden !== true && !st.oldVersion)
+  const canCompare = useChatSourceOf(sessionId, (st) => st.compareModels !== undefined && st.retryHidden !== true && !st.oldVersion)
   const retry = useChatSourceOf(sessionId, (st) => st.retry)
   const dismiss = useChatSourceOf(sessionId, (st) => st.dismiss)
   const canRepeat = runAt === undefined && Boolean(text?.trim()) && canRepeatTurnIn(sessionId)
@@ -791,16 +794,21 @@ const UserBubble = memo(function UserBubble({
       ) : null}
       {landed && compare
         ? compare.runs.map((run) => (
-            <CompareCard key={run.jobId} sessionId={sessionId} run={run} currentBranchId={branches ? branches.ids[branches.index] : undefined} />
+            <CompareCard key={run.jobId} sessionId={sessionId} run={run} branches={branches} />
           ))
         : null}
     </article>
   )
 })
 
-function SentRow({ message, sender, sessionId, flash, rowRef, intrinsicHeight }: {
+function failedSilently(message: ProjectedMessage, streaming: boolean): boolean {
+  return !streaming && projectedFailedRunOf(message) !== undefined && !message.contentParts?.length && !message.toolCalls?.length
+}
+
+function SentRow({ message, sender, bare, sessionId, flash, rowRef, intrinsicHeight }: {
   message: ProjectedMessage
   sender: string
+  bare: boolean
   sessionId: string
   flash: boolean
   rowRef?: RefCallback<HTMLElement>
@@ -810,7 +818,7 @@ function SentRow({ message, sender, sessionId, flash, rowRef, intrinsicHeight }:
   const branches = projectedBranchesOf(message)
   return (
     <article ref={rowRef} className={[s.row, 'typeset', flash && s.flash].filter(Boolean).join(' ')} style={intrinsicStyle} data-message-id={message.id} data-role="session">
-      <SentMessage sessionId={sessionId} messageId={message.id} senderId={sender} text={message.content} attachments={messageAttachmentMetadata(message)} />
+      {!bare && <SentMessage sessionId={sessionId} messageId={message.id} senderId={sender} text={message.content} attachments={messageAttachmentMetadata(message)} />}
       {branches && (
         <div className={turn.foot} data-slot="chrome">
           <BranchSwitch sessionId={sessionId} branches={branches} />
@@ -828,15 +836,22 @@ function agentNoticeRow(notice: AgentNotice): ReactElement {
   )
 }
 
-function ledgerNoticeRow(notice: LedgerNotice): ReactElement {
+const asksNowhere = () => false
+
+function LedgerNoticeRow({ notice, sessionId }: { notice: LedgerNotice; sessionId: string }) {
+  const useAsksHere = messageRefKind()?.useAsksHere ?? asksNowhere
+  const asked = useAsksHere(sessionId, notice.openSessionId)
+  if (asked && notice.level === 'warn') return null
   return (
-    <article key={notice.id} className={`${s.row} typeset ${s.rowLate}`} data-agent-notice={notice.id} data-ledger-notice="">
+    <article className={`${s.row} typeset ${s.rowLate}`} data-agent-notice={notice.id} data-ledger-notice="">
       <LedgerNoticeLine notice={notice} />
     </article>
   )
 }
 
 const NO_LEDGER_NOTICES: readonly LedgerNotice[] = []
+
+const NO_OVERLAY: readonly OverlayEntry[] = []
 
 function NoticeRow({ t }: { t: TFn }) {
   return <div className={`${s.user} ${s.declined}`}>{t('ask.rejected')}</div>

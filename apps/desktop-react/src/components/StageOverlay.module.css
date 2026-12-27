@@ -9,6 +9,10 @@
   animation: var(--kf-scrim-in) var(--dur-enter) var(--ease-out);
 }
 
+.scrim[data-clear] {
+  background: none;
+}
+
 .panel {
   position: relative;
   z-index: var(--z-modal);
@@ -45,7 +49,21 @@
   --icon-btn-ink: var(--chrome-icon-ink);
 }
 
+.panel[data-panel-kind='dialog'] {
+  max-height: var(--dialog-room);
+  border: var(--bw-1) solid var(--pop-line);
+}
 
+.panel[data-header-over] {
+  --panel-head-inset: var(--panel-header-h);
+}
+
+.panel[data-header-over] > .header {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 1;
+}
 
 .body {
   flex: 1;
@@ -55,4 +73,27 @@
 .space {
   flex: 1;
   min-width: 0;
+}
+
+.panel[data-panel-kind='dialog'] > .body {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel[data-panel-kind='dialog'] > .body > * {
+  flex: 1;
+  min-height: 0;
+}
+
+.popBody {
+  width: var(--panel-pop-w);
+  max-height: min(var(--panel-pop-max-h), calc(100vh - var(--sp-8)));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.popBody > * {
+  flex: 0 1 auto;
+  min-height: 0;
 }

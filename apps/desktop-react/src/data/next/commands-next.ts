@@ -8,7 +8,6 @@ import type { CommandsBackend } from '../commands-backend'
 import { argHintOf } from '../commands-source'
 import type { CommandEntry, CommandOutcome } from '../commands-source'
 import { messageOf } from '../kernel'
-import { readSessionBranch } from '../session-view-state'
 import { nextApi } from './next-connection'
 
 
@@ -59,8 +58,6 @@ export function workdirFailureText(error: unknown): string {
       return t('command.nextCdNotAbsolute')
     case 'WORKDIR_NOT_FOUND':
       return t('command.nextCdNotFound')
-    case 'CHAT_WITH_WORKDIR':
-      return t('command.nextCdChat')
     case 'WORKDIR_FOLLOWS_PROJECT':
       return t('command.nextCdThread')
     case 'SESSION_HAS_CHILDREN':
@@ -102,11 +99,10 @@ export class NextCommandsBackend implements CommandsBackend {
   }
 
   async compact(sessionId: string): Promise<CommandOutcome> {
-    const branchId = readSessionBranch(sessionId)
     const pending = notify({ level: 'info', source: 'composer.command', title: t('command.nextCompacting') })
     try {
       const client = await this.#deps.historyCompact()
-      await client.commands.compact({ sessionId, ...(branchId ? { branchId } : {}) })
+      await client.commands.compact({ sessionId })
       return { kind: 'done', message: t('command.nextCompactDone') }
     } catch (error) {
       return { kind: 'failed', error: compactFailureText(error) }

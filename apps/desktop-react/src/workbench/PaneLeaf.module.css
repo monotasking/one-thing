@@ -88,6 +88,3 @@
   content-visibility: hidden;
   pointer-events: none;
 }
-
-/* 两张菜单里那几行的画法随动作组一起搬去了 `./LeafActions.module.css`(W1-b):
- * 动作组现在坐在顶栏尾格里,不在这片叶上。 */

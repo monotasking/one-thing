@@ -14,6 +14,8 @@ import {
   openSessionIdsIn,
   sessionRefAlive,
 } from './session-ref'
+import { CENTER_REGION } from '../workbench/regions'
+import { rememberHome } from '../workbench/home-tab'
 import type { ContentRef } from '../workbench/kinds'
 
 
@@ -25,7 +27,15 @@ function liveSessionIds(): Set<string> {
   return new Set(currentSessions().map((session) => session.id))
 }
 
+function keepLastHome(): void {
+  const { regions } = useWorkbenchStore.getState()
+  const center = regions[CENTER_REGION]
+  const next = center ? rememberHome(center) : center
+  if (next !== center) useWorkbenchStore.setState({ regions: { ...regions, [CENTER_REGION]: next } })
+}
+
 export function syncSessionProjection(): void {
+  keepLastHome()
   const workbench = useWorkbenchStore.getState()
   reconcileSessionParks(workbench.regions)
   const next = currentSessionOf(workbench.regions, workbench.focusLeafId)

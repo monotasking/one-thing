@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { refId, registerContentKind } from '../../workbench/kinds'
-import { CENTER_REGION } from '../../workbench/regions'
+import { CENTER_REGION, edgeRegion } from '../../workbench/regions'
 import { ErrorBoundary } from '../../components/ErrorBoundary'
 import { FrameCoalescer } from '../../ui/frame-coalescer'
 import { ChatStream } from '../ChatStream'
@@ -10,21 +10,22 @@ import { useChatSourceOf } from '../../data/chat-source'
 import { ComposerCompanion } from './ComposerCompanion'
 import { composerStageOf } from './composer-stage'
 import { currentSessions, useSessionsSource } from '../../data/sessions-source'
-import { findSession, projectNameOf } from '../../expose/projection'
-import { useBindWorkdir } from '../files/bind-workdir'
+import { findSession } from '../../expose/projection'
+import { SessionDirTab, useSessionDir } from '../SessionDirTab'
 import { useLiveTitleStore } from '../../stage/live-title'
 import { t, useT } from '../../i18n'
 import { useExposeStore } from '../../expose/store'
+import { BookingLine, RunNotices } from '../../expose/components/RunNotices'
 import { sidebarErrorText } from '../../expose/sidebar-errors'
 import { sessionSidebar } from '../../data/sessions-sidebar'
 import { notify } from '../../services/notify'
-import { sessionHomeOf } from '../session-home'
 import { NEW_SESSION_KEY, SESSION_KIND, isNewAutomationRef, sessionIdOfRef } from '../session-ref'
 import { NewAutomation } from '../../automation/NewAutomation'
 import { useAutomationOf } from '../../data/automations-source'
 import { dropComposerDraft } from '../../composer/drafts'
 import { disposeComposerStore } from '../../composer/store'
 import { Composer } from '../../composer/components/Composer'
+import { OldVersionBar } from '../message/OldVersionBar'
 import { SessionAsideFrame } from '../session-asides-index'
 import type { ContentRef } from '../../workbench/kinds'
 import s from './ChatLeaf.module.css'
@@ -40,6 +41,7 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
   const summaryCount = useSessionsSource((st) => findSession(st.sessions, sessionId)?.messageCount ?? null)
   const justCreated = useSessionsSource((st) => st.justCreatedIds.has(sessionId))
   const status = useChatSourceOf(sessionId, (state) => state.status)
+  const viewingOld = useChatSourceOf(sessionId, (state) => state.oldVersion !== undefined)
   const automated = useAutomationOf(sessionId) !== undefined
   const blank = useChatSourceOf(sessionId, (state) =>
     composerStageOf({
@@ -92,10 +94,14 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
           data-composer-empty={composerStage || undefined}
           data-testid="composer-dock"
         >
+          <ErrorBoundary where="run-notices">
+            <RunNotices sessionId={sessionId} />
+          </ErrorBoundary>
           <ErrorBoundary where="composer">
-            <Composer sessionId={sessionId} owner={refId(contentRef)} />
+            {viewingOld ? <OldVersionBar sessionId={sessionId} /> : <Composer sessionId={sessionId} owner={refId(contentRef)} />}
           </ErrorBoundary>
           
+          <BookingLine sessionId={sessionId} />
           <ComposerCompanion />
         </div>
       </div>
@@ -107,7 +113,8 @@ function composerReserveOf(dock: HTMLElement): number {
   const dockRect = dock.getBoundingClientRect()
   const rest = dock.querySelector('[data-composer-rest]')
   if (!rest) return dockRect.height
-  return dockRect.bottom - rest.getBoundingClientRect().top
+  const above = dock.querySelector<HTMLElement>('[data-composer-above]')?.offsetHeight ?? 0
+  return dockRect.bottom - rest.getBoundingClientRect().top + above
 }
 
 function useComposerGeometry(
@@ -152,20 +159,16 @@ function SessionIdentity({
   const sessions = useSessionsSource((st) => st.sessions)
   const session = findSession(sessions, sessionId)
   const text = session?.title ?? tr('topbar.newSession')
-  const { cwd, pending, pick, canPick } = useBindWorkdir(sessionId)
-  const homed = sessionHomeOf(sessionId) !== null
-  const choosable = !homed && session !== undefined && canPick
+  const { cwd, pending, pick, choosable } = useSessionDir(sessionId)
   const chooseLabel = tr('composer.workdirUnset')
-  const crumb = homed ? undefined : cwd ? projectNameOf(cwd) : choosable ? chooseLabel : undefined
-  const crumbTip = cwd ? tr('composer.workdir', { path: cwd }) : undefined
   const id = refId(contentRef)
   useEffect(() => {
     useLiveTitleStore.getState().setLiveTitle(id, {
       text,
-      ...(crumb === undefined ? {} : { crumb }),
-      ...(choosable ? { crumbAction: { label: chooseLabel, tip: crumbTip, busy: pending, run: pick } } : {}),
+      ...(cwd && choosable ? { tip: { path: cwd, dir: true } } : {}),
+      ...(choosable ? { menuAction: { label: chooseLabel, busy: pending, run: pick } } : {}),
     })
-  }, [id, text, crumb, choosable, chooseLabel, crumbTip, pending, pick])
+  }, [id, text, cwd, choosable, chooseLabel, pending, pick])
   useEffect(() => () => useLiveTitleStore.getState().setLiveTitle(id, null), [id])
   return null
 }
@@ -181,18 +184,15 @@ registerContentKind(
     id: SESSION_KIND,
     singleton: false,
     resident: { region: CENTER_REGION, seed: seedSessionKey },
+    barredRegions: [edgeRegion('left')],
     title: (ref) => {
       if (isNewAutomationRef(ref)) return { text: t('automation.new') }
       const id = sessionIdOfRef(ref) ?? ''
       const named = id ? findSession(currentSessions(), id)?.title : undefined
       return { text: named ?? t('topbar.newSession') }
     },
-    tabCrumb: (ref) => {
-      const id = sessionIdOfRef(ref) ?? ''
-      if (sessionHomeOf(id) !== null) return undefined
-      const projectDir = id ? findSession(currentSessions(), id)?.projectId : null
-      return projectDir ? projectNameOf(projectDir) : undefined
-    },
+    tabLead: SessionDirTab,
+    tabShrink: true,
     icon: (ref) => (isNewAutomationRef(ref) ? 'Clock' : 'MessagesSquare'),
     render: (ref) => (isNewAutomationRef(ref) ? <NewAutomation owner={refId(ref)} /> : <SessionLeaf contentRef={ref} />),
     focusInto: 'composer',
@@ -216,12 +216,19 @@ registerContentKind(
       },
     },
     spawn: async () => {
-      const id = await useExposeStore.getState().newSessionDetached()
-      return id ? { kind: SESSION_KIND, key: id } : null
+      /* ⌘T 也只占位:拿回保留键就摆一片空白页(首次发送才落库),已开着则召唤过了、不摆。 */
+      const key = await useExposeStore.getState().newSessionDetached()
+      return key ? { kind: SESSION_KIND, key } : null
     },
     dispose: (ref) => {
       const id = sessionIdOfRef(ref)
-      if (id === null) return
+      /*
+       * **空白页(`''`)不收**:它的草稿与 composer store 要活着等人回来 ——
+       * 切走去别的会话(这一格被顶掉)再点新建,字与附件都还在。
+       * 兑现时草稿已由 handOverComposerDraft 转给真 id,这里再收只会误伤
+       * 那批附件的 objectURL。真会话照旧:关格即丢草稿。
+       */
+      if (!id) return
       dropComposerDraft(id)
       disposeComposerStore(id)
     },

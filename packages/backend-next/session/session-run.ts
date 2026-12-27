@@ -1,6 +1,6 @@
 import type { Ref } from '@onething/contract/shapes'
 import type { RunEnd, RunOutcome, SessionOrigin, Usage } from '@onething/contract/session-records'
-import type { ModelMessage, RequestAttribution, TurnSetup, RequestParams, SessionTask, Settle, Stage, ToolSpec } from '@onething/contract/stages'
+import { READS_HANDLES_ONLY, type ModelMessage, type RequestAttribution, type TurnSetup, type RequestParams, type SessionTask, type Settle, type Stage, type ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { HandleAccess } from '@onething/backend-next/handle'
 import type { ExtensionHost, ExtensionTexts, StageContext } from '@onething/backend-next/extension'
@@ -206,7 +206,7 @@ export class Run {
         runBatch: (calls, requestIndex) => toolkit.runBatch(
           calls.map((call) => ({ id: call.id, toolId: call.name, args: call.args, requestIndex })),
           {
-            sessionId: setup.sessionId, spaceId: task.identity.spaceId, runId: this.id, branchId: setup.branchId, origin, detachable: this.options.detachable === true, workdir: task.settings.workdir, fileWrites: task.identity.kind !== 'project', tools, askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
+            sessionId: setup.sessionId, spaceId: task.identity.spaceId, runId: this.id, branchId: setup.branchId, origin, detachable: this.options.detachable === true, workdir: task.settings.workdir, fileWrites: task.identity.kind !== 'project', fileReads: task.settings.flags[READS_HANDLES_ONLY] !== true, tools, askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
             keepBlob: (bytes, mime) => blobs.put(bytes, mime),
             exit,
             handles,

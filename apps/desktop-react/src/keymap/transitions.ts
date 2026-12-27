@@ -467,6 +467,10 @@ export function resetCombo(state: KeymapState, id: CommandId): KeymapState {
   return { ...state, overrides }
 }
 
+export function resetAllCombos(state: KeymapState): KeymapState {
+  return { ...state, overrides: {} }
+}
+
 /* ── 录制态 ───────────────────────────────────────────────────────────────── */
 
 /**

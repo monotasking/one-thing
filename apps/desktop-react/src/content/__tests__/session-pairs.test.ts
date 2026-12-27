@@ -1,43 +1,35 @@
-import { describe, expect, it } from 'vitest'
-import { sessionGroupIdsOfRowId, sessionGroupsOf, sessionSplitGroupOf } from '../session-pairs'
-import { CENTER_REGION } from '../../workbench/regions'
-import { makeLeaf } from '../../workbench/tree'
-import type { PaneNode } from '../../workbench/tree'
+import { beforeEach, describe, expect, it } from 'vitest'
+import '../kinds'
+import { sessionGroupIdsOfRowId, sessionPairsOf, unmergeSessionPair } from '../session-pairs'
+import { pairRefOf } from '../kinds/pair-ref'
+import { sessionRefOf } from '../session-ref'
+import { refId } from '../../workbench/kinds'
+import { CENTER_REGION, edgeRegion } from '../../workbench/regions'
+import { useWorkbenchStore } from '../../workbench/store'
+import { makeLeaf, refIdsOf } from '../../workbench/tree'
 
-const session = (id: string) => ({ kind: 'session', key: id })
+const RIGHT = edgeRegion('right')
+const pair = pairRefOf(sessionRefOf('a'), sessionRefOf('b'))
 
-function split(a: PaneNode, b: PaneNode): PaneNode {
-  return { kind: 'split', id: 'split-1', dir: 'row', ratio: 50, a, b }
-}
+beforeEach(() => {
+  useWorkbenchStore.getState().reset()
+  useWorkbenchStore.setState({ regions: { [CENTER_REGION]: makeLeaf('C'), [RIGHT]: makeLeaf('R', [pair]) } })
+})
 
-describe('sessionSplitGroupOf —— 多叶分屏也是列表的合并组', () => {
-  it('中央区恰好两片叶、各看一条会话 → 交出左右两条 id', () => {
-    const regions = {
-      [CENTER_REGION]: split(makeLeaf('l', [session('a')]), makeLeaf('r', [session('b')])),
-    }
-    expect(sessionSplitGroupOf(regions)).toEqual({
-      kind: 'split',
-      ref: null,
-      refId: 'split:a|b',
-      ids: ['a', 'b'],
-    })
-    expect(sessionGroupsOf(regions).map((group) => group.ids)).toEqual([['a', 'b']])
+describe('并排的两条会话', () => {
+  it('架子里并着的一对在列表里占一行', () => {
+    expect(sessionPairsOf(useWorkbenchStore.getState().regions).map((entry) => entry.ids)).toEqual([['a', 'b']])
   })
 
-  it('一片叶 / 三片叶 / 有一片不是会话 → 都不折', () => {
-    expect(sessionSplitGroupOf({ [CENTER_REGION]: makeLeaf('l', [session('a')]) })).toBeNull()
-    const three = split(
-      makeLeaf('l', [session('a')]),
-      split(makeLeaf('r', [session('b')]), makeLeaf('r2', [session('c')])),
-    )
-    expect(sessionSplitGroupOf({ [CENTER_REGION]: three })).toBeNull()
-    expect(
-      sessionSplitGroupOf({ [CENTER_REGION]: split(makeLeaf('l', [session('a')]), makeLeaf('r', [])) }),
-    ).toBeNull()
+  it('拆开以后是两格标签,列表不再合并', () => {
+    unmergeSessionPair(refId(pair))
+    const { regions } = useWorkbenchStore.getState()
+    expect(refIdsOf(regions[RIGHT])).toEqual(['session:a', 'session:b'])
+    expect(sessionPairsOf(regions)).toEqual([])
   })
 
-  it('行 id 解析:`split:` 与 `pair:` 两族都交得出两条 id', () => {
-    expect(sessionGroupIdsOfRowId('split:a|b')).toEqual(['a', 'b'])
+  it('行 id 交得出两条会话', () => {
+    expect(sessionGroupIdsOfRowId(refId(pair))).toEqual(['a', 'b'])
     expect(sessionGroupIdsOfRowId('session:a')).toBeNull()
   })
 })

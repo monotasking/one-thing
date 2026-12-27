@@ -44,11 +44,11 @@ const fullRefId = () => {
 describe('Esc 退层链(root 作用域的 onEscape)', () => {
   it('**浮窗关得掉** —— 修前这一下掉进空里(真机复现:placements 一个字节不变)', () => {
     render(<AppShell />)
-    act(() => useStageStore.getState().openAs('notifications', { kind: 'float' }))
-    expect(formOf('notifications')).toBe('float')
+    act(() => useStageStore.getState().openAs('diff', { kind: 'float' }))
+    expect(formOf('diff')).toBe('float')
 
     expect(pressEscape()).toBe(true)
-    expect(formOf('notifications')).toBe('closed')
+    expect(formOf('diff')).toBe('closed')
   })
 
   it('舞台照旧关得掉(两次搬家都没有弄丢原来那条行为)', () => {
@@ -81,12 +81,12 @@ describe('Esc 退层链(root 作用域的 onEscape)', () => {
     window.addEventListener('keydown', consume, true)
     try {
       render(<AppShell />)
-      act(() => useStageStore.getState().openAs('notifications', { kind: 'float' }))
+      act(() => useStageStore.getState().openAs('diff', { kind: 'float' }))
       pressEscape()
     } finally {
       window.removeEventListener('keydown', consume, true)
     }
-    expect(formOf('notifications')).toBe('float')
+    expect(formOf('diff')).toBe('float')
   })
 
   it('没有面可退时不 preventDefault —— 后面还有别的层在等这一下', () => {
@@ -98,15 +98,15 @@ describe('Esc 退层链(root 作用域的 onEscape)', () => {
     render(<AppShell />)
     act(() => {
       useStageStore.getState().openAs('files', { kind: 'float' })
-      useStageStore.getState().openAs('notifications', { kind: 'stage' })
+      useStageStore.getState().openAs('diff', { kind: 'stage' })
       useStageStore.getState().openAs('apps', { kind: 'full' })
     })
     expect(pressEscape()).toBe(true)
     expect(fullRefId()).toBe(null)
-    expect(formOf('notifications')).toBe('stage')
+    expect(formOf('diff')).toBe('stage')
     expect(formOf('files')).toBe('float')
     expect(pressEscape()).toBe(true)
-    expect(formOf('notifications')).toBe('closed')
+    expect(formOf('diff')).toBe('closed')
     expect(formOf('files')).toBe('float')
     expect(pressEscape()).toBe(true)
     expect(formOf('files')).toBe('closed')

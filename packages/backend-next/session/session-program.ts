@@ -1,5 +1,4 @@
 import type { FoldedAssistantMessage, FoldedMeta, FoldedPart, FoldedSession } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import type { TaskDescription, TaskEnd, TaskRow, TaskWaitingOn } from '@onething/contract/task'
 import type { TaskProgram } from '@onething/backend-next/task'
 import { HOP_LIMIT, heldMessageOf } from './session-hops.js'
@@ -29,10 +28,11 @@ export function sessionProgram(sessions: SessionProgramSource): TaskProgram {
       return rows
     },
     describe: async (taskId) => {
-      const [sessionId, branchId = ROOT_BRANCH_ID] = taskId.split('/')
+      const [sessionId, asked] = taskId.split('/')
       if (!sessions.exists(sessionId)) return null
       const session = await sessions.open(sessionId)
       const fold = session.fold()
+      const branchId = asked ?? fold.currentBranchId
       return Object.hasOwn(fold.branches, branchId) ? describeSession(session, branchId) : null
     },
   }
@@ -44,17 +44,18 @@ function describeSession(session: Session, branchId: string): TaskDescription {
 }
 
 export function sessionRowsOf(fold: FoldedSession): TaskRow[] {
-  const others = Object.keys(fold.branches).filter((branchId) => branchId !== ROOT_BRANCH_ID)
-  return [branchRowOf(fold, ROOT_BRANCH_ID), ...others.map((branchId) => branchRowOf(fold, branchId)).filter((row) => row.state !== 'sleeping')]
+  const others = Object.keys(fold.branches).filter((branchId) => branchId !== fold.currentBranchId)
+  return [branchRowOf(fold, fold.currentBranchId), ...others.map((branchId) => branchRowOf(fold, branchId)).filter((row) => row.state !== 'sleeping')]
 }
 
 function branchRowOf(fold: FoldedSession, branchId: string): TaskRow {
   const { meta } = fold
   const base = { ...sleepingRow(meta), branchId }
-  const own = branchId === ROOT_BRANCH_ID ? base : { ...base, id: `${meta.id}/${branchId}`, parentId: meta.id }
+  const isCurrent = branchId === fold.currentBranchId
+  const own = isCurrent ? base : { ...base, id: `${meta.id}/${branchId}`, parentId: meta.id }
   const run = fold.messages.filter((message): message is FoldedAssistantMessage => message.role === 'assistant' && message.branchId === branchId).at(-1)
   if (meta.deleted) return { ...own, state: 'ended', end: endOf(run), endedAt: meta.updatedAt }
-  if (branchId === ROOT_BRANCH_ID && run?.status !== 'streaming') {
+  if (isCurrent && run?.status !== 'streaming') {
     const exited = exitedRow(own, meta)
     if (exited !== null) return exited
   }
@@ -79,7 +80,7 @@ function exitedRow(row: TaskRow, meta: FoldedMeta): TaskRow | null {
 
 function sleepingRow(meta: FoldedMeta): TaskRow {
   return {
-    id: meta.id, parentId: meta.parentSessionId ?? null, sessionId: meta.id, branchId: ROOT_BRANCH_ID, spaceId: meta.spaceId, program: 'session', label: labelOf(meta),
+    id: meta.id, parentId: meta.parentSessionId ?? null, sessionId: meta.id, branchId: null, spaceId: meta.spaceId, program: 'session', label: labelOf(meta),
     state: 'sleeping', waitingOn: null, doing: null, end: null, startedAt: meta.createdAt ?? 0, endedAt: null, output: null,
   }
 }
@@ -110,5 +111,5 @@ function endOf(run: FoldedAssistantMessage | undefined): TaskEnd | null {
   if (run === undefined) return null
   if (run.status === 'completed') return { outcome: 'completed', code: null, summary: null }
   if (run.status === 'aborted') return { outcome: 'stopped', code: null, summary: null }
-  return { outcome: 'failed', code: null, summary: run.error?.message ?? run.rejectedReason }
+  return { outcome: 'failed', code: null, summary: run.error?.message ?? run.rejectedReason, run: { id: run.id, providerId: run.providerId, time: run.error?.time ?? run.time } }
 }

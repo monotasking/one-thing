@@ -40,7 +40,7 @@ export type ReadingPresetId = (typeof READING_PRESET_IDS)[number]
 
 export const READING_PRESETS: Readonly<Record<ReadingPresetId, ReadingRhythm>> = {
   compact: { fontSize: 14, leading: 1.6, flow: 1, headingGap: 0.75 },
-  standard: { fontSize: 15, leading: 1.75, flow: 1.25, headingGap: 1 },
+  standard: { fontSize: 17, leading: 1.75, flow: 1.25, headingGap: 1 },
   relaxed: { fontSize: 17, leading: 1.85, flow: 1.4, headingGap: 1 },
 }
 
@@ -68,10 +68,10 @@ export interface ReadingAxes extends ReadingMetrics {
 export const DEFAULT_READING_AXES: ReadingAxes = {
   ...READING_PRESETS.standard,
   measure: 87,
-  bodyFont: 'schibsted',
-  cjkFont: 'noto-sans-sc',
-  headingFont: 'body',
-  monoFont: 'jetbrains-mono',
+  bodyFont: 'dm-sans',
+  cjkFont: 'songti',
+  headingFont: 'lora',
+  monoFont: 'ibm-plex-mono',
   motion: 'standard',
   motionChosen: false,
 }

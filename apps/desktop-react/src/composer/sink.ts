@@ -27,7 +27,7 @@ const realSink: ComposerSink = {
     sendChatMessage(text, attachments, sessionId, segments, files, presentedNow(segments)),
   notice: (kind, sessionId) => pushChatNotice(kind, sessionId),
   abort: (sessionId) => abortChatRun(sessionId),
-  startSession: () => useExposeStore.getState().newSessionInCurrentProject({ carryDraft: false }),
+  startSession: () => useExposeStore.getState().materializeNewSession(),
 }
 
 let sink: ComposerSink | undefined

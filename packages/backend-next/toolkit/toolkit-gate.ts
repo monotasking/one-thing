@@ -18,6 +18,8 @@ export const NO_WORKDIR_REFUSAL = '这个会话没有工作目录,工具不能�
 
 export const FILE_WRITES_REFUSAL = '这个会话只读,不能写文件;要改文件请开线程去做'
 
+export const FILE_READS_REFUSAL = '这个会话没有工作目录,只能读 #号,不能读文件;要读文件请用户先给会话选工作目录'
+
 export const COMMAND_TITLE_LIMIT = 200
 
 export interface AlwaysOption {
@@ -29,6 +31,8 @@ export interface ToolQuestion {
   readonly kind: string
   readonly title: string
   readonly always?: AlwaysOption
+  /** false = YOLO 下也要问(工具自己声明,核心不认识是哪种动作);这种问题不带 always。 */
+  readonly waivable?: false
 }
 
 export interface ToolSystem {
@@ -58,6 +62,7 @@ export interface ToolGateOptions {
   readonly touches: ToolTouches
   readonly workdir: string | null
   readonly fileWrites: boolean
+  readonly fileReads: boolean
   readonly yolo: () => boolean
   readonly table: PermissionTable
   readonly desk: PermissionDesk
@@ -89,9 +94,10 @@ export class ToolGate implements ToolSystem {
   }
 
   open(file: string, access: 'read' | 'write'): Promise<OpenedFile> {
-    const { workdir, fileWrites, table, life } = this.options
+    const { workdir, fileWrites, fileReads, table, life } = this.options
     return life.held(async () => {
       if (access === 'write' && !fileWrites) throw new ToolRefusedError(FILE_WRITES_REFUSAL)
+      if (access === 'read' && !fileReads) throw new ToolRefusedError(FILE_READS_REFUSAL)
       const absolute = resolveToolPath(workdir, file)
       const real = await canonicalPath(absolute)
       this.requireDeclared(access, [absolute, real], file)
@@ -120,7 +126,7 @@ export class ToolGate implements ToolSystem {
   }
 
   ask(question: ToolQuestion): Promise<void> {
-    return this.options.life.held(() => this.pass({ ...question, allowed: !this.options.desk.needsAsking([question.kind]) }))
+    return this.options.life.held(() => this.pass({ ...question, allowed: question.waivable !== false && !this.options.desk.needsAsking([question.kind]) }))
   }
 
   private async permitCommand(command: string): Promise<string> {
@@ -155,7 +161,8 @@ export class ToolGate implements ToolSystem {
     throw new ToolRefusedError(`工具 ${toolId} 没有声明会${access === 'write' ? '写' : '读'} ${shown},这一步没有做`)
   }
 
-  private async pass({ kind, title, allowed, always }: GateAction): Promise<void> {
+  private async pass({ kind, title, allowed, always: offered, waivable }: GateAction): Promise<void> {
+    const always = waivable === false ? undefined : offered
     const { desk, sessionId, runId, callId, toolId, askPolicy, recorder, life, yolo, log } = this.options
     if (!allowed) {
       if (life.detached) throw new ToolDeniedError('policy')
@@ -163,7 +170,7 @@ export class ToolGate implements ToolSystem {
       const requestId = `perm-${runId}-${callId}${this.questions === 1 ? '' : `-${this.questions}`}`
       const outcome = await outsideToolCall(() => desk.decide(
         { sessionId, runId, requestId, toolCallId: callId, title, effects: [kind], alwaysLabel: always?.label ?? null },
-        { insideTable: false, yolo: yolo() }, askPolicy, recorder, life.signal,
+        { insideTable: false, yolo: waivable !== false && yolo() }, askPolicy, recorder, life.signal,
       ))
       if (outcome.decision === 'deny') throw new ToolDeniedError(outcome.by)
       if (outcome.always === true) await always?.remember().catch((err: unknown) => { log.warn('tool could not remember the always answer, this call still runs', { toolId, callId, err }) })

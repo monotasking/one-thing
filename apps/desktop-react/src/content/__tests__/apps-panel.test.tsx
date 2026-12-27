@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { AppsPanel } from '../AppsPanel'
+import { AppsGrid, AppsPanel } from '../AppsPanel'
 import { EntryMenuHost } from '../../components/entries/EntryMenu'
 import { useStageStore } from '../../stage/store'
 import { initialStageState } from '../../stage/transitions'
@@ -27,7 +27,7 @@ describe('所有应用', () => {
     act(() => useStageStore.getState().openAs(APPS_ITEM_ID, { kind: 'full' }))
     render(<AppsPanel />)
     act(() => void fireEvent.click(screen.getByTestId('apps-row-settings')))
-    expect(placements().settings).toEqual({ kind: 'float' })
+    expect(placements().settings).toEqual({ kind: 'stage' })
     expect(placements()[APPS_ITEM_ID]).toBeUndefined()
   })
 
@@ -39,9 +39,24 @@ describe('所有应用', () => {
         <EntryMenuHost />
       </>,
     )
-    act(() => void fireEvent.contextMenu(screen.getByTestId('apps-row-settings')))
+    act(() => void fireEvent.contextMenu(screen.getByTestId('apps-row-search')))
     act(() => void fireEvent.click(screen.getByTestId('place-stage')))
-    expect(placements().settings).toEqual({ kind: 'stage' })
+    expect(placements().search).toEqual({ kind: 'stage' })
     expect(placements()[APPS_ITEM_ID]).toBeUndefined()
+  })
+
+  it('弹窗与小面板没有右键菜单;架子里挑一项时也不列它们', () => {
+    const { unmount } = render(
+      <>
+        <AppsPanel />
+        <EntryMenuHost />
+      </>,
+    )
+    act(() => void fireEvent.contextMenu(screen.getByTestId('apps-row-settings')))
+    expect(screen.queryByRole('menu')).toBeNull()
+    unmount()
+    render(<AppsGrid testId="picker" seatable onOpen={() => undefined} />)
+    for (const id of ['settings', 'workspace', 'notifications']) expect(screen.queryByTestId(`apps-row-${id}`)).toBeNull()
+    expect(screen.getByTestId('apps-row-files')).toBeTruthy()
   })
 })

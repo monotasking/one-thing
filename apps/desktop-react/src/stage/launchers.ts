@@ -3,9 +3,10 @@ import type { ContentRef } from '../workbench/kinds'
 
 export interface StageLauncher {
   open(): void | Promise<void>
+  create?(leafId?: string): Promise<unknown>
   dragRef?(): ContentRef | null
   residentKind: string
-  MenuRows?: (props: { onDone: () => void }) => ReactNode
+  MenuRows?: (props: { onDone: () => void; leafId?: string }) => ReactNode
 }
 
 export interface LauncherHot {

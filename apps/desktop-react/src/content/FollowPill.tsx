@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { ArrowDown } from '../components/icons'
-import { FOLLOW_RETURN_OFFER_MS } from '../components/motion'
 import { useT, type MessageKey } from '../i18n'
 import { announce } from '../ui/a11y/live-region'
 import { IconButton } from '../ui/IconButton'
@@ -12,7 +11,6 @@ const LABELS: Record<FollowFace, MessageKey> = {
   sent: 'chat.follow.sent',
   reply: 'chat.follow.reply',
   streaming: 'chat.follow.streamingLabel',
-  return: 'chat.follow.return',
 }
 
 const SPOKEN: readonly FollowFace[] = ['sent', 'reply', 'streaming']
@@ -20,11 +18,9 @@ const SPOKEN: readonly FollowFace[] = ['sent', 'reply', 'streaming']
 export interface FollowPillProps {
   face: FollowFace | undefined
   onJump: () => void
-  onReturn: () => void
-  onForget: () => void
 }
 
-export function FollowPill({ face, onJump, onReturn, onForget }: FollowPillProps) {
+export function FollowPill({ face, onJump }: FollowPillProps) {
   const lastFace = useRef<FollowFace | undefined>(undefined)
   if (face) lastFace.current = face
   if (!lastFace.current) return null
@@ -32,7 +28,7 @@ export function FollowPill({ face, onJump, onReturn, onForget }: FollowPillProps
   return (
     <div className={s.slot}>
       {face ? (
-        <Pill face={face} onPress={face === 'return' ? onReturn : onJump} onForget={onForget} />
+        <Pill face={face} onPress={onJump} />
       ) : (
         <LeavingPill face={lastFace.current} />
       )}
@@ -40,14 +36,13 @@ export function FollowPill({ face, onJump, onReturn, onForget }: FollowPillProps
   )
 }
 
-function Pill({ face, onPress, onForget }: { face: FollowFace; onPress: () => void; onForget: () => void }) {
+function Pill({ face, onPress }: { face: FollowFace; onPress: () => void }) {
   const t = useT()
   const label = t(LABELS[face])
   useSpokenOnce(label, SPOKEN.includes(face))
-  const { backing, keepOffering } = useReturnOffer(face === 'return', onForget)
 
   return (
-    <div ref={backing} className={s.backing} data-face={face} onPointerMove={keepOffering}>
+    <div className={s.backing} data-face={face}>
       <IconButton
         icon={ArrowDown}
         size="md"
@@ -83,26 +78,4 @@ function useSpokenOnce(label: string, speak: boolean) {
     spoken.current = true
     announce(label)
   }, [label, speak])
-}
-
-function useReturnOffer(offering: boolean, onForget: () => void) {
-  const backing = useRef<HTMLDivElement>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-
-  const keepOffering = useCallback(() => {
-    clearTimeout(timer.current)
-    if (!offering) return
-    const expire = () => {
-      if (backing.current?.querySelector(':focus-visible')) timer.current = setTimeout(expire, FOLLOW_RETURN_OFFER_MS)
-      else onForget()
-    }
-    timer.current = setTimeout(expire, FOLLOW_RETURN_OFFER_MS)
-  }, [offering, onForget])
-
-  useEffect(() => {
-    keepOffering()
-    return () => clearTimeout(timer.current)
-  }, [keepOffering])
-
-  return { backing, keepOffering }
 }

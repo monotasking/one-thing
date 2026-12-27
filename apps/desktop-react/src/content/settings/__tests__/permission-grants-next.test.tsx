@@ -29,19 +29,19 @@ afterEach(() => {
 })
 
 describe('PermissionGrants · 新后端', () => {
-  it('三节:放过的命令按目录分组(组头是目录名)、不问就用的连接器、新会话;旧那一节不在', async () => {
+  it('三节:放过的命令按目录分组(组头是目录路径)、不问就用的连接器、新会话;旧那一节不在', async () => {
     setup()
     await act(async () => void render(<PermissionGrants />))
-    await waitFor(() => expect(screen.getByTestId('command-rule-group').textContent).toBe('app'))
+    await waitFor(() => expect(screen.getByTestId('command-rule-group').textContent).toContain('app'))
     expect(screen.getByTestId('command-rule-group').getAttribute('data-workdir')).toBe('/Users/me/code/app')
     expect([...document.querySelectorAll('[data-command-rule]')].map((el) => el.getAttribute('data-command-rule'))).toEqual(['git status', 'ls'])
     expect(screen.getByText(t('permissions.commandsTitle'))).toBeTruthy()
     expect(await screen.findByText('GitHub')).toBeTruthy()
-    expect(screen.getByText(t('permissions.newSessionsTitle'))).toBeTruthy()
+    expect(screen.getByText(t('permissions.newSessions'))).toBeTruthy()
     expect(screen.queryByText(t('permissions.hint'))).toBeNull()
   })
 
-  it('删一条 → 当场没了、设置里也没了;改回先问 → 那一行没了、approval 写回 ask;开关写 defaultYolo', async () => {
+  it('删一条 → 当场没了、设置里也没了;改回先问 → 那一行没了、approval 写回 ask;选「直接动手」写 defaultYolo', async () => {
     const { store } = setup()
     await act(async () => void render(<PermissionGrants />))
     await waitFor(() => expect(document.querySelectorAll('[data-command-rule]').length).toBe(2))
@@ -55,7 +55,7 @@ describe('PermissionGrants · 新后端', () => {
     await waitFor(() => expect((store.sections.mcp!.value.servers as Array<{ approval: string }>)[0]!.approval).toBe('ask'))
     expect(await screen.findByText(t('permissions.connectorsEmpty'))).toBeTruthy()
 
-    const yolo = screen.getByRole('switch', { name: t('permissions.defaultYolo') })
+    const yolo = screen.getByRole('radio', { name: t('permissions.actDirectly') })
     await act(async () => void fireEvent.click(yolo))
     await waitFor(() => expect(store.sections.permissions!.value.defaultYolo).toBe(true))
   })

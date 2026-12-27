@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { FOLLOW_RETURN_OFFER_MS } from '../../components/motion'
 import { useStageStore } from '../../stage/store'
 import { liveRegionText, resetLiveRegions } from '../../ui/a11y/live-region'
 import { FollowPill, type FollowPillProps } from '../FollowPill'
@@ -8,7 +7,7 @@ import { FollowPill, type FollowPillProps } from '../FollowPill'
 const nothing = () => undefined
 
 const pillWith = (props: Partial<FollowPillProps>) => (
-  <FollowPill face={undefined} onJump={nothing} onReturn={nothing} onForget={nothing} {...props} />
+  <FollowPill face={undefined} onJump={nothing} {...props} />
 )
 
 const pill = () => screen.getByTestId('chat-follow-pill')
@@ -26,7 +25,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  vi.useRealTimers()
   resetLiveRegions()
 })
 
@@ -36,7 +34,6 @@ describe('样子', () => {
     ['sent', '已发送,回到最新'],
     ['reply', '有新回复,回到最新'],
     ['streaming', '正在生成,回到最新'],
-    ['return', '返回刚才的位置'],
   ] as const)('%s 只画图标,名字是「%s」', (face, name) => {
     render(pillWith({ face }))
     expect(pill().tagName).toBe('BUTTON')
@@ -54,7 +51,7 @@ describe('样子', () => {
   it('换样子时还是同一颗按钮', () => {
     const view = render(pillWith({ face: 'far' }))
     const first = pill()
-    view.rerender(pillWith({ face: 'return' }))
+    view.rerender(pillWith({ face: 'sent' }))
     expect(pill()).toBe(first)
   })
 })
@@ -91,35 +88,10 @@ describe('播报', () => {
 })
 
 describe('按下去', () => {
-  it('平时回到底,能返回时返回', () => {
+  it('点了就回到底', () => {
     const onJump = vi.fn()
-    const onReturn = vi.fn()
-    const view = render(pillWith({ face: 'far', onJump, onReturn }))
+    render(pillWith({ face: 'far', onJump }))
     fireEvent.click(pill())
-    expect([onJump.mock.calls.length, onReturn.mock.calls.length]).toEqual([1, 0])
-    view.rerender(pillWith({ face: 'return', onJump, onReturn }))
-    fireEvent.click(pill())
-    expect([onJump.mock.calls.length, onReturn.mock.calls.length]).toEqual([1, 1])
-  })
-
-  it('「返回」到点就收;指针在上面动过就重新计时', () => {
-    vi.useFakeTimers()
-    const onForget = vi.fn()
-    render(pillWith({ face: 'return', onForget }))
-    vi.advanceTimersByTime(FOLLOW_RETURN_OFFER_MS - 1)
-    fireEvent.pointerMove(pill())
-    vi.advanceTimersByTime(FOLLOW_RETURN_OFFER_MS - 1)
-    expect(onForget).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(1)
-    expect(onForget).toHaveBeenCalledTimes(1)
-  })
-
-  it('别的样子不计时', () => {
-    vi.useFakeTimers()
-    const onForget = vi.fn()
-    render(pillWith({ face: 'far', onForget }))
-    fireEvent.pointerMove(pill())
-    vi.advanceTimersByTime(FOLLOW_RETURN_OFFER_MS * 2)
-    expect(onForget).not.toHaveBeenCalled()
+    expect(onJump).toHaveBeenCalledTimes(1)
   })
 })

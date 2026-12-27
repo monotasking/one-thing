@@ -9,6 +9,9 @@
 12-12 用户:「滑杆作为高级配置,我们提供三个档位。然后一行的宽度默认是一个 87% 的宽度」。设置面最上面是三档(紧凑 / 标准 / 舒展),
 五根滑杆收进「高级」;行宽从字宽数改成聊天栏宽度的百分比,出厂 87%。见 §2 末尾「三档」与存盘 v5。
 
+12-25 用户:「把当前配置作为默认配置」。出厂值换成用户在用的那一套:字号 17(「标准」档跟着改成 17)、正文 DM Sans、中文宋体、
+标题 Lora、等宽 IBM Plex Mono;行高、段距、标题下方、行宽原来就相同。存过盘的设置不动,下文里按 15px 与旧字体写的量测是当时的读数。
+
 代码里不写注释(10-29 起旧壳也适用),这份文档就是那几只文件的说明书。
 
 ## 1. 引擎:shadcn typeset.css
@@ -92,15 +95,15 @@ typeset 对带 `data-slot` 的元素不排版。消息里的组件一律挂 `dat
 
 | 轴 | 范围 / 选项 | 一格 | 缺省 | 落到哪里 |
 | --- | --- | --- | --- | --- |
-| 字号 | 12–22 px | 1 | 15 | `--pr-fs` |
+| 字号 | 12–22 px | 1 | 17 | `--pr-fs` |
 | 行高 | 1.3–2.2 | 0.05 | 1.75 | `--pr-lh` |
 | 段距 | 字号的 0.5–3 倍 | 0.05 | 1.25 | `--pr-flow-k` |
 | 标题下方 | 字号的 0.25–2 倍 | 0.05 | 1 | `--pr-heading-gap-k` |
 | 行宽 | 聊天栏宽度的 50–100% | 1 | 87 | `--pr-measure`(带 `%`),`--pr-col: var(--pr-measure)` 在用它的元素上按父宽折算 |
-| 正文字体 | Schibsted Grotesk、Geist、Inter、DM Sans、IBM Plex Sans、Lora、Merriweather、Noto Serif | | Schibsted Grotesk | `data-reading-body-font` → `--pr-font-latin` |
-| 中文字体 | 思源黑体(随包)、苹方(系统)、宋体(系统 Songti SC) | | 思源黑体 | `data-reading-cjk-font` → `--pr-font-cjk` |
-| 标题字体 | 同正文,或任一种正文字体 | | 同正文 | `data-reading-heading-font` → `--pr-font-heading` |
-| 等宽字体 | JetBrains Mono、Geist Mono、IBM Plex Mono、系统等宽 | | JetBrains Mono | `data-reading-mono-font` → `--pr-font-mono` |
+| 正文字体 | Schibsted Grotesk、Geist、Inter、DM Sans、IBM Plex Sans、Lora、Merriweather、Noto Serif | | DM Sans | `data-reading-body-font` → `--pr-font-latin` |
+| 中文字体 | 思源黑体(随包)、苹方(系统)、宋体(系统 Songti SC) | | 宋体 | `data-reading-cjk-font` → `--pr-font-cjk` |
+| 标题字体 | 同正文,或任一种正文字体 | | Lora | `data-reading-heading-font` → `--pr-font-heading` |
+| 等宽字体 | JetBrains Mono、Geist Mono、IBM Plex Mono、系统等宽 | | IBM Plex Mono | `data-reading-mono-font` → `--pr-font-mono` |
 
 外加原有的动效档(`data-motion-tier`),它不算排版,「恢复默认」不动它。
 
@@ -135,7 +138,7 @@ typeset 对带 `data-slot` 的元素不排版。消息里的组件一律挂 `dat
 | 档 | 字号 | 行高 | 段距 | 标题下方 |
 | --- | --- | --- | --- | --- |
 | 紧凑 | 14 | 1.6 | 1.0 | 0.75 |
-| 标准(出厂) | 15 | 1.75 | 1.25 | 1 |
+| 标准(出厂) | 17 | 1.75 | 1.25 | 1 |
 | 舒展 | 17 | 1.85 | 1.4 | 1 |
 
 三档的段间空白都约等于行内空隙的 1.7 倍,换档只是整体缩放。设置面亮哪一档由 `readingPresetOf` 从四个数算出来,不另存一格;拖过

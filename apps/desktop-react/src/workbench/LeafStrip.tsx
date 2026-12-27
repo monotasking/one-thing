@@ -20,7 +20,7 @@ import s from './LeafStrip.module.css'
 
 interface LeafStripProps {
   header?: ReactNode
-  lead?: ReactNode
+  after?: ReactNode
   shelf?: boolean
   titleRow?: 'lead' | 'beside'
   panel?: boolean
@@ -38,12 +38,13 @@ interface LeafStripProps {
   chromeId?: string
   headerTabId?: string
   face?: TabFace
+  before?: ReactNode
   testId?: string
 }
 
 export function LeafStrip({
   header,
-  lead,
+  after,
   shelf = false,
   titleRow,
   panel = false,
@@ -61,6 +62,7 @@ export function LeafStrip({
   chromeId,
   headerTabId,
   face,
+  before,
   testId,
 }: LeafStripProps) {
   const select = useSelectIntoContent(activeId, onSelect)
@@ -114,14 +116,13 @@ export function LeafStrip({
           {header}
         </div>
       )}
-      {lead && <div className={s.lead}>{lead}</div>}
       {restTabs.length > 0 && (
-      <div className={s.tabs}>
+      <div className={s.tabs} data-after={after ? '' : undefined}>
+        {before && <div className={s.before}>{before}</div>}
         <Tabs
-          items={restTabs as TabSpec[]}
+          items={restTabs}
           activeId={restActiveId}
           label={label}
-          look="soft"
           face={face}
           onSelect={select}
           onClose={onClose}
@@ -129,6 +130,7 @@ export function LeafStrip({
           onTabMenu={onTabMenu}
           onTabRename={chromeId ? onTabRename : undefined}
         />
+        {after && <span className={s.after}>{after}</span>}
       </div>
       )}
       {renaming && chromeId && tabs.some((tab) => tab.id === renaming) && (
@@ -271,7 +273,6 @@ export function tabSpecOf(
   titles: Record<string, LiveTitle>,
   opts: {
     closable?: boolean
-    home?: boolean
     preview?: string
     homeDir?: string | null
     renamable?: boolean
@@ -284,18 +285,16 @@ export function tabSpecOf(
   const still = kind?.title(ref)
   return {
     id,
-    label: kind?.tabTitle?.(ref, opts.open ?? []) ?? live?.text ?? still?.text ?? ref.key,
-    crumb: live?.crumb ?? kind?.tabCrumb?.(ref),
-    crumbAction: live?.crumbAction,
+    label: live?.text ?? still?.text ?? ref.key,
+    note: live?.note ?? kind?.tabNote?.(ref, opts.open ?? []),
     icon: kind?.icon(ref),
     iconNode: kind?.tabIcon?.(ref),
     full: kind?.tabFull === true,
+    shrink: kind?.tabShrink === true,
     dirty: live?.dirty ?? still?.dirty ?? false,
     tip: renderTitleTip(live?.tip ?? still?.tip, opts.homeDir ?? null),
     closable: opts.closable ?? true,
-    home: opts.home ?? false,
     slots: partsOfContent(ref)?.length ?? 1,
-    wide: kind?.tabWide === true,
     preview: opts.preview,
     renamable: opts.renamable,
   }
