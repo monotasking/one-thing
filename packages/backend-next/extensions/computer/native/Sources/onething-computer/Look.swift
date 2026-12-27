@@ -14,7 +14,7 @@ enum Look {
         guard AXIsProcessTrusted() else { throw ComputerError("no_accessibility", "还没有辅助功能权限") }
         let app = try Apps.runningApp(name)
         let wanted = params.int("window").map { UInt32(clamping: $0) }
-        let window = try workspace.window(of: app, wanted: wanted)
+        let window = try await workspace.windowAllowingLaunch(of: app, wanted: wanted)
         return try await workspace.capture(app: app, window: window, screenshot: params.bool("screenshot", default: true), maxLongEdge: params.int("maxLongEdge") ?? defaultLongEdge)
     }
 }

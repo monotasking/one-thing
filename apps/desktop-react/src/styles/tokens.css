@@ -1109,8 +1109,13 @@
   --usage-share-h: 4px;
   --agent-rules-select-w: 200px;
   --tasks-output-max-h: 240px;
-  /* ── 电脑操控的置顶小窗口(第三期,`src/computer-mini/`)──
+  /* ── 电脑操控画面(第三期,`src/computer-mini/`;12-27 起浮在会话里,`content/computer/ComputerLivePanel`)──
      onething 自己的鼠标:强调色、带一个小标签,不和系统鼠标长得一样;从上一个位置滑到目标约 300ms(设计文档)。 */
+  --mini-panel-w: 360px;
+  --mini-panel-h: 240px;
+  --mini-panel-min-w: 240px;
+  --mini-panel-min-h: 170px;
+  --mini-panel-inset: 12px;
   --mini-head-h: 32px;
   --mini-foot-h: 30px;
   --mini-cursor: 18px;

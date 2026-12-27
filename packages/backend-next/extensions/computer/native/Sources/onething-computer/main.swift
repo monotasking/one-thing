@@ -17,4 +17,7 @@ let reader = Thread {
     exit(0)
 }
 reader.start()
+// 主线程的事件循环要一直转:NSWorkspace 的运行中 app 列表靠它处理「有 app 启动 / 退出」的通知才更新。
+// 挂一只不做事的计时器,保证循环不会因为一时没有事件源就返回。
+RunLoop.main.add(Timer(timeInterval: 3600, repeats: true) { _ in }, forMode: .common)
 RunLoop.main.run()

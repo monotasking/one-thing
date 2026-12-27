@@ -1,9 +1,9 @@
-/* 电脑操控的置顶小窗口(第三期)。长度、时长都读 tokens.css 的 `--mini-*` 一节;位置是算出来的数,经 --x / --y / --w / --h 交过来。 */
+/* 电脑操控画面(第三期;12-27 起浮在会话里,外框见 content/computer/ComputerLivePanel)。长度、时长都读 tokens.css 的 `--mini-*` 一节;位置是算出来的数,经 --x / --y / --w / --h 交过来。 */
 
 .root {
   display: grid;
   grid-template-rows: var(--mini-head-h) minmax(0, 1fr) var(--mini-foot-h);
-  block-size: 100vh;
+  block-size: 100%;
   background: var(--surface-1);
   color: var(--text-1);
   font-family: var(--font-ui);
@@ -23,7 +23,8 @@
   gap: var(--sp-2);
   padding-inline: var(--sp-3) var(--sp-1);
   border-block-end: var(--bw-1) solid var(--line-1);
-  -webkit-app-region: drag;
+  cursor: grab;
+  touch-action: none;
 }
 
 .title {
@@ -45,7 +46,7 @@
   display: flex;
   flex: none;
   gap: var(--sp-1);
-  -webkit-app-region: no-drag;
+  cursor: default;
 }
 
 .action {

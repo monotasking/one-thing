@@ -99,8 +99,6 @@ export default defineConfig(({ mode }) => {
     build: {
       // Electron 生产窗口用 loadFile 读本地文件,必须是相对路径。
       assetsDir: 'assets',
-      // 两个页面入口:主窗口,以及电脑操控的置顶小窗口(第三期,`computer-mini.html`,主进程 loadFile 读它)。
-      rollupOptions: { input: { main: resolve(__dirname, 'index.html'), 'computer-mini': resolve(__dirname, 'computer-mini.html') } },
       // web 模式的产物落在**仓根 dist/web** —— 与 apps/web 今天的落点逐字相同,
       // 于是任何指着那个目录的东西(部署脚本、静态服务器)不必跟着改。
       ...(isWebShell ? { outDir: resolve(repoRoot, 'dist/web'), emptyOutDir: true } : {}),

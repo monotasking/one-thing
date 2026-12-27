@@ -3,7 +3,8 @@ import { PictureInPicture2, Square } from '../../components/icons'
 import { computerHolderSource, useComputerHolder } from '../../data/computer-source'
 import { useAsyncPending } from '../../data/kernel'
 import { useT } from '../../i18n'
-import { canRunClientActions, computerMiniWindowViaHost, onComputerOpenSessionViaHost, setComputerStopHotkeyViaHost } from '../../platform/host'
+import { computerPanel } from '../../data/computer-panel'
+import { setComputerStopHotkeyViaHost } from '../../platform/host'
 import { enterSessionInWorkbench, openSessionAtHome } from '../session-open'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
@@ -25,30 +26,27 @@ export function ComputerHolder() {
   useEffect(() => {
     void setComputerStopHotkeyViaHost(holding)
   }, [holding])
-  // 操控小窗口(第三期):报谁占着、要不要自动弹;开合与「停 3 秒再收」由主进程定(electron/computer-mini-window.ts)。
+  // 操控画面(12-27 起嵌在占着电脑的那个会话里):报谁占着、要不要自动打开;开合与「停 3 秒再收」由 data/computer-panel.ts 定。
   const holderId = holder?.sessionId ?? null
   const autoOpen = holder?.miniWindow ?? true
   useEffect(() => {
-    void computerMiniWindowViaHost({ op: 'holding', sessionId: holderId, autoOpen })
+    computerPanel.holding(holderId, autoOpen)
   }, [holderId, autoOpen])
-  // 小窗口按了「回到会话」:主进程把这扇窗拿到前面,这里打开那个会话。
-  useEffect(() => onComputerOpenSessionViaHost((sessionId) => {
-    if (!openSessionAtHome(sessionId)) enterSessionInWorkbench(sessionId)
-  }), [])
   if (!holder || !source) return null
   const text = holder.app ? t('computer.holding', { app: holder.app }) : t('computer.holdingAny')
   return (
     <>
-    {canRunClientActions() ? (
-      <IconButton
-        icon={PictureInPicture2}
-        size="sm"
-        label={t('computer.miniToggle')}
-        data-testid="computer-mini-toggle"
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={() => void computerMiniWindowViaHost({ op: 'toggle' })}
-      />
-    ) : null}
+    <IconButton
+      icon={PictureInPicture2}
+      size="sm"
+      label={t('computer.miniToggle')}
+      data-testid="computer-mini-toggle"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={() => {
+        // 打开画面时把那个会话也打开:画面画在它里面。
+        if (computerPanel.toggle() && !openSessionAtHome(holder.sessionId)) enterSessionInWorkbench(holder.sessionId)
+      }}
+    />
     <Tooltip content={t('computer.stopHint')}>
       <Button
         variant="ghost"

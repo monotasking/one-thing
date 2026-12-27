@@ -22,12 +22,20 @@ public struct AppRow {
     public let pid: Int32?
     /// 显示名之外也认的名字:.app 的文件名(「备忘录」的文件名是 Notes)。
     public let otherNames: [String]
+    /// 装在磁盘上的那一份 .app 的路径;运行中的行不一定有。用来在系统的运行中列表还没跟上时按进程路径认出它。
+    public let path: String?
 
-    public init(name: String, bundleId: String?, pid: Int32?, otherNames: [String] = []) {
+    public init(name: String, bundleId: String?, pid: Int32?, otherNames: [String] = [], path: String? = nil) {
         self.name = name
         self.bundleId = bundleId
         self.pid = pid
         self.otherNames = otherNames
+        self.path = path
+    }
+
+    /// 同一个 app,换上刚查到的进程号。
+    public func withPid(_ pid: Int32, name: String? = nil) -> AppRow {
+        AppRow(name: name ?? self.name, bundleId: bundleId, pid: pid, otherNames: otherNames, path: path)
     }
 
     public var running: Bool { pid != nil }
@@ -55,6 +63,15 @@ public func mergeApps(running: [AppRow], installed: [AppRow]) -> [AppRow] {
         if lhs.running != rhs.running { return lhs.running }
         return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
     }
+}
+
+/// 这个可执行文件是不是这只 .app 里面的(`/Applications/Calculator.app/Contents/MacOS/Calculator` 属于 `/Applications/Calculator.app`)。
+/// 路径末尾的斜杠不算;只认 Contents 下面的,免得 `/Applications/Calc.app` 认成 `/Applications/Calc.app2` 里的程序。
+public func isInsideBundle(executable: String, bundlePath: String) -> Bool {
+    var bundle = bundlePath
+    while bundle.count > 1 && bundle.hasSuffix("/") { bundle.removeLast() }
+    guard !bundle.isEmpty, bundle != "/" else { return false }
+    return executable.hasPrefix(bundle + "/Contents/")
 }
 
 func trimmed(_ text: String?) -> String? {

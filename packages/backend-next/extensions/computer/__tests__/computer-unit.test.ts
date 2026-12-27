@@ -8,7 +8,7 @@ import { CodexComputerDriver, mentionsApp, parseApps, xdotoolKeys } from '../com
 import { CuaComputerDriver, cuaKeys, cuaPermissionsOf, findApp, pickWindow } from '../computer-cua-driver.js'
 import { OpenAsks } from '../computer-extension.js'
 import type { ComputerAction, ComputerAppState, ComputerDriver, ComputerElement } from '../computer-driver.js'
-import { ElementMemory, elementsFromText, renderElements } from '../computer-elements.js'
+import { dialogOf, ElementMemory, elementsFromText, renderElements } from '../computer-elements.js'
 import { ComputerGrants } from '../computer-grants.js'
 import { ComputerBusyError, ComputerLease } from '../computer-lease.js'
 import { COMPUTER_CONSEQUENTIAL_EFFECT, COMPUTER_VIEW_EFFECT, ComputerOperator, ComputerRefusedError, type ComputerCaller } from '../computer-operator.js'
@@ -53,6 +53,11 @@ describe('敏感判定:只升不降', () => {
     expect(judgeSensitive({ action: click, rule: plain, element: el(1, '7'), modelAsked: true }).sensitive).toBe(true)
     expect(judgeSensitive({ action: click, rule: plain, element: el(1, '7'), modelAsked: false }).sensitive).toBe(false)
   })
+  it('「要不要存储」里丢掉改动的那一颗算敏感,存储与取消不算', () => {
+    const click: ComputerAction = { kind: 'click', target: { element: 1 }, button: 'left', count: 1 }
+    for (const label of ['不存储', "Don't Save", 'Discard']) expect(judgeSensitive({ action: click, rule: plain, element: el(1, label), modelAsked: false }).sensitive).toBe(true)
+    for (const label of ['存储', 'Save', '取消', 'Cancel']) expect(judgeSensitive({ action: click, rule: plain, element: el(1, label), modelAsked: false }).sensitive).toBe(false)
+  })
 })
 
 describe('元素表', () => {
@@ -65,6 +70,20 @@ describe('元素表', () => {
       { index: 12, role: 'AXButton', label: '发送', secure: false, depth: 1 },
       { index: 3, role: 'AXSecureTextField', label: 'password', secure: true, depth: 2 },
     ])
+  })
+  it('认出挂在窗口上的对话框(AXSheet)与里面的按钮,只交序号;没有就是 null', () => {
+    const elements = [
+      el(1, 'Untitled', { role: 'AXWindow', depth: 0 }),
+      el(2, '', { role: 'AXTextArea', depth: 1 }),
+      el(3, '', { role: 'AXSheet', depth: 1 }),
+      el(4, '要存储吗?', { role: 'AXStaticText', depth: 2 }),
+      el(5, '不存储', { role: 'AXButton', depth: 2 }),
+      el(6, '取消', { role: 'AXButton', depth: 2 }),
+      el(7, '存储', { role: 'AXButton', depth: 2 }),
+      el(8, '关闭', { role: 'AXButton', depth: 1 }),
+    ]
+    expect(dialogOf(elements)).toEqual({ index: 3, buttons: [5, 6, 7] })
+    expect(dialogOf(elements.filter((element) => element.role !== 'AXSheet'))).toBeNull()
   })
   it('序号只对最近一次 look 有效', () => {
     const memory = new ElementMemory()
@@ -202,6 +221,16 @@ describe('ComputerOperator', () => {
     const lines = acted.text.split('\n\n')
     expect(lines[0]).toMatch(/^did /)
     expect(lines[1]).toBe('effect-unchanged {"note":"界面看起来没变"}')
+  })
+
+  it('动作之后界面上开着对话框:多一行说清它的序号与按钮,按钮上的字不进这一行', async () => {
+    const sheet = [el(1, 'Untitled', { role: 'AXWindow' }), el(2, '', { role: 'AXSheet', depth: 1 }), el(3, '不存储', { role: 'AXButton', depth: 2 }), el(4, '存储', { role: 'AXButton', depth: 2 })]
+    const { operator } = setup({ elements: sheet })
+    const c = caller(['allow', 'allow'])
+    await operator.look(c, 'TextEdit', undefined)
+    const acted = await operator.act(c, 'TextEdit', { kind: 'key', keys: 'cmd+w' })
+    const line = acted.text.split('\n\n').find((part) => part.startsWith('dialog '))
+    expect(line).toBe('dialog {"app":"TextEdit","index":2,"buttons":"[3]、[4]"}')
   })
 })
 

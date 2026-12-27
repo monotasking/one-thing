@@ -51,8 +51,11 @@ enum Act {
             verdict = await waitForChange(workspace: workspace, pid: pid, window: window, before: before, unanswered: done.unanswered)
         }
 
+        let verdictShown = explainVerdict(verdict, for: action, method: done.method)
+
         let windowsAfter = usableWindows(Apps.windows(pid: pid))
-        let opened = windowsAfter.first { candidate in !windowsBefore.contains { $0.id == candidate.id } && candidate.onScreen }
+        // 新开的窗口(对话框、新文稿)接着读它;挂在原窗口上的表单不算,读原窗口,表单在它的树里。
+        let opened = windowsAfter.first { candidate in !windowsBefore.contains { $0.id == candidate.id } && candidate.onScreen && workspace.tree.hasOwnWindow(pid: pid, row: candidate) }
         let next = opened ?? windowsAfter.first { $0.id == window.id } ?? pickWindow(windowsAfter, wanted: nil) ?? window
         var result: [String: Any]
         do {
@@ -60,7 +63,7 @@ enum Act {
         } catch let error as ComputerError {
             result = ["app": ["name": app.name, "bundleId": nullable(app.bundleId), "pid": Int(pid)] as [String: Any], "window": next.asJSON, "elements": [] as [Any], "truncated": 0, "afterError": ["code": error.code, "message": error.message]]
         }
-        result["effect"] = verdict.asJSON
+        result["effect"] = verdictShown.asJSON
         result["method"] = done.method
         result["delivery"] = done.method == "events" ? Events.delivery as Any : NSNull() as Any
         return result
@@ -104,6 +107,7 @@ enum Act {
         case .type(let text):
             return try await type(text, context)
         case .key(let combo, _):
+            if combo.isCloseWindow, let close = closeButton(context) { return try axPerform(close, "AXPress") }
             focusForKeyboard(context)
             try Events.key(pid: context.pid, combo)
             return Done(method: "events")
@@ -187,8 +191,10 @@ enum Act {
             }
         }
         focusForKeyboard(context)
-        try Events.type(pid: context.pid, text)
-        guard let focused else { return Done(method: "events") }
+        let role = focused.flatMap { AXTreeReader.attribute($0, kAXRoleAttribute) as? String }
+        try Events.type(pid: context.pid, text, perCharacter: !acceptsTextChunks(focusedRole: role))
+        // 焦点元素读不出值(计算器的键盘、自绘控件):不在这里下结论,交给「比一比整扇窗口变没变」。
+        guard let focused, before != nil else { return Done(method: "events") }
         try await Task.sleep(nanoseconds: 200_000_000)
         let after = AXTreeReader.text(AXTreeReader.attribute(focused, kAXValueAttribute))
         return Done(method: "events", verdict: verdictByTyping(typed: text, before: before, after: after))
@@ -210,6 +216,14 @@ enum Act {
     }
 
     // MARK: 小工具
+
+    /// 这扇窗口自己的关闭钮(AXCloseButton);按它等于点窗口左上角的红点,在后台也作用在这扇窗口上。
+    private static func closeButton(_ context: Context) -> AXUIElement? {
+        guard let window = AXTreeReader().window(pid: context.pid, matching: context.window),
+              let raw = AXTreeReader.attribute(window, kAXCloseButtonAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID()
+        else { return nil }
+        return (raw as! AXUIElement)
+    }
 
     private static func axPerform(_ element: AXUIElement, _ name: String) throws -> Done {
         let status = AXUIElementPerformAction(element, name as CFString)
@@ -253,9 +267,13 @@ enum Act {
     }
 
     /// 键盘事件、点击要一扇 key 窗口才有人收;在后台把目标窗口设成 key(不激活 app、不抬窗口)。私有接口不在时什么也不做。
+    /// 设完停一下再发事件:那条记录是异步的,事件先到的话,窗口还不是 key,第一下按下会被当成「把窗口叫到前面」吞掉。
     private static func focusForKeyboard(_ context: Context) {
-        Events.focusWindow(pid: context.pid, windowId: context.window.id)
+        if Events.focusWindow(pid: context.pid, windowId: context.window.id) { usleep(keyWindowSettleMicros) }
     }
+
+    /// 让 key 窗口那条记录先落地的等待。
+    static let keyWindowSettleMicros: useconds_t = 60_000
 
     /// 动作之后等界面变:隔一会儿读一次树,变了就停;超时还没变就按「没变化」或「无法核对」答。
     private static func waitForChange(workspace: Workspace, pid: pid_t, window: WindowRow, before: (mark: String, count: Int), unanswered: Bool) async -> ActVerdict {

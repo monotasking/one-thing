@@ -2,7 +2,7 @@ import type { ExtensionApi, ToolQuestion } from '@onething/backend-next/extensio
 import type { ComputerActivityFeed, ComputerStep } from './computer-activity.js'
 import { appRuleOf, appVerdictOf, type ComputerAppRule } from './computer-apps.js'
 import type { ComputerAction, ComputerAppInfo, ComputerAppState, ComputerCallFacts, ComputerDriver, ComputerElement, ComputerLookOptions, ComputerScreenshot, ComputerTarget } from './computer-driver.js'
-import { ElementMemory, elementsFromText, renderElements, StaleElementError, untrustedText } from './computer-elements.js'
+import { dialogOf, ElementMemory, elementsFromText, renderElements, StaleElementError, untrustedText } from './computer-elements.js'
 import type { ComputerGrantLevel, ComputerGrants } from './computer-grants.js'
 import type { ComputerLease } from './computer-lease.js'
 import { judgeSensitive } from './computer-sensitive.js'
@@ -226,9 +226,11 @@ export class ComputerOperator {
     const attach = state.screenshot !== undefined && (wantScreenshot ?? parsed.length < SPARSE_ELEMENTS)
     const screenshot = attach && state.screenshot !== undefined ? state.screenshot : null
     this.geometry.set(keyOf(caller.sessionId, app), { screenshot: screenshot ?? this.geometry.get(keyOf(caller.sessionId, app))?.screenshot ?? null })
+    const dialog = dialogOf(parsed)
     const lines = [
       ...(did === null ? [] : [this.deps.say('did', { app, action: did })]),
       ...(did === null || state.effect === undefined ? [] : [this.deps.say(`effect-${state.effect.kind}`, { note: state.effect.note ?? '' }).trim()]),
+      ...(dialog === null ? [] : [this.deps.say('dialog', { app, index: dialog.index, buttons: dialog.buttons.length === 0 ? '?' : dialog.buttons.map((n) => `[${n}]`).join('、') })]),
       untrustedText(app, tree === '' ? this.deps.say('empty-tree') : tree, this.deps.say('untrusted', { app })),
       ...(screenshot === null ? [] : [this.deps.say('screenshot', { app, width: screenshot.width, height: screenshot.height })]),
     ]

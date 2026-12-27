@@ -90,11 +90,15 @@ enum Events {
         }
     }
 
-    /// 按下、沿路走几步、松开。
+    /// 先移到起点,按下、停一下、沿路走几步、松开。
+    /// 起点那一下移动:有的视图要先知道鼠标在自己上面(跟踪区)才认后面的按下;按下之后多停一会儿,
+    /// 文字视图这类按住一段时间才进「拖着选」的状态。
     static func drag(pid: pid_t, window: WindowRow, from: CGPoint, to: CGPoint) throws {
         try primer(pid: pid)
+        post(try mouseEvent(pid, .mouseMoved, at: from, button: .left, window: window, clickState: 0, pressure: 0), to: pid)
+        usleep(30_000)
         post(try mouseEvent(pid, .leftMouseDown, at: from, button: .left, window: window, clickState: 1, pressure: 1), to: pid)
-        usleep(60_000)
+        usleep(120_000)
         for step in dragPath(fromX: Double(from.x), fromY: Double(from.y), toX: Double(to.x), toY: Double(to.y)) {
             post(try mouseEvent(pid, .leftMouseDragged, at: CGPoint(x: step.x, y: step.y), button: .left, window: window, clickState: 1, pressure: 1), to: pid)
             usleep(16_000)
@@ -182,27 +186,35 @@ enum Events {
         post(up, to: pid)
     }
 
-    /// 按字输入:每段字放进一对按键事件的 Unicode 字符串里(键码填 0,app 读的是字符串);换行按回车键。
-    /// 不经输入法,所以中文会直接上屏,不会弹出候选框。
-    static func type(pid: pid_t, _ text: String) throws {
-        for piece in typingPieces(text) {
+    /// 按字输入:每段字放进一对按键事件的 Unicode 字符串里;换行按回车键。不经输入法,所以中文会直接上屏,不会弹出候选框。
+    ///
+    /// perCharacter 为假时一次事件塞一段字(文字框整段插进去,快)。为真时一个字一次按键,能对上 ANSI 键位的字还填上
+    /// 真键码与 shift:计算器这类自绘键盘只读每次按键的第一个字、有的只看键码,整段塞进去只进得了第一个字(实测「123+456」只剩「1」)。
+    static func type(pid: pid_t, _ text: String, perCharacter: Bool) throws {
+        for piece in typingPieces(text, chunkLength: perCharacter ? 1 : typingChunkLength) {
             switch piece {
             case .newline:
                 try key(pid: pid, KeyCombo(keyCode: KeyCodes.returnKey))
             case .text(let chunk):
+                let combo = perCharacter ? chunk.first.flatMap(characterKeystroke) : nil
                 let units = Array(chunk.utf16)
-                guard let down = CGEvent(keyboardEventSource: source(), virtualKey: 0, keyDown: true),
-                      let up = CGEvent(keyboardEventSource: source(), virtualKey: 0, keyDown: false)
+                guard let down = CGEvent(keyboardEventSource: source(), virtualKey: combo?.keyCode ?? 0, keyDown: true),
+                      let up = CGEvent(keyboardEventSource: source(), virtualKey: combo?.keyCode ?? 0, keyDown: false)
                 else { throw ComputerError("action_failed", "建不出按键事件") }
+                if combo?.shift == true {
+                    down.flags = .maskShift
+                    up.flags = .maskShift
+                }
                 units.withUnsafeBufferPointer { buffer in
                     down.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: buffer.baseAddress)
                     up.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: buffer.baseAddress)
                 }
                 post(down, to: pid)
-                usleep(10_000)
+                usleep(perCharacter ? 20_000 : 10_000)
                 post(up, to: pid)
             }
-            usleep(15_000)
+            // 一个字一次按键时多停一下:自绘的键盘每按一下要重画一次,连着来太快会丢键。
+            usleep(perCharacter ? 35_000 : 15_000)
         }
     }
 

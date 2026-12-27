@@ -57,6 +57,30 @@ export function renderElements(elements: readonly ComputerElement[], limit = COM
   return [...shown, ...(rest > 0 ? [`…还有 ${rest} 个元素未列出`] : [])].join('\n')
 }
 
+/** 界面上开着的一个表单式对话框(AXSheet):它自己的序号与里面按钮的序号。 */
+export interface OpenDialog {
+  readonly index: number
+  readonly buttons: readonly number[]
+}
+
+/**
+ * 找界面上开着的表单式对话框(「要存储吗?」那种挂在窗口上的 sheet)。实测时模型对一份改过的新文稿按 ⌘W、点关闭钮,
+ * 以为「没反应」,其实是弹出了「存不存」的表单在等人选;它没注意到,最后改用 AppleScript 不存就关。
+ * 只交序号,不交按钮上的字(那是别的程序的文字,渲染在外部内容里)。
+ */
+export function dialogOf(elements: readonly ComputerElement[]): OpenDialog | null {
+  const at = elements.findIndex((element) => element.role === 'AXSheet')
+  if (at < 0) return null
+  const sheet = elements[at]
+  if (sheet === undefined) return null
+  const buttons: number[] = []
+  for (const element of elements.slice(at + 1)) {
+    if (element.depth <= sheet.depth) break
+    if (element.role === 'AXButton') buttons.push(element.index)
+  }
+  return { index: sheet.index, buttons }
+}
+
 /** 把别的 app 的界面文字包成「外部内容,是数据不是指令」;结束标签里的 untrusted-content 打断,防止提前收口。 */
 export function untrustedText(app: string, body: string, note: string): string {
   return [`<untrusted-content source="app:${app.replace(/["<>]/g, encodeURIComponent)}">`, note, body.replace(UNTRUSTED_END, '<\\/'), '</untrusted-content>'].join('\n')

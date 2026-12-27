@@ -8,6 +8,7 @@ import { ChatStream } from '../ChatStream'
 import { useMessageLocate } from '../use-message-locate'
 import { useChatSourceOf } from '../../data/chat-source'
 import { ComposerCompanion } from './ComposerCompanion'
+import { ComputerLivePanel } from '../computer/ComputerLivePanel'
 import { composerStageOf } from './composer-stage'
 import { currentSessions, useSessionsSource } from '../../data/sessions-source'
 import { findSession } from '../../expose/projection'
@@ -104,6 +105,7 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
           <BookingLine sessionId={sessionId} />
           <ComposerCompanion />
         </div>
+        <ComputerLivePanel sessionId={sessionId} />
       </div>
     </SessionAsideFrame>
   )
