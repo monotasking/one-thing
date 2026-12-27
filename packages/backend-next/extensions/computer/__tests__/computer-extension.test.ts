@@ -160,10 +160,42 @@ describe('computer 扩展:bash 里的 computer 命令', () => {
     const api = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token })).of(computerContract)
     const { status } = await api.queries.status({})
     expect([status.driver, status.drivers.map((d) => [d.id, d.available])]).toEqual(['auto', [['missing', false], ['asking', true], ['fake', true]]])
-    expect((await api.queries.permissions({})).permissions).toEqual({ driver: 'asking', driverName: '会答权限的', grantee: 'Fake.app', accessibility: true, screenRecording: false, problem: null })
+    expect((await api.queries.permissions({})).permissions).toEqual({ driver: 'asking', driverName: '会答权限的', grantee: 'Fake.app', accessibility: true, screenRecording: false, problem: null, canRequest: false })
     await w.settings.patch('computer', { driver: 'fake' })
-    expect((await api.queries.permissions({})).permissions).toEqual({ driver: 'fake', driverName: '假驱动', grantee: null, accessibility: null, screenRecording: null, problem: null })
+    expect((await api.queries.permissions({})).permissions).toEqual({ driver: 'fake', driverName: '假驱动', grantee: null, accessibility: null, screenRecording: null, problem: null, canRequest: false })
     await w.settings.patch('computer', { driver: 'missing' })
     expect((await api.queries.permissions({})).permissions).toBeNull()
+  })
+
+  it('「请求授权」走驱动的 requestPermissions:canRequest 为真,答的是请求之后的两项', async () => {
+    const asked: string[] = []
+    const requesting: ComputerDriverProvider = {
+      ...provider,
+      id: 'requesting',
+      name: '会请求授权的',
+      priority: 5,
+      create: () => Object.assign(new FakeDriver(), {
+        permissions: () => (asked.push('read'), Promise.resolve({ grantee: 'onething', accessibility: false, screenRecording: false })),
+        requestPermissions: () => (asked.push('request'), Promise.resolve({ grantee: 'onething', accessibility: true, screenRecording: false })),
+      }),
+    }
+    const w = world = await buildWorld({ http: true, extensions: [createComputerExtension(() => [requesting]), agentExtension] })
+    const api = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token })).of(computerContract)
+    expect((await api.queries.permissions({})).permissions).toMatchObject({ canRequest: true, accessibility: false })
+    expect((await api.commands.requestPermissions({})).permissions).toMatchObject({ driver: 'requesting', canRequest: true, accessibility: true, screenRecording: false })
+    expect(asked).toEqual(['read', 'request'])
+  })
+
+  it('只能看的驱动:look 照常,动作在出「操作」卡之前就拒,驱动不动', async () => {
+    const looking = Object.assign(new FakeDriver(), { canAct: false })
+    const lookOnly: ComputerDriverProvider = { ...provider, id: 'look-only', create: () => looking }
+    const w = world = await buildWorld({ extensions: [createComputerExtension(() => [lookOnly]), agentExtension] })
+    const session = await w.sessions.create({ workdir: w.workdir, settings: { yolo: true } })
+    script(w, 'computer look Notes && computer click Notes 3')
+    await session.send({ text: '点一下' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(w.permissions.pending(session.id)).toHaveLength(0)
+    expect(looking.acted).toHaveLength(0)
+    expect(lastTool(session)).toContain('只能看,不能在 Notes 里点击或输入')
   })
 })

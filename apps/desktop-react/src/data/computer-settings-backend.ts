@@ -31,6 +31,8 @@ export interface ComputerPermissionsView {
   readonly accessibility: boolean | null
   readonly screenRecording: boolean | null
   readonly problem: string | null
+  /** 这家驱动能不能替你「请求授权」(让系统把它加进列表并弹出系统的授权框)。 */
+  readonly canRequest: boolean
 }
 
 export const COMPUTER_DRIVER_AUTO = 'auto'
@@ -42,4 +44,6 @@ export interface ComputerSettingsBackend {
   readonly setDriver: Mutation<string, void>
   readonly setAllowSystemSettings: Mutation<boolean, void>
   readonly revoke: Mutation<string, void>
+  /** 让驱动请系统把它加进两张授权列表并弹出系统的授权框;答完重读权限。 */
+  readonly requestPermissions: Mutation<void, void>
 }

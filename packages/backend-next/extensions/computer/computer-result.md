@@ -61,3 +61,7 @@ error: {{problem}}
 # self-ask-waiting
 
 error: 现在有授权卡在等用户答,先不对 {{app}} 动手(免得点到授权卡);等用户答完再来。
+
+# cannot-act
+
+error: 现在用的电脑操控驱动只能看,不能在 {{app}} 里点击或输入;onething 自带驱动的动作在下一版才有。要现在动手,请用户在 设置 → 电脑操控 把驱动换成 Cua 或 Codex。

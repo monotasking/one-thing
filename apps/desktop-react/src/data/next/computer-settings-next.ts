@@ -39,7 +39,7 @@ export function computerSettingsViewOf(status: ComputerStatus, value: Readonly<R
 /**
  * 「电脑操控」设置页的数据:首读 computer.status 与 computer 那一节设置;改开关、驱动、系统设置放行写那一节设置
  * (扩展收到改动会换驱动、重查可用性、再发一次 computer.status);撤销走 computer.revoke。
- * 权限另一只查询:它会拉起驱动,只在页面要看时才问,换驱动后作废重问。
+ * 权限另一只查询:它会拉起驱动,只在页面要看时才问,换驱动后作废重问;「请求授权」走 computer.requestPermissions,答完重问。
  */
 export class NextComputerSettings implements ComputerSettingsBackend {
   readonly #deps: NextComputerSettingsDeps
@@ -49,6 +49,7 @@ export class NextComputerSettings implements ComputerSettingsBackend {
   readonly setDriver: Mutation<string, void>
   readonly setAllowSystemSettings: Mutation<boolean, void>
   readonly revoke: Mutation<string, void>
+  readonly requestPermissions: Mutation<void, void>
   #offs: Array<() => void> | undefined
 
   constructor(deps: NextComputerSettingsDeps = DEFAULT_DEPS) {
@@ -91,6 +92,12 @@ export class NextComputerSettings implements ComputerSettingsBackend {
       },
       settle: () => this.#status.invalidate(),
     })
+    this.requestPermissions = createMutation('computer.next.requestPermissions', {
+      run: async () => {
+        await (await deps.computer()).commands.requestPermissions({})
+      },
+      settle: () => this.#permissions.invalidate(),
+    })
   }
 
   status(): Query<ComputerSettingsView> {
@@ -120,6 +127,6 @@ export class NextComputerSettings implements ComputerSettingsBackend {
     this.#offs = undefined
     this.#status.reset()
     this.#permissions.reset()
-    for (const mutation of [this.setEnabled, this.setDriver, this.setAllowSystemSettings, this.revoke]) mutation.reset()
+    for (const mutation of [this.setEnabled, this.setDriver, this.setAllowSystemSettings, this.revoke, this.requestPermissions]) mutation.reset()
   }
 }

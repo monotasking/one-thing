@@ -262,6 +262,11 @@ client-api 名册、资源 scheme 的提供者、协作四只工具由 `register
   `codex sandbox` 跳板连上、十只工具列得出、`list_apps` 真答(没有 -10000)、经 RPC 直接调 `get_app_state` 时服务器的
   elicitation 被结构化拒绝(没有会话坐标 → 不出卡、不碰 app)、SIGTERM 5 秒内收掉整棵子进程树。ChatGPT.app 或
   Computer Use 不在 → skipped。**绝不碰用户的「始终允许」名单**。
+- `bun run gate:computer-native` —— onething 自带的电脑操控驱动 `onething-computer`(Swift,源码
+  `packages/backend-next/extensions/computer/native/`,桌面构建在 macOS 上把它编进 `dist-electron/`,没有 Swift 就跳过)在这台
+  Mac 上真跑:hello 协议版本、两项权限记在谁名下、apps、look 前台那个 app(元素表、截图换算),看前后前台 app 与真鼠标都没变,
+  坏请求 / 不认识的方法 / 动作各答对的错,关 stdin 就退。只读;没给辅助功能权限时打出去哪里勾、退出码 2。不是 macOS → skipped。
+  CI 的 `computer-native`(macos-latest)只证它编得过、纯逻辑单测过。
 - 会话账本:`sessions:shadow-report`(真 store 上重折不一致 = 0 且写失败 = 0)、`sessions:shadow-battery`(真 server + 假服务商
   跑场景矩阵)、`sessions:hydration-contract`、`sessions:verify` 与它的棘轮 `sessions:verify:gate`
   (`docs/audit/session-verify-baseline-2026-08-20.txt`)、`sessions:events-selfcheck`。

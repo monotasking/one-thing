@@ -129,15 +129,17 @@ function Permissions({ backend }: { backend: ComputerSettingsBackend }) {
         ) : data.grantee === null && data.problem === null ? (
           <RowEmpty data-testid="computer-permissions-self">{t('computerSettings.permissionsByDriver', { driver: data.driverName })}</RowEmpty>
         ) : (
-          <PermissionRows t={t} view={data} />
+          <PermissionRows t={t} view={data} backend={backend} />
         )}
       </RowGroup>
     </SettingsBlock>
   )
 }
 
-function PermissionRows({ t, view }: { t: TFn; view: ComputerPermissionsView }) {
+function PermissionRows({ t, view, backend }: { t: TFn; view: ComputerPermissionsView; backend: ComputerSettingsBackend }) {
   const canOpen = canRunClientActions()
+  const requesting = useAsyncPending(backend.requestPermissions)
+  const missing = view.accessibility !== true || view.screenRecording !== true
   const rows = [
     { pane: 'accessibility' as const, label: t('computerSettings.accessibility'), granted: view.accessibility },
     { pane: 'screenRecording' as const, label: t('computerSettings.screenRecording'), granted: view.screenRecording },
@@ -146,6 +148,11 @@ function PermissionRows({ t, view }: { t: TFn; view: ComputerPermissionsView }) 
     <>
       {view.problem ? <RowEmpty><span className={s.warn} data-testid="computer-permissions-problem">{t('computerSettings.permissionsProblem', { driver: view.driverName, problem: view.problem })}</span></RowEmpty> : null}
       {view.grantee ? <RowEmpty>{t('computerSettings.grantee', { app: view.grantee })}</RowEmpty> : null}
+      {view.canRequest && missing ? (
+        <Row label={t('computerSettings.request')} help={t('computerSettings.requestHelp')}>
+          <Button size="xs" disabled={requesting} data-testid="computer-permissions-request" onClick={() => void backend.requestPermissions.run()}>{t(requesting ? 'computerSettings.requesting' : 'computerSettings.requestButton')}</Button>
+        </Row>
+      ) : null}
       {rows.map((row) => (
         <Row key={row.pane} label={row.label} data-testid="computer-permission" data-pane={row.pane} data-granted={row.granted === null ? 'unknown' : String(row.granted)}>
           <StatusDot tone={row.granted === true ? 'ok' : row.granted === false ? 'warn' : 'idle'} />
