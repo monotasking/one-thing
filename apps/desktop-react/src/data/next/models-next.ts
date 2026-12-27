@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import type { ContractClient } from '@onething/client-next/client-next-client'
+import { modelListContract, type ModelListContract } from '@onething/contract/model-list'
 import { modelsContract, type ModelCard, type ModelsContract, type ProviderCard } from '@onething/contract/models'
 import { providerOptionsContract, type ProviderOptionRow, type ProviderOptionsContract } from '@onething/contract/provider-options'
 import { sessionContract, type SessionContract } from '@onething/contract/session'
@@ -30,6 +31,7 @@ export interface NextModelsDeps {
   readonly stream: () => NextStreamFeed
   readonly tasks?: () => NextSessionTasks
   readonly options?: () => Promise<ContractClient<ProviderOptionsContract>> | null
+  readonly modelLists?: () => Promise<ContractClient<ModelListContract>> | null
 }
 
 const DEFAULT_DEPS: NextModelsDeps = {
@@ -38,6 +40,7 @@ const DEFAULT_DEPS: NextModelsDeps = {
   stream: nextStream,
   tasks: nextSessionTasks,
   options: () => (backendHas(providerOptionsContract.id) ? nextApi(providerOptionsContract) : null),
+  modelLists: () => (backendHas(modelListContract.id) ? nextApi(modelListContract) : null),
 }
 
 export interface NextModelsFacts {
@@ -260,6 +263,12 @@ export class NextModelsBackend implements ModelsBackend {
 
   async ensureCatalog(): Promise<void> {
     await this.lists.get(currentSpaceId()).ensure()
+  }
+
+  async recheckInstalledModels(): Promise<void> {
+    const lists = this.#deps.modelLists?.() ?? null
+    if (lists === null) return
+    await lists.then((api) => api.commands.recheck({ spaceId: currentSpaceId() })).catch(() => undefined)
   }
 
   async ensureVisibleCatalogs(current: ModelSelection | null): Promise<void> {

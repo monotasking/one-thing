@@ -294,6 +294,9 @@ function MemberModels({ backend, spaceId, member, connected }: { backend: Provid
   const catalog = useQuery(backend.catalog.get(spaceId)).data
   const models = useMemo(() => (catalog?.models ?? []).filter((model) => model.providerId === member.id), [catalog, member.id])
   useAsyncPending(backend.thinkingWrites)
+  useEffect(() => {
+    if (member.enabled) void backend.recheckModels(spaceId, member.id)
+  }, [backend, spaceId, member.id, member.enabled])
   const note = modelListNoteOf(t, member, connected, models.length, Date.now())
   const familyNote = PROVIDER_MODEL_NOTES[member.family]
   const help = [member.shown ? t('modelServices.shownHelp') : '', familyNote ? t(familyNote) : '', note.help].filter(Boolean).join(' ')

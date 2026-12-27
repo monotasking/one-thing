@@ -109,13 +109,13 @@ enum Act {
             return Done(method: "events")
         case .scroll(let target, let direction, let amount):
             let point = try pointOf(target, context, mustBeInside: true)
-            try Events.scroll(pid: context.pid, windowId: context.window.id, at: point, direction: direction, amount: amount)
+            try Events.scroll(pid: context.pid, window: context.window, at: point, direction: direction, amount: amount)
             return Done(method: "events")
         case .drag(let from, let to):
             let start = try pointOf(from, context, mustBeInside: true)
             let end = try pointOf(to, context, mustBeInside: true)
             focusForKeyboard(context)
-            try Events.drag(pid: context.pid, windowId: context.window.id, from: start, to: end)
+            try Events.drag(pid: context.pid, window: context.window, from: start, to: end)
             return Done(method: "events")
         case .secondaryAction(let index, let name):
             let element = try context.element(index)
@@ -145,7 +145,7 @@ enum Act {
         }
         let point = try pointOf(target, context, mustBeInside: true)
         focusForKeyboard(context)
-        try Events.click(pid: context.pid, windowId: context.window.id, at: point, button: button, count: count)
+        try Events.click(pid: context.pid, window: context.window, at: point, button: button, count: count)
         return Done(method: "events")
     }
 

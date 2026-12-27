@@ -13,6 +13,7 @@ interface LmstudioListedModel {
 export class LmstudioProvider extends OpenAIChatProvider {
   readonly id = 'lmstudio'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+  override readonly modelsInstalledByUser = true
 
   constructor(private readonly apiKey: string, private readonly fetchImpl?: typeof fetch, baseUrlOverride: string | null = null) {
     super({ baseUrl: 'http://127.0.0.1:1234/v1', baseUrlOverride, apiKey: apiKey === '' ? LMSTUDIO_KEY_WHEN_OPEN : apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })

@@ -15,6 +15,7 @@
  *     滤掉);
  *  ⑤ 按工作区停用:另建一个工作区 work;在当前工作区(default)关掉 DeepSeek 头上那只「启用」(读屏名「在这个工作区启用 DeepSeek」)→ default 的模型列表与模型
  *     抽屉里都没有 DeepSeek,work 的照旧有;再打开 → 回来;
+ *  ⑥ 本机 Ollama(地址指到假厂商):装的模型换了,打开它的设置页、打开模型选择器时各自重读到新的;云端那几家一次都不重拉;
  *  全程页面零报错;假厂商只收到这几样请求。
  *
  * 纪律(harness 文件头):产物进门自己的构建目录(`--build-dir=`)、屏外档、临时 `--user-data-dir`、新旧 store 全是临时目录、
@@ -75,7 +76,7 @@ async function shot(page, name) {
 
 function startFakeVendor() {
   const seen = []
-  const models = { relay: ['deepseek-flash', 'deepseek-v9-gate'], custom: ['gate-local-1', 'bge-m3', ...Array.from({ length: 24 }, (_one, index) => `gate-bulk-${index + 1}`)] }
+  const models = { ollama: ['gate-old:1b'], relay: ['deepseek-flash', 'deepseek-v9-gate'], custom: ['gate-local-1', 'bge-m3', ...Array.from({ length: 24 }, (_one, index) => `gate-bulk-${index + 1}`)] }
   const server = http.createServer((req, res) => {
     let raw = ''
     req.on('data', (chunk) => { raw += String(chunk) })
@@ -83,6 +84,11 @@ function startFakeVendor() {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
       const body = raw ? (() => { try { return JSON.parse(raw) } catch { return null } })() : null
       seen.push({ method: req.method, path: url.pathname, authorization: req.headers.authorization ?? null, model: body?.model ?? null })
+      if (url.pathname === '/api/tags' || url.pathname === '/api/show') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify(url.pathname === '/api/tags' ? { models: models.ollama.map((name) => ({ name })) } : { capabilities: ['completion'], model_info: { 'general.architecture': 'gate', 'gate.context_length': 32_768 } }))
+        return
+      }
       const group = url.pathname.startsWith('/relay/v1/') ? 'relay' : url.pathname.startsWith('/custom/v1/') ? 'custom' : null
       if (group && req.method === 'GET' && url.pathname.endsWith('/models')) {
         res.writeHead(200, { 'content-type': 'application/json' })
@@ -107,17 +113,6 @@ function startFakeVendor() {
 }
 
 /* ── 页面里的几只手 ──────────────────────────────────────────────────────── */
-
-async function clickButtonText(page, scope, texts) {
-  const ok = await page.evaluate(({ selector, labels }) => {
-    const root = document.querySelector(selector)
-    const button = [...(root?.querySelectorAll('button') ?? [])].find((el) => labels.includes((el.textContent ?? '').trim()) && !el.disabled)
-    if (!(button instanceof HTMLElement)) return false
-    button.click()
-    return true
-  }, { selector: scope, labels: texts })
-  if (!ok) throw new Error(`${scope} 里点不到「${texts.join(' / ')}」`)
-}
 
 async function typeInto(page, selector, value) {
   const ok = await page.evaluate(({ target, text }) => {
@@ -192,6 +187,20 @@ async function readHelpTip(page, scope) {
 }
 
 const modelRows = (page, providerId) => page.evaluate((id) => [...document.querySelectorAll(`[data-testid^="service-model-${id}-"]`)].map((el) => el.getAttribute('data-testid').slice(`service-model-${id}-`.length)), providerId)
+
+const testIdsAfter = (page, prefix) => page.evaluate((head) => [...document.querySelectorAll(`[data-testid^="${head}"]`)].map((el) => el.getAttribute('data-testid').slice(head.length)), prefix)
+const pickerModels = (page) => testIdsAfter(page, 'model-row-')
+
+async function openPicker(page) {
+  await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-model-pill"]')?.click())
+  await waitFor('模型选择器开了', () => hasTestId(page, 'model-picker-menu'), 15_000, 20)
+}
+
+async function pickerProviders(page) {
+  await clickTestId(page, 'model-more-providers')
+  await waitFor('「更多服务商」展开了', () => hasTestId(page, 'providers-pop'), 5_000, 20)
+  return testIdsAfter(page, 'provider-option-')
+}
 
 async function main() {
   const run = createGateRun()
@@ -287,30 +296,24 @@ async function main() {
     const sessionsBefore = (await nextCall(record, 'session', 'list', {})).items.map((card) => card.id)
     await ensureOverview(page, 'expose-new-session')
     await clickTestId(page, 'expose-new-session')
-    const createdId = await waitFor('新后端多出一条会话', async () => {
+    await waitFor('输入框上屏', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="composer-input"]'))), 15_000, 20)
+    await typeIntoComposer(page, '经中转站问一句')
+    await clickComposerSend(page)
+    const createdId = await waitFor('首次发送之后新后端多出一条会话', async () => {
       const fresh = (await nextCall(record, 'session', 'list', {})).items.filter((card) => !sessionsBefore.includes(card.id))
       return fresh.length === 1 ? fresh[0].id : undefined
     }, 15_000)
     const { settings } = await nextCall(record, 'task', 'describe', { id: createdId })
     check(settings.providerId === 'deepseek' && settings.modelId === 'deepseek-v10-gate', `新会话就是它:${settings.providerId}/${settings.modelId}`)
-    await waitFor('输入框上屏', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="composer-input"]'))), 15_000, 20)
-    await typeIntoComposer(page, '经中转站问一句')
-    await clickComposerSend(page)
     await waitFor('回答上屏', async () => (await readPaneMessages(page)).some((one) => one.role === 'assistant' && one.text.includes('中转站答:deepseek-v10-gate')), 20_000)
     // 自动标题那只扩展也会用这一型再问一次(起标题),所以这里数的是「至少一次、每一次都对」。
     const chats = vendor.seen.filter((one) => one.path === '/relay/v1/chat/completions')
     check(chats.length >= 1 && chats.every((one) => one.model === 'deepseek-v10-gate' && one.authorization === 'Bearer sk-gate-relay-0001'), `假厂商收到 POST /relay/v1/chat/completions ${chats.length} 次,model 都是新型号、钥匙都是那一把`)
     await shot(page, '03-chat-through-relay')
-    await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-model-pill"]')?.click())
-    await waitFor('模型抽屉开了', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid^="picker-row-"]'))), 15_000, 20)
-    const picker = await page.evaluate(() => ({
-      groups: [...document.querySelectorAll('[data-pane-on] [data-testid^="picker-group-"]')].map((el) => el.getAttribute('data-testid').slice('picker-group-'.length)),
-      deepseek: [...document.querySelectorAll('[data-pane-on] [data-testid^="picker-row-deepseek-"]')].map((el) => el.getAttribute('data-testid').slice('picker-row-deepseek-'.length)),
-    }))
-    check(JSON.stringify(picker.deepseek.slice().sort()) === JSON.stringify(['deepseek-flash', 'deepseek-v10-gate']), '抽屉里 DeepSeek 只有勾上的两型', picker.deepseek.join(','))
+    await openPicker(page)
+    const picker = { deepseek: await pickerModels(page), groups: await pickerProviders(page) }
+    check(JSON.stringify(picker.deepseek.slice().sort()) === JSON.stringify(['deepseek-flash', 'deepseek-v10-gate']), '选择器里 DeepSeek 只有勾上的两型', picker.deepseek.join(','))
     check(picker.groups.slice().sort().join(',') === 'deepseek,fake', '没钥匙的那些家不出现', picker.groups.join(','))
-    const freeRows = await page.evaluate((labels) => [...document.querySelectorAll('[data-pane-on] [data-testid^="picker-row-"]')].filter((row) => [...row.querySelectorAll('[data-variant]')].some((one) => labels.includes(one.textContent))).map((row) => row.dataset.testid), msg('providers.priceFree'))
-    check(freeRows.includes('picker-row-fake-fake-1') && !freeRows.some((id) => id.startsWith('picker-row-deepseek')), '抽屉里标价 0 的 fake-1 标「免费」,收费的与价格不知道的不标', freeRows.join(','))
     await shot(page, '03b-picker-checked-only')
     await page.keyboard.press('Escape')
 
@@ -418,9 +421,8 @@ async function main() {
     await ensureOverview(page, `session-row-${createdId}`)
     await clickTestId(page, `session-row-${createdId}`)
     await waitFor('那一条的输入框上屏', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="composer-model-pill"]'))), 15_000, 20)
-    await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-model-pill"]')?.click())
-    await waitFor('模型抽屉开了', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid^="picker-row-"]'))), 15_000, 20)
-    check(!(await page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="picker-group-deepseek"]')))), '模型抽屉里也没有 DeepSeek 那一组')
+    await openPicker(page)
+    check(!(await pickerProviders(page)).includes('deepseek'), '模型选择器里也没有 DeepSeek 那一家')
     await shot(page, '07-picker-without-deepseek')
     await page.keyboard.press('Escape')
     await openSettingsPage(page, 'models')
@@ -435,7 +437,31 @@ async function main() {
     check(true, '再打开之后 DeepSeek 回来了')
     check(JSON.stringify(await railRows(page)) === JSON.stringify(reopened), '重新启用之后左栏顺序也不动')
 
-    const stray = vendor.seen.filter((one) => !['/relay/v1/models', '/relay/v1/chat/completions', '/custom/v1/models'].includes(one.path))
+    process.stdout.write('\n[+] ⑥ 本机 Ollama:装了、删了模型,打开设置页与模型选择器时自己跟上,云端那几家不重拉\n')
+    await nextCall(record, 'providerOptions', 'setBaseUrl', { providerId: 'ollama', baseUrl: vendor.origin })
+    await nextCall(record, 'providerOptions', 'setEnabled', { providerId: 'ollama', enabled: true })
+    const ollamaModels = async () => (await nextCall(record, 'models', 'list', { providerId: 'ollama' })).models.map((one) => one.id).join(',')
+    await waitFor('Ollama 的列表读回来', async () => (await ollamaModels()) === 'gate-old:1b', 10_000)
+    const cloudReads = () => vendor.seen.filter((one) => one.path.endsWith('/v1/models')).length
+    const cloudBefore = cloudReads()
+    vendor.models.ollama = ['gate-second:2b']
+    await delay(300)
+    check((await ollamaModels()) === 'gate-old:1b', '没打开什么的时候不去读,列表还是旧的')
+    await selectFamily(page, 'ollama')
+    await waitFor('打开 Ollama 的设置页:换成现在装着的', async () => (await modelRows(page, 'ollama')).join(',') === 'gate-second:2b', 10_000, 20)
+    await shot(page, '14-ollama-settings')
+    vendor.models.ollama = ['gate-third:3b']
+    await closeSettings(page)
+    await openPicker(page)
+    await waitFor('打开模型选择器:后端换成现在装着的', async () => (await ollamaModels()) === 'gate-third:3b', 10_000, 20)
+    await pickerProviders(page)
+    await clickTestId(page, 'provider-option-ollama')
+    await waitFor('选择器里 Ollama 列的也是它', async () => (await pickerModels(page)).join(',') === 'gate-third:3b', 10_000, 20)
+    await shot(page, '15-ollama-picker')
+    await page.keyboard.press('Escape')
+    check(cloudReads() === cloudBefore, '云端那几家一次都没重拉')
+
+    const stray = vendor.seen.filter((one) => !['/relay/v1/models', '/relay/v1/chat/completions', '/custom/v1/models', '/api/tags', '/api/show'].includes(one.path))
     check(stray.length === 0, '假厂商只收到这几样请求', JSON.stringify(stray))
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))
     process.stdout.write(`\n[gate:next-model-lists] ok —— ${results.length} 条断言:服务地址存上并生效、型号表从假厂商现拉与刷新、资料表没有的新型号能选能对话、自定义端点三格加上且型号自己拉回来、按工作区停用(另一个工作区照旧)\n`)

@@ -16,6 +16,7 @@ describe('lmstudio', () => {
       { type: 'embedding', key: 'c' },
     ] }))
     expect(provider.keyMissing()).toBe(false)
+    expect(provider.modelsInstalledByUser).toBe(true)
     const free = { input: 0, output: 0 }
     expect(await provider.listModels(signal)).toEqual([
       { id: 'a', contextWindow: 40, maxOutputTokens: 40, pricePerMillionTokens: free, inputs: { image: true, document: false }, thinking: { thinks: false } },

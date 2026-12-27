@@ -22,6 +22,7 @@ export class KeyFailoverProvider extends Provider {
   override readonly thinkingRules: Provider['thinkingRules']
   override readonly modelsDevProvider: string | null
   override readonly billing: Provider['billing']
+  override readonly modelsInstalledByUser: boolean
   private adopted: { readonly list: ModelList } | null = null
   private readonly caughtUp = new WeakMap<Provider, { readonly list: ModelList }>()
 
@@ -33,6 +34,7 @@ export class KeyFailoverProvider extends Provider {
     this.thinkingRules = template.thinkingRules
     this.modelsDevProvider = template.modelsDevProvider
     this.billing = template.billing
+    this.modelsInstalledByUser = template.modelsInstalledByUser
   }
 
   catalog(): readonly ModelInfo[] {

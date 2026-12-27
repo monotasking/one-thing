@@ -7,6 +7,7 @@ import { modelsContract } from '@onething/contract/models'
 import { providerOptionsContract } from '@onething/contract/provider-options'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { DEEPSEEK_API_KEY_ENV, deepseekExtension } from '../../deepseek/deepseek-extension.js'
+import { lmstudioExtension } from '../../lmstudio/lmstudio-extension.js'
 import { providerOptionsExtension } from '../../provider-options/provider-options-extension.js'
 import { MODEL_LISTS_ENV, modelListExtension } from '../model-list-extension.js'
 import { MODELS_DEV_ENV, MODELS_DEV_FILE } from '../model-list-models-dev.js'
@@ -40,6 +41,11 @@ async function startFakeVendor(models: string[]): Promise<FakeVendor> {
       if (req.method === 'GET' && req.url === '/v1/models') {
         res.writeHead(200, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ object: 'list', data: state.models.map((id) => ({ id, object: 'model', owned_by: 'vendor' })) }))
+        return
+      }
+      if (req.method === 'GET' && req.url === '/api/v1/models') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ models: state.models.map((key) => ({ type: 'llm', key, max_context_length: 8_192 })) }))
         return
       }
       if (req.method === 'GET' && req.url === '/models-dev/api.json') {
@@ -178,5 +184,32 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
     const again = new Client(new Transport({ baseUrl: reopened.address!.baseUrl, token: reopened.address!.token }))
     expect((await again.of(modelsContract).queries.list({ providerId: 'deepseek' })).models.find((model) => model.id === 'deepseek-v9')?.contextWindow).toBe(1_048_576)
     expect(vendor.seen.filter((one) => one.url === '/models-dev/api.json')).toHaveLength(1)
+  })
+
+  it('本机那几家装的模型换了:modelList.recheck 重读到新的,重启后端也自己重读;云端的一次都不重拉', async () => {
+    vi.stubEnv(DEEPSEEK_API_KEY_ENV, '')
+    vi.stubEnv(MODEL_LISTS_ENV, '')
+    vi.stubEnv(MODELS_DEV_ENV, 'off')
+    const source = vendor = await startFakeVendor(['one'])
+    const w = world = await buildWorld({ http: true, extensions: [providerOptionsExtension, deepseekExtension, lmstudioExtension, modelListExtension] })
+    const client = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token }))
+    const options = client.of(providerOptionsContract)
+    await options.commands.setBaseUrl({ providerId: 'deepseek', baseUrl: source.baseUrl })
+    await w.credentials.of('default').add({ providerId: 'deepseek', secret: 'sk-cloud' })
+    await options.commands.setBaseUrl({ providerId: 'lmstudio', baseUrl: source.baseUrl })
+    await options.commands.setEnabled({ providerId: 'lmstudio', enabled: true })
+    const modelsOf = async (one: Client, providerId: string) => (await one.of(modelsContract).queries.list({ providerId })).models.map((model) => model.id).join(',')
+    await until('两家都读到第一份', async () => (await modelsOf(client, 'lmstudio') === 'one' && (await modelsOf(client, 'deepseek')).includes('one') ? true : undefined))
+    const cloudReads = () => source.seen.filter((one) => one.url === '/v1/models').length
+    const before = cloudReads()
+    source.models = ['two']
+    await client.of(modelListContract).commands.recheck({})
+    expect(await modelsOf(client, 'lmstudio')).toBe('two')
+    source.models = ['three']
+    const reopened = world = await w.reopen()
+    const again = new Client(new Transport({ baseUrl: reopened.address!.baseUrl, token: reopened.address!.token }))
+    await until('重启之后自己读到第三份', async () => (await modelsOf(again, 'lmstudio') === 'three' ? true : undefined))
+    expect(cloudReads()).toBe(before)
+    await expect(again.of(modelListContract).commands.recheck({ providerId: 'ghost' })).rejects.toMatchObject({ code: 'PROVIDER_NOT_FOUND' })
   })
 })

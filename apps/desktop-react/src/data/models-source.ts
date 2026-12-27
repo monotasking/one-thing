@@ -73,6 +73,10 @@ export async function ensureCatalog(providerId: string): Promise<void> {
   await modelsBackend().ensureCatalog(providerId)
 }
 
+export async function recheckInstalledModels(): Promise<void> {
+  await modelsBackend().recheckInstalledModels()
+}
+
 export async function ensureVisibleCatalogs(current: ModelSelection | null): Promise<void> {
   await modelsBackend().ensureVisibleCatalogs(current)
 }
