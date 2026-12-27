@@ -1,7 +1,7 @@
 import Foundation
 
 /// 协议版本:后端在 hello 里核对,对不上就不用这只小程序(防止旧包配新后端)。
-public let computerProtocolVersion = 1
+public let computerProtocolVersion = 2
 
 /// 一行请求:`{"id":3,"method":"look","params":{...}}`。
 public struct ComputerRequest {

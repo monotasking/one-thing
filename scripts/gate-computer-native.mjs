@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 真机门 gate:computer-native:onething 自带的电脑操控驱动 onething-computer 在这台 Mac 上真跑一遍(第一期:能看)。
+ * 真机门 gate:computer-native:onething 自带的电脑操控驱动 onething-computer 在这台 Mac 上真跑一遍(第一期能看、第二期后台动手)。
  *
  * 编一份小程序到临时目录(不动 dist-electron),起它,按行发请求,逐条判:
  *   ① hello 的协议版本对;私有接口在不在照实打出来(只报不判)
@@ -9,13 +9,18 @@
  *   ④ look 一个 app(缺省是此刻在前台的那个,一般就是跑这道门的终端;--app=<名字> 换一个):元素表非空;
  *      有屏幕录制权限时截图宽高为正、一像素几个点为正,截图存到临时目录给你看
  *   ⑤ 看完前后,前台 app 与真鼠标位置都没变(「看」不抢焦点、不动鼠标)
- *   ⑥ 坏请求答 bad_request、不认识的方法答 unknown_method、动作答 not_supported
- *   ⑦ 关掉 stdin 后 2 秒内退出
- * 没给辅助功能权限时 ④ 判不了:打出要去系统设置里勾哪一项,退出码 2。不是 macOS 时 skipped,退出码 0。
- * 只读:不点、不输入、不打开任何 app、不改任何设置。
+ *   ⑥ 坏请求答 bad_request、不认识的方法答 unknown_method、act 缺动作答 bad_request
+ *   ⑦ 后台动手:起门自带的测试 app(onething-computer-testbed,窗口放在别的窗口后面),对它做每一种动作——
+ *      按钮(AXPress)、填值、选字、输入、回车、⌘K、滑块加一(AXIncrement)、按坐标点画板、双击、右键、滚动、拖拽——
+ *      每一步看测试 app 自己记下的那一行对不对、驱动交回的核对结果对不对;做完之后前台 app 没换、测试 app 一次都没被激活、
+ *      真鼠标没被挪到任何一个动作的位置上
+ *   ⑧ 关掉 stdin 后 2 秒内退出
+ * 没给辅助功能权限时 ④ ⑦ 判不了:打出要去系统设置里勾哪一项,退出码 2。不是 macOS 时 skipped,退出码 0。
+ * 只碰门自己起的测试 app;对你在用的 app 只读(不点、不输入),不改任何设置。跑的时候别碰鼠标和键盘。
+ * --no-act 只跑第一期那几条;--helper=<路径> 用别处编好的小程序(这时要 --testbed=<路径> 才跑 ⑦)。
  */
 import { spawn } from 'node:child_process'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
@@ -25,6 +30,8 @@ import { buildComputerHelper } from '../apps/desktop-react/scripts/build-compute
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const appFlag = process.argv.find((arg) => arg.startsWith('--app='))?.slice('--app='.length)
 const helperFlag = process.argv.find((arg) => arg.startsWith('--helper='))?.slice('--helper='.length)
+const testbedFlag = process.argv.find((arg) => arg.startsWith('--testbed='))?.slice('--testbed='.length)
+const skipActs = process.argv.includes('--no-act')
 
 if (process.platform !== 'darwin') {
   console.log('[gate:computer-native] skipped:只在 macOS 上跑')
@@ -32,6 +39,7 @@ if (process.platform !== 'darwin') {
 }
 
 const results = []
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const check = (name, ok, detail = '') => {
   results.push({ name, ok })
   console.log(`${ok ? '✓' : '✗'} ${name}${detail === '' ? '' : ` · ${detail}`}`)
@@ -40,6 +48,7 @@ const note = (line) => console.log(`  ${line}`)
 
 const work = await mkdtemp(path.join(tmpdir(), 'onething-computer-gate-'))
 let helper = helperFlag
+let testbed = testbedFlag
 if (helper === undefined) {
   const built = await buildComputerHelper({ outdir: work, repoRoot })
   if (!built.built) {
@@ -47,6 +56,7 @@ if (helper === undefined) {
     process.exit(1)
   }
   helper = built.path
+  testbed ??= path.join(built.binDir, 'onething-computer-testbed')
 }
 console.log(`[gate:computer-native] 小程序:${helper}`)
 
@@ -76,7 +86,8 @@ let exitCode = 0
 try {
   const hello = await ask('hello')
   check('① hello 协议版本是 1', hello.result?.protocol === 1, `macOS ${hello.result?.macos ?? '?'}`)
-  note(`SkyLight:postToPid=${hello.result?.skyLight?.postToPid} postEventRecord=${hello.result?.skyLight?.postEventRecord}(只报不判,第二期才用)`)
+  check('① hello 说能动手', hello.result?.actions === true)
+  note(`后台投递:${hello.result?.skyLight?.delivery === 'skylight' ? '系统私有接口 SLEventPostToPid' : '降级为公开接口 CGEvent.postToPid'};让窗口在后台成为 key:${hello.result?.skyLight?.postEventRecord ? '有' : '没有(键盘事件可能收不到)'}`)
 
   const permissions = (await ask('permissions')).result ?? {}
   check('② 权限查得出来', typeof permissions.accessibility === 'boolean' && typeof permissions.screenRecording === 'boolean', `辅助功能=${permissions.accessibility} 屏幕录制=${permissions.screenRecording} 记在「${permissions.grantee ?? '查不出'}」名下`)
@@ -113,22 +124,117 @@ try {
     }
     const after = (await ask('probe')).result ?? {}
     check('⑤ 前台 app 没变', after.frontmost === before.frontmost, `${before.frontmost} → ${after.frontmost}`)
-    check('⑤ 真鼠标没动', after.cursor?.x === before.cursor?.x && after.cursor?.y === before.cursor?.y, `(${before.cursor?.x}, ${before.cursor?.y}) → (${after.cursor?.x}, ${after.cursor?.y})`)
+    cursorCheck('⑤ 真鼠标没被挪动', before.cursor, after.cursor, [])
   }
 
   child.stdin.write('not json\n')
   await new Promise((resolve) => setTimeout(resolve, 300))
   check('⑥ 坏请求答 bad_request', orphans.some((message) => message.id === null && message.error?.code === 'bad_request'))
   check('⑥ 不认识的方法答 unknown_method', (await ask('frobnicate')).error?.code === 'unknown_method')
-  check('⑥ 动作这一版答 not_supported', (await ask('act', { app: target })).error?.code === 'not_supported')
+  check('⑥ act 缺动作答 bad_request', (await ask('act', { app: target })).error?.code === 'bad_request')
+
+  if (permissions.accessibility === true && !skipActs) {
+    if (testbed === undefined) note('⑦ 跳过:用 --helper 时要再给 --testbed=<测试 app 的路径>')
+    else await actOnTestbed(testbed)
+  }
 
   child.stdin.end()
   const exit = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve(null), 2000))])
-  check('⑦ 关掉 stdin 后 2 秒内退出', exit !== null, exit === null ? '' : `退出码 ${exit.code}`)
+  check('⑧ 关掉 stdin 后 2 秒内退出', exit !== null, exit === null ? '' : `退出码 ${exit.code}`)
 } catch (err) {
   check('门本身跑完', false, err instanceof Error ? err.message : String(err))
 } finally {
   if (child.exitCode === null) child.kill('SIGKILL')
+}
+
+/**
+ * 真鼠标的判法:一点没动最好;动了的话,只要没落在任何一个动作的位置上(差 3 点以内算落上),就当是你的手碰了,
+ * 照样通过并提醒一句。驱动真把鼠标挪过去的话,它会停在最后一个动作的位置上,这一条就红。
+ */
+function cursorCheck(name, before, after, targets) {
+  const moved = Math.hypot((after?.x ?? 0) - (before?.x ?? 0), (after?.y ?? 0) - (before?.y ?? 0))
+  const landed = targets.some((point) => Math.hypot((after?.x ?? 0) - point.x, (after?.y ?? 0) - point.y) <= 3)
+  const detail = `(${before?.x?.toFixed(1)}, ${before?.y?.toFixed(1)}) → (${after?.x?.toFixed(1)}, ${after?.y?.toFixed(1)})`
+  check(name, moved <= 1 || !landed, moved <= 1 ? detail : `${detail},动了 ${moved.toFixed(1)} 点${landed ? ',落在了动作的位置上' : ''}`)
+  if (moved > 1 && !landed) note('鼠标动了但不在任何动作的位置上,多半是手碰了;想严格判就别碰鼠标再跑一次')
+}
+
+
+async function actOnTestbed(testbedPath) {
+  const log = path.join(work, 'testbed.jsonl')
+  const app = spawn(testbedPath, [], { stdio: 'ignore', env: { ...process.env, ONETHING_TESTBED_LOG: log } })
+  const events = async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  try {
+    let ready = false
+    for (let i = 0; i < 50 && !ready; i++) {
+      await sleep(100)
+      ready = (await events()).some((row) => row.event === 'ready')
+    }
+    check('⑦ 测试 app 起来了', ready)
+    if (!ready) return
+    const name = 'onething-computer-testbed'
+    await sleep(300)
+    const before = (await ask('probe')).result ?? {}
+    const targets = []
+    let look = (await ask('look', { app: name, screenshot: false })).result
+    if (look === undefined) { check('⑦ 看得到测试 app', false); return }
+    const find = (state, role, label) => (state.elements ?? []).find((row) => row.role === role && (label === undefined || row.label.startsWith(label)))
+    const center = (row) => ({ x: row.frame.x + row.frame.width / 2, y: row.frame.y + row.frame.height / 2 })
+    /** 做一步:带上那一次 look 的快照编号;答回来的新界面接着用。 */
+    const act = async (action) => {
+      const answer = await ask('act', { app: name, snapshot: look.snapshot, action, screenshot: false })
+      if (answer.result !== undefined) look = answer.result
+      return answer
+    }
+    const since = async (count) => (await events()).slice(count)
+    const step = async (label, action, expect, effects = ['changed']) => {
+      const count = (await events()).length
+      const answer = await act(action)
+      await sleep(250)
+      const fresh = await since(count)
+      const ok = answer.error === undefined && expect(fresh, answer.result) && effects.includes(answer.result?.effect?.kind)
+      check(`⑦ ${label}`, ok, answer.error !== undefined ? `${answer.error.code}:${answer.error.message}` : `核对=${answer.result?.effect?.kind}${answer.result?.effect?.note ? `(${answer.result.effect.note})` : ''} · 走 ${answer.result?.method}${answer.result?.delivery ? `/${answer.result.delivery}` : ''} · 记下 ${fresh.map((row) => row.event).join(',') || '无'}`)
+      return answer
+    }
+    const button = find(look, 'AXButton', '按一下')
+    const field = find(look, 'AXTextField', '输入框')
+    const slider = find(look, 'AXSlider', '音量')
+    const pad = find(look, 'AXGroup', '画板')
+    check('⑦ 元素表里有按钮、输入框、滑块、画板', [button, field, slider, pad].every((row) => row !== undefined))
+    if ([button, field, slider, pad].some((row) => row === undefined)) return
+
+    await step('按钮(AXPress)', { kind: 'click', target: { element: button.index }, button: 'left', count: 1 }, (rows) => rows.some((row) => row.event === 'button'))
+    await step('填值', { kind: 'set_value', element: find(look, 'AXTextField', '输入框').index, value: '你好 onething' }, (_rows, state) => find(state, 'AXTextField', '输入框')?.label.includes('你好 onething') === true)
+    await step('选字', { kind: 'select_text', element: find(look, 'AXTextField', '输入框').index, start: 0, end: 2 }, () => true)
+    await step('点输入框(拿焦点)', { kind: 'click', target: { element: find(look, 'AXTextField', '输入框').index }, button: 'left', count: 1 }, () => true, ['changed', 'unchanged'])
+    await step('输入', { kind: 'type', text: 'abc' }, (_rows, state) => find(state, 'AXTextField', '输入框')?.label.includes('abc') === true)
+    await step('回车', { kind: 'key', keys: 'return' }, (rows) => rows.some((row) => row.event === 'submit'))
+    await step('⌘K', { kind: 'key', keys: 'cmd+k' }, (rows) => rows.some((row) => row.event === 'menu-mark'))
+    await step('滑块加一(AXIncrement)', { kind: 'secondary_action', element: find(look, 'AXSlider', '音量').index, action: 'increment' }, (rows) => rows.some((row) => row.event === 'slider' && row.value > 5))
+    const padRow = find(look, 'AXGroup', '画板')
+    const middle = center(padRow)
+    const point = { x: Math.round(padRow.frame.x + 40), y: Math.round(padRow.frame.y + 30) }
+    targets.push(center(button), middle, point)
+    await step('按坐标点画板(被挡着也点得到)', { kind: 'click', target: point, button: 'left', count: 1 }, (rows) => rows.some((row) => row.event === 'mouse-down' && row.button === 'left' && Math.abs(row.x - 40) <= 2 && Math.abs(row.y - 30) <= 2))
+    await step('双击画板', { kind: 'click', target: { element: find(look, 'AXGroup', '画板').index }, button: 'left', count: 2 }, (rows) => rows.some((row) => row.event === 'mouse-down' && row.clicks === 2))
+    await step('右键画板', { kind: 'click', target: { element: find(look, 'AXGroup', '画板').index }, button: 'right', count: 1 }, (rows) => rows.some((row) => row.event === 'mouse-down' && row.button === 'right'))
+    await step('在画板上滚', { kind: 'scroll', target: { element: find(look, 'AXGroup', '画板').index }, direction: 'down', amount: 3 }, (rows) => rows.some((row) => row.event === 'scroll' && row.dy < 0))
+    const from = { x: Math.round(padRow.frame.x + 30), y: Math.round(padRow.frame.y + 90) }
+    const to = { x: Math.round(padRow.frame.x + 300), y: Math.round(padRow.frame.y + 90) }
+    targets.push(from, to)
+    await step('拖拽', { kind: 'drag', from, to }, (rows) => rows.some((row) => row.event === 'mouse-dragged') && rows.some((row) => row.event === 'mouse-up' && Math.abs(row.x - 300) <= 3), ['changed', 'unchanged', 'unverifiable'])
+    const outside = await ask('act', { app: name, snapshot: look.snapshot, action: { kind: 'click', target: { x: -5000, y: -5000 }, button: 'left', count: 1 } })
+    check('⑦ 坐标在窗口外答 outside_window', outside.error?.code === 'outside_window')
+    const stale = await ask('act', { app: name, snapshot: 999999, action: { kind: 'click', target: { element: 1 }, button: 'left', count: 1 } })
+    check('⑦ 快照对不上答 stale_snapshot', stale.error?.code === 'stale_snapshot')
+
+    const after = (await ask('probe')).result ?? {}
+    check('⑦ 前台 app 没换', after.frontmost === before.frontmost, `${before.frontmost} → ${after.frontmost}`)
+    check('⑦ 测试 app 一次都没被激活', !(await events()).some((row) => row.event === 'activated'))
+    cursorCheck('⑦ 真鼠标没被挪到动作的位置上', before.cursor, after.cursor, targets)
+  } finally {
+    app.kill('SIGTERM')
+  }
 }
 
 const failed = results.filter((one) => !one.ok)

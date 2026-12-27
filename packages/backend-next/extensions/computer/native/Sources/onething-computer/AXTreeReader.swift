@@ -15,6 +15,8 @@ final class AXTreeReader {
 
     struct Tree {
         let elements: [[String: Any]]
+        /// 和 elements 一一对应(第 n 个元素的序号是 n + 1);动作按序号从这里取元素。
+        let refs: [AXUIElement]
         let truncated: Int
     }
 
@@ -31,6 +33,11 @@ final class AXTreeReader {
         return tree
     }
 
+    /// 这扇窗口在无障碍接口里的那个元素;动作要它(让窗口成为 key、读焦点)。
+    func window(pid: pid_t, matching row: WindowRow) -> AXUIElement? {
+        axWindow(app: AXUIElementCreateApplication(pid), matching: row)
+    }
+
     /// 只设一次;别的 app 不认这个属性,报错也无妨。答这次是不是第一次。
     private func wake(_ app: AXUIElement, pid: pid_t) -> Bool {
         lock.lock()
@@ -42,6 +49,7 @@ final class AXTreeReader {
 
     private func walk(_ root: AXUIElement) -> Tree {
         var elements: [[String: Any]] = []
+        var refs: [AXUIElement] = []
         var truncated = 0
         var stack: [(element: AXUIElement, depth: Int)] = [(root, 0)]
         while let next = stack.popLast() {
@@ -53,10 +61,11 @@ final class AXTreeReader {
             }
             let values = Self.values(of: element)
             elements.append(Self.describe(values, index: elements.count + 1, depth: depth))
+            refs.append(element)
             guard depth < Self.depthLimit, let children = values["AXChildren"] as? [AXUIElement] else { continue }
             for child in children.reversed() { stack.append((child, depth + 1)) }
         }
-        return Tree(elements: elements, truncated: truncated)
+        return Tree(elements: elements, refs: refs, truncated: truncated)
     }
 
     private static func describe(_ values: [String: AnyObject], index: Int, depth: Int) -> [String: Any] {
@@ -99,7 +108,7 @@ final class AXTreeReader {
         return value
     }
 
-    private static func text(_ value: AnyObject?) -> String? {
+    static func text(_ value: AnyObject?) -> String? {
         if let string = value as? String { return string }
         if let number = value as? NSNumber { return number.stringValue }
         if let attributed = value as? NSAttributedString { return attributed.string }

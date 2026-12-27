@@ -162,6 +162,12 @@ function PermissionRows({ t, view, backend }: { t: TFn; view: ComputerPermission
           ) : null}
         </Row>
       ))}
+      {view.background === 'skylight' || view.background === 'public' ? (
+        <Row label={t('computerSettings.background')} help={t(view.background === 'skylight' ? 'computerSettings.backgroundHelp' : 'computerSettings.backgroundPublicHelp')} data-testid="computer-background" data-background={view.background}>
+          <StatusDot tone={view.background === 'skylight' ? 'ok' : 'warn'} />
+          <span className={s.value}>{t(view.background === 'skylight' ? 'computerSettings.backgroundSkyLight' : 'computerSettings.backgroundPublic')}</span>
+        </Row>
+      ) : null}
     </>
   )
 }

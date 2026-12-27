@@ -264,8 +264,11 @@ client-api 名册、资源 scheme 的提供者、协作四只工具由 `register
   Computer Use 不在 → skipped。**绝不碰用户的「始终允许」名单**。
 - `bun run gate:computer-native` —— onething 自带的电脑操控驱动 `onething-computer`(Swift,源码
   `packages/backend-next/extensions/computer/native/`,桌面构建在 macOS 上把它编进 `dist-electron/`,没有 Swift 就跳过)在这台
-  Mac 上真跑:hello 协议版本、两项权限记在谁名下、apps、look 前台那个 app(元素表、截图换算),看前后前台 app 与真鼠标都没变,
-  坏请求 / 不认识的方法 / 动作各答对的错,关 stdin 就退。只读;没给辅助功能权限时打出去哪里勾、退出码 2。不是 macOS → skipped。
+  Mac 上真跑:hello 协议版本、两项权限记在谁名下、apps、look 前台那个 app(元素表、截图换算),看前后前台 app 没变、真鼠标没被挪动,
+  坏请求 / 不认识的方法 / 缺动作各答对的错;再起门自带的测试 app `onething-computer-testbed`(同一个 Swift 包,窗口放在别的窗口后面),
+  对它做每一种后台动作(AXPress、填值、选字、输入、回车、⌘K、AXIncrement、按坐标点、双击、右键、滚、拖),逐条对照它自己记下的那一行与
+  驱动答的核对结果,做完判前台 app 没换、测试 app 没被激活、真鼠标没落到任何动作的位置上(手碰了的小漂移只提醒不判红);关 stdin 就退。
+  对你在用的 app 只读;`--no-act` 只跑看的那几条。没给辅助功能权限时打出去哪里勾、退出码 2。不是 macOS → skipped。
   CI 的 `computer-native`(macos-latest)只证它编得过、纯逻辑单测过。
 - 会话账本:`sessions:shadow-report`(真 store 上重折不一致 = 0 且写失败 = 0)、`sessions:shadow-battery`(真 server + 假服务商
   跑场景矩阵)、`sessions:hydration-contract`、`sessions:verify` 与它的棘轮 `sessions:verify:gate`

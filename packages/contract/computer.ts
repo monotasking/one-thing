@@ -31,6 +31,11 @@ export const computerPermissionsSchema = z.object({
   grantee: z.string().nullable(),
   accessibility: z.boolean().nullable(),
   screenRecording: z.boolean().nullable(),
+  /**
+   * 后台点击、按键走的是哪条路:skylight 是系统私有接口(按进程投递);public 是私有接口找不到时退回的公开接口,
+   * 个别 app 收不到。驱动不报(Cua、Codex 自己管)时为 null。旧后端不交这一格,读时缺了当 null。
+   */
+  background: z.enum(['skylight', 'public']).nullable().default(null),
   /** 问不出来时那一句为什么(驱动没起来、超时、它没有查权限的工具)。 */
   problem: z.string().nullable(),
   /** 这家驱动能不能替用户「请求授权」(让系统把它加进列表并弹出系统的授权框)。 */

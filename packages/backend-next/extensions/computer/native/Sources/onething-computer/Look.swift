@@ -9,34 +9,13 @@ import ScreenCaptureKit
 enum Look {
     static let defaultLongEdge = 1568
 
-    static func run(_ params: [String: Any], tree: AXTreeReader) async throws -> [String: Any] {
+    static func run(_ params: [String: Any], workspace: Workspace) async throws -> [String: Any] {
         guard let name = params.string("app") else { throw ComputerError.badRequest("look 要 app") }
         guard AXIsProcessTrusted() else { throw ComputerError("no_accessibility", "还没有辅助功能权限") }
         let app = try Apps.runningApp(name)
-        let pid = app.pid ?? 0
         let wanted = params.int("window").map { UInt32(clamping: $0) }
-        guard let window = pickWindow(Apps.windows(pid: pid), wanted: wanted) else {
-            throw ComputerError("no_window", wanted == nil ? "\(app.name) 现在没有能操作的窗口" : "\(app.name) 没有编号 \(wanted ?? 0) 的窗口")
-        }
-        let read = try tree.read(pid: pid, window: window)
-        var result: [String: Any] = [
-            "app": ["name": app.name, "bundleId": nullable(app.bundleId), "pid": Int(pid)] as [String: Any],
-            "window": window.asJSON,
-            "elements": read.elements,
-            "truncated": read.truncated,
-        ]
-        if params.bool("screenshot", default: true) {
-            if !CGPreflightScreenCaptureAccess() {
-                result["screenshotError"] = ["code": "no_screen_recording", "message": "还没有屏幕录制权限"]
-            } else {
-                do {
-                    result["screenshot"] = try await Capture.window(window, maxLongEdge: params.int("maxLongEdge") ?? defaultLongEdge)
-                } catch let error as ComputerError {
-                    result["screenshotError"] = ["code": error.code, "message": error.message]
-                }
-            }
-        }
-        return result
+        let window = try workspace.window(of: app, wanted: wanted)
+        return try await workspace.capture(app: app, window: window, screenshot: params.bool("screenshot", default: true), maxLongEdge: params.int("maxLongEdge") ?? defaultLongEdge)
     }
 }
 

@@ -29,12 +29,23 @@ export interface ComputerScreenshot {
   readonly origin: { readonly x: number; readonly y: number }
 }
 
+/**
+ * 动作之后驱动自己核对的结果:changed 生效、unchanged 界面没变(模型该换个方式,而不是重复同一步)、
+ * unverifiable 看不出(Electron、网页、画布类 app 常见)。note 是驱动给的一句为什么。驱动不核对时不给。
+ */
+export interface ComputerEffect {
+  readonly kind: 'changed' | 'unchanged' | 'unverifiable'
+  readonly note: string | null
+}
+
 export interface ComputerAppState {
   /** 解析得出的元素表;驱动交不出结构时为空,只给 text。 */
   readonly elements: readonly ComputerElement[]
   /** 驱动自己渲染好的树(Codex 交的是文字);有元素表时扩展自己渲染,不用它。 */
   readonly text?: string
   readonly screenshot?: ComputerScreenshot
+  /** 只有动作之后才有;见 ComputerEffect。 */
+  readonly effect?: ComputerEffect
 }
 
 export interface ComputerAppInfo {
@@ -78,6 +89,11 @@ export interface ComputerPermissions {
   readonly grantee: string
   readonly accessibility: boolean | null
   readonly screenRecording: boolean | null
+  /**
+   * 后台点击、按键走的是哪条路:skylight 是系统私有接口(按进程投递,最稳);public 是私有接口找不到(系统升级后可能)
+   * 退回的公开接口,个别 app 收不到。驱动不报时不给。
+   */
+  readonly background?: 'skylight' | 'public'
 }
 
 export interface ComputerDriver {
