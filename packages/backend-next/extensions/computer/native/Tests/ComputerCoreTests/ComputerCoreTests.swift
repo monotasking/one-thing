@@ -139,6 +139,10 @@ final class ComputerCoreTests: XCTestCase {
     func testScrollAndDragGeometry() {
         XCTAssertEqual(scrollDeltas(.down, amount: 3).vertical, -3)
         XCTAssertEqual(scrollDeltas(.left, amount: 2).horizontal, 2)
+        // 开着自然滚动时整个反号,「往下」仍然露出下面的内容。
+        XCTAssertEqual(scrollDeltas(.down, amount: 3, naturalScrolling: true).vertical, 3)
+        XCTAssertEqual(scrollDeltas(.up, amount: 3, naturalScrolling: true).vertical, -3)
+        XCTAssertEqual(scrollDeltas(.right, amount: 1, naturalScrolling: true).horizontal, 1)
         let path = dragPath(fromX: 0, fromY: 0, toX: 80, toY: 40, steps: 4)
         XCTAssertEqual(path.count, 4)
         XCTAssertEqual(path.last?.x, 80)
