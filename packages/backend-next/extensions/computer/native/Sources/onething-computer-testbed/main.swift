@@ -111,6 +111,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NS
     /// 一段很长的列表:门往下滚它,看可见区域是不是真的往下走了(只看滚轮事件的正负号判不了方向)。
     let list = NSScrollView(frame: NSRect(x: 340, y: 150, width: 160, height: 180))
     var presses = 0
+    /// 关窗口时先弹「要存储吗?」;缺省关着,关窗口只记一行 close-refused。门先在关着时按一次 ⌘W,
+    /// 再勾上它按一次,分清「按关闭钮」与「弹表单」哪一步把 app 激活了。
+    let askOnClose = NSButton(checkboxWithTitle: "关窗口先问", target: nil, action: nil)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
@@ -159,14 +162,22 @@ final class Controller: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NS
         text.setAccessibilityLabel("文字视图")
         text.delegate = self
         window.delegate = self
+        askOnClose.frame = NSRect(x: 20, y: 108, width: 160, height: 22)
+        askOnClose.setAccessibilityLabel("关窗口先问")
+        askOnClose.target = self
+        askOnClose.action = #selector(toggledAsk)
         let flipped = FlippedView(frame: content.bounds)
-        for view in [button, field, slider, status, pad, list, keypad, text] as [NSView] { flipped.addSubview(view) }
+        for view in [button, field, slider, status, pad, list, keypad, text, askOnClose] as [NSView] { flipped.addSubview(view) }
         window.contentView = flipped
         window.initialFirstResponder = field
         window.makeFirstResponder(field)
         // 放在别的窗口后面:门要证明被挡着也点得到、整个过程不把它抬到前面。
         window.orderBack(nil)
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in recorder.log("activated") }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            // 记下那一刻系统认的前台 app,再过 0.3 秒看自己还在不在前台:分清「真被拿到了前面」与「一闪而过」。
+            recorder.log("activated", ["frontmost": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { recorder.log("still-active", ["active": NSApp.isActive]) }
+        }
         recorder.log("ready", ["window": window.windowNumber])
     }
 
@@ -220,8 +231,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NS
     }
 
     /// 关窗口先问「要存储吗?」(挂在窗口上的表单),窗口不关;门按「取消」答它。
+    @objc func toggledAsk() {
+        recorder.log("ask-on-close", ["on": askOnClose.state == .on])
+    }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard window.attachedSheet == nil else { return false }
+        guard askOnClose.state == .on else {
+            recorder.log("close-refused")
+            return false
+        }
         recorder.log("close-asked")
         let alert = NSAlert()
         alert.messageText = "要存储对「onething 测试台」的改动吗?"

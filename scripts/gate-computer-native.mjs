@@ -274,7 +274,22 @@ async function actOnTestbed(testbedPath) {
       if (!selected) note('后台拖选在这台 Mac 上没生效:选字请用 select;要拖别的东西得让用户把 app 切到前台')
     }
     // 坑 4:⌘W 弹出「要存储吗?」的表单;结果里要看得到它,再按它的「取消」。
+    // 先在「关窗口先问」关着时按一次:只按关闭钮、不弹表单,看这一步会不会把测试 app 激活;再勾上它按一次,看弹表单那一步会不会。
+    const activations = async () => (await events()).filter((row) => row.event === 'activated').length
+    const quietBefore = await activations()
+    await step('⌘W(按窗口的关闭钮,不弹表单)', { kind: 'key', keys: 'cmd+w' }, (rows) => rows.some((row) => row.event === 'close-refused'), ['changed', 'unchanged', 'unverifiable'])
+    await sleep(400)
+    const quietActivated = (await activations()) > quietBefore
+    check('⑦ 只按关闭钮不激活测试 app', !quietActivated)
+    const toggle = find(look, 'AXCheckBox', '关窗口先问')
+    if (toggle === undefined) { check('⑦ 元素表里有「关窗口先问」', false); return }
+    await step('勾上「关窗口先问」', { kind: 'click', target: { element: toggle.index }, button: 'left', count: 1 }, (rows) => rows.some((row) => row.event === 'ask-on-close' && row.on === true))
+    const sheetBefore = await activations()
     const closing = await step('⌘W(弹出要存储吗)', { kind: 'key', keys: 'cmd+w' }, (rows) => rows.some((row) => row.event === 'close-asked'))
+    await sleep(400)
+    const sheetRows = (await events()).filter((row) => row.event === 'activated' || row.event === 'still-active').slice(-4)
+    const sheetActivated = (await activations()) > sheetBefore
+    if (sheetActivated) note(`弹表单那一步测试 app 被激活了:${JSON.stringify(sheetRows)}(frontmost 是激活那一刻系统认的前台,still-active 是 0.3 秒后还在不在前台)`)
     const sheetRow = (closing.result?.elements ?? []).find((row) => row.role === 'AXSheet')
     check('⑦ 结果里看得到那张表单(AXSheet)', sheetRow !== undefined)
     const cancel = (closing.result?.elements ?? []).find((row) => row.role === 'AXButton' && row.label.startsWith('取消'))
