@@ -1,68 +1,142 @@
-.note {
-  margin: 0 0 var(--sp-2);
-  font-size: var(--fs-label);
-  color: var(--text-3);
-}
-
-.search {
-  width: 100%;
-  margin-block-end: var(--sp-2);
-}
-
-.model {
+.head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  height: var(--ctl-h-md);
+  background: var(--surface-0);
 }
 
-.model + .model {
-  border-block-start: var(--bw-1) solid var(--line-1);
+.title {
+  flex: none;
+  margin: 0;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-1);
 }
 
-.identity {
-  flex: 1;
-  min-width: 0;
+.search {
+  width: var(--settings-field-text-w);
 }
 
-.name {
+.note {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}
+
+.model {
+  --bleed: var(--sp-2);
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-  min-height: var(--badge-h);
+  height: var(--ctl-h-md);
+  margin-inline: calc(-1 * var(--bleed));
+  padding-inline: var(--bleed);
+  border-radius: var(--r-item);
 }
 
-.modelId {
+.model:hover {
+  background: var(--st-hover);
+}
+
+.check {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  margin-inline-end: var(--sp-3);
+}
+
+.open {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  border-radius: var(--r-check);
+  text-align: start;
   font-size: var(--fs-label);
   color: var(--text-1);
 }
 
-.model[data-off] .modelId {
-  color: var(--text-3);
+.open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
 }
 
-.readings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--sp-3);
-  font-size: var(--fs-meta);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-3);
-}
-
-.model .thinking {
-  flex: 0 1 auto;
+.modelId {
+  position: relative;
+  z-index: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.model .thinking:not(:hover, [aria-expanded='true']) {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
+.maker {
+  color: var(--text-3);
+}
+
+.default,
+.setDefault {
+  flex: none;
+  margin-inline-start: var(--sp-2);
+  padding: 0;
+  font-size: var(--fs-micro);
+  font-weight: 400;
+}
+
+.default {
+  color: var(--text-3);
+}
+
+.setDefault {
+  position: relative;
+  z-index: 1;
+  opacity: 0;
+}
+
+.model:hover .setDefault,
+.setDefault:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .setDefault {
+    opacity: 1;
+  }
+}
+
+.traits {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline: var(--sp-3) var(--sp-2);
+  font-size: var(--fs-micro);
   color: var(--text-2);
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-3);
+  opacity: 0;
+  transition: rotate var(--dur) var(--ease);
+}
+
+.model:is(:hover, :focus-within) .chevron,
+.item[data-open] .chevron {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .chevron {
+    opacity: 1;
+  }
+}
+
+.item[data-open] .chevron {
+  rotate: 90deg;
 }

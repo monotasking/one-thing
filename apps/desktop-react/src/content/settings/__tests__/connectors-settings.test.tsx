@@ -57,7 +57,7 @@ afterEach(() => {
 })
 
 describe('connectors settings', () => {
-  it('lists the servers, naming a status only when it is not connected, and shows the picked one in detail', async () => {
+  it('lists the servers, naming a status only when it is not connected, in the list and in the detail', async () => {
     fakePort([
       state({ id: 'codex-computer-use', name: 'Codex Computer Use' }),
       state({ id: 'broken', name: 'Broken' }, 'error', 'spawn failed'),
@@ -71,7 +71,7 @@ describe('connectors settings', () => {
     expect(rows[2]!.textContent).toContain(t('connectors.statusDisabled'))
     expect(screen.getByRole('alert').textContent).toContain('spawn failed')
     fireEvent.click(rows[1]!)
-    expect(screen.getByText(t('connectors.statusConnected'))).toBeTruthy()
+    expect(screen.queryByText(t('connectors.statusConnected'))).toBeNull()
     expect(screen.getByTestId('connector-tools')).toBeTruthy()
     fireEvent.click(rows[2]!)
     expect(screen.getByRole('switch', { name: t('connectors.enable', { name: 'Off' }) }).getAttribute('aria-checked')).toBe('false')

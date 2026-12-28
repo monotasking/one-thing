@@ -68,7 +68,7 @@ function warnFailed(error: Error, direct: boolean): void {
   notify({
     level: 'warn',
     source: 'session.permissionMode',
-    title: t('composer.permissionFailed', { state: t(direct ? 'composer.permissionDirect' : 'composer.permissionAsk') }),
+    title: t(direct ? 'composer.permissionOnFailed' : 'composer.permissionOffFailed'),
     body,
     detail: error.message,
   })

@@ -62,20 +62,12 @@
   min-height: var(--tool-row-h);
   text-align: start;
   color: inherit;
-  transition: background var(--dur) var(--ease);
 }
 .row[hidden] {
   display: none;
 }
 button.row:not([aria-disabled]) {
   cursor: pointer;
-}
-button.row:not([aria-disabled]):hover {
-  background: transparent;
-}
-
-button.row:not([aria-disabled]):hover .toolName {
-  color: var(--accent);
 }
 .toolCard:not(.grouped)[data-multi] .list > .row:not(:first-child) {
   border-top: 1px solid var(--line-1);
@@ -114,7 +106,13 @@ button.row:not([aria-disabled]):hover .toolName {
   height: var(--fs-meta);
   flex: none;
   color: var(--text-4);
-  transition: transform var(--dur) var(--ease);
+  opacity: 0;
+  transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+}
+
+.workingHead:hover .caret,
+.workingHead:focus-visible .caret {
+  opacity: 1;
 }
 
 .toolCard[data-open] .caret {
@@ -183,15 +181,6 @@ button.row:not([aria-disabled]):hover .toolName {
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
-.toolDuration {
-  margin-inline-start: auto;
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  color: var(--text-4);
-  font-variant-numeric: tabular-nums;
-  min-width: var(--tool-dur-w);
-  text-align: end;
-}
 
 .failed {
   font-size: var(--fs-micro);
@@ -226,28 +215,19 @@ button.row:not([aria-disabled]):hover .toolName {
   width: fit-content;
   max-width: 100%;
   min-height: var(--row-h);
-  color: var(--text-4);
+  color: var(--text-3);
   font-size: var(--fs-meta);
   text-align: start;
   cursor: pointer;
   transition: color var(--dur) var(--ease-out);
 }
 
-.workingHead:hover,
 .grouped[data-open] > .workingHead {
   color: var(--text-1);
 }
 
-.workingHead:hover .caret {
-  color: var(--text-2);
-}
-
 .statusHead {
   cursor: default;
-}
-
-.statusHead:hover {
-  color: var(--text-3);
 }
 
 .statusHead:first-child,
@@ -295,7 +275,7 @@ button.row:not([aria-disabled]):hover .toolName {
 }
 
 .headMeta {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .headBuddy {
@@ -427,10 +407,6 @@ button.row:not([aria-disabled]):hover .toolName {
   opacity: var(--btn-disabled-o);
   cursor: default;
 }
-button.row:not([aria-disabled]):hover .toolSummary {
-  color: var(--text-1);
-}
-
 
 .grouped .row[data-reveal='busy'] {
   transition: none;
@@ -492,16 +468,6 @@ button.row:not([aria-disabled]):hover .toolSummary {
   color: var(--warn);
 }
 
-.grouped button.row:not([aria-disabled]):hover .toolName,
-.grouped button.row:not([aria-disabled]):hover .commandText {
-  color: var(--text-2);
-  font-weight: 500;
-}
-
-.grouped button.row:not([aria-disabled]):hover .toolSummary {
-  color: var(--text-3);
-}
-
 .grouped .toolOutcome {
   font-size: var(--fs-micro);
 }
@@ -520,10 +486,6 @@ button.row:not([aria-disabled]):hover .toolSummary {
   flex: none;
   width: var(--fs-micro);
   height: var(--fs-micro);
-}
-
-.grouped .row:not([data-tool-status='executing']) .toolDuration {
-  display: none;
 }
 
 .stepFold {

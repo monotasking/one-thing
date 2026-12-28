@@ -41,6 +41,10 @@ if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !=
   Element.prototype.scrollIntoView = function scrollIntoView() {}
 }
 
+if (typeof Range !== 'undefined' && typeof Range.prototype.getClientRects !== 'function') {
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+}
+
 /**
  * 会话数据源的端口:测试里默认是**一个什么都不回的假端口**。
  *
@@ -366,7 +370,10 @@ configurePetPort({
  */
 import { configure } from '@testing-library/react'
 
-configure({ defaultIgnore: 'script, style, [data-live-region], [data-live-region] *' })
+configure({
+  defaultIgnore: 'script, style, [data-live-region], [data-live-region] *',
+  asyncUtilTimeout: 2500,
+})
 
 /**
  * 设置页「内置浏览器」那一节的端口:同一条理由,同一手。

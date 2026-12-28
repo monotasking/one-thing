@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
-import { Clock, FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
+import { CalendarClock, Clock, FolderPlus, Layers, MessageSquare, PanelsTopLeft, Pin, Plus, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
 import { sessionRefOf } from '../../content/session-ref'
 import { sessionGroupIdsOfRowId, sessionPairRefOfRowId, unmergeSessionPair, useSessionPairs } from '../../content/session-pairs'
 import { openNewAutomation } from '../../content/session-open'
@@ -30,6 +30,7 @@ import { Kbd } from '../../ui/Kbd'
 import { Menu, MenuItem, MenuNote, MenuSection, MenuSeparator } from '../../ui/Menu'
 import { useContentDrag } from '../../workbench/useContentDrag'
 import type { ContentRef } from '../../workbench/kinds'
+import { WorkspaceTitle } from '../../workspace/components/WorkspaceTitle'
 import { useCurrentSpaceId } from '../../workspace/current'
 import { exposeIntentOf, stepRowIndex } from '../keys'
 import {
@@ -78,6 +79,7 @@ import { DirPreview } from './DirPreview'
 import { NavFilter, NavRow } from './NavRows'
 import { ListErrorLine } from './Overview'
 import { usePreviewHover } from './preview-hover'
+import { useListReorder, type ListReorder } from '../../ui/list-reorder'
 import { SectionHead } from './SectionHead'
 import { SessionActionsMenu } from './SessionActionsMenu'
 import { SessionModeTabs } from './SessionModeTabs'
@@ -565,6 +567,28 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     flagsCache.current.set(head, next)
     return next
   }
+  const draggedDir = useRef(false)
+  const dirReorder = useListReorder({
+    ids: dirOrder,
+    disabled: query.trim() !== '' || dirOrder.length < 2,
+    onMove: (dir, to) => {
+      const next = dirOrder.filter((path) => path !== dir)
+      next.splice(to, 0, dir)
+      draggedDir.current = true
+      const ui = useSessionSidebarUi.getState()
+      ui.closePreviews()
+      ui.rememberDirOrder(spaceId, next)
+    },
+    labels: {
+      handle: (_index, dir) => dirHeadOf(dir).name,
+      moved: (_from, to, dir) => t('sessionSidebar.dirMoved', { name: dirHeadOf(dir).name, at: to + 1 }),
+    },
+  })
+  const setCodingTree = dirReorder.listProps.ref
+  useLayoutEffect(() => {
+    setCodingTree(codingTreeRef.current)
+    return () => setCodingTree(null)
+  }, [setCodingTree])
   const onNewHere = useCallback((dir: string) => void actions.newCodingIn(dir), [actions])
 
   const menuCard = menu?.kind === 'row' ? cards.get(menu.id) : undefined
@@ -620,6 +644,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
         <div {...scopeProps} className={s.view} onKeyDown={onTreeKey} data-testid="session-sidebar" data-mode={mode} data-tip-land="right">
           <SidebarRetract />
           <div className={s.toolbar} data-testid="session-toolbar">
+            <WorkspaceTitle />
             <SessionModeTabs />
           </div>
           <div
@@ -710,6 +735,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
               shown={mode === 'coding'}
               treeRef={codingTreeRef}
               orderKey={codingOrderKey}
+              draggedRef={draggedDir}
               activeId={mode === 'coding' ? keyboardActive : null}
               onPointerOver={onTreePointerOver}
               onFocus={onTreeFocus}
@@ -737,6 +763,8 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                     <DirGroupView
                       key={group.dir}
                       group={group}
+                      itemProps={dirReorder.itemProps}
+                      pressProps={dirReorder.pressProps}
                       collapsed={Boolean(collapsed[dirHeadId(group.dir)])}
                       cap={capOf(dirHeadId(group.dir))}
                       kept={keptOf(dirHeadId(group.dir))}
@@ -873,6 +901,7 @@ function SidebarTree({
   shown,
   treeRef,
   orderKey,
+  draggedRef,
   activeId,
   label,
   onPointerOver,
@@ -884,6 +913,7 @@ function SidebarTree({
   shown: boolean
   treeRef: RefObject<HTMLDivElement | null>
   orderKey: string
+  draggedRef?: RefObject<boolean>
   activeId: string | null
   label: string
   onPointerOver: (e: ReactPointerEvent<HTMLElement>) => void
@@ -939,6 +969,10 @@ function SidebarTree({
     }
     const prev = prevTops.current
     prevTops.current = next
+    if (draggedRef?.current) {
+      draggedRef.current = false
+      return
+    }
     const sameRows = prev.size === next.size && [...next.keys()].every((id) => prev.has(id))
     if (!sameRows) {
       const hovered = lastHoverRow.current
@@ -971,7 +1005,7 @@ function SidebarTree({
         { once: true },
       )
     }
-  }, [orderKey, treeRef, moveHoverVeil])
+  }, [orderKey, draggedRef, treeRef, moveHoverVeil])
 
   const handlePointerOver = useCallback(
     (e: ReactPointerEvent<HTMLElement>) => {
@@ -1006,6 +1040,7 @@ function SidebarTree({
     >
       <div
         ref={treeRef}
+        data-list-reorder={draggedRef ? '' : undefined}
         data-focus-ring="none"
         className={tree.tree}
         role="tree"
@@ -1156,6 +1191,8 @@ const ChatSectionView = memo(function ChatSectionView({
 
 const DirGroupView = memo(function DirGroupView({
   group,
+  itemProps,
+  pressProps,
   collapsed,
   cap,
   kept,
@@ -1170,6 +1207,8 @@ const DirGroupView = memo(function DirGroupView({
   flags,
 }: {
   group: DirGroup
+  itemProps: ListReorder['itemProps']
+  pressProps: ListReorder['pressProps']
   collapsed: boolean
   cap: number
   kept: ReadonlySet<string>
@@ -1191,7 +1230,7 @@ const DirGroupView = memo(function DirGroupView({
   const hover = usePreviewHover(headActive)
   const recent = hover.anchor ? latestRowOf(group.rows) : null
   return (
-    <div className={tree.section} data-dir={group.dir}>
+    <div className={tree.section} data-dir={group.dir} {...itemProps(group.dir)}>
       <SectionHead
         id={headId}
         label={{ kind: 'text', text: head.parent ? `${head.name}  ${head.parent}` : head.name }}
@@ -1202,6 +1241,7 @@ const DirGroupView = memo(function DirGroupView({
         actionsShown={empty}
         onHoverStart={hover.onHoverStart}
         onHoverEnd={hover.onHoverEnd}
+        press={pressProps(group.dir)}
         menuOpen={menuOpen}
         onMenu={(_id, point) => onMenu(group.dir, point)}
         actions={
@@ -1268,9 +1308,10 @@ const AutomationSectionView = memo(function AutomationSectionView({
   const all = section.kind === 'rows' ? section.rows : NO_ROWS
   const rows = shownRows(all, collapsed, { cap, kept, selected })
   return (
-    <div className={tree.section} data-testid="session-sidebar-automations">
+    <div className={tree.section} data-apart="" data-testid="session-sidebar-automations">
       <SectionHead
         id={AUTOMATIONS_HEAD_ID}
+        icon={CalendarClock}
         label={{ kind: 'key', key: 'automation.section' }}
         expanded={!collapsed}
         active={headActive}
@@ -1350,9 +1391,10 @@ const ProjectSectionView = memo(function ProjectSectionView({
 }) {
   const shown = shownRows(rows, collapsed, { cap, kept, selected })
   return (
-    <div className={tree.section} data-testid="session-sidebar-projects">
+    <div className={tree.section} data-apart="" data-testid="session-sidebar-projects">
       <SectionHead
         id={PROJECTS_HEAD_ID}
+        icon={Layers}
         label={{ kind: 'key', key: 'sessionSidebar.sectionProjects' }}
         expanded={!collapsed}
         active={headActive}
@@ -1494,7 +1536,6 @@ const SidebarRowView = memo(function SidebarRowView({
       menuOpen={menuOpen}
       renaming={renaming}
       showProject={false}
-      project={project}
       time={time}
       timeShown={ownMark !== undefined}
       t={t}

@@ -1,11 +1,10 @@
 import { frozenFlagOf } from '../ui/list-placement'
 import type { OAuthStatusResponse } from '@shared/ipc/oauth'
-import type { TFn } from '../i18n'
-import type { ServiceBalance, ServiceCredential, ServiceModelSource, ServiceProvider } from '../data/provider-settings'
-import { formatRelativeTime } from '../expose/components/session-time'
-import { relativeTime } from '../expose/transitions'
-import type { PoolView } from './projection'
+import type { MessageKey, TFn } from '../i18n'
+import type { ServiceBalance, ServiceCredential, ServiceFailure, ServiceLimit, ServiceProvider } from '../data/provider-settings'
+import type { PoolRow, PoolView } from './projection'
 import { failureFact, initialOf } from './projection'
+import { quotaResetShort } from './quota'
 import type { Fact, ModeTab, ProviderFamilyView, ProviderMode, RailRow, StatusTone } from './types'
 
 /**
@@ -169,35 +168,19 @@ export function serviceRailRowsOf(families: readonly ServiceFamily[], credential
   })
 }
 
-/**
- * 模型那张卡上的两句(10-26 文案规矩:此刻要让人看见的画出来,想知道时才看的收进「?」)。
- *  · `status` 画在卡头下面:正在获取;取不到时说为什么,再说此刻列的是什么(上次获取的 / 内置的列表);
- *  · `help` 进卡标题旁的「?」:列表是从哪获取的、什么时候;没接上的那一种接法说「加上密钥(登录)后会从那边获取」;
- *    这家不提供列表。
- * `modelCount` 是此刻列着几型(一型都没有就不说「先用内置的」)。两句都空 = 卡上什么都不多。
- */
-export interface ModelListNote {
-  readonly status: string
-  readonly help: string
-}
-
-export function modelListNoteOf(t: TFn, member: ServiceProvider, connected: boolean, modelCount: number, now: number): ModelListNote {
+export function modelListStatusOf(t: TFn, member: ServiceProvider, connected: boolean, modelCount: number): string | null {
   const name = member.name
-  const list: ServiceModelSource | null = member.modelList
-  const status = (text: string): ModelListNote => ({ status: text, help: '' })
-  const help = (text: string): ModelListNote => ({ status: '', help: text })
-  if (list === null) return help('')
-  if (list.refreshing) return status(t('modelServices.listRefreshing', { name }))
+  const list = member.modelList
+  if (list === null) return null
+  if (list.refreshing) return t('modelServices.listRefreshing', { name })
+  if (!connected) return null
   const fallback = modelCount === 0 ? '' : list.source === 'vendor' ? t('modelServices.listKeepLast') : t('modelServices.listKeepBuiltin')
-  const withFallback = (reason: string): ModelListNote => status(fallback ? t('modelServices.listWithFallback', { reason, fallback }) : reason)
-  if (!connected || list.problem === 'no-credentials') return help(member.kind === 'subscription' ? t('modelServices.listNeedsLogin', { name }) : t('modelServices.listNeedsKey', { name }))
+  const withFallback = (reason: string): string => (fallback ? t('modelServices.listWithFallback', { reason, fallback }) : reason)
   if (list.problem === 'rejected') return withFallback(t('modelServices.listRejected', { name }))
   if (list.problem === 'unreachable') return withFallback(t('modelServices.listUnreachable', { name }))
   if (list.problem === 'failed') return withFallback(t('modelServices.listFailed', { name, status: list.httpStatus ?? '?' }))
   if (list.problem === 'empty') return withFallback(t('modelServices.listEmpty', { name }))
-  if (list.problem === 'unsupported') return help(t('modelServices.listUnsupported', { name }))
-  if (list.source === 'vendor' && list.fetchedAt !== null) return help(t('modelServices.listFromVendor', { name, time: formatRelativeTime(relativeTime(list.fetchedAt, now), t) }))
-  return help('')
+  return null
 }
 
 /** 「N 家已接入」的 N:至少有一种接法接上了的家。 */
@@ -291,19 +274,74 @@ export function serviceAccountNoteOf(t: TFn, member: ServiceProvider, credential
 
 const CURRENCY_SIGN: Readonly<Record<string, string>> = { CNY: '¥', USD: '$', EUR: '€' }
 
-/** 查余额的结果在那一行副行上写什么。没查过 = null(不画)。 */
-export function balanceTextOf(t: TFn, balance: ServiceBalance | undefined): string | null {
-  if (!balance) return null
-  if (balance.state === 'checking') return t('modelServices.balanceChecking')
-  if (balance.state === 'ok') {
-    const amounts = balance.items.map((item) => (CURRENCY_SIGN[item.currency] ? `${CURRENCY_SIGN[item.currency]}${item.total}` : `${item.total} ${item.currency}`))
-    const text = t('modelServices.balanceAmount', { amount: amounts.join(' · ') || '—' })
-    return balance.available ? text : t('modelServices.balanceShort', { text })
-  }
+export function moneyText(item: { readonly currency: string; readonly total: string }): string {
+  const sign = CURRENCY_SIGN[item.currency]
+  return sign ? `${sign}${item.total}` : `${item.total} ${item.currency}`
+}
+
+export function balanceFailureText(t: TFn, balance: Extract<ServiceBalance, { state: 'failed' }>): string {
   if (balance.failure === 'unauthorized') return t('modelServices.balanceUnauthorized')
   if (balance.failure === 'timeout') return t('modelServices.balanceTimeout')
   if (balance.failure === 'network') return t('modelServices.balanceNetwork')
   if (balance.failure === 'http') return t('modelServices.balanceHttp', { status: balance.httpStatus ?? '—' })
   if (balance.failure === 'malformed') return t('modelServices.balanceMalformed')
   return balance.message ? t('modelServices.balanceFailedWith', { message: balance.message }) : t('modelServices.balanceFailed')
+}
+
+export const LIMIT_NAMES: Readonly<Record<ServiceLimit['window'], MessageKey>> = {
+  fiveHour: 'modelServices.limitFiveHour',
+  week: 'modelServices.limitWeek',
+  month: 'modelServices.limitMonth',
+}
+
+const FAULT_WORDS: Readonly<Record<ServiceFailure['fault'], MessageKey>> = {
+  invalid: 'modelServices.keyInvalid',
+  forbidden: 'modelServices.keyForbidden',
+  quota: 'modelServices.keyQuota',
+  'rate-limited': 'modelServices.keyRateLimited',
+}
+
+const limitsReached = (balance: ServiceBalance | undefined): readonly ServiceLimit[] =>
+  balance?.state === 'ok' ? balance.limits.filter((limit) => limit.percent >= 100) : []
+
+export interface KeyStatus {
+  readonly word: string
+  readonly detail: string
+}
+
+export function keyStatusOf(t: TFn, row: PoolRow, balance: ServiceBalance | undefined, now: number = Date.now()): KeyStatus | null {
+  if (row.disabled) return { word: t('modelServices.keyDisabled'), detail: t('modelServices.keyDisabledHow') }
+  if (!row.failure) return null
+  const { reason, when } = failureFact(row.failure, now)
+  const failed = { word: t(FAULT_WORDS[row.failure.fault]), detail: t(when.key, { ...when.vars, reason: t(reason) }) }
+  const reached = row.failure.fault === 'quota' ? limitsReached(balance) : []
+  if (reached.length === 0) return failed
+  const resets = reached.flatMap((limit) => (limit.resetsAt === null ? [] : [limit.resetsAt]))
+  return {
+    word: resets.length === reached.length ? t('modelServices.keyBack', { when: quotaResetShort(t, Math.max(...resets), now) }) : failed.word,
+    detail: t('modelServices.limitReached', { limits: reached.map((limit) => t(LIMIT_NAMES[limit.window])).join(t('modelServices.listJoin')) }),
+  }
+}
+
+export function usageKeysOf(member: ServiceProvider, credentials: readonly ServiceCredential[]): { readonly current: string | null; readonly all: readonly string[] } {
+  if (!member.balance) return { current: null, all: [] }
+  const { rows } = servicePoolOf(member, credentials)
+  const readable = rows.filter((row) => !row.disabled && row.failure?.fault !== 'invalid' && row.failure?.fault !== 'forbidden')
+  const active = rows.find((row) => row.inUse) ?? rows.find((row) => !row.disabled)
+  const current = readable.find((row) => row.id === active?.id)?.id ?? null
+  return { current, all: readable.filter((row) => row.id === current || row.failure?.fault === 'quota').map((row) => row.id) }
+}
+
+export function waitsForReset(family: ServiceFamily, credentials: readonly ServiceCredential[], balances: Readonly<Record<string, ServiceBalance>>): boolean {
+  return family.members.some((member) => {
+    const { current } = usageKeysOf(member, credentials)
+    return current !== null && limitsReached(balances[current]).length > 0
+  })
+}
+
+const NEVER_CONNECTED: ReadonlySet<string> = new Set(['modelServices.factNoKey', 'providers.factSignedOut'])
+
+export function familyIdle(family: ServiceFamily, credentials: readonly ServiceCredential[], known: boolean): boolean {
+  const problem = familyProblemOf(family, credentials, known)
+  return !familyEnabledOf(family) || (problem !== null && NEVER_CONNECTED.has(problem.key))
 }

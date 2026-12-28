@@ -1,63 +1,99 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
+import { useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react'
 import { useStore } from 'zustand'
-import { ArrowDown, ArrowUp, KeyRound, Pencil, Plus, Power, Trash2, Wallet } from '../../components/icons'
-import { MoreMenu } from '../../content/settings/MoreMenu'
+import { GripVertical, Plus, X } from '../../components/icons'
 import { SettingsBlock } from '../../content/settings/SettingsPage'
-import s from '../../content/settings/SettingsLayout.module.css'
 import { useAsyncPending, useQuery } from '../../data/kernel'
 import type { ProviderSettingsBackend, ServiceProvider } from '../../data/provider-settings'
-import { useT, type TFn } from '../../i18n'
+import { useT } from '../../i18n'
 import { Button } from '../../ui/Button'
-import { Dialog, useConfirm } from '../../ui/Dialog'
-import { Field, useFieldControlProps } from '../../ui/Field'
+import { useConfirm } from '../../ui/Dialog'
+import { IconButton } from '../../ui/IconButton'
+import { useInlineEdit } from '../../ui/inline-edit'
 import { Input } from '../../ui/Input'
-import { MenuItem, MenuSeparator } from '../../ui/Menu'
+import { useListReorder, type ListReorderHandleProps } from '../../ui/list-reorder'
 import { Row, RowGroup } from '../../ui/RowGroup'
-import { SecretInput } from '../../ui/SecretInput'
-import { balanceTextOf, servicePoolOf } from '../model-services'
-import { failureFact, type PoolRow } from '../projection'
+import { Tooltip } from '../../ui/Tooltip'
+import { keyStatusOf, servicePoolOf } from '../model-services'
+import type { PoolRow } from '../projection'
+import { KeyField } from './KeyField'
+import s from './ServiceDetail.module.css'
 
-type KeyEdit = { readonly kind: 'add' } | { readonly kind: 'secret' | 'label'; readonly row: PoolRow }
+const NOTE_FITS = 6
 
-export function ServiceKeys({ backend, spaceId, member }: { backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider }) {
+const tailOf = (row: PoolRow | undefined): string => (row?.preview ?? '').replace(/^•+/, '')
+
+interface MemberProps {
+  backend: ProviderSettingsBackend
+  spaceId: string
+  member: ServiceProvider
+}
+
+export function ServiceKeys({ backend, spaceId, member, children }: MemberProps & { children?: ReactNode }) {
   const t = useT()
   const credentials = useQuery(backend.credentials.get(spaceId)).data
-  const error = useStore(backend.live).poolErrors[member.id]
-  const pool = useMemo(() => servicePoolOf(member, credentials ?? []), [member, credentials])
-  const busy = useAsyncPending(backend.keyWrites, backend.poolKey(member.id))
-  const [edit, setEdit] = useState<KeyEdit | null>(null)
-  const add = () => setEdit({ kind: 'add' })
+  const error = useStore(backend.live, (live) => live.poolErrors[member.id])
+  const { rows } = useMemo(() => servicePoolOf(member, credentials ?? []), [member, credentials])
+  const saving = useAsyncPending(backend.keyWrites, backend.poolKey(member.id))
+  const [adding, setAdding] = useState(false)
+  const known = credentials !== undefined
+  const empty = rows.length === 0
+  const optional = known && empty && member.configured === true
+  const tailById = (id: string) => tailOf(rows.find((row) => row.id === id))
+  const reorder = useListReorder({
+    ids: rows.map((row) => row.id),
+    onMove: (id, to) => void backend.moveKey(spaceId, member.id, id, to),
+    labels: {
+      handle: (_index, id) => t('modelServices.keyMove', { tail: tailById(id) }),
+      moved: (_from, to, id) => t('modelServices.keyMoved', { tail: tailById(id), at: to + 1 }),
+    },
+  })
+  const add = async (secret: string) => {
+    const saved = await backend.addKey(spaceId, member.id, secret, '')
+    if (saved) setAdding(false)
+    return saved
+  }
   return (
     <SettingsBlock
-      title={t('modelServices.keysTitle')}
-      {...(pool.rows.length > 1 ? { help: t('modelServices.keysHelp') } : {})}
-      testId={`service-keys-${member.id}`}
-      {...(pool.rows.length > 0
-        ? { actions: <Button variant="ghost" disabled={busy} data-testid="service-key-add" onClick={add}><Plus aria-hidden="true" />{t('modelServices.keyAdd')}</Button> }
-        : {})}
+      title={t('modelServices.connection')}
+      testId={`service-connection-${member.id}`}
+      {...(empty ? {} : { actions: <Button variant="ghost" data-testid="service-key-add" onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('modelServices.keyAdd')}</Button> })}
     >
-      <RowGroup role="list" aria-label={t('modelServices.keysTitle')}>
-        {pool.rows.length === 0 ? (
-          <Row role="listitem" label={t('modelServices.keysNone')}>
-            <Button variant="primary" disabled={busy} data-testid="service-key-add" onClick={add}>{t('modelServices.keyAdd')}</Button>
+      <RowGroup layout="form" className={s.connection}>
+        {empty ? null : (
+          <div role="list" aria-label={t('modelServices.key')} {...reorder.listProps}>
+            {rows.map((row, index) => (
+              <KeyRow
+                key={row.id}
+                backend={backend}
+                spaceId={spaceId}
+                member={member}
+                row={row}
+                first={index === 0}
+                item={reorder.itemProps(row.id)}
+                {...(rows.length > 1 ? { handle: reorder.handleProps(row.id, index) } : {})}
+              />
+            ))}
+          </div>
+        )}
+        {!known ? (
+          <Row label={t('modelServices.key')}><span className={s.hint}>{t('providers.factUnknown')}</span></Row>
+        ) : empty || adding ? (
+          <Row label={empty ? t('modelServices.key') : ''}>
+            <KeyField
+              label={t('modelServices.keyPaste')}
+              rest={t(optional ? 'modelServices.keyNoteOptional' : 'modelServices.keyPaste')}
+              atRest={optional ? 'hint' : 'ask'}
+              saving={saving}
+              autoFocus={adding}
+              testId="service-key-new"
+              onSave={add}
+              onCancel={() => setAdding(false)}
+            />
           </Row>
         ) : null}
-        {pool.rows.map((row, index) => (
-          <KeyRow
-            key={row.id}
-            backend={backend}
-            spaceId={spaceId}
-            member={member}
-            row={row}
-            busy={busy}
-            first={index === 0}
-            last={index === pool.rows.length - 1}
-            onEdit={(kind) => setEdit({ kind, row })}
-          />
-        ))}
+        {error ? <p className={s.error} role="alert">{error}</p> : null}
+        {children}
       </RowGroup>
-      {error && edit === null ? <p className={`${s.quiet} ${s.danger}`} role="alert">{error}</p> : null}
-      <KeyDialog backend={backend} spaceId={spaceId} member={member} edit={edit} onClose={() => setEdit(null)} />
     </SettingsBlock>
   )
 }
@@ -67,159 +103,83 @@ function KeyRow({
   spaceId,
   member,
   row,
-  busy,
   first,
-  last,
-  onEdit,
-}: {
-  backend: ProviderSettingsBackend
-  spaceId: string
-  member: ServiceProvider
-  row: PoolRow
-  busy: boolean
-  first: boolean
-  last: boolean
-  onEdit: (kind: 'secret' | 'label') => void
-}) {
+  item,
+  handle,
+}: MemberProps & { row: PoolRow; first: boolean; item: Readonly<Record<'data-list-reorder-item', string>>; handle?: ListReorderHandleProps }) {
   const t = useT()
   const confirm = useConfirm()
-  const balance = useStore(backend.live).balances[row.id]
-  const writing = useAsyncPending(backend.keyWrites, backend.rowKey(row.id))
-  const tail = row.preview ?? ''
+  const balance = useStore(backend.live, (live) => live.balances[row.id])
+  const saving = useAsyncPending(backend.keyWrites, backend.rowKey(row.id))
+  const tail = tailOf(row)
+  const status = keyStatusOf(t, row, balance)
+  const label = t('modelServices.keyFor', { tail })
   const remove = async () => {
-    if (await confirm({ title: t('modelServices.keyRemoveTitle', { tail }), description: t('modelServices.keyRemoveBody'), confirmLabel: t('providers.keyDelete') })) {
-      void backend.removeCredential(spaceId, member.id, row.id)
-    }
+    if (await confirm({ title: t('modelServices.keyRemoveTitle', { tail }), description: t('modelServices.keyRemoveBody'), confirmLabel: t('providers.keyDelete') })) void backend.removeCredential(spaceId, member.id, row.id)
   }
   return (
     <Row
       role="listitem"
+      className={s.keyRow}
       data-testid={`pool-row-${row.id}`}
-      data-disabled={row.disabled ? 'true' : undefined}
       data-in-use={row.inUse ? 'true' : undefined}
-      label={<><span className={s.mono}>{tail}</span>{row.label ? <span className={s.value}> {row.label}</span> : null}</>}
-      note={balanceTextOf(t, balance)}
+      data-disabled={row.disabled ? 'true' : undefined}
+      label={first ? t('modelServices.key') : ''}
     >
-      <KeyState t={t} row={row} />
-      <MoreMenu label={t('settings.moreOf', { name: tail })} disabled={busy || writing || balance?.state === 'checking'} testId={`pool-row-menu-${row.id}`}>
-        {(close) => (
-          <>
-            <MenuItem icon={KeyRound} onClick={() => (close(), onEdit('secret'))}>{t('providers.keyMenuReplace')}</MenuItem>
-            <MenuItem icon={Pencil} onClick={() => (close(), onEdit('label'))}>{t('modelServices.keyRename')}</MenuItem>
-            {member.balance ? (
-              <MenuItem icon={Wallet} testId={`pool-row-balance-${row.id}`} onClick={() => (close(), void backend.checkBalance(spaceId, row.id))}>{t('modelServices.keyCheckBalance')}</MenuItem>
-            ) : null}
-            <MenuSeparator />
-            <MenuItem icon={ArrowUp} disabled={first} onClick={() => (close(), void backend.moveKey(spaceId, member.id, row.id, -1))}>{t('providers.keyMoveUp')}</MenuItem>
-            <MenuItem icon={ArrowDown} disabled={last} onClick={() => (close(), void backend.moveKey(spaceId, member.id, row.id, 1))}>{t('providers.keyMoveDown')}</MenuItem>
-            <MenuSeparator />
-            <MenuItem icon={Power} testId={`pool-row-toggle-${row.id}`} onClick={() => (close(), void backend.setDisabled(spaceId, member.id, row.id, !row.disabled))}>
-              {t(row.disabled ? 'modelServices.keyEnable' : 'modelServices.keyDisable')}
-            </MenuItem>
-            <MenuItem icon={Trash2} danger testId={`pool-row-delete-${row.id}`} onClick={() => (close(), void remove())}>{t('providers.keyMenuDelete')}</MenuItem>
-          </>
-        )}
-      </MoreMenu>
+      <div className={s.keyLine} {...item}>
+        {handle ? <span className={s.handle}><IconButton size="xs" icon={GripVertical} testId={`pool-row-handle-${row.id}`} {...handle} /></span> : null}
+        <KeyField
+          label={status ? `${label} ${status.word}` : label}
+          tail={tail}
+          atRest={status ? 'dim' : 'value'}
+          saving={saving}
+          testId={`pool-row-field-${row.id}`}
+          onReveal={() => backend.revealKey(spaceId, member.id, row.id)}
+          onSave={(secret) => backend.updateKey(spaceId, member.id, row.id, { secret })}
+        />
+        <KeyNote key={row.label} name={row.label} label={t('modelServices.keyNoteFor', { tail })} testId={`pool-row-note-${row.id}`} onSave={(next) => void backend.updateKey(spaceId, member.id, row.id, { label: next })} />
+        {status ? <Tooltip content={status.detail}><span className={s.status} data-testid={`pool-row-status-${row.id}`}>{status.word}</span></Tooltip> : null}
+        <span className={s.remove}><IconButton size="sm" icon={X} label={t('modelServices.keyRemove', { tail })} disabled={saving} testId={`pool-row-remove-${row.id}`} onClick={() => void remove()} /></span>
+      </div>
     </Row>
   )
 }
 
-function KeyState({ t, row }: { t: TFn; row: PoolRow }) {
-  const failure = row.failure ? failureFact(row.failure) : null
-  return (
-    <>
-      {failure ? (
-        <span className={s.warn} data-testid={`pool-row-failure-${row.id}`}>{t(failure.when.key, { ...failure.when.vars, reason: t(failure.reason) })}</span>
-      ) : null}
-      {row.disabled ? <span className={s.value}>{t('modelServices.keyDisabled')}</span> : null}
-      {row.inUse ? <span className={s.value} data-testid="pool-row-in-use">{t('modelServices.keyInUse')}</span> : null}
-    </>
-  )
-}
-
-function SecretField(props: Omit<ComponentProps<typeof SecretInput>, 'revealLabel' | 'hideLabel'>) {
+function KeyNote({ name, label, testId, onSave }: { name: string; label: string; testId: string; onSave: (next: string) => void }) {
   const t = useT()
-  return <SecretInput {...useFieldControlProps()} {...props} revealLabel={t('providers.keyReveal')} hideLabel={t('providers.keyHide')} />
-}
-
-function TextField(props: ComponentProps<typeof Input>) {
-  return <Input {...useFieldControlProps()} {...props} />
-}
-
-function KeyDialog({
-  backend,
-  spaceId,
-  member,
-  edit,
-  onClose,
-}: {
-  backend: ProviderSettingsBackend
-  spaceId: string
-  member: ServiceProvider
-  edit: KeyEdit | null
-  onClose: () => void
-}) {
-  const t = useT()
-  const formRef = useRef<HTMLDivElement>(null)
-  const [secret, setSecret] = useState('')
-  const [label, setLabel] = useState('')
-  const [error, setError] = useState<string | undefined>(undefined)
-  const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    setSecret('')
-    setLabel(edit && edit.kind !== 'add' ? edit.row.label : '')
-    setError(undefined)
-  }, [edit])
-
-  const wantsSecret = edit?.kind !== 'label'
-  const ready = !saving && (!wantsSecret || secret.trim() !== '')
-  const submit = async () => {
-    if (!edit || !ready) return
-    setSaving(true)
-    if (edit.kind === 'add') await backend.addKey(spaceId, member.id, secret, label.trim())
-    else if (edit.kind === 'secret') await backend.updateKey(spaceId, member.id, edit.row.id, { secret })
-    else await backend.updateKey(spaceId, member.id, edit.row.id, { label: label.trim() })
-    setSaving(false)
-    const failed = backend.live.getState().poolErrors[member.id]
-    setError(failed)
-    if (failed === undefined) onClose()
+  const [draft, setDraft] = useState(name)
+  const dropped = useRef(false)
+  const box = useRef<HTMLSpanElement>(null)
+  const leave = () => box.current?.querySelector('input')?.blur()
+  const edit = useInlineEdit({
+    onCommit: leave,
+    onCancel: () => {
+      dropped.current = true
+      leave()
+    },
+  })
+  const settle = (event: FocusEvent<HTMLElement>) => {
+    edit.onBlur?.(event)
+    if (dropped.current) setDraft(name)
+    else if (draft.trim() !== name) onSave(draft.trim())
+    dropped.current = false
   }
-  const submitOnEnter = (event: KeyboardEvent) => {
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-    event.preventDefault()
-    void submit()
-  }
-  const title =
-    edit?.kind === 'secret' ? t('modelServices.keyReplaceTitle', { tail: edit.row.preview ?? '' })
-      : edit?.kind === 'label' ? t('modelServices.keyRenameTitle', { tail: edit.row.preview ?? '' })
-        : t('modelServices.keyAddTitle', { name: member.name })
-  return (
-    <Dialog
-      open={edit !== null}
-      onClose={onClose}
-      title={title}
-      restingTarget={() => formRef.current?.querySelector('input') ?? null}
-      footer={
-        <>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" disabled={!ready} data-testid="service-key-save" onClick={() => void submit()}>
-            {saving ? t('common.saving') : t(edit?.kind === 'add' ? 'providers.keyAddSubmit' : 'providers.keySave')}
-          </Button>
-        </>
-      }
-    >
-      <div ref={formRef} className={s.form} data-testid="service-key-form">
-        {wantsSecret ? (
-          <Field label={t('providers.keySection')} {...(error ? { error } : {})}>
-            <SecretField value={secret} onValueChange={setSecret} onKeyDown={submitOnEnter} disabled={saving} placeholder={t('providers.keyEmpty')} autoComplete="off" spellCheck={false} />
-          </Field>
-        ) : null}
-        {edit?.kind === 'secret' ? null : (
-          <Field label={t('modelServices.keyNote')} {...(error && !wantsSecret ? { error } : {})}>
-            <TextField value={label} onValueChange={setLabel} onKeyDown={submitOnEnter} disabled={saving} placeholder={t('modelServices.keyNoteOptional')} autoComplete="off" />
-          </Field>
-        )}
-      </div>
-    </Dialog>
+  const field = (
+    <span ref={box} className={s.noteBox} data-empty={draft ? undefined : ''}>
+      <Input
+        size="sm"
+        variant="inline"
+        className={s.nameField}
+        value={draft}
+        onValueChange={setDraft}
+        placeholder={t('modelServices.keyNoteAdd')}
+        aria-label={label}
+        autoComplete="off"
+        data-testid={testId}
+        {...edit}
+        onBlur={settle}
+      />
+    </span>
   )
+  return [...name].length > NOTE_FITS ? <Tooltip content={name}>{field}</Tooltip> : field
 }

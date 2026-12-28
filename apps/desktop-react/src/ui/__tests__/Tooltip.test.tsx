@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { Tooltip } from '../Tooltip'
-import { TOOLTIP_DELAY_MS, TOOLTIP_WARM_MS } from '../../components/motion'
+import { TOOLTIP_DELAY_MS } from '../../components/motion'
 import { focusTree } from '../../focus/registry'
 
 /**
  * Tooltip 的全部行为就是一句话:**悬停够久才出现,一离开立刻收**。
  * 所以用假时钟把「够久」这件事钉死 —— 差一毫秒不出,到点才出。
- * 延迟的默认值取 JS 侧那枚镜像常量,而不是在测试里写一个数:
+ * 延迟取 JS 侧那枚镜像常量,而不是在测试里写一个数:
  * 改 token 时测试跟着走,不需要两边一起改。
  *
  * React 的 onMouseEnter 是由 mouseover/mouseout 那一对合成出来的,
@@ -137,18 +137,63 @@ describe('Tooltip:延迟出现,离开即收', () => {
     matches.mockRestore()
   })
 
-  it('delayMs 可由调用方改,组件不写死这个数', () => {
+  it('一直在动就一直重新等,停住满时长才出', () => {
     render(
-      <Tooltip content="hint" delayMs={TOOLTIP_DELAY_MS * 3}>
+      <Tooltip content="hint">
         <button type="button">anchor</button>
       </Tooltip>,
     )
-    fireEvent.mouseOver(screen.getByText('anchor'))
-
-    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
+    const anchor = screen.getByText('anchor')
+    fireEvent.mouseOver(anchor, { clientX: 10, clientY: 10 })
+    for (let step = 1; step <= 5; step += 1) {
+      act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS - 1))
+      fireEvent.mouseMove(anchor, { clientX: 10 + step, clientY: 10 })
+    }
     expect(tip()).toBe(null)
-    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS * 2))
-    expect(tip()).toBeTruthy()
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS - 1))
+    expect(tip()).toBe(null)
+    act(() => void vi.advanceTimersByTime(1))
+    expect(tip()?.textContent).toBe('hint')
+  })
+
+  it('坐标没变的 mousemove(滚动、重排之后浏览器补发的)不重新等', () => {
+    render(
+      <Tooltip content="hint">
+        <button type="button">anchor</button>
+      </Tooltip>,
+    )
+    const anchor = screen.getByText('anchor')
+    fireEvent.mouseOver(anchor, { clientX: 10, clientY: 10 })
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS - 1))
+    fireEvent.mouseMove(anchor, { clientX: 10, clientY: 10 })
+    act(() => void vi.advanceTimersByTime(1))
+    expect(tip()?.textContent).toBe('hint')
+  })
+
+  it('出现之后在同一颗上动:不收,也不重来', () => {
+    render(
+      <Tooltip content="hint">
+        <button type="button">anchor</button>
+      </Tooltip>,
+    )
+    const anchor = screen.getByText('anchor')
+    fireEvent.mouseOver(anchor, { clientX: 10, clientY: 10 })
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
+    fireEvent.mouseMove(anchor, { clientX: 14, clientY: 10 })
+    expect(tip()?.textContent).toBe('hint')
+  })
+
+  it('孩子自带的 onMouseMove 照常响', () => {
+    const theirs = vi.fn()
+    render(
+      <Tooltip content="hint">
+        <button type="button" onMouseMove={theirs}>
+          anchor
+        </button>
+      </Tooltip>,
+    )
+    fireEvent.mouseMove(screen.getByText('anchor'))
+    expect(theirs).toHaveBeenCalledTimes(1)
   })
 
   /*
@@ -289,41 +334,62 @@ describe('Tooltip:从一颗移到下一颗', () => {
       </>,
     )
 
-  it('刚收起一张,下一张立刻出', () => {
+  it('刚看过一张,下一张照样要停满时长', () => {
     pair()
     fireEvent.mouseOver(screen.getByText('first'))
     act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
+    expect(tip()?.textContent).toBe('one')
     fireEvent.mouseOut(screen.getByText('first'))
-    act(() => void vi.advanceTimersByTime(TOOLTIP_WARM_MS - 1))
     fireEvent.mouseOver(screen.getByText('second'))
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS - 1))
+    expect(tip()).toBe(null)
+    act(() => void vi.advanceTimersByTime(1))
     expect(tip()?.textContent).toBe('two')
   })
 
-  it('隔久了就重新等', () => {
+  it('一路扫过去,一张都不出', () => {
     pair()
-    fireEvent.mouseOver(screen.getByText('first'))
+    for (const label of ['first', 'second', 'first', 'second']) {
+      fireEvent.mouseOver(screen.getByText(label))
+      act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS - 1))
+      expect(tip()).toBe(null)
+      fireEvent.mouseOut(screen.getByText(label))
+    }
+  })
+})
+
+describe('Tooltip:提示只重复屏上已经写全的字时不出', () => {
+  const box = (width: number) => DOMRect.fromRect({ x: 0, y: 0, width, height: 16 })
+
+  function hoverName(content: string, { textWidth, boxWidth }: { textWidth: number; boxWidth: number }) {
+    vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue([box(textWidth)] as unknown as DOMRectList)
+    render(
+      <Tooltip content={content}>
+        <span style={{ display: 'block', overflowX: 'hidden', overflowY: 'hidden' }}>gpt-6.3-astra</span>
+      </Tooltip>,
+    )
+    const name = screen.getByText('gpt-6.3-astra')
+    vi.spyOn(name, 'getBoundingClientRect').mockReturnValue(box(boxWidth))
+    fireEvent.mouseOver(name)
     act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
-    fireEvent.mouseOut(screen.getByText('first'))
-    act(() => void vi.advanceTimersByTime(TOOLTIP_WARM_MS))
-    fireEvent.mouseOver(screen.getByText('second'))
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('写全了:不出', () => {
+    hoverName('gpt-6.3-astra', { textWidth: 100, boxWidth: 120 })
     expect(tip()).toBe(null)
   })
 
-  it('只是路过、没出过提示,下一颗照常等', () => {
-    pair()
-    fireEvent.mouseOver(screen.getByText('first'))
-    fireEvent.mouseOut(screen.getByText('first'))
-    fireEvent.mouseOver(screen.getByText('second'))
-    expect(tip()).toBe(null)
+  it('被截断:出完整的那一句', () => {
+    hoverName('gpt-6.3-astra', { textWidth: 100, boxWidth: 60 })
+    expect(tip()?.textContent).toBe('gpt-6.3-astra')
   })
 
-  it('按下之后不留余温', () => {
-    pair()
-    fireEvent.mouseOver(screen.getByText('first'))
-    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
-    fireEvent.pointerDown(screen.getByText('first'))
-    fireEvent.mouseOut(screen.getByText('first'))
-    fireEvent.mouseOver(screen.getByText('second'))
-    expect(tip()).toBe(null)
+  it('说的是另一件事:写全了也出', () => {
+    hoverName('OpenAI', { textWidth: 100, boxWidth: 120 })
+    expect(tip()?.textContent).toBe('OpenAI')
   })
 })

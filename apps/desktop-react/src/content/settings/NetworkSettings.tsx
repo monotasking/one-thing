@@ -1,6 +1,7 @@
 import { useEffect, type KeyboardEvent } from 'react'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
+import { Globe } from '../../components/icons'
 import { Row, RowGroup } from '../../ui/RowGroup'
 import { Switch } from '../../ui/Switch'
 import { useMutation, useQuery } from '../../data/kernel'
@@ -42,7 +43,7 @@ export function NetworkSettings() {
 
   return (
     <RowGroup data-testid="network-settings">
-      <Row label={t('network.enable')} note={progress}>
+      <Row icon={Globe} label={t('network.enable')} note={progress}>
         <Switch
           label={t('network.enable')}
           checked={proxy?.enabled ?? false}

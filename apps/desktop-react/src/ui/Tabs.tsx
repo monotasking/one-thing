@@ -1,9 +1,8 @@
-import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import type { ButtonHTMLAttributes, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { ChevronDown, resolveIcon, X } from '../components/icons'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { resolveIcon, X } from '../components/icons'
 import { currentMotionTier } from '../components/motion'
 import { glideTo, stopGlide } from './glide'
-import { ButtonBase } from './ButtonBase'
 import { StatusDot } from './StatusDot'
 import { Tooltip } from './Tooltip'
 import { useRoving } from './a11y/roving'
@@ -61,7 +60,7 @@ export function revealOffset(
   row: { scroll: number; width: number },
 ): number {
   const right = tab.left + tab.width
-  if (tab.left < row.scroll - EDGE_SLACK_PX) return Math.max(0, tab.left - (tab.first ? 0 : REVEAL_PEEK_PX))
+  if (tab.left < row.scroll - EDGE_SLACK_PX) return tab.first ? 0 : Math.max(0, tab.left - REVEAL_PEEK_PX)
   if (right > row.scroll + row.width + EDGE_SLACK_PX) {
     return Math.min(tab.left, right - row.width + (tab.last ? 0 : REVEAL_PEEK_PX))
   }
@@ -95,10 +94,10 @@ function markEdges(row: HTMLElement, tab: HTMLElement | null): void {
 
 function fitShrinkable(bar: HTMLElement, row: HTMLElement): void {
   bar.removeAttribute('data-tight')
-  const tab = row.querySelector<HTMLElement>('[data-tab-shrink]:not([data-tab-untitled])')
-  if (!tab) return
+  const tabs = [...row.querySelectorAll<HTMLElement>('[data-tab-shrink]:not([data-tab-untitled])')]
+  if (tabs.length === 0) return
   const closeMin = Number.parseFloat(getComputedStyle(bar).getPropertyValue('--tab-shrink-close-min'))
-  if (tab.offsetWidth < closeMin) bar.setAttribute('data-tight', '')
+  if (tabs.some((tab) => tab.offsetWidth < closeMin)) bar.setAttribute('data-tight', '')
 }
 
 export function Tabs({
@@ -215,7 +214,7 @@ export function Tabs({
         {tab.label}
       </span>
     )
-    const wholeTip = face === 'icon' ? tab.label : tab.shrink ? <TabTip label={tab.label} tip={tab.tip} /> : null
+    const wholeTip = face === 'icon' ? tab.label : tab.shrink ? shrunkTip(tab) : null
     const tabEl = (
       <div
         key={tab.id}
@@ -334,29 +333,12 @@ export function Tabs({
   )
 }
 
-function TabTip({ label, tip }: { label: string; tip?: ReactNode }) {
+function shrunkTip({ label, tip }: Pick<TabSpec, 'label' | 'tip'>): ReactNode {
+  if (!tip) return label
   return (
     <span className={s.tip}>
       <span>{label}</span>
-      {tip && <span className={s.tipNote}>{tip}</span>}
+      <span className={s.tipNote}>{tip}</span>
     </span>
   )
 }
-
-interface TabButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
-  readonly icon: string
-  readonly text: string
-}
-
-export const TabButton = forwardRef<HTMLButtonElement, TabButtonProps>(function TabButton({ icon, text, ...rest }, ref) {
-  const Icon = resolveIcon(icon)
-  return (
-    <ButtonBase ref={ref} className={`${s.tab} ${s.button}`} {...rest}>
-      <span className={s.main}>
-        <Icon className={s.icon} strokeWidth={1.75} aria-hidden="true" />
-        <span className={s.label}>{text}</span>
-        <ChevronDown className={s.caret} strokeWidth={1.75} aria-hidden="true" />
-      </span>
-    </ButtonBase>
-  )
-})

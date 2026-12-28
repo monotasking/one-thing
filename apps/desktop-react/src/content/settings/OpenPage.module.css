@@ -1,7 +1,6 @@
 .plan {
   display: grid;
   gap: var(--sp-2-5);
-  padding: var(--sp-4);
 }
 
 .room {

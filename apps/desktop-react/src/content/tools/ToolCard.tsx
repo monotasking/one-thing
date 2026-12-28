@@ -2,7 +2,6 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { CARD_FLIP_MS, currentMotionTier } from '../../components/motion'
 import { useLiveClock } from '../../components/useLiveClock'
 import { resolveIcon } from '../../components/icons'
-import { formatDuration } from '../../format/quantity'
 import { plural, useT, type MessageKey, type TFn } from '../../i18n'
 import { Buddy } from '../../ui/Buddy'
 import { ButtonBase } from '../../ui/ButtonBase'
@@ -29,7 +28,6 @@ import {
   stallLevel,
   stallSeconds,
   stepProgress,
-  stepStartedAt,
   type StallLevel,
   type ToolProgress,
 } from './card'
@@ -291,7 +289,6 @@ export function ToolCardHeadRow({
   const line = usePacedLine(raw, liveStep?.row.status === 'input-streaming')
   const cancelled = running ? 0 : steps.filter((step) => step.row.status === 'cancelled').length
   const failed = running ? 0 : Math.max(0, head.failed - cancelled)
-  const duration = !running && head.durationMs !== undefined ? formatDuration(head.durationMs) : undefined
   const shimmer = running && !awaiting
   const tone = running ? 'busy' : failed > 0 || cancelled > 0 ? 'bad' : 'ok'
   return (
@@ -306,7 +303,6 @@ export function ToolCardHeadRow({
       <HeadRoll id={line.id} text={line.text} shimmer={shimmer} enter={running} />
       {failed > 0 && <span className={s.headFailed}>{t('chat.toolGroup.failed', { n: failed })}</span>}
       {cancelled > 0 && <span className={s.headMeta}>{t('chat.toolGroup.cancelled', { n: cancelled })}</span>}
-      {duration !== undefined && <span className={s.headMeta}>{duration}</span>}
       <CaretIcon className={s.caret} strokeWidth={2} aria-hidden="true" />
     </ButtonBase>
   )
@@ -505,8 +501,6 @@ export const ToolStepRow = memo(function ToolStepRow({
       tone={tone}
       stall={stall}
       silentMs={silentMs}
-      now={now}
-      startedAt={stepStartedAt(call)}
       progress={progress}
       open={drawerOpen}
     />
@@ -598,8 +592,6 @@ function ToolRowFace({
   tone,
   stall,
   silentMs,
-  now,
-  startedAt,
   progress,
   open,
 }: {
@@ -608,8 +600,6 @@ function ToolRowFace({
   tone: ToolTone
   stall: StallLevel
   silentMs: number
-  now: number
-  startedAt?: number
   progress?: ToolProgress
   open: boolean
 }) {
@@ -619,7 +609,7 @@ function ToolRowFace({
   const summary = progressSummary(progress) ?? row.summary
   const right = (
     <span className={s.toolRight}>
-      <ToolRightText t={t} row={row} tone={tone} now={now} startedAt={startedAt} />
+      <ToolRightText t={t} row={row} tone={tone} />
     </span>
   )
 
@@ -672,14 +662,10 @@ function ToolRightText({
   t,
   row,
   tone,
-  now,
-  startedAt,
 }: {
   t: TFn
   row: ToolRowModel
   tone: ToolTone
-  now: number
-  startedAt?: number
 }) {
   if (row.status === 'input-streaming') return null
 
@@ -687,37 +673,18 @@ function ToolRightText({
     <span className={s.toolOutcome} data-tool-phase={row.phase}>{t(TOOL_PHASE_KEYS[row.phase])}</span>
   ) : null
 
-  if (row.status === 'executing') {
-    const elapsed = startedAt !== undefined && now > 0 ? now - startedAt : undefined
-    return (
-      <>
-        {phase}
-        {elapsed !== undefined && <span className={s.toolDuration}>{formatDuration(elapsed)}</span>}
-      </>
-    )
-  }
-  if (phase) return phase
+  if (phase || row.status === 'executing') return phase
 
   if (tone === 'ok') {
-    return (
-      <>
-        {row.outcome && <span className={s.toolOutcome}>{outcomeText(t, row.outcome)}</span>}
-        {row.durationMs !== undefined && (
-          <span className={s.toolDuration}>{formatDuration(row.durationMs)}</span>
-        )}
-      </>
-    )
+    return row.outcome ? <span className={s.toolOutcome}>{outcomeText(t, row.outcome)}</span> : null
   }
   const text = row.outcome ? outcomeText(t, row.outcome) : toolStatusLabel(t, row.status)
   if (tone !== 'bad') return <span className={s.toolOutcome}>{text}</span>
   return (
-    <>
-      <span className={s.failMark} data-tool-fail="true">
-        <FailIcon className={s.failIcon} strokeWidth={2.25} aria-hidden="true" />
-        {text}
-      </span>
-      {row.durationMs !== undefined && <span className={s.toolDuration}>{formatDuration(row.durationMs)}</span>}
-    </>
+    <span className={s.failMark} data-tool-fail="true">
+      <FailIcon className={s.failIcon} strokeWidth={2.25} aria-hidden="true" />
+      {text}
+    </span>
   )
 }
 

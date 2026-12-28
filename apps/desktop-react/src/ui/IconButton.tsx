@@ -1,7 +1,6 @@
-import type { ButtonHTMLAttributes, Ref } from 'react'
+import { useState, type ButtonHTMLAttributes, type Ref } from 'react'
 import { ButtonBase } from './ButtonBase'
 import { Tooltip } from './Tooltip'
-import { ICON_TOOLTIP_DELAY_MS } from '../components/motion'
 import type { LucideIcon } from '../components/icons'
 import s from './IconButton.module.css'
 
@@ -60,6 +59,8 @@ import s from './IconButton.module.css'
  * **任意时刻**量一次 —— 那只能靠一个 ref。从前的绕法是在外面包一格贴身 `span`。
  * (消费面的收编不在本批:批 8a 只补库件的口。)
  */
+export type IconButtonLook = 'flat' | 'ink' | 'well'
+
 export interface IconButtonProps
   extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'title'> {
   /** 那颗 `<button>` 本身。经 `ui/ButtonBase` 的 forwardRef 落到 DOM 节点上。 */
@@ -76,7 +77,8 @@ export interface IconButtonProps
    * 播放器上「放 / 停」那颗是全世界同一个形:比两边的大一圈、实心)。
    */
   solid?: boolean
-  look?: 'ink' | 'well'
+  look?: IconButtonLook
+  turning?: boolean
   /** 开着(aria-pressed)。缺席 = 这颗钮没有开关语义,不报 aria-pressed。 */
   pressed?: boolean
   /** 旁边已经写着同一句话时关掉提示 —— 唯一正当的关法。 */
@@ -92,14 +94,17 @@ export function IconButton({
   tone,
   pressed,
   solid,
-  look,
+  look = 'flat',
+  turning = false,
   disabled,
   tip = true,
   className,
   testId,
   ...rest
 }: IconButtonProps) {
-  const cls = [s.btn, s[size], pressed && s.on, solid && s.solid, look && s[look], tone === 'danger' && s.danger, className]
+  const [midTurn, setMidTurn] = useState(turning)
+  if (turning && !midTurn) setMidTurn(true)
+  const cls = [s.btn, s[size], pressed && s.on, solid ? s.solid : s[look], midTurn && s.turning, tone === 'danger' && s.danger, className]
     .filter(Boolean)
     .join(' ')
 
@@ -116,6 +121,7 @@ export function IconButton({
       aria-label={label}
       aria-pressed={pressed}
       disabled={disabled}
+      onAnimationIteration={() => { if (!turning) setMidTurn(false) }}
     >
       <Icon className={s.icon} strokeWidth={1.75} aria-hidden="true" />
     </ButtonBase>
@@ -125,7 +131,7 @@ export function IconButton({
   // (「禁用元素本来就不该只靠 tooltip 说话」—— Tooltip 文件头那条)。
   if (!tip || disabled) return button
   return (
-    <Tooltip content={label} delayMs={ICON_TOOLTIP_DELAY_MS}>
+    <Tooltip content={label}>
       {button}
     </Tooltip>
   )

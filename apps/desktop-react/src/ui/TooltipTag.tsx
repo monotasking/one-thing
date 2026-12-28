@@ -58,10 +58,9 @@ export interface TooltipTagProps {
   content: ReactNode
   prefer?: TagSide
   follow?: boolean
-  instant?: boolean
 }
 
-export function TooltipTag({ id, anchor, content, prefer, follow = false, instant = false }: TooltipTagProps) {
+export function TooltipTag({ id, anchor, content, prefer, follow = false }: TooltipTagProps) {
   const tag = useRef<HTMLDivElement>(null)
   const maskId = `tip-string-${useId().replace(/\W/g, '')}`
   const [layout, setLayout] = useState<TagLayout | null>(null)
@@ -84,7 +83,6 @@ export function TooltipTag({ id, anchor, content, prefer, follow = false, instan
       style={{ left: `${placement?.left ?? 0}px`, top: `${placement?.top ?? 0}px` }}
       data-side={placement?.side}
       data-mirrored={placement?.mirrored ? '' : undefined}
-      data-instant={instant ? '' : undefined}
     >
       <div
         ref={tag}

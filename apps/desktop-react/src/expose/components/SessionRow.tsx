@@ -256,8 +256,6 @@ interface Props {
   /** 时间在窄的侧栏形里也画(2026-12-06:编码模式按项目分组,节头不说时间,行上要给扫视一格)。 */
   time?: string
   timeShown?: boolean
-  /** 项目那一行:标题多半档,和目录组里的普通会话分开。 */
-  project?: boolean
   /**
    * **这一条此刻在干什么**(2026-10-26):在跑 = 匀速光弧;等你批准 / 等你回答 = 一枚徽章,
    * 而且**标题换成那句话**。缺席 = 安静。
@@ -303,7 +301,6 @@ function SessionRowView({
   showProject,
   time,
   timeShown = false,
-  project,
   t,
   onEnter,
   onToggleRoom,
@@ -369,7 +366,6 @@ function SessionRowView({
       data-focus-ring="active"
       data-menu-open={menuOpen ? 'true' : undefined}
       data-title-faint={titleFaint ? '' : undefined}
-      data-project={project ? '' : undefined}
       data-actions={onMenu ? '' : undefined}
       aria-level={level}
       aria-selected={current}

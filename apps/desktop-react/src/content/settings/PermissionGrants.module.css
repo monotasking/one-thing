@@ -1,3 +1,13 @@
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.sections > [data-layout='list'] + [data-layout='list'] {
+  margin-block-start: calc(-1 * var(--sp-6));
+}
+
 .groups {
   display: flex;
   flex-direction: column;

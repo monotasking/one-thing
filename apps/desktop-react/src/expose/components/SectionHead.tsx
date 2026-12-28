@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from '../../components/icons'
+import { ChevronDown, ChevronRight, type LucideIcon } from '../../components/icons'
 import { StatusDot } from '../../ui/StatusDot'
 import { MONTH_KEYS, type SectionLabel } from '../sections'
 import { useT } from '../../i18n'
+import type { ListReorderPressProps } from '../../ui/list-reorder'
 import s from './SectionHead.module.css'
 
 /**
@@ -13,9 +14,8 @@ import s from './SectionHead.module.css'
  *  · **不自己画底**:09-04 用户令「让它不透明」曾经翻掉「组头不画背景」那半条
  *    (6378233d),随 2026-10-27「和会话行一样当普通 item」那条又撤了 —— 现在
  *    它不铺底、不粘顶,行后面就是宿主面;
- *  · **悬停只提字色**(2026-11-28 用户:「sessions 的 group 不要 hover,只文字有一个
- *    高亮效果」):整行那块薄膜不再落在组头上(判据在 `SessionSidebar.tsx`
- *    的 `handlePointerOver`),反馈走 `SectionHead.module.css` 的 `.head:hover`;
+ *  · **没有悬停效果**:整行那块薄膜不落在组头上(判据在 `SessionSidebar.tsx`
+ *    的 `handlePointerOver`),字色也不变;
  *
  * 第四条 09-04 **翻面**:从「不可折叠」变成 **恒可折叠**。用户 09-04 真机报
  * 「分组没法收」——一张 469 条会话的列表里,「八月」那一节占掉整屏而没有任何
@@ -42,6 +42,7 @@ import s from './SectionHead.module.css'
  */
 export function SectionHead({
   id,
+  icon: Icon,
   label,
   expanded,
   active,
@@ -54,9 +55,11 @@ export function SectionHead({
   actionsShown,
   onHoverStart,
   onHoverEnd,
+  press,
 }: {
   /** 分节 id(`pinned` / `today` / `month:2026-08` …)。DOM id 与 testid 都由它拼。 */
   id: string
+  icon?: LucideIcon
   label: SectionLabel
   expanded: boolean
   /** 键盘活动项(`aria-activedescendant` 指着的那一个,柔光环)。 */
@@ -85,6 +88,7 @@ export function SectionHead({
   actionsShown?: boolean
   onHoverStart?: (rect: DOMRect) => void
   onHoverEnd?: () => void
+  press?: ListReorderPressProps
 }) {
   const t = useT()
   const text =
@@ -114,6 +118,7 @@ export function SectionHead({
      * 键盘等价物(→ / ← / ↵)由树容器接(事件委托,见 ExposeView),项本身
      * 故意不可聚焦 —— 焦点停在 `role="tree"` 那**一个** Tab 位上。 */
     <div
+      {...press}
       role="treeitem"
       id={`expose-section-${id}`}
       className={s.head}
@@ -159,6 +164,7 @@ export function SectionHead({
        *
        * caret 不带名字:开合态由 `aria-expanded` 说,读屏念两遍是噪音。
        */}
+      {Icon && <Icon className={s.icon} strokeWidth={1.75} aria-hidden="true" data-section-icon="" />}
       <span className={s.label}>{text}</span>
       {caret === 'after-label' && <Caret className={s.caret} strokeWidth={2} aria-hidden="true" data-section-caret="" />}
       {light && <StatusDot tone={light.tone} size="sm" label={light.label} className={s.light} />}

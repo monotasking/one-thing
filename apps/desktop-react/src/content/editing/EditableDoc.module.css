@@ -122,10 +122,17 @@
 
 .mark,
 .url {
-  color: var(--text-4);
   font-weight: normal;
   font-style: normal;
   text-decoration: none;
+}
+
+.mark {
+  color: var(--text-4);
+}
+
+.url {
+  color: var(--text-3);
 }
 .current {
   background-color: var(--st-sel);

@@ -203,7 +203,6 @@ const measureSettingsInHost = (page, width) => page.evaluate(({ panelWidth, pane
     layout: content.getAttribute('data-layout'),
     panel: box(panel),
     nav: box(nav.parentElement),
-    headInset: parseFloat(getComputedStyle(panel).getPropertyValue('--panel-head-inset')),
     content: box(content),
     back: box(back),
     navTokenWidth: parseFloat(getComputedStyle(panel).getPropertyValue('--settings-nav-w')),
@@ -215,37 +214,29 @@ const measureSettingsInHost = (page, width) => page.evaluate(({ panelWidth, pane
   }
 }, { panelWidth: width, panelHeight: MEASURE_PANEL_HEIGHT, probe: SCROLL_PROBE_PX })
 
-const windowTopFaces = (page) => page.evaluate(() => {
-  const dialog = document.querySelector('[data-testid="settings-panel"]').closest('[role="dialog"]')
-  const pane = dialog.querySelector('nav').parentElement
-  const heading = dialog.querySelector('nav button').getBoundingClientRect()
-  const more = dialog.querySelector('[data-testid="panel-hide"]').getBoundingClientRect()
-  const faceAt = (x, y) => {
-    for (const el of document.elementsFromPoint(x, y)) {
-      const face = getComputedStyle(el).backgroundColor
-      if (face !== 'rgba(0, 0, 0, 0)' && !face.endsWith('/ 0)')) return face
-    }
-    return ''
-  }
+const headerBarLayout = (page) => page.evaluate(() => {
+  const panel = document.querySelector('[data-testid="settings-panel"]')
+  const dialog = panel.closest('[role="dialog"]')
+  const header = dialog.querySelector('header')
+  const close = dialog.querySelector('[data-testid="panel-hide"]')
   const outer = dialog.getBoundingClientRect()
-  const navBox = pane.getBoundingClientRect()
-  const x = navBox.right - 12
-  const right = more.left - 20
+  const bar = header.getBoundingClientRect()
+  const body = panel.getBoundingClientRect()
+  const cross = close.getBoundingClientRect()
   return {
-    navGap: navBox.top - outer.top,
-    navTop: faceAt(x, outer.top + 12),
-    navBottom: faceAt(x, outer.bottom - 24),
-    mainTop: faceAt(right, outer.top + 12),
-    mainBottom: faceAt(navBox.right + 6, outer.bottom - 24),
-    clear: heading.top >= more.bottom,
+    barTop: bar.top - outer.top,
+    barSpare: outer.width - bar.width,
+    bodyGap: body.top - bar.bottom,
+    closeInBar: header.contains(close) && cross.bottom <= bar.bottom,
+    closeRight: outer.right - cross.right,
   }
 })
 
-const checkTwoFaces = async (page, name) => {
-  const seen = await windowTopFaces(page)
+const checkHeaderBar = async (page, name) => {
+  const seen = await headerBarLayout(page)
   check(
-    seen.navGap <= 2 && seen.navTop === seen.navBottom && seen.mainTop === seen.mainBottom && seen.navTop !== seen.mainTop && seen.clear,
-    `${name}:导航的底色通到窗顶,整扇窗只有左右两块底色`,
+    seen.barTop <= 2 && seen.barSpare <= 2 && Math.abs(seen.bodyGap) <= 1 && seen.closeInBar && seen.closeRight <= 12,
+    `${name}:窗头横贯整窗、关闭在它右端,内容区从窗头下面开始`,
     JSON.stringify(seen),
   )
 }
@@ -259,9 +250,9 @@ const clearSettingsHostSize = (page) => page.evaluate(() => {
 
 const describeSettingsPanel = ({ nav, back, content }) => `导航 ${nav.width}×${nav.height},返回 ${back.width}×${back.height},内容区 ${content.width}×${content.height}`
 
-const oneScreenNarrowLayout = ({ panel, nav, back, content, headInset }, width) => (
+const oneScreenNarrowLayout = ({ panel, nav, back, content }, width) => (
   nav.width === 0
-  && nearly(back.top, panel.top + headInset)
+  && nearly(back.top, panel.top)
   && back.height > 0
   && nearly(back.bottom, content.top)
   && nearly(content.left, panel.left)
@@ -273,14 +264,14 @@ const navOnlyNarrowLayout = ({ panel, nav, content }, width) => (
   content.width === 0 && nearly(nav.width, width) && nearly(nav.height, panel.height)
 )
 
-const sideBySideWideLayout = ({ panel, nav, back, content, layout, headInset, navTokenWidth }, width) => (
+const sideBySideWideLayout = ({ panel, nav, back, content, navTokenWidth }, width) => (
   back.height === 0
   && nearly(nav.width, navTokenWidth)
   && nearly(nav.top, panel.top)
   && nearly(nav.height, panel.height)
   && nearly(content.left, nav.right)
   && nearly(content.width, width - navTokenWidth)
-  && nearly(content.top, panel.top + (layout === 'fill' ? 0 : headInset))
+  && nearly(content.top, panel.top)
   && nearly(content.bottom, panel.bottom)
 )
 
@@ -327,7 +318,7 @@ async function main() {
     const nav = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="settings-nav-"]')].map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
     check(['extensions', 'connectors', 'permissions'].every((id) => nav.includes(id)), `导航里有「扩展」「连接器」「权限」(列着:${nav.join(' / ')})`)
     check(nav.join(' ') === 'general appearance open keymap models connectors computer extensions permissions usage', '导航恰好十页、按页表的顺序;还走旧接口的五页不在')
-    await checkTwoFaces(page, '弹窗')
+    await checkHeaderBar(page, '弹窗')
     const frame = await page.evaluate(() => {
       const dialog = document.querySelector('[data-testid="settings-panel"]').closest('[role="dialog"]')
       return { kind: dialog.getAttribute('data-panel-kind'), more: Boolean(dialog.querySelector('[data-testid="panel-more"]')), hide: Boolean(dialog.querySelector('[data-testid="panel-hide"]')), tabs: dialog.querySelectorAll('[role="tab"]').length }
@@ -414,6 +405,7 @@ async function main() {
     await clickIn(page, '[data-testid="skill-tool"] [role="switch"]', '自动运行')
     await waitFor('自动运行打开', async () => (await weather()).tool.auto === 'on', 10_000)
     await shot(page, '02d-skill-tool-filled')
+    await waitFor('自动运行的开关又能点', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="skill-tool"] [role="switch"][aria-checked="true"]:not([disabled])'))), 5_000, 20)
     await clickIn(page, '[data-testid="skill-tool"] [role="switch"]:not([disabled])', '自动运行')
     await waitFor('自动运行关掉', async () => (await weather()).tool.auto === 'off', 10_000)
     check(true, '工具设置里填密钥、打开再关掉自动运行,后端跟着变')
@@ -465,9 +457,15 @@ async function main() {
     await waitFor('那一行没了', () => page.evaluate(() => !document.querySelector('[data-testid="auto-connector"]')), 5_000, 20)
     check(true, '改回先问 → 设置里 approval 是 ask,那一行没了')
     const yoloBefore = (await call('settings', 'get', { id: 'permissions' })).value.defaultYolo
-    await pressChoice(page, 'permissions.newSessions', yoloBefore ? 'permissions.askFirst' : 'permissions.actDirectly')
+    const pressed = await page.evaluate((labels) => {
+      const toggle = [...document.querySelectorAll('[role="switch"]')].find((el) => labels.includes(el.getAttribute('aria-label')))
+      if (!(toggle instanceof HTMLElement)) return false
+      toggle.click()
+      return true
+    }, msg('permissions.newSessions'))
+    check(pressed, '「新会话默认开 YOLO」是一只开关,点得到')
     await waitFor(`defaultYolo → ${!yoloBefore}`, async () => (await call('settings', 'get', { id: 'permissions' })).value.defaultYolo === !yoloBefore, 10_000)
-    check(true, `「新会话」换了一格:defaultYolo ${yoloBefore} → ${!yoloBefore}`)
+    check(true, `「新会话默认开 YOLO」切了一下:defaultYolo ${yoloBefore} → ${!yoloBefore}`)
 
     await openSettingsPage(page, 'connectors')
     await clickIn(page, `[data-testid="connector-row"][data-connector-id="${server.id}"]`, '连接器那一行')

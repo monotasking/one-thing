@@ -28,9 +28,9 @@ const STATUS: ComputerStatus = {
   conflicts: ['mcp.servers 里的 cu 也连着 Codex 电脑操控,两只客户端会同时占着那些 app'],
 }
 
-function setup(permissions: ComputerPermissions | null) {
+function setup(permissions: ComputerPermissions | null, patch: Partial<ComputerStatus> = {}) {
   const revoked: string[] = []
-  let current = STATUS
+  let current: ComputerStatus = { ...STATUS, ...patch }
   let requested = 0
   const computer = {
     queries: { status: async () => ({ status: current }), permissions: async () => ({ permissions: requested > 0 && permissions ? { ...permissions, accessibility: true, screenRecording: true } : permissions }) },
@@ -59,15 +59,19 @@ afterEach(() => {
 })
 
 describe('设置页 · 电脑操控', () => {
-  it('auto 下第一家可用的标「在用」,不可用的照答原因;权限两行记在 CuaDriver.app 名下;冲突提示画出来', async () => {
+  it('自动时写出此刻用的那家,不可用的在菜单里答原因;权限两行各自对错;冲突提示画出来', async () => {
     setup({ driver: 'cua', driverName: 'Cua Driver', grantee: 'CuaDriver.app', accessibility: true, screenRecording: false, background: null, problem: null, canRequest: false })
     await act(async () => void render(<ComputerSettings />))
-    await waitFor(() => expect(document.querySelectorAll('[data-testid="computer-driver"]').length).toBe(2))
-    expect(document.querySelector('[data-driver="cua"]')?.getAttribute('data-in-use')).toBe('true')
-    expect(document.querySelector('[data-driver="codex"]')?.textContent).toContain('没装 ChatGPT.app')
+    const driver = await screen.findByRole('combobox', { name: t('computerSettings.driver') })
+    expect(driver.textContent).toContain(t('computerSettings.driverAutoUsing', { name: 'Cua Driver' }))
+    await act(async () => void fireEvent.click(driver))
+    expect(screen.getByRole('option', { name: /Codex/ }).textContent).toContain('没装 ChatGPT.app')
+    await act(async () => void fireEvent.keyDown(document.activeElement ?? driver, { key: 'Escape' }))
     await waitFor(() => expect(document.querySelectorAll('[data-testid="computer-permission"]').length).toBe(2))
     expect([...document.querySelectorAll('[data-testid="computer-permission"]')].map((el) => el.getAttribute('data-granted'))).toEqual(['true', 'false'])
-    expect(screen.getByText(t('computerSettings.grantee', { app: 'CuaDriver.app' }))).toBeTruthy()
+    expect(screen.getByRole('heading', { name: t('computerSettings.missing', { count: 1 }) })).toBeTruthy()
+    expect(screen.getByRole('img', { name: t('computerSettings.allowed') })).toBeTruthy()
+    expect(screen.getByRole('img', { name: t('computerSettings.notAllowed') })).toBeTruthy()
     expect(screen.getByTestId('computer-conflicts').textContent).toContain('Codex')
     expect(screen.queryByTestId('computer-permissions-request')).toBeNull()
     expect(screen.queryByTestId('computer-background')).toBeNull()
@@ -76,12 +80,11 @@ describe('设置页 · 电脑操控', () => {
   it('onething 自带驱动:没给全时有「请求授权」,按下走 requestPermissions 再重读,都给了按钮就收起', async () => {
     const { requested } = setup({ driver: 'onething', driverName: 'onething 自带', grantee: 'onething', accessibility: false, screenRecording: false, background: 'public', problem: null, canRequest: true })
     await act(async () => void render(<ComputerSettings />))
-    expect(await screen.findByText(t('computerSettings.grantee', { app: 'onething' }))).toBeTruthy()
-    expect(screen.getByTestId('computer-background').getAttribute('data-background')).toBe('public')
-    expect(screen.getByTestId('computer-background').textContent).toContain(t('computerSettings.backgroundPublic'))
+    expect(await screen.findByRole('heading', { name: t('computerSettings.missing', { count: 2 }) })).toBeTruthy()
+    expect(screen.getByTestId('computer-background').textContent).toContain(t('computerSettings.background'))
     await act(async () => void fireEvent.click(await screen.findByTestId('computer-permissions-request')))
     expect(requested()).toBe(1)
-    await waitFor(() => expect([...document.querySelectorAll('[data-testid="computer-permission"]')].map((el) => el.getAttribute('data-granted'))).toEqual(['true', 'true']))
+    expect(await screen.findByTestId('computer-permissions-ok')).toBeTruthy()
     expect(screen.queryByTestId('computer-permissions-request')).toBeNull()
   })
 
@@ -97,9 +100,25 @@ describe('设置页 · 电脑操控', () => {
     await waitFor(() => expect(store.sections.computer!.value.allowSystemSettings).toBe(true))
   })
 
-  it('没有可用的驱动:权限那一节说没有可查的', async () => {
+  it('没有可用的驱动:不画权限', async () => {
     setup(null)
     await act(async () => void render(<ComputerSettings />))
-    expect(await screen.findByTestId('computer-permissions-none')).toBeTruthy()
+    expect(await screen.findByRole('combobox', { name: t('computerSettings.driver') })).toBeTruthy()
+    expect(document.querySelector('[data-testid^="computer-permissions"]')).toBeNull()
+  })
+
+  it('查不出来的权限不算「还差」', async () => {
+    setup({ driver: 'onething', driverName: 'onething 自带', grantee: 'onething', accessibility: null, screenRecording: null, background: null, problem: null, canRequest: true })
+    await act(async () => void render(<ComputerSettings />))
+    expect(await screen.findByRole('heading', { name: t('computerSettings.permissions') })).toBeTruthy()
+    expect(screen.getAllByRole('img', { name: t('computerSettings.unknown') })).toHaveLength(2)
+  })
+
+  it('总开关关着:子开关灰着、不能点,记着的值不变', async () => {
+    const { store } = setup(null, { enabled: false })
+    await act(async () => void render(<ComputerSettings />))
+    const child = await screen.findByRole('switch', { name: t('computerSettings.allowSystemSettings') })
+    expect((child as HTMLButtonElement).disabled).toBe(true)
+    expect(store.sections.computer?.value.allowSystemSettings).not.toBe(true)
   })
 })

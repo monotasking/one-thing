@@ -35,7 +35,6 @@ beforeEach(() => {
 })
 
 const button = () => screen.getByTestId('entry-workspace')
-const swatch = () => button().querySelector('[aria-hidden="true"]')!.className
 const openMenu = () => act(() => void fireEvent.click(button()))
 
 async function show() {
@@ -43,20 +42,41 @@ async function show() {
   render(<WorkspaceSwitcher />)
 }
 
-describe('左栏底部的工作区行', () => {
-  it('写着当前工作区的名字、铺着它的色,切换后两样都跟着换', async () => {
+describe('左栏底部的一排工作区', () => {
+  it('每个工作区一格,画名字的首字;当前那格有标记,切换后标记跟着走', async () => {
     await show()
-    expect(button().textContent).toContain('默认')
-    expect(swatch()).toMatch(/violet/)
+    const spaces = () => screen.getByTestId('workspace-strip').querySelectorAll('button')
+    expect([...spaces()].map((b) => b.textContent)).toEqual(['默', '工'])
+    expect(button().getAttribute('aria-label')).toBe('工作区:默认')
+    expect(button().className).toMatch(/violet/)
     act(() => useWorkspaceStore.getState().switchTo('ws-work'))
-    expect(button().textContent).toContain('工作')
-    expect(swatch()).toMatch(/blue/)
+    expect(button().getAttribute('aria-label')).toBe('工作区:工作')
+    expect([...spaces()].map((b) => b.getAttribute('aria-current'))).toEqual([null, 'true'])
+  })
+
+  it('点别的格直接切过去不开菜单,连点两下也不开;右键才开', async () => {
+    await show()
+    const work = screen.getByTestId('space-ws-work')
+    act(() => void fireEvent.click(work, { detail: 1 }))
+    act(() => void fireEvent.click(work, { detail: 2 }))
+    expect(useWorkspaceStore.getState().currentId).toBe('ws-work')
+    expect(screen.queryByRole('menu')).toBeNull()
+    act(() => void fireEvent.contextMenu(screen.getByTestId('space-default')))
+    expect(screen.queryByRole('menu')).not.toBeNull()
+    expect(useWorkspaceStore.getState().currentId).toBe('ws-work')
   })
 
   it('渲染它不取数,列表由开工序拉', async () => {
     render(<WorkspaceSwitcher />)
     await act(async () => undefined)
     expect(list).not.toHaveBeenCalled()
+  })
+
+  it('列表还没读到时有一格不带字的占位,菜单照样开得出来', () => {
+    render(<WorkspaceSwitcher />)
+    expect(button().textContent).toBe('')
+    openMenu()
+    expect(screen.getByTestId('entry-apps')).toBeTruthy()
   })
 })
 

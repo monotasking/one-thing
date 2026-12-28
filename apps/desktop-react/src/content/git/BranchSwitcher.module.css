@@ -34,5 +34,10 @@
 }
 
 .menu {
+  --menu-max-h: var(--git-switch-h);
   max-width: var(--git-menu-max);
+}
+
+.long [role='menu'] {
+  height: var(--git-switch-h);
 }

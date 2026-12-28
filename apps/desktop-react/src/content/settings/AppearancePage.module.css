@@ -1,9 +1,8 @@
 .accents {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--sp-2-5);
-  padding: var(--sp-1);
+  padding: var(--sp-1) 0 var(--sp-1) var(--sp-1);
 }
 
 .accent {
@@ -15,7 +14,7 @@
 
 .accent[aria-checked='true'] {
   box-shadow:
-    0 0 0 calc(var(--sp-1) / 2) var(--surface-2),
+    0 0 0 calc(var(--sp-1) / 2) var(--surface-0),
     0 0 0 var(--sp-1) var(--text-1);
 }
 
@@ -23,7 +22,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--settings-theme-tile-w), 1fr));
   gap: var(--sp-3);
-  padding: var(--sp-4);
+  padding: var(--sp-1) 0 0;
 }
 
 .theme {
@@ -54,7 +53,7 @@
 }
 
 .theme[aria-checked='true'] .picture {
-  border-color: var(--surface-2);
+  border-color: var(--surface-0);
   box-shadow: 0 0 0 calc(var(--sp-1) / 2) var(--accent);
 }
 
@@ -107,6 +106,8 @@
 }
 
 .controls {
+  --row-label-w: var(--settings-label-w-reading);
+  padding-inline-end: var(--sp-2);
   grid-column: 1;
   grid-row: 1;
   min-width: 0;
@@ -120,12 +121,13 @@
   min-height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: var(--sp-5);
+  padding: 0 var(--sp-5);
   border-inline-start: var(--bw-1) solid var(--line-1);
   background: var(--surface-0);
 }
 
 .fontSelect {
+  width: calc(4 * var(--ctl-h-lg));
   min-width: 0;
 }
 
@@ -134,12 +136,6 @@
   align-items: center;
   gap: var(--sp-3);
   flex: 1;
-  min-width: 0;
-}
-
-.axisRow > div > div:last-child {
-  flex: none;
-  width: 62%;
   min-width: 0;
 }
 

@@ -41,7 +41,7 @@
 .md {
   width: var(--pv-head-icon);
   height: var(--pv-head-icon);
-  border-radius: var(--r-2);
+  border-radius: var(--r-ctl);
   font-size: var(--fs-label);
 }
 

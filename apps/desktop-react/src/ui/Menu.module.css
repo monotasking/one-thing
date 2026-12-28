@@ -55,6 +55,7 @@
 .list {
   min-height: 0;
   max-height: var(--menu-max-h);
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

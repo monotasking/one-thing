@@ -1,7 +1,8 @@
 .permissionPill {
   composes: modePill from './Composer.module.css';
-  gap: var(--sp-1);
+  gap: var(--sp-1-5);
 }
+
 .permissionPill[aria-disabled='true'] {
   cursor: default;
 }
@@ -11,23 +12,7 @@
   box-shadow: none;
   color: var(--text-3);
 }
-.permissionPillIcon {
-  flex: none;
-  width: var(--composer-permission-icon);
-  height: var(--composer-permission-icon);
-  color: var(--text-3);
-}
 
-.permissionPill[data-permission-mode='direct'] .permissionPillIcon {
-  color: var(--warn);
-}
-
-.permissionPillLabel {
-  composes: modelPillLabel from './Composer.module.css';
-}
-
-@container composerTools (max-width: 448px) {
-  .permissionPillLabel {
-    display: none;
-  }
+.permissionPill[aria-disabled='true'] [data-switch-face] {
+  opacity: var(--btn-disabled-o);
 }

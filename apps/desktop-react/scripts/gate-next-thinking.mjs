@@ -268,7 +268,10 @@ async function closeSettings(page) {
 
 const modelRows = (page, providerId) => page.evaluate((id) => [...document.querySelectorAll(`[data-testid^="service-model-${id}-"]`)].map((el) => el.getAttribute('data-testid').slice(`service-model-${id}-`.length)), providerId)
 
-const rowHasThinking = (page, providerId, modelId) => page.evaluate(({ p, m }) => Boolean(document.querySelector(`[data-testid="service-model-${p}-${m}"] [role="combobox"]`)), { p: providerId, m: modelId })
+async function rowHasThinking(page, modelId) {
+  await clickTestId(page, `service-model-details-${modelId}`)
+  return page.evaluate((id) => Boolean(document.querySelector(`[data-testid="service-model-sheet-${id}"] [role="combobox"]`)), modelId)
+}
 
 /** 打开这条会话(总览里点那一行),等输入框上屏。 */
 async function openSession(page, sessionId) {
@@ -371,10 +374,9 @@ async function main() {
     await typeInto(page, '[data-testid="service-address-deepseek"] input', `${vendor.origin}/ds/v1`)
     await commitInput(page, '[data-testid="service-address-deepseek"] input')
     await waitFor('后端记下了这个地址', async () => (await nextCall(record, 'providerOptions', 'list', {})).providers.find((one) => one.providerId === 'deepseek')?.baseUrl?.value === `${vendor.origin}/ds/v1`, 10_000)
-    await clickTestId(page, 'service-key-add')
-    await waitFor('添加密钥的对话框开了', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="service-key-form"] input[type="password"]'))), 5_000, 20)
-    await typeInto(page, '[data-testid="service-key-form"] input[type="password"]', 'sk-gate-thinking-0001')
-    await clickTestId(page, 'service-key-save')
+    await waitFor('「粘贴密钥」那一格', () => hasTestId(page, 'service-key-new'), 10_000, 20)
+    await typeInto(page, '[data-testid="service-key-new"] input', 'sk-gate-thinking-0001')
+    await clickTestId(page, 'service-key-new-save')
     await waitFor('型号表里出现 deepseek-v9-dev 与 deepseek-v8-rule', async () => {
       const rows = await modelRows(page, 'deepseek')
       return rows.includes('deepseek-v9-dev') && rows.includes('deepseek-v8-rule')
@@ -396,7 +398,7 @@ async function main() {
       '接口、资料表、models.dev 都没有的 deepseek-v8-rule:按 DeepSeek 声明的家族规则认出关 / 低 / 高 / 最大(缺省高),上下文是估的',
       JSON.stringify(viaRule?.thinking),
     )
-    check(await rowHasThinking(page, 'deepseek', 'deepseek-v9-dev') && await rowHasThinking(page, 'deepseek', 'deepseek-v8-rule'), '型号表上两只新型号都有「思考」那一格')
+    check(await rowHasThinking(page, 'deepseek-v9-dev') && await rowHasThinking(page, 'deepseek-v8-rule'), '型号表上两只新型号都有「思考」那一格')
     await shot(page, '01-deepseek-models-with-thinking')
 
     process.stdout.write('\n[4/10] ② 选档:deepseek-v4-pro 的会话 → 药丸 → 抽屉右栏阶梯是关 / 低 / 高 / 最大 → 点「最大」\n')
@@ -530,7 +532,8 @@ async function main() {
     check(endpoint?.thinkingWire === 'enable_thinking', `后端记下了思考参数:${endpoint?.thinkingWire}`)
     const hybrid = (await nextCall(record, 'models', 'list', { providerId: endpointId })).models.find((one) => one.id === 'gate-hybrid-1')
     check(JSON.stringify(hybrid?.thinking.levels) === JSON.stringify(['off', 'on']), `端点现拉回来的型号有档:${JSON.stringify(hybrid?.thinking)}`)
-    await page.evaluate((selector) => document.querySelector(selector)?.click(), `[data-testid="service-model-${endpointId}-gate-hybrid-1"] [role="combobox"]`)
+    await clickTestId(page, 'service-model-details-gate-hybrid-1')
+    await page.evaluate(() => document.querySelector('[data-testid="service-model-sheet-gate-hybrid-1"] [role="combobox"]')?.click())
     await pickOption(page, msg('composer.thinkOn'))
     await waitFor('后端记成 on', async () => (await nextCall(record, 'models', 'list', { providerId: endpointId })).models.find((one) => one.id === 'gate-hybrid-1')?.thinking.configured === 'on', 10_000)
     await shot(page, '09-endpoint-model-thinking')

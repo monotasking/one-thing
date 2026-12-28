@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps } from 'react'
-import { LogOut, Pencil, Plus, RotateCw, Trash2 } from '../../components/icons'
+import { LogOut, Pencil, Plus, RotateCw, Trash2, Activity, Link, MessageCircleQuestion, Terminal } from '../../components/icons'
 import { AlertDialog } from '../../ui/AlertDialog'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
@@ -181,6 +181,7 @@ function ConnectorDetail({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit:
   const asking = useAsyncPending(setConnectorAskMutation, row.id)
   const removing = useAsyncPending(removeConnectorMutation, row.id)
   const commandLine = row.url ? '' : draftFromRow(row).commandLine
+  const worthSaying = row.enabled && (needsLogin(row) || !!row.error || row.status !== 'connected')
   const authorizationUrl = needsLogin(row) ? row.oauth?.authorizationUrl : undefined
 
   return (
@@ -210,7 +211,8 @@ function ConnectorDetail({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit:
       </DetailHead>
 
       <RowGroup>
-        <Row
+        {worthSaying ? <Row
+          icon={Activity}
           label={t('connectors.status')}
           note={
             row.enabled && row.error ? row.error
@@ -231,9 +233,9 @@ function ConnectorDetail({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit:
               {t('connectors.reconnect')}
             </AsyncButton>
           ) : null}
-        </Row>
+        </Row> : null}
         {row.ask !== undefined ? (
-          <Row label={t('connectors.beforeCall')} wrap>
+          <Row icon={MessageCircleQuestion} label={t('connectors.beforeCall')} wrap>
             <Segmented<AskChoice>
               label={t('connectors.beforeCall')}
               value={row.ask ? 'ask' : 'auto'}
@@ -247,7 +249,7 @@ function ConnectorDetail({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit:
           </Row>
         ) : null}
         {row.url || commandLine ? (
-          <Row label={t(row.url ? 'connectors.url' : 'connectors.command')} wrap>
+          <Row icon={row.url ? Link : Terminal} label={t(row.url ? 'connectors.url' : 'connectors.command')} wrap>
             <span className={`${s.mono} ${s.value}`}>{row.url ?? commandLine}</span>
           </Row>
         ) : null}

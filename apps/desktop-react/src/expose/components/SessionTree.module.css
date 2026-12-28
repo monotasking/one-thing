@@ -93,6 +93,32 @@
   --expose-sec-lead: var(--sp-1);
 }
 
+.section:has(> :only-child) + .section {
+  --expose-sec-lead: 0px;
+}
+
+.section[data-apart] + .section[data-apart] {
+  --expose-sec-lead: var(--expose-apart-inner-lead);
+}
+
+.section[data-apart] + .section:not([data-apart]) {
+  --expose-sec-lead: var(--expose-apart-lead);
+}
+
+.section.section[data-lift] {
+  box-shadow: none;
+}
+
+.section[data-lift]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: var(--expose-sec-lead) 0 0;
+  background: var(--surface-host);
+  border-radius: var(--r-hover);
+  box-shadow: var(--drag-lift-shadow);
+}
+
 /* 一节里的会话行(role="group")。 */
 .group {
   display: flex;

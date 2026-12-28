@@ -17,7 +17,7 @@ ol.list {
 }
 
 .item::marker {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .arriving::marker {
   animation: var(--kf-word-in) var(--dur-streaming-text) var(--ease-streaming-text) both;

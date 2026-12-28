@@ -18,7 +18,7 @@
 .hunkHead {
   padding: var(--sp-1) var(--sp-2);
   background: var(--surface-1);
-  color: var(--text-4);
+  color: var(--text-3);
   font-size: var(--fs-micro);
   white-space: pre;
 }

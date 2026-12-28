@@ -75,7 +75,7 @@ const click = async (element: Element) => {
 }
 
 describe('收起行', () => {
-  it('一句话:检索 · N 个来源;右端 M 组查询 + 耗时', async () => {
+  it('一句话:检索 · N 个来源;右端 M 组查询,不写耗时', async () => {
     const { container } = await draw([
       search('w1', 'react 19', [
         { url: 'https://react.dev/a', title: 'A' },
@@ -86,7 +86,7 @@ describe('收起行', () => {
     expect(row.textContent).toContain('检索')
     expect(row.textContent).toContain('2 个来源')
     expect(row.textContent).toContain('1 组查询')
-    expect(row.textContent).toContain('2.0s')
+    expect(row.textContent).not.toContain('2.0s')
     expect(container.querySelector('ul')).toBeNull()
   })
 

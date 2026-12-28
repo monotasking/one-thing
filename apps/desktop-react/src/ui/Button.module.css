@@ -83,14 +83,14 @@
 }
 
 .outline {
-  border-color: var(--line-1);
-  box-shadow: var(--elev-ctl);
-  color: var(--text-1);
+  border-color: var(--btn-line, var(--line-1));
+  box-shadow: var(--btn-shadow, var(--elev-ctl));
+  color: var(--btn-ink, var(--text-1));
 }
 
 .outline:hover:not(:disabled) {
   background: var(--st-hover);
-  border-color: var(--line-2);
+  border-color: var(--btn-line-hover, var(--line-2));
 }
 
 .secondary {

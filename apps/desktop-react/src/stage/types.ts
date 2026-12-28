@@ -38,7 +38,7 @@ export interface StageItemSpec {
   fillsShelf?: ShelfSide
   requires?: string
   nextOnly?: true
-  headerOver?: true
+  headerBar?: true
 }
 
 export interface FloatRect {

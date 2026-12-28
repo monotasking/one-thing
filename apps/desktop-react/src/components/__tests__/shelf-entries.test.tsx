@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, within as within2 } from '@testing-library/react'
 import { AppShell } from '../AppShell'
+import { NEW_TAB_MENU_HOVER_MS, NEW_TAB_MENU_LEAVE_MS } from '../motion'
 import { seedSessionsSource, SESSIONS } from '../../data/__fixtures__/sessions'
 import { useExposeStore } from '../../expose/store'
 import { initialExposeState } from '../../expose/transitions'
@@ -12,7 +13,7 @@ import { useNotifyStore } from '../../services/notify-store'
 import { initialStageState } from '../../stage/transitions'
 import { pinMacUserAgent } from '../../test/mac-ua'
 import { focusTree } from '../../focus/registry'
-import { edgeRegion } from '../../workbench/regions'
+import { CENTER_REGION, edgeRegion } from '../../workbench/regions'
 import { useWorkbenchStore } from '../../workbench/store'
 import { refIdsOf } from '../../workbench/tree'
 
@@ -152,8 +153,37 @@ describe('标签后面的「＋」', () => {
     render(<AppShell />)
     expect(screen.queryByTestId('entry-terminal')).toBeNull()
     expect(screen.queryByTestId('entry-browser')).toBeNull()
-    click('new-tab')
+    act(() => void fireEvent.keyDown(screen.getByTestId('new-tab'), { key: 'ArrowDown' }))
     for (const id of ['new-session', 'new-browser', 'new-terminal']) expect(screen.getByTestId(id)).toBeTruthy()
+  })
+
+  it('点一下跟着前一格新开同类,不弹菜单', async () => {
+    render(<AppShell />)
+    const refs = () => refIdsOf(useWorkbenchStore.getState().regions[CENTER_REGION])
+    const before = refs().length
+    await act(async () => void fireEvent.click(screen.getByTestId('new-tab')))
+    expect(screen.queryByTestId('new-terminal')).toBeNull()
+    expect(refs()).toHaveLength(before + 1)
+    expect(refs().at(-1)).toMatch(/^session:/)
+  })
+
+  it('停住一会儿才弹出别的选项,移开就收', () => {
+    vi.useFakeTimers()
+    try {
+      render(<AppShell />)
+      const plus = screen.getByTestId('new-tab')
+      const shown = () => screen.queryByTestId('new-terminal') !== null
+      act(() => void fireEvent.pointerEnter(plus.closest('[data-nodrop]')!))
+      act(() => void vi.advanceTimersByTime(NEW_TAB_MENU_HOVER_MS - 1))
+      expect(shown()).toBe(false)
+      act(() => void vi.advanceTimersByTime(1))
+      expect(shown()).toBe(true)
+      act(() => void fireEvent.pointerLeave(plus.closest('[data-nodrop]')!))
+      act(() => void vi.advanceTimersByTime(NEW_TAB_MENU_LEAVE_MS))
+      expect(shown()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

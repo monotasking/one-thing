@@ -17,7 +17,7 @@
 .eyebrow {
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
   text-transform: uppercase;
   letter-spacing: .08em;
 }
@@ -60,7 +60,7 @@
 
 .sectionTitle {
   margin: 0 0 var(--sp-4);
-  color: var(--text-4);
+  color: var(--text-3);
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
   font-weight: 500;

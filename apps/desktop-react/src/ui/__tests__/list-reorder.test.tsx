@@ -102,6 +102,48 @@ afterEach(() => {
   resetWindowFocus()
 })
 
+function PressHarness({ onMove, onClick }: { onMove: (id: string, to: number) => void; onClick: (id: string) => void }) {
+  const reorder = useListReorder({
+    ids: ['a', 'b', 'c'],
+    onMove,
+    labels: { handle: (_index, id) => id, moved: (from, to) => `moved ${from} to ${to}` },
+  })
+  return (
+    <ol {...reorder.listProps}>
+      {['a', 'b', 'c'].map((id) => (
+        <li key={id} {...reorder.itemProps(id)}>
+          <button type="button" data-testid={`press-${id}`} {...reorder.pressProps(id)} onClick={() => onClick(id)} />
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+describe('整行就是把手', () => {
+  it('拖过去只换位,不顺带触发点击;没拖动就是一次点击', async () => {
+    const onMove = vi.fn()
+    const onClick = vi.fn()
+    render(<PressHarness onMove={onMove} onClick={onClick} />)
+    const press = screen.getByTestId('press-a')
+    act(() => {
+      down(press, 10)
+      move(press, 95)
+      up(press, 95)
+      press.click()
+    })
+    expect(onMove.mock.calls).toEqual([['a', 2]])
+    expect(onClick).not.toHaveBeenCalled()
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    act(() => {
+      down(press, 10)
+      up(press, 10)
+      press.click()
+    })
+    expect(onMove).toHaveBeenCalledTimes(1)
+    expect(onClick).toHaveBeenCalledWith('a')
+  })
+})
+
 describe('指针:起拖的门槛', () => {
   it('阈值以下 = 一次普通按下,`onMove` 一个字都不发,也没有一行被抬起', () => {
     const onMove = vi.fn()

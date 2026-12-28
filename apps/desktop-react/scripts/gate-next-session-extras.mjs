@@ -397,7 +397,7 @@ async function main() {
     check(isMsg(view.title, 'sessionContext.title'), `抽屉的名字「${view.title}」(点「明细」→ 开着 ${timings.drawer}ms)`)
     check(['sessionContext.who', 'sessionContext.system', 'sessionContext.turn', 'sessionContext.tools', 'sessionContext.history'].every((key, i) => msg(key).some((text) => view.sections[i].startsWith(text))), `五节依次是「${view.sections.join(' / ')}」`)
     check(Boolean(view.usage), `顶上写上一次请求用了多少「${view.usage}」`)
-    check(view.who.some((line) => line.includes('fake')) && view.who.some((line) => msg('composer.permissionDirect').some((text) => line.endsWith(text))), `谁在回答:${view.who.join(' · ')}`)
+    check(view.who.some((line) => line.includes('fake')) && view.who.some((line) => line.startsWith('YOLO') && msg('sessionContext.on').some((text) => line.endsWith(text))), `谁在回答:${view.who.join(' · ')}`)
     const system = view.system.join(' | ')
     check(view.system.some((line) => line.startsWith('对话规则') && /来自\s*对话规则/.test(line)) && view.system.some((line) => line.startsWith('工具用法')) && view.system.some((line) => line.startsWith('项目说明') && /来自\s*项目说明/.test(line)), `每次都带的说明各写来自谁:${system}`)
     check(view.turn.some((line) => line.startsWith('当前目录') && /来自\s*工作环境/.test(line)) && view.turn.some((line) => line.startsWith('日期')), `每轮附上的现况:${view.turn.join(' | ')}`)
