@@ -45,6 +45,11 @@ final class Workspace {
             "truncated": read.truncated,
             "snapshot": snapshot.id,
         ]
+        // Electron 的窗口被整个挡住时界面可能停在挡住之前;照实告诉后端,结果里说一句。
+        if Apps.isElectron(pid: pid) {
+            result["electron"] = true
+            result["covered"] = Apps.covered(window)
+        }
         if screenshot {
             if !CGPreflightScreenCaptureAccess() {
                 result["screenshotError"] = ["code": "no_screen_recording", "message": "还没有屏幕录制权限"]

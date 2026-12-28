@@ -237,5 +237,46 @@ final class ComputerCoreTests: XCTestCase {
         XCTAssertEqual(store.count, 2)
         XCTAssertTrue(second.id < third.id)
     }
+
+    func testZoomRegionIsClampedIntoTheWindow() {
+        let window = WindowRow(id: 1, title: "", x: 100, y: 50, width: 400, height: 300, onScreen: true, layer: 0)
+        let inside = zoomRegion(window: window, x: 150, y: 80, width: 100, height: 60)
+        XCTAssertEqual(inside?.x, 50)
+        XCTAssertEqual(inside?.y, 30)
+        XCTAssertEqual(inside?.width, 100)
+        let clipped = zoomRegion(window: window, x: 450, y: 300, width: 200, height: 200)
+        XCTAssertEqual(clipped?.width, 50)
+        XCTAssertEqual(clipped?.height, 50)
+        XCTAssertNil(zoomRegion(window: window, x: 0, y: 0, width: 50, height: 50))
+        XCTAssertNil(zoomRegion(window: window, x: 495, y: 60, width: 100, height: 100))
+        XCTAssertNil(zoomRegion(window: window, x: 150, y: 80, width: 0, height: 60))
+    }
+
+    func testForegroundGuards() {
+        XCTAssertTrue(userIsActive(secondsSinceInput: 0.2))
+        XCTAssertFalse(userIsActive(secondsSinceInput: 3))
+        XCTAssertFalse(userIsActive(secondsSinceInput: .infinity))
+        XCTAssertFalse(cursorTakenOver(expectedX: 10, expectedY: 10, actualX: 11, actualY: 12))
+        XCTAssertTrue(cursorTakenOver(expectedX: 10, expectedY: 10, actualX: 40, actualY: 10))
+        XCTAssertTrue(keyboardTakenOver(secondsSinceKey: 0.1, secondsSinceStart: 0.5))
+        XCTAssertFalse(keyboardTakenOver(secondsSinceKey: 2, secondsSinceStart: 0.5))
+        XCTAssertTrue(usesForeground(.click(target: .element(1), button: .left, count: 1)))
+        XCTAssertTrue(usesForeground(.type(text: "a")))
+        XCTAssertFalse(usesForeground(.setValue(element: 1, value: "a")))
+    }
+
+    func testElectronVerdictAndCovering() {
+        XCTAssertTrue(looksLikeElectron(frameworkNames: ["Squirrel.framework", "Electron Framework.framework"]))
+        XCTAssertFalse(looksLikeElectron(frameworkNames: ["Sparkle.framework"]))
+        XCTAssertEqual(electronVerdict(ActVerdict(.unchanged, "x"), occluded: true).effect, .unverifiable)
+        XCTAssertEqual(electronVerdict(ActVerdict(.unchanged, "x"), occluded: false).effect, .unchanged)
+        XCTAssertEqual(electronVerdict(ActVerdict(.changed), occluded: true).effect, .changed)
+        let target = WindowRow(id: 2, title: "", x: 100, y: 100, width: 200, height: 100, onScreen: true, layer: 0)
+        let big = WindowRow(id: 3, title: "", x: 0, y: 0, width: 800, height: 600, onScreen: true, layer: 0)
+        let small = WindowRow(id: 4, title: "", x: 90, y: 90, width: 50, height: 50, onScreen: true, layer: 0)
+        XCTAssertTrue(windowIsCovered(target, above: [big]))
+        XCTAssertFalse(windowIsCovered(target, above: [small]))
+        XCTAssertFalse(windowIsCovered(target, above: []))
+    }
 }
 

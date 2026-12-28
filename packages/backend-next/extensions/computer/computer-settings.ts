@@ -16,6 +16,8 @@ export const computerSettingsSchema = z.object({
   /** 「以后不再问」的 app(查看 / 操作各一张表);只能在桌面上授予。 */
   alwaysView: z.array(z.string().min(1)).default([]),
   alwaysAct: z.array(z.string().min(1)).default([]),
+  /** 用户自己的「不许操控」名单(第四期,设置页能加能删):显示名或 bundle id;名单里的 app 看也不许、动也不许,不出卡,YOLO 也绕不过。 */
+  neverApps: z.array(z.string().min(1)).default([]),
 })
 
 export type ComputerSettings = z.infer<typeof computerSettingsSchema> & Record<string, unknown>

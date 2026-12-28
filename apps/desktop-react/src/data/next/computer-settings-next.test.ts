@@ -26,6 +26,7 @@ function fakeComputer() {
   const computer = {
     queries: {
       status: async () => (calls.push('status'), { status: current }),
+      apps: async () => (calls.push('apps'), { apps: [{ name: 'WeChat', bundleId: 'com.tencent.xinWeChat', running: true }] }),
       permissions: async () => (calls.push('permissions'), { permissions: { driver: 'codex', driverName: 'Codex 电脑操控', grantee: null, accessibility: null, screenRecording: null, problem: null, canRequest: false } }),
     },
     commands: {
@@ -76,6 +77,26 @@ describe('电脑操控设置页(新后端)', () => {
     expect(fake.calls.filter((one) => one === 'permissions').length).toBe(3)
     off()
     offP()
+    backend.close()
+  })
+
+  it('「不许操控」名单读那一节设置、写整张回去;候选来自 computer.apps', async () => {
+    expect(computerSettingsViewOf(status(), { neverApps: ['微信', 3] }).neverApps).toEqual(['微信'])
+    expect(computerSettingsViewOf(status(), {}).neverApps).toEqual([])
+    const fake = fakeComputer()
+    const store = fakeSettings({ computer: { value: { neverApps: ['Mail'] } } })
+    const feed = fakeFeed()
+    const backend = new NextComputerSettings({ computer: async () => fake.computer, settings: async () => store.settings, stream: () => feed.feed })
+    const q = backend.status()
+    const off = q.subscribe(() => undefined)
+    await q.ensure()
+    const writing = backend.setNeverApps.run(['Mail', 'WeChat'])
+    expect(q.get().data?.neverApps).toEqual(['Mail', 'WeChat'])
+    await writing
+    expect(store.calls.patch).toEqual([{ id: 'computer', patch: { neverApps: ['Mail', 'WeChat'] } }])
+    await backend.apps().ensure()
+    expect(backend.apps().get().data).toEqual([{ name: 'WeChat', bundleId: 'com.tencent.xinWeChat', running: true }])
+    off()
     backend.close()
   })
 

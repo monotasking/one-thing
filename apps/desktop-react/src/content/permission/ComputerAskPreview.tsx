@@ -7,7 +7,7 @@ import { useT } from '../../i18n'
 import s from './ComputerAskPreview.module.css'
 
 /** 电脑操控那三种授权卡的效果名(与后端 computer 扩展同名)。 */
-const COMPUTER_ASK_TYPES = new Set(['computer_view', 'computer_act', 'computer_consequential'])
+const COMPUTER_ASK_TYPES = new Set(['computer_view', 'computer_act', 'computer_consequential', 'computer_foreground'])
 
 export function isComputerAskType(type: string): boolean {
   return COMPUTER_ASK_TYPES.has(type)

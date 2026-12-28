@@ -19,9 +19,14 @@ Rules:
 
 - Look before you act, and act by element number. Numbers are only valid for the latest look of that app; after the app changes, look again.
 - Every action prints the app's new state, so you rarely need a separate look. It also prints a check line: it took effect, the window looks unchanged, or it can't be verified. If unchanged, try another way (click the field first, act by coordinates, use `key`) instead of repeating the same step.
-- Actions happen in the background: the app is not brought to the front and the user's mouse does not move, so the user can keep working. Keep it that way: never bring an app to the front yourself, and never drive an app through `osascript`, AppleScript or `open` (that skips the user's approval and takes over their screen). If a step only works with the app in front, say so and ask the user to switch to it.
-- To start an app that isn't running, use `open -g -a <App>` (`-g` keeps it in the background). `look` waits a few seconds for a just-started app's first window; you don't need to run `computer apps` first.
-- To select text, use `select`; `drag` in a background window is ignored by many apps (text views, lists). Use `drag` for moving things, and if the check line says nothing changed, ask the user to bring the app to the front.
+- Actions happen in the background: the app is not brought to the front and the user's mouse does not move, so the user can keep working. Keep it that way: never bring an app to the front yourself, and never drive an app through `osascript`, AppleScript or the shell's `open` (that skips the user's approval and takes over their screen).
+- To start an app, use `computer open <App>`: it opens the app in the background (or asks a running app with no window for a new one) and prints its window like `look`.
+- Some apps only react to real input while they are in front (drawing canvases, games, some custom controls). When the check line says nothing changed for such an app, repeat the step with `--foreground`. onething asks the user once per app in this session, brings the app to the front, uses the real mouse and keyboard, then gives them back. It stops as soon as the user touches the mouse or keyboard; if that happens, look again and wait for the user instead of retrying at once. Never use `--foreground` on onething itself.
+- To select text, use `select`; `drag` in a background window is ignored by many apps (text views, lists). Use `drag` for moving things, and if the check line says nothing changed, try `--foreground`.
+- An app with several windows: `computer windows <app>` lists them, `look <app> --window <id>` reads one of them; later actions act on the window you looked at.
+- Small text or icons: `zoom <app> --x --y --w --h` (pixels on the latest screenshot) returns that area at full resolution. After a zoom, coordinates are pixels on the zoomed image.
+- If the window needs time to change (loading, an animation, an Electron app whose window is covered and has stopped refreshing), use `computer wait <app> [seconds]` instead of looking again and again.
+- If the user has put an app on their "never control" list, every command on it is refused. Don't try another way to reach it.
 - `key <app> cmd+w` closes the window with its own close button. Other ⌘ shortcuts act on "the current window" and often do nothing while the app is in the background; if the check line says nothing changed, use the matching button in the window instead.
 - If a step seems to do nothing (closing a window, for example), the result may say a dialog is open (like "save changes?"). Read it and press one of its buttons; buttons that discard work ask the user first.
 - `type` works in text fields and in custom keypads (Calculator): where no text field has focus it presses one key per character.
@@ -34,7 +39,11 @@ Rules:
 ## Commands
 
     computer apps
-    computer look <app> [--screenshot | --no-screenshot]
+    computer open <app>                       # start it in the background, then look
+    computer windows <app>                    # its windows, front first
+    computer look <app> [--window ID] [--screenshot | --no-screenshot]
+    computer zoom <app> --x N --y N --w N --h N
+    computer wait <app> [seconds]             # default 1, at most 10; then look
     computer click <app> <element | --x N --y N> [--right] [--double]
     computer set-value <app> <element> <value>
     computer type <app> <text>
@@ -50,6 +59,8 @@ Rules:
     first line
     second line
     EOF
+
+Add `--foreground` to `click`, `type`, `key`, `scroll` or `drag` to do that step with the app in front (see the rules above).
 
 Add `--screenshot` to any command to also get a screenshot of the window. Without it you get a screenshot only when the app exposes little accessibility information (the user still sees one after every step).
 

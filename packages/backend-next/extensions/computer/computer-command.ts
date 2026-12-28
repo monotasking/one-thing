@@ -2,7 +2,7 @@ import { ToolDeniedError, type AnsweringCommand, type ShellCommandContext, type 
 import type { ComputerAction, ComputerTarget } from './computer-driver.js'
 import { ComputerDriverUnavailableError } from './computer-drivers.js'
 import { ComputerBusyError } from './computer-lease.js'
-import { ComputerRefusedError, type ComputerCaller, type ComputerOperator, type ComputerOutcome } from './computer-operator.js'
+import { ComputerRefusedError, type ComputerCaller, type ComputerOperator, type ComputerOutcome, type ComputerRegion } from './computer-operator.js'
 
 export const COMPUTER_COMMAND = 'computer'
 
@@ -27,8 +27,8 @@ interface Parsed {
   readonly numbers: ReadonlyMap<string, number>
 }
 
-const VALUE_FLAGS = new Set(['--x', '--y'])
-const BOOL_FLAGS = new Set(['--screenshot', '--no-screenshot', '--consequential', '--right', '--double', '--middle'])
+const VALUE_FLAGS = new Set(['--x', '--y', '--w', '--h', '--window'])
+const BOOL_FLAGS = new Set(['--screenshot', '--no-screenshot', '--consequential', '--right', '--double', '--middle', '--foreground'])
 
 /**
  * bash 里的 computer 命令:模型面只有这一个名字,子命令对应看、点、输入……
@@ -67,10 +67,18 @@ export class ComputerCommand implements AnsweringCommand {
   private dispatch(parsed: Parsed, caller: ComputerCaller): Promise<ComputerOutcome> {
     const { operator } = this.deps
     const wantScreenshot = parsed.flags.has('--screenshot') ? true : parsed.flags.has('--no-screenshot') ? false : undefined
-    if (parsed.verb === 'apps') return operator.listApps(caller)
-    if (parsed.verb === 'look') return operator.look(caller, parsed.app, wantScreenshot)
-    const action = actionOf(parsed)
-    return operator.act(caller, parsed.app, action, { consequential: parsed.flags.has('--consequential'), ...(wantScreenshot === undefined ? {} : { wantScreenshot }) })
+    switch (parsed.verb) {
+      case 'apps': return operator.listApps(caller)
+      case 'look': return operator.look(caller, parsed.app, wantScreenshot, windowOf(parsed))
+      case 'open': return operator.open(caller, parsed.app, wantScreenshot)
+      case 'windows': return operator.windows(caller, parsed.app)
+      case 'zoom': return operator.zoom(caller, parsed.app, regionOf(parsed))
+      case 'wait': return operator.wait(caller, parsed.app, secondsOf(parsed.positional[0]), wantScreenshot)
+      default: {
+        const action = actionOf(parsed)
+        return operator.act(caller, parsed.app, action, { consequential: parsed.flags.has('--consequential'), foreground: parsed.flags.has('--foreground'), ...(wantScreenshot === undefined ? {} : { wantScreenshot }) })
+      }
+    }
   }
 
   /** 模型要的截图随结果交给模型;没要的那张最新截图只画在桌面的工具卡上,让人看得到每一步做了什么。 */
@@ -110,7 +118,7 @@ export function parse(args: readonly string[], stdin: string): Parsed {
   return { verb, app: app.trim(), positional: more, flags, numbers }
 }
 
-const KNOWN_VERBS = new Set(['apps', 'look', 'click', 'set-value', 'type', 'key', 'scroll', 'drag', 'action', 'select'])
+const KNOWN_VERBS = new Set(['apps', 'look', 'open', 'windows', 'zoom', 'wait', 'click', 'set-value', 'type', 'key', 'scroll', 'drag', 'action', 'select'])
 const DIRECTIONS = new Set(['up', 'down', 'left', 'right'])
 
 function actionOf(parsed: Parsed): ComputerAction {
@@ -138,6 +146,27 @@ function actionOf(parsed: Parsed): ComputerAction {
     }
     default: throw new ComputerUsageError(`不认识的子命令 ${parsed.verb}`)
   }
+}
+
+function windowOf(parsed: Parsed): number | undefined {
+  const window = parsed.numbers.get('--window')
+  if (window === undefined) return undefined
+  if (!Number.isInteger(window) || window <= 0) throw new ComputerUsageError('--window 要写窗口编号(computer windows 列出的那个数)')
+  return window
+}
+
+function regionOf(parsed: Parsed): ComputerRegion {
+  const [x, y, width, height] = ['--x', '--y', '--w', '--h'].map((flag) => parsed.numbers.get(flag))
+  if (x === undefined || y === undefined || width === undefined || height === undefined) throw new ComputerUsageError('zoom 要写 --x --y --w --h(最近一次截图上的像素)')
+  if (width <= 0 || height <= 0) throw new ComputerUsageError('zoom 的 --w 与 --h 要是正数')
+  return { x, y, width, height }
+}
+
+function secondsOf(text: string | undefined): number | undefined {
+  if (text === undefined) return undefined
+  const seconds = Number(text)
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new ComputerUsageError('wait 的秒数要是正数,比如 computer wait Notes 2')
+  return seconds
 }
 
 function targetOf(parsed: Parsed, element: string | undefined): ComputerTarget {

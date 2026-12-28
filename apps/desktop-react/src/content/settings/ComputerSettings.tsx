@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { X } from '../../components/icons'
 import { COMPUTER_DRIVER_AUTO, type ComputerPermissionsView, type ComputerSettingsBackend, type ComputerSettingsView } from '../../data/computer-settings-backend'
 import { computerSettingsBackend } from '../../data/computer-settings-source'
@@ -7,6 +7,7 @@ import { useT, type TFn } from '../../i18n'
 import { canRunClientActions, openSystemSettingsViaHost } from '../../platform/host'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
+import { Input } from '../../ui/Input'
 import { Row, RowEmpty, RowGroup } from '../../ui/RowGroup'
 import { Select } from '../../ui/Select'
 import { StatusDot } from '../../ui/StatusDot'
@@ -18,7 +19,7 @@ import s from './SettingsLayout.module.css'
 /**
  * 设置页「电脑操控」(computer use 第三期):开关、选驱动(自动或指定一家,每家的检测结果)、
  * 此刻会用的那家要的两项系统权限(辅助功能、屏幕录制,带去系统设置的按钮)、系统设置放行、
- * 「以后不再问」的 app(可撤销)、与 mcp.servers 的冲突提示。只在新后端上有。
+ * 「以后不再问」的 app(可撤销)、你自己的「不许操控」名单(第四期,能加能删)、与 mcp.servers 的冲突提示。只在新后端上有。
  */
 export function ComputerSettings() {
   const backend = computerSettingsBackend()
@@ -74,6 +75,7 @@ function ComputerBody({ backend }: { backend: ComputerSettingsBackend }) {
           </Row>
         </RowGroup>
       </SettingsBlock>
+      <NeverApps backend={backend} view={data} />
       <Granted backend={backend} view={data} />
       {data.conflicts.length > 0 ? (
         <RowGroup data-testid="computer-conflicts">
@@ -217,5 +219,61 @@ function GrantedRow({ backend, app, act }: { backend: ComputerSettingsBackend; a
     <Row label={app} note={t(act ? 'computerSettings.granted.act' : 'computerSettings.granted.view')} data-testid="computer-granted-app" data-app={app}>
       <IconButton icon={X} size="sm" label={t('computerSettings.granted.revoke', { app })} disabled={removing} onClick={() => void backend.revoke.run(app)} />
     </Row>
+  )
+}
+
+/** 名单里已有这个名字(不分大小写)。 */
+export function neverListHas(list: readonly string[], name: string): boolean {
+  const key = name.trim().toLowerCase()
+  return list.some((one) => one.trim().toLowerCase() === key)
+}
+
+/** 你自己的「不许操控」名单:输入显示名或 bundle id(下拉里有驱动列得出的 app),回车或按「加入」;每一行能删。 */
+function NeverApps({ backend, view }: { backend: ComputerSettingsBackend; view: ComputerSettingsView }) {
+  const t = useT()
+  const [draft, setDraft] = useState('')
+  const listId = useId()
+  const appsQuery = backend.apps()
+  const { data: apps } = useQuery(appsQuery)
+  useEffect(() => {
+    void appsQuery.ensure()
+  }, [appsQuery])
+  const pending = useAsyncPending(backend.setNeverApps)
+  const name = draft.trim()
+  const canAdd = name !== '' && !neverListHas(view.neverApps, name) && !pending
+  const add = () => {
+    if (!canAdd) return
+    void backend.setNeverApps.run([...view.neverApps, name])
+    setDraft('')
+  }
+  const remove = (app: string) => { void backend.setNeverApps.run(view.neverApps.filter((one) => one !== app)) }
+  const choices = (apps ?? []).filter((one) => !neverListHas(view.neverApps, one.name))
+  return (
+    <SettingsBlock title={t('computerSettings.never.title')} help={t('computerSettings.never.help')} testId="computer-never">
+      <RowGroup>
+        <Row label={t('computerSettings.never.add')}>
+          <Input
+            size="sm"
+            value={draft}
+            onValueChange={setDraft}
+            placeholder={t('computerSettings.never.placeholder')}
+            aria-label={t('computerSettings.never.add')}
+            list={listId}
+            data-testid="computer-never-input"
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add() } }}
+          />
+          <datalist id={listId}>
+            {choices.map((one) => <option key={`${one.name}\u0000${one.bundleId ?? ''}`} value={one.name}>{one.bundleId ?? ''}</option>)}
+          </datalist>
+          <Button size="xs" disabled={!canAdd} data-testid="computer-never-add" onClick={add}>{t('computerSettings.never.addButton')}</Button>
+        </Row>
+        {view.neverApps.length === 0 ? <RowEmpty data-testid="computer-never-empty">{t('computerSettings.never.empty')}</RowEmpty> : null}
+        {view.neverApps.map((app) => (
+          <Row key={app} label={app} data-testid="computer-never-app" data-app={app}>
+            <IconButton icon={X} size="sm" label={t('computerSettings.never.remove', { app })} disabled={pending} onClick={() => remove(app)} />
+          </Row>
+        ))}
+      </RowGroup>
+    </SettingsBlock>
   )
 }

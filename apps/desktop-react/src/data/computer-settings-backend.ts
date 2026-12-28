@@ -16,6 +16,8 @@ export interface ComputerSettingsView {
   readonly liveView: boolean
   /** 把 onething 的鼠标也画到真屏幕上(第四期;缺省关)。 */
   readonly screenCursor: boolean
+  /** 你自己的「不许操控」名单(第四期):显示名或 bundle id,看也不许、动也不许。 */
+  readonly neverApps: readonly string[]
   /** 「以后不再问」的 app:act 为真是查看与操作都不问,否则只有查看不问。 */
   readonly granted: readonly { readonly app: string; readonly act: boolean }[]
   readonly conflicts: readonly string[]
@@ -45,9 +47,18 @@ export interface ComputerPermissionsView {
 
 export const COMPUTER_DRIVER_AUTO = 'auto'
 
+/** 往「不许操控」名单里加 app 时的候选(驱动列得出的 app)。 */
+export interface ComputerAppChoice {
+  readonly name: string
+  readonly bundleId: string | null
+  readonly running: boolean
+}
+
 export interface ComputerSettingsBackend {
   status(): Query<ComputerSettingsView>
   permissions(): Query<ComputerPermissionsView | null>
+  /** 驱动列得出的 app;会拉起驱动,只在页面要时问。没有可用驱动为 null。 */
+  apps(): Query<readonly ComputerAppChoice[] | null>
   readonly setEnabled: Mutation<boolean, void>
   readonly setDriver: Mutation<string, void>
   readonly setAllowSystemSettings: Mutation<boolean, void>
@@ -55,6 +66,8 @@ export interface ComputerSettingsBackend {
   readonly setLiveView: Mutation<boolean, void>
   readonly setScreenCursor: Mutation<boolean, void>
   readonly revoke: Mutation<string, void>
+  /** 整张「不许操控」名单写回那一节设置(加、删都是写整张)。 */
+  readonly setNeverApps: Mutation<readonly string[], void>
   /** 让驱动请系统把它加进两张授权列表并弹出系统的授权框;答完重读权限。 */
   readonly requestPermissions: Mutation<void, void>
 }
