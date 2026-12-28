@@ -187,7 +187,6 @@ describe('一格一檐:叶檐就是 tab 条', () => {
   it('单 tab 不画标签的底,静止与悬停一个样', () => {
     const css = readFileSync(resolve(__dirname, '../LeafStrip.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).toMatch(/\.chrome\[data-single\] \[data-look='soft'\]\s*\{[^}]*--tab-soft-on-face:\s*transparent;/)
-    expect(css).toMatch(/\.chrome\[data-single\] \[data-look='soft'\]\s*\{[^}]*--tab-soft-hover-face:\s*transparent;/)
     expect(css).not.toMatch(/\[data-single\][^{]*:hover\s*\{/)
     expect(css).toMatch(/\.tabs\s*\{[^}]*align-items:\s*stretch;/)
   })

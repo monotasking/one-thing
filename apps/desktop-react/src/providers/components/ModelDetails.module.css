@@ -1,0 +1,55 @@
+.details {
+  position: relative;
+  padding: var(--sp-1-5) 0 calc(var(--sp-4) + var(--sp-1)) calc(var(--icon-md) + var(--sp-3));
+  font-size: var(--fs-label);
+  line-height: calc(var(--sp-4) + var(--sp-1));
+  color: var(--text-1);
+  white-space: nowrap;
+  user-select: text;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  margin: 0 0 var(--sp-3);
+}
+
+.fact dt,
+.prices th,
+.unit {
+  font-size: var(--fs-micro);
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.can {
+  display: block;
+}
+
+.can::first-letter {
+  text-transform: uppercase;
+}
+
+.fact dd {
+  margin: 0;
+}
+
+.prices {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.prices :is(th, td) {
+  width: calc(100% / var(--cols));
+  padding: 0;
+  text-align: start;
+}
+
+.prices tbody tr + tr > * {
+  padding-block-start: var(--sp-1);
+}
+
+.unit {
+  margin: 0;
+}

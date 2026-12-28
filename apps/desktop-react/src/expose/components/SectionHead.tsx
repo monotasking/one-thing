@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, type LucideIcon } from '../../components/ico
 import { StatusDot } from '../../ui/StatusDot'
 import { MONTH_KEYS, type SectionLabel } from '../sections'
 import { useT } from '../../i18n'
+import type { ListReorderPressProps } from '../../ui/list-reorder'
 import s from './SectionHead.module.css'
 
 /**
@@ -13,9 +14,8 @@ import s from './SectionHead.module.css'
  *  · **不自己画底**:09-04 用户令「让它不透明」曾经翻掉「组头不画背景」那半条
  *    (6378233d),随 2026-10-27「和会话行一样当普通 item」那条又撤了 —— 现在
  *    它不铺底、不粘顶,行后面就是宿主面;
- *  · **悬停只提字色**(2026-11-28 用户:「sessions 的 group 不要 hover,只文字有一个
- *    高亮效果」):整行那块薄膜不再落在组头上(判据在 `SessionSidebar.tsx`
- *    的 `handlePointerOver`),反馈走 `SectionHead.module.css` 的 `.head:hover`;
+ *  · **没有悬停效果**:整行那块薄膜不落在组头上(判据在 `SessionSidebar.tsx`
+ *    的 `handlePointerOver`),字色也不变;
  *
  * 第四条 09-04 **翻面**:从「不可折叠」变成 **恒可折叠**。用户 09-04 真机报
  * 「分组没法收」——一张 469 条会话的列表里,「八月」那一节占掉整屏而没有任何
@@ -58,6 +58,7 @@ export function SectionHead({
   count,
   hint,
   boxed,
+  press,
 }: {
   /** 分节 id(`pinned` / `today` / `month:2026-08` …)。DOM id 与 testid 都由它拼。 */
   id: string
@@ -90,7 +91,7 @@ export function SectionHead({
   onHoverStart?: (rect: DOMRect) => void
   onHoverEnd?: () => void
   /**
-   * **目录组头的样子**(2026-12-25 卡片分层)。给了图标,这一行就是「一组」而不是「一节」:
+   * **目录组头的样子**(2026-12-25 卡片分层)。给了图标和条数(且不是虚线框那一行),这一行就是「一组」而不是「一节」:
    * 图标坐在图标列上(中心落在红灯那条线上,与会话行同一列),字大一档、墨黑,后面跟条数。
    * 不给就是节名(自动化 / 项目 / 今天……)。从前两者长得一样,用户第一眼分不清哪些会话属于哪个目录。
    */
@@ -101,6 +102,8 @@ export function SectionHead({
   hint?: string
   /** 画成一格虚线框(自动化那一行,样稿):它是一条摘要,不是又一个目录。 */
   boxed?: boolean
+  /** 拖动排序的按压件(目录组头)。 */
+  press?: ListReorderPressProps
 }) {
   const t = useT()
   const text =
@@ -130,6 +133,7 @@ export function SectionHead({
      * 键盘等价物(→ / ← / ↵)由树容器接(事件委托,见 ExposeView),项本身
      * 故意不可聚焦 —— 焦点停在 `role="tree"` 那**一个** Tab 位上。 */
     <div
+      {...press}
       role="treeitem"
       id={`expose-section-${id}`}
       className={s.head}
@@ -152,7 +156,7 @@ export function SectionHead({
       data-menu-open={menuOpen ? 'true' : undefined}
       data-caret={caret === 'after-label' ? 'after-label' : undefined}
       data-actions-shown={actionsShown ? '' : undefined}
-      data-tier={Icon ? 'group' : undefined}
+      data-tier={Icon && count !== undefined && !boxed ? 'group' : undefined}
       data-boxed={boxed ? '' : undefined}
       onClick={() => onToggle(id)}
       onPointerEnter={onHoverStart ? (e) => onHoverStart(e.currentTarget.getBoundingClientRect()) : undefined}
@@ -179,7 +183,7 @@ export function SectionHead({
        */}
       {Icon && (
         <span className={s.icon} aria-hidden="true">
-          <Icon className={s.iconGlyph} strokeWidth={1.75} />
+          <Icon className={s.iconGlyph} strokeWidth={1.75} data-section-icon="" />
         </span>
       )}
       <span className={s.label}>{text}</span>

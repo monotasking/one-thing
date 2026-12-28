@@ -3,7 +3,7 @@
   width: 100%;
   max-width: var(--pr-col);
   margin: 0 auto;
-  padding: 0 var(--sp-4) var(--sp-2);
+  padding: 0 var(--sp-4) var(--sp-1);
 }
 .anchor {
   position: relative;
@@ -31,7 +31,8 @@
   align-items: center;
   gap: var(--sp-1-5);
   min-width: 0;
-  padding: var(--sp-1) var(--sp-2);
+  min-height: var(--composer-tool-h);
+  padding: var(--composer-tool-pad-y) var(--sp-2);
   border-radius: var(--r-full);
   font-size: var(--fs-pill);
   color: var(--text-3);
@@ -71,6 +72,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.stripGlyph {
+  flex: none;
+  width: var(--att-icon);
+  height: var(--att-icon);
+}
+.stripGlyph[data-live] {
+  color: var(--ok);
 }
 .stripAccent {
   color: var(--accent);
@@ -515,7 +524,7 @@
   align-items: center;
   gap: var(--sp-2);
   min-width: 0;
-  margin-top: var(--sp-2);
+  margin-top: var(--sp-1);
   padding-inline: var(--composer-tools-start) var(--composer-tools-end);
 }
 .toolsLeft {
@@ -538,6 +547,14 @@
   flex: none;
   align-items: center;
   margin-inline-start: auto;
+}
+.toolStrips[data-icons-only] {
+  flex: none;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+.toolStrips[data-icons-only] + .toolsRight {
+  margin-inline-start: 0;
 }
 @container composerTools (max-width: 448px) {
   .toolStrips {
@@ -581,11 +598,11 @@
 }
 .input:empty::before {
   content: attr(data-placeholder);
-  color: var(--text-4);
+  color: var(--text-3);
   pointer-events: none;
 }
 .argGhost {
-  color: var(--text-4);
+  color: var(--text-3);
   font-family: var(--font-mono);
   font-size: var(--fs-label);
   pointer-events: none;
@@ -593,6 +610,7 @@
 }
 .toolBtn {
   --icon-btn-sm: var(--composer-tool-h);
+  --icon-btn-glyph: var(--icon-xs);
 }
 
 .sendIcon {
@@ -623,7 +641,8 @@
   gap: var(--sp-1-5);
   min-width: 0;
   white-space: nowrap;
-  padding: var(--sp-1) var(--sp-2);
+  min-height: var(--composer-tool-h);
+  padding: var(--composer-tool-pad-y) var(--sp-2);
   border-radius: var(--r-full);
   font-size: var(--fs-pill);
   color: var(--text-3);
@@ -643,7 +662,8 @@
   align-items: center;
   max-width: var(--composer-mode-max);
   white-space: nowrap;
-  padding: var(--sp-1) var(--sp-2);
+  min-height: var(--composer-tool-h);
+  padding: var(--composer-tool-pad-y) var(--sp-2);
   border-radius: var(--r-full);
   font-size: var(--fs-pill);
   color: var(--text-3);
@@ -1043,7 +1063,7 @@
 
 .askFree:empty::before {
   content: attr(data-placeholder);
-  color: var(--text-4);
+  color: var(--text-3);
   pointer-events: none;
 }
 
@@ -1175,7 +1195,7 @@
 }
 
 .modelNoteNeg {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .modelNotePos {
@@ -1265,7 +1285,7 @@
   padding: var(--sp-1) var(--sp-2) var(--sp-1);
   font-size: var(--fs-nano);
   letter-spacing: .04em;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .modelLevelRow {
@@ -1338,5 +1358,5 @@
   flex: none;
   margin-left: auto;
   font-size: var(--fs-nano);
-  color: var(--text-4);
+  color: var(--text-3);
 }

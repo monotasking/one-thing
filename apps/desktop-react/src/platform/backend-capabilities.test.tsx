@@ -1,4 +1,4 @@
-import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AppShell } from '../components/AppShell'
 import { COMPOSER_STRIPS } from '../composer/strips'
@@ -27,7 +27,7 @@ import {
  */
 
 /** 今天的新后端(假服务商那一档)挂着的契约里与壳有关的那几份 —— 有 `git` / `workspace` / `mcp` 也不等于壳里那几块已经会说它们。 */
-const NEXT_CONTRACTS = ['backend', 'session', 'models', 'cost', 'spaces', 'workspace', 'git', 'terminal', 'settings', 'credentials', 'mcp', 'extensions', 'proxy', 'job']
+const NEXT_CONTRACTS = ['backend', 'session', 'models', 'cost', 'spaces', 'workspace', 'git', 'terminal', 'settings', 'credentials', 'mcp', 'extensions', 'proxy', 'job', 'computer']
 /** 实现还走旧接口的瓦与页(新后端下不画)。 */
 const LEGACY_TILES = ['search', 'music', 'todo', 'memory']
 /** 已接上新后端的(说真契约)与壳本地的(什么都不要)。 */
@@ -37,7 +37,7 @@ const NEXT_ONLY_TILES = ['tasks', 'board', 'git']
 const KEPT_TILES = [...WIRED_TILES, 'browser', 'notifications', 'settings']
 const NEW_TAB_TILES = ['terminal', 'browser']
 const entry = (id: string) => screen.queryByTestId(NEW_TAB_TILES.includes(id) ? `new-${id}` : `entry-${id}`)
-const openNewTab = () => act(() => screen.getByTestId('new-tab').click())
+const openNewTab = () => act(() => void fireEvent.contextMenu(screen.getByTestId('new-tab')))
 const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
 
 beforeEach(() => {
@@ -117,7 +117,7 @@ describe('新后端下 B 组不画、不响', () => {
   })
 
   it('只有新后端才有的页(`nextOnly`:扩展)旧后端下不列;新后端下照旧看它要的那份契约(S4-c)', () => {
-    expect(SETTINGS_PAGES.filter((page) => page.nextOnly).map((page) => page.id)).toEqual(['extensions', 'usage'])
+    expect(SETTINGS_PAGES.filter((page) => page.nextOnly).map((page) => page.id)).toEqual(['computer', 'extensions', 'usage'])
     expect(hasContractIn('all', 'extensions', true)).toBe(false)
     expect(hasContractIn('all', 'extensions')).toBe(true)
     expect(hasContractIn(new Set(['extensions']), 'extensions', true)).toBe(true)
@@ -156,6 +156,7 @@ describe('新后端下 B 组不画、不响', () => {
       models: 'models',
       extensions: 'extensions',
       connectors: 'mcp',
+      computer: 'computer',
       permissions: 'settings',
       usage: 'cost',
     })

@@ -14,7 +14,7 @@
   align-items: center;
   gap: var(--sp-1);
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
 .actions {
@@ -22,7 +22,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-1);
-  margin-inline: var(--sp-1);
+  margin-inline: calc((var(--icon-btn-glyph-xs) - var(--icon-btn-xs)) / 2);
   opacity: 0;
   transition: opacity var(--dur-hover-fade) var(--ease);
 }

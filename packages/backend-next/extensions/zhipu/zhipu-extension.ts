@@ -5,7 +5,7 @@ import { ZhipuProvider } from './zhipu-provider.js'
 export const ZHIPU_API_KEY_ENV = ['ZHIPU_API_KEY', 'ZHIPUAI_API_KEY', 'ZAI_API_KEY'] as const
 
 export const zhipuSettingsSchema = z.object({
-  endpoint: z.enum(['general', 'coding']).default('general').describe('智谱的钥匙是按量付费的,还是 GLM Coding Plan 编程套餐的;两种钥匙互不通用,选错了会连不上。').meta({ title: '钥匙是在哪开的', options: { general: '按量付费', coding: 'GLM Coding Plan 编程套餐' } }),
+  endpoint: z.enum(['general', 'coding']).default('general').describe('智谱的钥匙是按量付费的,还是 GLM Coding Plan 编程套餐的;两种钥匙互不通用,选错了会连不上。').meta({ title: '付费方式', options: { general: '按量付费', coding: 'GLM Coding Plan 编程套餐' } }),
 })
 
 type ZhipuSettings = z.infer<typeof zhipuSettingsSchema>

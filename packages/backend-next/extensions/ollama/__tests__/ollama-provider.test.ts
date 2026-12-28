@@ -54,6 +54,7 @@ describe('ollama', () => {
       embed: { capabilities: ['embedding'], model_info: {} },
     }
     const provider = local(answering((path, body) => (path === '/api/tags' ? { models: Object.keys(shown).map((name) => ({ name })) } : shown[String(body.model)])))
+    expect(provider.modelsInstalledByUser).toBe(true)
     expect(await provider.listModels(signal)).toMatchObject([
       { id: 'big', contextWindow: 65_536, inputs: { image: true }, thinking: { thinks: true, switchable: true, default: 'on' } },
       { id: 'set', contextWindow: 8_192, thinking: { thinks: true, switchable: false, graded: ['low', 'high'], default: 'high' } },
@@ -69,6 +70,10 @@ describe('ollama', () => {
     expect(requests.length).toBe(before)
     await expect(new OllamaProvider('cloud', 'k', answering(() => ({ error: '太快' }), 429)).streamTurn(ask(), { partStart: () => {}, chunk: () => {}, partEnd: () => {} })).rejects.toMatchObject({ status: 429 })
     expect([requests.at(-1)!.url, requests.at(-1)!.headers.get('authorization')]).toEqual(['https://ollama.com:443/api/chat', 'Bearer k'])
+  })
+
+  it('只有本机那家的模型由用户自己装;云端的照厂商列表走', () => {
+    expect(new OllamaProvider('cloud', '').modelsInstalledByUser).toBe(false)
   })
 
   it('停止时抛 AbortError', async () => {

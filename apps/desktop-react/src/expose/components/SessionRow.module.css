@@ -146,11 +146,6 @@
   color: var(--text-2);
 }
 
-/* 项目行是分组头,标题多半档;普通会话仍是 400。 */
-.row[data-project] .title {
-  font-weight: 500;
-}
-
 /* 律一:标题是这一行唯一的弯腰件 —— 可缩、单行、省略号。 */
 .title {
   flex: 1 1 auto;
@@ -288,6 +283,7 @@
 .actions {
   --icon-btn-xs: var(--row-menu-btn);
   --icon-btn-glyph-xs: var(--row-menu-glyph);
+  --icon-btn-hover-face: transparent;
   position: absolute;
   inset-inline-end: var(--sp-1);
   top: 0;

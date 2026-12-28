@@ -102,7 +102,43 @@ export type ClientAction =
 	| { kind: "restartBackend" }
 	/** 在文件管理器里定位后端的日志(`<store>/log/app.jsonl`;路径由主进程自己算,不收参数)。 */
 	| { kind: "revealBackendLog" }
-	| { kind: "setWindowBackground"; color: string };
+	| { kind: "setWindowBackground"; color: string }
+	/**
+	 * 打开系统设置里的一格隐私权限(电脑操控的设置页用)。只收两个词,地址由主进程按词拼,渲染层给不了任意 scheme;
+	 * 只在 macOS 上有,别处答 `ok: false`。
+	 */
+	| { kind: "openSystemSettings"; pane: SystemSettingsPane }
+	/**
+	 * 「停止电脑操控」的全局快捷键开不开(有会话占着电脑时开,还掉时关)。按下时主进程自己问后端谁占着、中止那一轮,
+	 * 不靠渲染层在场;注册失败(被别的 app 占了)答 `ok: false`。
+	 */
+	| { kind: "setComputerStopHotkey"; active: boolean }
+	/**
+	 * 把 onething 自己的鼠标画到真屏幕上(电脑操控第四期,设置 computer.screenCursor 开着时):坐标是屏幕点
+	 * (原点在主屏左上角,和 macOS 的全局坐标一样),主进程在一扇透明、点不着、不抢焦点的置顶窗口里画。`null` 收起。
+	 * 只是画:真鼠标不动,也不往任何 app 发事件。
+	 */
+	| { kind: "computerPointer"; pointer: ComputerScreenPointer | null };
+
+/** 真屏幕上那只鼠标这一步的样子。 */
+export interface ComputerScreenPointer {
+	readonly x: number;
+	readonly y: number;
+	/** 鼠标旁画什么:点击波纹(双击两圈、右键换色)、输入 / 按键气泡、滚动箭头、拖拽轨迹,或什么都不画(只滑过去)。 */
+	readonly mark: ComputerScreenPointerMark;
+	/** 气泡里的字(输入的字、⌘S 这样的按键);别的为 null。最多 60 个字。 */
+	readonly text: string | null;
+	/** 拖拽终点、或滚动方向;别的为 null。 */
+	readonly to: { readonly x: number; readonly y: number } | null;
+	readonly direction: "up" | "down" | "left" | "right" | null;
+	/** 等你确认这一步:鼠标换成橙色,不画波纹。 */
+	readonly asking: boolean;
+}
+
+export type ComputerScreenPointerMark = "none" | "click" | "double" | "secondary" | "bubble" | "scroll" | "drag";
+
+/** `openSystemSettings` 认的两格:辅助功能、屏幕录制。 */
+export type SystemSettingsPane = "accessibility" | "screenRecording";
 
 export type ClientActionKind = ClientAction["kind"];
 
@@ -119,6 +155,9 @@ export interface ClientActionResults {
 	restartBackend: ClientActionDone;
 	revealBackendLog: ClientActionDone;
 	setWindowBackground: ClientActionDone;
+	openSystemSettings: ClientActionDone;
+	setComputerStopHotkey: ClientActionDone;
+	computerPointer: ClientActionDone;
 }
 
 /** preload 挂在 `window.onethingHost.clientAction` 上的那一格的形状。 */

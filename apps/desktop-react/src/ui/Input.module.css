@@ -67,6 +67,45 @@
   --input-face: var(--st-hover);
 }
 
+.inline {
+  composes: bare;
+  --bleed: calc(var(--input-px) + var(--bw-1));
+  flex: none;
+  width: var(--input-inline-w, 100%);
+  max-width: calc(100% + var(--bleed) + var(--bleed));
+  margin-inline: calc(-1 * var(--bleed));
+  cursor: text;
+}
+
+.inline:focus-within:not(.disabled) {
+  --input-face: var(--surface-0);
+  --input-line: var(--line-2);
+  --input-line-hover: var(--line-2);
+}
+
+.inline .input {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  line-height: var(--field-line-h);
+}
+
+.inline .input::placeholder {
+  color: var(--text-3);
+}
+
+.inline[data-rest='dim'] .input:not(:focus) {
+  color: var(--text-3);
+}
+
+.inline[data-rest='value'] .input:not(:focus)::placeholder {
+  color: var(--text-1);
+}
+
+.inline[data-rest='ask'] .input:not(:focus)::placeholder {
+  color: var(--accent);
+}
+
 .line,
 .line:hover:not(.disabled) {
   --input-face: transparent;
@@ -130,7 +169,7 @@
 }
 
 .input::placeholder {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .input:disabled {
@@ -164,4 +203,23 @@
   display: inline-flex;
   align-items: center;
   margin-right: calc(var(--sp-1) * -1);
+}
+
+.field:has(> .wrap) {
+  height: auto;
+  min-height: var(--input-h, var(--ctl-h-sm));
+  align-items: flex-start;
+  padding-block: var(--field-wrap-py);
+}
+
+.field:has(> .wrap) > .action {
+  height: var(--field-line-h);
+}
+
+.input.wrap {
+  height: auto;
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }

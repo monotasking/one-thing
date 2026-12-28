@@ -51,6 +51,8 @@ function layeredModelOf(entry: ListedModel, reference: ListedModel | undefined, 
     return fallback
   }
   const maxImages = entry.maxImages ?? reference?.maxImages ?? known?.maxImages
+  const tools = entry.tools ?? reference?.tools ?? known?.tools
+  const imageOutput = entry.imageOutput ?? reference?.imageOutput ?? known?.imageOutput
   const table = known?.thinking ?? thinkingByRule(rules, entry.id)
   return {
     id: entry.id,
@@ -59,6 +61,8 @@ function layeredModelOf(entry: ListedModel, reference: ListedModel | undefined, 
     pricePerMillionTokens: first('price', [entry.pricePerMillionTokens, reference?.pricePerMillionTokens, known?.pricePerMillionTokens], UNLISTED_MODEL_DEFAULTS.price),
     thinking: resolvedThinking([entry.thinking, reference?.thinking, table === undefined ? undefined : thinkingFactsOf(table)]),
     inputs: first(null, [entry.inputs, reference?.inputs, known?.inputs], UNLISTED_MODEL_DEFAULTS.inputs),
+    ...(tools === undefined ? {} : { tools }),
+    ...(imageOutput === undefined ? {} : { imageOutput }),
     ...(maxImages === undefined ? {} : { maxImages }),
     ...(estimated.length === 0 ? {} : { estimated }),
   }

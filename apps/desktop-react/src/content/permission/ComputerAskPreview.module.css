@@ -1,0 +1,45 @@
+/* 授权卡上那一帧(电脑操控第三期):截图按比例放进卡里,svg 用同一个视框画目标与落点,所以两边自然对齐。 */
+.preview {
+  position: relative;
+  aspect-ratio: var(--frame-w) / var(--frame-h);
+  max-block-size: var(--computer-ask-preview-max-h);
+  max-inline-size: 100%;
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-0);
+  overflow: hidden;
+}
+
+.frame,
+.marks {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.target {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: var(--bw-2);
+  vector-effect: non-scaling-stroke;
+}
+
+.point {
+  fill: var(--accent);
+  stroke: var(--surface-1);
+  stroke-width: var(--bw-2);
+  vector-effect: non-scaling-stroke;
+}
+
+.caption {
+  position: absolute;
+  inset-inline-start: var(--sp-1-5);
+  inset-block-end: var(--sp-1);
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-1);
+  background: var(--surface-1);
+  color: var(--text-3);
+  font-size: var(--fs-nano);
+}

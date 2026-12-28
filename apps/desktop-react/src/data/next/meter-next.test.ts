@@ -209,7 +209,7 @@ describe('meter-source 在新后端下', () => {
     const hits: string[] = []
     const card: ModelCard = {
       providerId: 'fake', id: 'fake-counted', contextWindow: 16_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 3, output: 6 },
-      tokenizer: null, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'off', configured: null }, inputs: { image: true, document: true }, source: 'builtin', estimated: [],
+      tokenizer: null, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'off', configured: null }, inputs: { image: true, document: true }, tools: true, imageOutput: false, source: 'builtin', estimated: [],
     }
     const answers: Record<string, unknown> = {
       'task/describe': { row: { id: 's1', spaceId: 'default', parentId: null }, settings: { providerId: 'fake', modelId: 'fake-counted', thinking: null } },

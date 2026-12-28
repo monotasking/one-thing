@@ -43,7 +43,7 @@
   user-select: none;
 }
 
-[data-list-reorder][data-reordering] [data-list-reorder-handle] {
+[data-list-reorder][data-reordering] :is([data-list-reorder-handle], [data-list-reorder-press]) {
   cursor: grabbing;
 }
 

@@ -25,12 +25,22 @@ export function StripBar({ bar, open, onToggle }: {
     <ButtonBase
       className={s.statusbar}
       aria-label={bar.label}
+      aria-description={bar.iconOnly ? bar.tip : undefined}
       aria-expanded={open}
+      data-icon-only={bar.iconOnly || undefined}
       onClick={onToggle}
     >
       {indicator.kind === 'spinner' && <span className={s.spinner} data-spin="" aria-hidden="true" />}
       {indicator.kind === 'done' && <span className={s.doneDot} aria-hidden="true" />}
       {indicator.kind === 'dot' && <StatusDot tone={indicator.tone} />}
+      {indicator.kind === 'icon' && (
+        <indicator.icon
+          className={s.stripGlyph}
+          strokeWidth={2}
+          aria-hidden="true"
+          data-live={indicator.live || undefined}
+        />
+      )}
       {glyph && (
         <glyph.Icon
           className={`${s.noticeGlyph} ${glyph.className}`}
@@ -42,6 +52,7 @@ export function StripBar({ bar, open, onToggle }: {
       {indicator.kind === 'progress' && (
         <Progress className={s.stripProgress} value={indicator.value} label={bar.text} />
       )}
+      {!bar.iconOnly && (<>
       <span className={[s.statusText, TONE_CLASS[bar.tone ?? 'normal']].filter(Boolean).join(' ')}>
         {bar.text}
         {bar.detail && <span className={s.stripDetail}> {bar.detail}</span>}
@@ -51,6 +62,7 @@ export function StripBar({ bar, open, onToggle }: {
         strokeWidth={2}
         aria-hidden="true"
       />
+      </>)}
     </ButtonBase>
   )
   return bar.tip ? <Tooltip content={bar.tip}>{button}</Tooltip> : button

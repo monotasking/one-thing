@@ -1,14 +1,18 @@
 .foot {
   --entry-dot-inset: var(--sp-1);
   flex: none;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, auto) 1fr;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   padding: var(--sp-2);
-  border-block-start: var(--bw-1) solid var(--line-1);
 }
 
-.space {
-  flex: 1;
-  min-width: 0;
+.side {
+  display: flex;
+  align-items: center;
+}
+
+.side[data-end] {
+  justify-content: flex-end;
 }

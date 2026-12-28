@@ -6,7 +6,7 @@ import { listedModelSchema } from './model-list-shapes.js'
 
 export const MODEL_LIST_TIMEOUT_MS = 20_000
 export const MODEL_LIST_FILE = 'model-lists.json'
-export const MODEL_LIST_FILE_VERSION = 4
+export const MODEL_LIST_FILE_VERSION = 5
 export const MODEL_LIST_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 type ModelListStatus = Omit<ModelListRow, 'providerId'>
@@ -84,7 +84,8 @@ export class ModelListFetcher {
     const cached = lists.cached.get(provider.id)
     if (adoptListed(provider, cached?.key === provider.listingKey() ? cached.models : null, this.referenceOf(provider))) {
       slot.status = { ...CATALOG_ONLY, source: 'vendor', fetchedAt: cached?.fetchedAt ?? null }
-      if (this.expired(spaceId, provider.id, slot)) void this.refresh(spaceId, provider.id)
+      if (provider.modelsInstalledByUser) void this.recheck(spaceId, provider.id)
+      else if (this.expired(spaceId, provider.id, slot)) void this.refresh(spaceId, provider.id)
       return
     }
     slot.status = provider.keyMissing() ? { ...CATALOG_ONLY, problem: 'no-credentials' } : CATALOG_ONLY
@@ -135,7 +136,18 @@ export class ModelListFetcher {
     return this.spaces.get(spaceId)?.slots.get(providerId)?.status ?? CATALOG_ONLY
   }
 
-  refresh(spaceId: string, providerId: string): Promise<void> {
+  async recheck(spaceId: string, providerId?: string): Promise<void> {
+    if (!this.options.fetchOnRegister) return
+    const slots = [...(this.spaces.get(spaceId)?.slots ?? [])]
+    await Promise.all(slots
+      .filter(([id, slot]) => (providerId === undefined || id === providerId) && slot.provider?.modelsInstalledByUser === true && this.options.enabled(spaceId, id))
+      .map(async ([id, slot]) => {
+        await slot.fetching
+        await this.refresh(spaceId, id, 'quietly')
+      }))
+  }
+
+  refresh(spaceId: string, providerId: string, how: 'visibly' | 'quietly' = 'visibly'): Promise<void> {
     const lists = this.spaces.get(spaceId)
     const slot = lists?.slots.get(providerId)
     const provider = slot?.provider ?? null
@@ -145,8 +157,10 @@ export class ModelListFetcher {
       this.settle(spaceId, provider, { ...slot.status, refreshing: false, problem: 'no-credentials', httpStatus: null })
       return Promise.resolve()
     }
-    slot.status = { ...slot.status, refreshing: true }
-    this.options.changed(spaceId, providerId)
+    if (how === 'visibly') {
+      slot.status = { ...slot.status, refreshing: true }
+      this.options.changed(spaceId, providerId)
+    }
     slot.fetching = this.fetch(spaceId, lists, provider).finally(() => { slot.fetching = null })
     return slot.fetching
   }

@@ -277,7 +277,7 @@ describe('消息树:画的就是折叠器的输出', () => {
     expect(card).toBeTruthy()
     expect(card?.getAttribute('data-tool-status')).toBe('completed')
     expect(card?.getAttribute('data-tool-tone')).toBe('ok')
-    expect(card?.textContent).toBe('read0.0s')
+    expect(card?.textContent).toBe('read')
   })
 
   it('尾槽与生成光标已退役:在跑时屏上也没有 Generating / 尾槽', async () => {

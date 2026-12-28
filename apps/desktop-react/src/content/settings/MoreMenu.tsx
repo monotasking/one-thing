@@ -3,7 +3,7 @@ import { Ellipsis } from '../../components/icons'
 import { IconButton } from '../../ui/IconButton'
 import { Menu } from '../../ui/Menu'
 
-export function MoreMenu({ label, disabled, testId, children }: { label: string; disabled?: boolean; testId?: string; children: (close: () => void) => ReactNode }) {
+export function MoreMenu({ label, disabled, size = 'md', testId, children }: { label: string; disabled?: boolean; size?: 'sm' | 'md'; testId?: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null)
   const close = () => setOpen(false)
@@ -13,7 +13,7 @@ export function MoreMenu({ label, disabled, testId, children }: { label: string;
       <IconButton
         ref={anchor}
         icon={Ellipsis}
-        size="md"
+        size={size}
         label={label}
         disabled={disabled}
         aria-haspopup="menu"

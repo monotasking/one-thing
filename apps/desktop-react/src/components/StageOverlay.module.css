@@ -54,15 +54,11 @@
   border: var(--bw-1) solid var(--pop-line);
 }
 
-.panel[data-header-over] {
-  --panel-head-inset: var(--panel-header-h);
-}
-
-.panel[data-header-over] > .header {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 0;
-  z-index: 1;
+.panel[data-header-bar] > .header {
+  height: var(--panel-header-bar-h);
+  padding-inline: var(--panel-header-bar-lead) var(--panel-header-bar-trail);
+  background: var(--surface-1);
+  border-block-end: var(--bw-1) solid var(--line-1);
 }
 
 .body {

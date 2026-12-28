@@ -5,6 +5,7 @@ export interface ModelsBackend {
   start: () => Promise<void>
   refresh: () => Promise<void>
   ensureCatalog: (providerId: string) => Promise<void>
+  recheckInstalledModels: () => Promise<void>
   ensureVisibleCatalogs: (current: ModelSelection | null) => Promise<void>
   setSessionModel: (sessionId: string, provider: string, model: string) => Promise<void>
   confirmSessionModel: (sessionId: string) => Promise<void>

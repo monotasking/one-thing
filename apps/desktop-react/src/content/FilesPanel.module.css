@@ -254,7 +254,7 @@
   min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--fs-nano);
-  color: var(--text-4);
+  color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -339,7 +339,7 @@
   padding: var(--sp-1) var(--menu-item-pad-x) var(--sp-2);
   font-size: var(--fs-nano);
   line-height: 1.4;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .detail {
   width: var(--files-detail-pop-w);

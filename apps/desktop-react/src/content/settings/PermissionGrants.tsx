@@ -1,12 +1,12 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
-import { X } from '../../components/icons'
+import { X, MessageCircleQuestion, Plug, Terminal } from '../../components/icons'
 import { useStageStore } from '../../stage/store'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { IconButton } from '../../ui/IconButton'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '../../ui/Item'
-import { Segmented } from '../../ui/Segmented'
+import { Switch } from '../../ui/Switch'
 import { PathText } from '../../ui/PathText'
-import { Row, RowEmpty, RowGroup } from '../../ui/RowGroup'
+import { Row, RowGroup } from '../../ui/RowGroup'
 import { useHomeDir } from '../../data/home-dir'
 import { useAsyncPending, useQuery } from '../../data/kernel'
 import {
@@ -38,10 +38,12 @@ export function PermissionGrants() {
   const backend = permissionGrantsBackend()
   return (
     <SettingsPage titleKey="settings.pagePermissions">
-      {backend.appGrants ? <AppGrantsSection /> : null}
-      {backend.rules ? <NewSessionsSection slot={backend.rules} /> : null}
-      {backend.rules ? <CommandRulesSection slot={backend.rules} /> : null}
-      {backend.autoConnectors ? <AutoConnectorsSection slot={backend.autoConnectors} /> : null}
+      <div className={s.sections}>
+        {backend.appGrants ? <AppGrantsSection /> : null}
+        {backend.rules ? <NewSessionsSection slot={backend.rules} /> : null}
+        {backend.rules ? <CommandRulesSection slot={backend.rules} /> : null}
+        {backend.autoConnectors ? <AutoConnectorsSection slot={backend.autoConnectors} /> : null}
+      </div>
     </SettingsPage>
   )
 }
@@ -179,16 +181,12 @@ function NewSessionsSection({ slot }: { slot: PermissionRulesSlot }) {
   const saving = useAsyncPending(slot.setDefaultYolo, 'defaultYolo')
   return (
     <RowGroup>
-      <Row label={t('permissions.newSessions')} help={t('permissions.newSessionsHelp')}>
-        <Segmented<'ask' | 'act'>
+      <Row icon={MessageCircleQuestion} label={t('permissions.newSessions')} help={t('permissions.newSessionsHelp')}>
+        <Switch
           label={t('permissions.newSessions')}
-          value={data?.defaultYolo ? 'act' : 'ask'}
+          checked={data?.defaultYolo ?? false}
           disabled={!data || saving}
-          options={[
-            { value: 'ask', label: t('permissions.askFirst') },
-            { value: 'act', label: t('permissions.actDirectly') },
-          ]}
-          onChange={(way) => void slot.setDefaultYolo.run(way === 'act')}
+          onChange={(on) => void slot.setDefaultYolo.run(on)}
         />
       </Row>
     </RowGroup>
@@ -203,12 +201,18 @@ function CommandRulesSection({ slot }: { slot: PermissionRulesSlot }) {
     void slot.query.ensure()
   }, [slot])
   const groups = data?.commandRules ?? []
+  if (data && !error && groups.length === 0) {
+    return (
+      <RowGroup data-testid="command-rules">
+        <Row icon={Terminal} label={t('permissions.commandsTitle')} help={t('permissions.commandsHelp')}><span className={shared.none}>{t('settings.noneYet')}</span></Row>
+      </RowGroup>
+    )
+  }
   return (
     <SettingsBlock title={t('permissions.commandsTitle')} help={t('permissions.commandsHelp')}>
       {error ? <LoadFailed title={t('permissions.rulesLoadFailed')} error={error} retryLabel={t('extensions.retry')} busy={inflight} onRetry={() => void slot.query.refetch()} /> : null}
       {data ? (
         <RowGroup data-testid="command-rules">
-          {groups.length === 0 ? <RowEmpty>{t('permissions.commandsEmpty')}</RowEmpty> : null}
           {groups.map((group) => <CommandRuleGroupView key={group.workdir} t={t} group={group} slot={slot} home={home} />)}
         </RowGroup>
       ) : null}
@@ -250,12 +254,18 @@ function AutoConnectorsSection({ slot }: { slot: AutoConnectorsSlot }) {
   useEffect(() => {
     void slot.query.ensure()
   }, [slot])
+  if (data && !error && data.length === 0) {
+    return (
+      <RowGroup>
+        <Row icon={Plug} label={t('permissions.connectorsTitle')}><span className={shared.none}>{t('settings.noneYet')}</span></Row>
+      </RowGroup>
+    )
+  }
   return (
     <SettingsBlock title={t('permissions.connectorsTitle')}>
       {error ? <LoadFailed title={t('permissions.rulesLoadFailed')} error={error} retryLabel={t('extensions.retry')} busy={inflight} onRetry={() => void slot.query.refetch()} /> : null}
       {data ? (
         <RowGroup>
-          {data.length === 0 ? <RowEmpty>{t('permissions.connectorsEmpty')}</RowEmpty> : null}
           {data.map((row) => (
             <Row key={row.id} label={row.name} data-testid="auto-connector" data-connector-id={row.id}>
               <AsyncButton

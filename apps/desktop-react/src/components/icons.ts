@@ -150,6 +150,7 @@ import {
   Smile,
   Calculator,
   Clock,
+  CalendarClock,
   Palette,
   Keyboard,
   Plug,
@@ -159,7 +160,23 @@ import {
   KeyRound,
   Power,
   Wallet,
+  MonitorPlay,
+  MousePointer2,
+  MousePointerClick,
   createLucideIcon,
+  Accessibility,
+  CircleX,
+  Cpu,
+  ExternalLink,
+  Languages,
+  MessageCircleQuestion,
+  Monitor,
+  Moon,
+  OctagonX,
+  ScreenShare,
+  Settings2,
+  Sun,
+  SunMoon,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -280,6 +297,24 @@ export function resolveIcon(name: string): LucideIcon {
 }
 
 export {
+  Accessibility,
+  AppWindow,
+  CircleX,
+  Cpu,
+  ExternalLink,
+  Languages,
+  Link,
+  MessageCircleQuestion,
+  Monitor,
+  Moon,
+  OctagonX,
+  ScreenShare,
+  Settings2,
+  Sun,
+  SunMoon,
+  MonitorPlay,
+  MousePointer2,
+  MousePointerClick,
   Palette,
   Keyboard,
   Plug,
@@ -418,5 +453,6 @@ export {
   ShieldCheck,
   ShieldOff,
   Clock,
+  CalendarClock,
 }
 export type { LucideIcon }

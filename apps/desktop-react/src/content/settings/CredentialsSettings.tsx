@@ -9,6 +9,8 @@ import { credentialsPort } from '../../data/credentials-port'
 import { useCredentialsLoading, useCredentialsLocked, useCredentialsTier } from '../../data/credentials-lock-source'
 import { notify } from '../../services/notify'
 import { downloadJsonFile } from '../../keymap/profile-file'
+import { IconButton } from '../../ui/IconButton'
+import { Download, KeyRound, Upload } from '../../components/icons'
 import { Row, RowGroup } from '../../ui/RowGroup'
 import s from './SettingsLayout.module.css'
 
@@ -97,16 +99,13 @@ export function CredentialsSettings() {
     <>
       <RowGroup>
         <Row
+          icon={KeyRound}
           label={t('credentials.keys')}
           help={[t('credentials.keysHelp'), omitsLogins ? t('credentials.exportOmitsLogins') : ''].filter(Boolean).join(' ')}
           note={tierNote}
         >
-          <Button onClick={() => fileRef.current?.click()} data-testid="credentials-import">
-            {t('credentials.importShort')}
-          </Button>
-          <Button disabled={locked} onClick={() => setMode({ kind: 'export' })} data-testid="credentials-export">
-            {t('credentials.exportShort')}
-          </Button>
+          <IconButton icon={Upload} label={t('credentials.import')} onClick={() => fileRef.current?.click()} data-testid="credentials-import" />
+          <IconButton icon={Download} label={t('credentials.export')} disabled={locked} onClick={() => setMode({ kind: 'export' })} data-testid="credentials-export" />
           <input
             ref={fileRef}
             type="file"

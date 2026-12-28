@@ -319,6 +319,25 @@ describe('改钥匙、挪先后、记好坏', () => {
     expect(JSON.stringify(await pool.list())).not.toContain('sk-acme')
   })
 
+  it('停用的钥匙换了值就重新启用;只改备注不动停用', async () => {
+    const pool = open()
+    const key = await pool.add({ providerId: 'acme', secret: 'sk-acme-0001' })
+    await pool.setDisabled(key.id, true)
+    expect(await pool.update(key.id, { label: '旧' })).toMatchObject({ disabled: true })
+    expect(await pool.update(key.id, { secret: 'sk-acme-0002' })).toMatchObject({ disabled: false, inUse: true })
+  })
+
+  it('revealApiKey 答钥匙原文;登录与扩展密文不给、没有的 id 报找不到', async () => {
+    const pool = open()
+    const key = await pool.add({ providerId: 'acme', secret: 'sk-acme-0001' })
+    expect(await pool.revealApiKey(key.id)).toBe('sk-acme-0001')
+    const secret = await pool.setSecret('ext:im', 'token', 'bot-secret')
+    await expect(pool.revealApiKey(secret.id)).rejects.toMatchObject({ code: 'CREDENTIAL_IS_SECRET' })
+    const plan = await pool.saveLogin('plan', { account: { subject: 'user-1' }, registration: {}, token: { accessToken: 'at', expiresAt: 9_999_999, scopes: [] } })
+    await expect(pool.revealApiKey(plan.id)).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_API_KEY' })
+    await expect(pool.revealApiKey('ghost')).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_FOUND' })
+  })
+
   it('update 的拒绝:oauth 没有值可换 CREDENTIAL_NOT_API_KEY(备注照改)、密文 CREDENTIAL_IS_SECRET、没有的 id CREDENTIAL_NOT_FOUND、锁着 CREDENTIALS_LOCKED', async () => {
     const pool = open()
     const plan = await pool.saveLogin('acme', { account: { subject: 'u-1' }, registration: {}, token: { accessToken: 'at-1', expiresAt: 9_000, scopes: [] } })

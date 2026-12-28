@@ -17,7 +17,9 @@ import { SettingsBlock, SettingsPage } from './SettingsPage'
 import shared from './SettingsLayout.module.css'
 import s from './UsagePage.module.css'
 
-type Metric = 'cost' | 'tokens'
+type Metric = 'cost' | 'tokens' | 'cache' | 'requests'
+
+const METRIC_KEYS = { cost: 'usage.cost', tokens: 'usage.tokens', cache: 'meter.cache', requests: 'usage.requests' } as const
 
 export function UsagePage() {
   const backend = usageBackend()
@@ -83,10 +85,12 @@ function Totals({ total, metric, setMetric, t }: { total: UsageTotals; metric: M
   const choices: ReadonlyArray<{ id: Metric; label: string; value: string }> = [
     { id: 'cost', label: t('usage.cost'), value: usd(total.usd) },
     { id: 'tokens', label: t('usage.tokens'), value: formatQuantity(tokensOf(total)) },
+    { id: 'cache', label: t('meter.cache'), value: cacheHitText(total, t) },
+    { id: 'requests', label: t('usage.requests'), value: String(total.requests) },
   ]
   return (
-    <div className={s.totals} data-testid="usage-totals">
-      <div ref={ref} className={s.pair} role="radiogroup" aria-label={t('usage.metric')} data-testid="usage-metric">
+    <div data-testid="usage-totals">
+      <div ref={ref} className={s.totals} role="radiogroup" aria-label={t('usage.metric')} data-testid="usage-metric">
         {choices.map((one) => (
           <ButtonBase key={one.id} className={s.stat} role="radio" aria-checked={metric === one.id} data-roving-item="" data-metric={one.id} onClick={() => setMetric(one.id)}>
             <span className={s.statLabel}>{one.label}</span>
@@ -94,24 +98,14 @@ function Totals({ total, metric, setMetric, t }: { total: UsageTotals; metric: M
           </ButtonBase>
         ))}
       </div>
-      <div className={s.pair}>
-        <div className={s.stat}>
-          <span className={s.statLabel}>{t('meter.cache')}</span>
-          <span className={s.statValue} data-testid="usage-total-cache">{cacheHitText(total, t)}</span>
-        </div>
-        <div className={s.stat}>
-          <span className={s.statLabel}>{t('usage.requests')}</span>
-          <span className={s.statValue} data-testid="usage-total-requests">{total.requests}</span>
-        </div>
-      </div>
     </div>
   )
 }
 
-function barsOf(rows: readonly UsageRow[], metric: 'cost' | 'tokens', t: TFn, dayOf: (key: string) => string): { max: string | null; bars: Array<{ key: string; share: number; tip: string }> } {
-  const valueOf = (row: UsageRow) => (metric === 'cost' ? row.usd : tokensOf(row))
-  const shown = (value: number) => (metric === 'cost' ? usd(value) : formatQuantity(value))
-  const max = rows.reduce((top, row) => Math.max(top, valueOf(row)), 0)
+function barsOf(rows: readonly UsageRow[], metric: Metric, t: TFn, dayOf: (key: string) => string): { max: string | null; bars: Array<{ key: string; share: number; tip: string }> } {
+  const valueOf = (row: UsageRow) => ({ cost: row.usd, tokens: tokensOf(row), cache: cacheHitPctOfTokens(row) ?? 0, requests: row.requests })[metric]
+  const shown = (value: number) => ({ cost: usd(value), tokens: formatQuantity(value), cache: t('meter.cacheValue', { pct: value }), requests: String(value) })[metric]
+  const max = metric === 'cache' ? 100 : rows.reduce((top, row) => Math.max(top, valueOf(row)), 0)
   return {
     max: max > 0 ? shown(max) : null,
     bars: rows.map((row) => {
@@ -135,7 +129,7 @@ function DailyChart({ view, days, metric, t }: { view: UsageView; days: UsageRan
   return (
     <div>
       <div className={s.axis} aria-hidden="true" data-testid="usage-chart-max">{max ?? t('usage.nothing')}</div>
-      <div className={s.chart} role="img" aria-label={t('usage.chartLabel', { days, metric: t(metric === 'cost' ? 'usage.cost' : 'usage.tokens') })} data-testid="usage-chart">
+      <div className={s.chart} role="img" aria-label={t('usage.chartLabel', { days, metric: t(METRIC_KEYS[metric]) })} data-testid="usage-chart">
         {bars.map((bar) => (
           <Tooltip key={bar.key} content={bar.tip}>
             <span className={s.slot} data-day={bar.key}>

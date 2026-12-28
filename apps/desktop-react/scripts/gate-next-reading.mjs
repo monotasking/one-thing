@@ -353,7 +353,7 @@ async function main() {
       panel.parentElement.style.width = '561px'
       await new Promise(requestAnimationFrame)
       await new Promise(requestAnimationFrame)
-      const rows = [...document.querySelectorAll('[role="slider"]')].map((bar) => bar.closest('[class*="axisRow"]'))
+      const rows = [...document.querySelectorAll('[role="slider"]')].map((bar) => bar.closest('[data-dense]'))
       const reading = rows.map((row) => ({ scroll: row.scrollWidth, client: row.clientWidth, bar: row.querySelector('[role="slider"]').getBoundingClientRect().width }))
       panel.parentElement.style.removeProperty('width')
       return reading

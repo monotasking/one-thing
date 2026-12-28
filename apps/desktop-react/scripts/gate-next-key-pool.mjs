@@ -2,7 +2,7 @@
 /**
  * `gate:next-key-pool` —— 新后端的钥匙池:一把钥匙出错自动换下一把,以及在「模型服务」页上换钥匙的值、改备注、上下移
  * (后端 `packages/backend-next/extension/extension-key-failover.ts` + 契约 `credentials.update / move / credentials.changed`;
- * 壳 `src/data/next/provider-settings-next.ts`、`src/providers/components/CredentialPool.tsx`)的离屏真机门。开关
+ * 壳 `src/data/next/provider-settings-next.ts`、`src/providers/components/ServiceKeys.tsx`)的离屏真机门。开关
  * `ONETHING_BACKEND_NEXT=1` 开着,桌面自己拉起新后端;服务商是测试名册里的假钥匙服务商 fake-keyed —— OpenAI Chat 协议,
  * 请求在后端进程里由一只假 fetch 按钥匙作答(钥匙里含 `-quota-` 答 429 insufficient_quota,别的答「钥匙 <末四位> 答:<那句话>」),
  * **不连任何网络**。
@@ -10,12 +10,12 @@
  *  ① 预建(经后端):fake-keyed 两把钥匙 —— 第一把 `…-quota-0001`(会被判额度用完)、第二把 `…-ok-0002`;一条用 fake-keyed 的会话;
  *    「模型服务」页上第一把标「正在用」;
  *  ② 在那条会话里打一句「你好」发出去 → 这一轮照样答出来,答的是第二把(「钥匙 0002 答:你好」);后端那边第一把记着
- *    「额度用完」与时刻、`inUse` 挪到第二把;页上第一把那一行写「额度用完 · 刚刚」、「正在用」挪到第二把;
- *  ③ 页上「换一把密钥」给第一把换成 `…-ok-0003` → 后端那一把末四位 0003、出错记录清掉、「正在用」回到它;再发一句 →
+ *    「额度用完」与时刻、`inUse` 挪到第二把;页上第一把那一行写「额度用完」、「正在用」挪到第二把;
+ *  ③ 页上点眼睛看得到第一把的原文、再点藏起来;直接在框里打 `…-ok-0003` 换掉它 → 后端那一把末四位 0003、出错记录清掉、「正在用」回到它;再发一句 →
  *    答的是新值(「钥匙 0003 答:…」);
- *  ④ 页上「改备注名」给第二把起名「备用」→ 后端那一把的备注是「备用」;
- *  ⑤ 页上第一把「下移」→ 后端与页上的顺序都是第二把在前、「正在用」跟着到第二把;再发一句 → 第二把答的;
- *    再「上移」回来 → 「正在用」回到第一把;
+ *  ④ 页上在第二把的备注格里写「备用」→ 后端那一把的备注是「备用」;
+ *  ⑤ 页上第一把的把手按 ↓→ 后端与页上的顺序都是第二把在前、「正在用」跟着到第二把;再发一句 → 第二把答的;
+ *    再按 ↑ 回来 → 「正在用」回到第一把;
  *  ⑥ axe 扫一遍这一页;全程页面零报错。
  *
  * 纪律(harness 文件头):产物进门自己的构建目录(`--build-dir=`)、屏外档、临时 `--user-data-dir`、新旧 store 全是临时目录、
@@ -92,34 +92,26 @@ async function typeInto(page, selector, value) {
   if (!ok) throw new Error(`没有输入框:${selector}`)
 }
 
-async function clickButtonText(page, scope, texts) {
-  const ok = await page.evaluate(({ selector, labels }) => {
-    const button = [...(document.querySelector(selector)?.querySelectorAll('button') ?? [])].find((el) => labels.includes((el.textContent ?? '').trim()) && !el.disabled)
-    if (!(button instanceof HTMLElement)) return false
-    button.click()
-    return true
-  }, { selector: scope, labels: texts })
-  if (!ok) throw new Error(`${scope} 里点不到「${texts.join(' / ')}」`)
+async function writeKey(page, credentialId, secret) {
+  await typeInto(page, `[data-testid="pool-row-field-${credentialId}"] input`, secret)
+  await clickTestId(page, `pool-row-field-${credentialId}-save`)
 }
 
-/** 开那一行的 ⋯ 菜单,点名字是 `labels` 之一的那一项。 */
-async function rowMenu(page, credentialId, labels, shotName = null) {
-  await clickTestId(page, `pool-row-menu-${credentialId}`)
-  await waitFor('⋯ 菜单开了', () => page.evaluate(() => document.querySelectorAll('[role="menuitem"]').length > 0), 5_000, 20)
-  if (shotName) await shot(page, shotName)
-  const ok = await page.evaluate((names) => {
-    const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) => names.includes((el.textContent ?? '').trim()))
-    if (!(item instanceof HTMLElement) || item.getAttribute('aria-disabled') === 'true') return false
-    item.click()
-    return true
-  }, labels)
-  if (!ok) throw new Error(`菜单里点不到「${labels.join(' / ')}」`)
+async function writeNote(page, credentialId, note) {
+  const target = `[data-testid="pool-row-note-${credentialId}"]`
+  await page.evaluate((selector) => document.querySelector(selector)?.focus(), target)
+  await typeInto(page, target, note)
+  await page.evaluate((selector) => document.querySelector(selector)?.blur(), target)
 }
+
+const moveKeyBy = (page, credentialId, key) => page.evaluate(({ id, name }) => {
+  document.querySelector(`[data-testid="pool-row-handle-${id}"]`)?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+}, { id: credentialId, name: key })
 
 /** 页上这一家钥匙池的行:按 DOM 序的 id、谁标「正在用」、出错那一句。 */
 const poolRows = (page) => page.evaluate(() => [...document.querySelectorAll('[role="listitem"][data-testid^="pool-row-"]')].map((el) => {
   const id = el.getAttribute('data-testid').slice('pool-row-'.length)
-  return { id, inUse: el.getAttribute('data-in-use') === 'true', failure: el.querySelector(`[data-testid="pool-row-failure-${id}"]`)?.textContent ?? null }
+  return { id, inUse: el.getAttribute('data-in-use') === 'true', failure: el.querySelector(`[data-testid="pool-row-status-${id}"]`)?.textContent ?? null }
 }))
 
 const backendKeys = async (record) => (await nextCall(record, 'credentials', 'list', {})).filter((card) => card.kind === 'apiKey' && card.providerId === PROVIDER)
@@ -227,21 +219,21 @@ async function main() {
     const afterFailover = await backendKeys(record)
     check(afterFailover[0].failure?.fault === 'quota' && afterFailover[0].inUse === false && afterFailover[1].inUse === true, '后端:第一把记着额度用完、「正在用」是第二把', JSON.stringify(afterFailover))
     await openKeyPool(page)
-    const reason = msg('modelServices.keyFailQuota')
+    const reason = msg('modelServices.keyQuota')
     const failedRows = await waitFor('页上第一把写「额度用完」、「正在用」挪到第二把', async () => {
       const rows = await poolRows(page)
       return rows.length === 2 && rows[0].failure && reason.some((text) => rows[0].failure.includes(text)) && !rows[0].inUse && rows[1].inUse ? rows : undefined
     }, 10_000)
-    const justNow = msg('modelServices.keyFailedJustNow').map((template) => template.replace('{reason}', '').trim())
-    check(justNow.some((text) => failedRows[0].failure.includes(text)), `那一句说的是原因与时刻:「${failedRows[0].failure.replace(/^ · /, '')}」`)
     await shot(page, '03-failure-noted')
 
     process.stdout.write('\n[5/7] ③ 页上给第一把换一把密钥 → 后端是新值、出错记录清掉、「正在用」回到它;再发一句用的是新值\n')
-    await rowMenu(page, first.id, msg('providers.keyMenuReplace'))
-    await waitFor('换密钥的对话框开了', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="service-key-form"] input[type="password"]'))), 5_000, 20)
-    await typeInto(page, '[data-testid="service-key-form"] input[type="password"]', 'sk-gate-ok-0003')
-    await shot(page, '04-replace-strip')
-    await clickTestId(page, 'service-key-save')
+    await clickTestId(page, `pool-row-field-${first.id}-reveal`)
+    const readKey = () => page.evaluate((id) => document.querySelector(`[data-testid="pool-row-field-${id}"] :is(input, textarea)`)?.value ?? null, first.id)
+    await waitFor('点眼睛看得到原文', async () => (await readKey()) === 'sk-gate-quota-0001', 5_000, 20)
+    await shot(page, '04-revealed')
+    await clickTestId(page, `pool-row-field-${first.id}-reveal`)
+    check(await waitFor('再点就藏起来', async () => !((await readKey()) ?? '').includes('quota'), 5_000, 20), '眼睛:点了看得到原文,再点就藏起来')
+    await writeKey(page, first.id, 'sk-gate-ok-0003')
     const replaced = await waitFor('后端那一把换成新值', async () => {
       const keys = await backendKeys(record)
       return keys[0]?.last4 === '0003' ? keys : undefined
@@ -249,23 +241,20 @@ async function main() {
     check(replaced[0].id === first.id && replaced[0].failure === undefined && replaced[0].inUse === true, '后端:同一条、末四位 0003、出错记录清掉、「正在用」回到它', JSON.stringify(replaced))
     const afterReplace = await waitFor('页上那一行跟上', async () => {
       const rows = await poolRows(page)
-      return rows[0]?.inUse && rows[0].failure === null && !(await hasTestId(page, 'service-key-form')) ? rows : undefined
+      return rows[0]?.inUse && rows[0].failure === null ? rows : undefined
     }, 10_000)
-    check(afterReplace[0].inUse && !afterReplace[1].inUse, '页上:出错那一句没了、「正在用」回到第一把、对话框收起')
-    check(await page.evaluate((id) => (document.querySelector(`[data-testid="pool-row-${id}"]`)?.textContent ?? '').includes('0003'), first.id), '页上那一行的尾号是 0003')
+    check(afterReplace[0].inUse && !afterReplace[1].inUse, '页上:出错那一句没了、「正在用」回到第一把')
+    check(await page.evaluate((id) => (document.querySelector(`[data-testid="pool-row-field-${id}"] input`)?.value ?? '').endsWith('0003'), first.id), '页上那一行的尾号是 0003')
     const replyNew = await chat(page, sessionId, '换了值')
     check(replyNew.includes(answerOf('0003', '换了值')), '再发一句,用的是新值', replyNew)
 
     process.stdout.write('\n[6/7] ④ 改备注名;⑤ 下移 / 上移:顺序与「正在用」跟着变\n')
     await openKeyPool(page)
-    await rowMenu(page, second.id, msg('modelServices.keyRename'))
-    await waitFor('改备注的对话框开了', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="service-key-form"] input'))), 5_000, 20)
-    await typeInto(page, '[data-testid="service-key-form"] input', '备用')
-    await clickTestId(page, 'service-key-save')
+    await writeNote(page, second.id, '备用')
     await waitFor('后端那一把的备注是「备用」', async () => (await backendKeys(record)).find((card) => card.id === second.id)?.label === '备用', 10_000)
-    check(await waitFor('页上那一行写着「备用」', () => page.evaluate((id) => (document.querySelector(`[data-testid="pool-row-${id}"]`)?.textContent ?? '').includes('备用'), second.id), 10_000), '改备注:后端与页上都是「备用」')
+    check(await waitFor('页上那一行写着「备用」', () => page.evaluate((id) => document.querySelector(`[data-testid="pool-row-note-${id}"]`)?.value === '备用', second.id), 10_000), '改备注:后端与页上都是「备用」')
 
-    await rowMenu(page, first.id, msg('providers.keyMoveDown'), '05-row-menu')
+    await moveKeyBy(page, first.id, 'ArrowDown')
     const movedDown = await waitFor('后端顺序变成第二把在前', async () => {
       const keys = await backendKeys(record)
       return keys[0]?.id === second.id ? keys : undefined
@@ -280,7 +269,7 @@ async function main() {
     const replyMoved = await chat(page, sessionId, '挪了')
     check(replyMoved.includes(answerOf('0002', '挪了')), '下移之后再发一句,第二把答的', replyMoved)
     await openKeyPool(page)
-    await rowMenu(page, first.id, msg('providers.keyMoveUp'))
+    await moveKeyBy(page, first.id, 'ArrowUp')
     const rowsUp = await waitFor('上移回来:第一把在前、标「正在用」', async () => {
       const rows = await poolRows(page)
       return rows[0]?.id === first.id && rows[0].inUse && !rows[1].inUse ? rows : undefined
@@ -292,7 +281,7 @@ async function main() {
     const axe = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-testid="settings-panel"]').withTags(axeTags).analyze()
     check(axe.violations.length === 0, 'axe:钥匙池这一页零违例', axeDetail(axe))
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))
-    process.stdout.write(`\n[gate:next-key-pool] ok —— ${results.length} 条断言:第一把额度用完时一次对话照样由第二把答出来、出错原因与时刻写在那一行、「正在用」跟着挪;换值后用的是新值;改备注;下移上移后顺序与「正在用」跟着变;不连网\n`)
+    process.stdout.write(`\n[gate:next-key-pool] ok —— ${results.length} 条断言:第一把额度用完时一次对话照样由第二把答出来、出错原因写在那一行、「正在用」跟着挪;换值后用的是新值;改备注;下移上移后顺序与「正在用」跟着变;不连网\n`)
   } finally {
     await run.closeAll()
   }

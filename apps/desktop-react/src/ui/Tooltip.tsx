@@ -1,7 +1,8 @@
 import { cloneElement, useCallback, useEffect, useId, useRef, useState } from 'react'
-import type { FocusEvent, ReactElement, ReactNode, Ref } from 'react'
-import { TOOLTIP_DELAY_MS, TOOLTIP_WARM_MS } from '../components/motion'
+import type { FocusEvent, MouseEvent, ReactElement, ReactNode, Ref } from 'react'
+import { TOOLTIP_DELAY_MS } from '../components/motion'
 import { focusTree } from '../focus/registry'
+import { readsInFull } from './reads-in-full'
 import { TooltipTag } from './TooltipTag'
 import type { TagSide } from './tooltip-tag'
 
@@ -22,8 +23,6 @@ import type { TagSide } from './tooltip-tag'
 interface TooltipProps {
   /** 提示文字。走 i18n,组件里不落字面。 */
   content: ReactNode
-  /** 悬停/聚焦多久才出现。默认 = --dur-tooltip-delay 的 JS 镜像。 */
-  delayMs?: number
   side?: TagSide
   follow?: boolean
   children: ReactElement<Record<string, unknown>>
@@ -52,23 +51,12 @@ function composeRef<T>(...refs: (Ref<T> | undefined)[]): (node: T | null) => voi
   }
 }
 
-const warmth: { timer: ReturnType<typeof setTimeout> | null } = { timer: null }
-
-function cool(): void {
-  if (warmth.timer) clearTimeout(warmth.timer)
-  warmth.timer = null
-}
-
-function warm(): void {
-  cool()
-  warmth.timer = setTimeout(cool, TOOLTIP_WARM_MS)
-}
-
-export function Tooltip({ content, delayMs = TOOLTIP_DELAY_MS, side, follow, children }: TooltipProps) {
+export function Tooltip({ content, side, follow, children }: TooltipProps) {
   const anchor = useRef<HTMLElement | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pressed = useRef(false)
-  const [shown, setShown] = useState<false | 'delayed' | 'instant'>(false)
+  const restingAt = useRef({ x: 0, y: 0 })
+  const [shown, setShown] = useState(false)
   const tipId = useId()
 
   const hide = useCallback(() => {
@@ -80,29 +68,41 @@ export function Tooltip({ content, delayMs = TOOLTIP_DELAY_MS, side, follow, chi
   const show = useCallback(() => {
     if (pressed.current) return
     if (timer.current) clearTimeout(timer.current)
-    if (warmth.timer) {
-      cool()
-      setShown('instant')
-      return
-    }
     timer.current = setTimeout(() => {
-      // 锚点这会儿已经不在了(卸载 / 换了内容)就别出:提示没有可依附的东西。
+      timer.current = null
       if (!anchor.current) return
-      setShown('delayed')
-    }, delayMs)
-  }, [delayMs])
+      if (typeof content === 'string' && readsInFull(content, anchor.current)) return
+      setShown(true)
+    }, TOOLTIP_DELAY_MS)
+  }, [content])
+
+  const enter = useCallback(
+    (event: MouseEvent) => {
+      restingAt.current = { x: event.clientX, y: event.clientY }
+      show()
+    },
+    [show],
+  )
+
+  const move = useCallback(
+    (event: MouseEvent) => {
+      const { x, y } = restingAt.current
+      if (event.clientX === x && event.clientY === y) return
+      restingAt.current = { x: event.clientX, y: event.clientY }
+      if (timer.current) show()
+    },
+    [show],
+  )
 
   const press = useCallback(() => {
     pressed.current = true
-    cool()
     hide()
   }, [hide])
 
   const leave = useCallback(() => {
     pressed.current = false
-    if (shown) warm()
     hide()
-  }, [hide, shown])
+  }, [hide])
 
   useEffect(() => hide, [hide])
 
@@ -148,7 +148,8 @@ export function Tooltip({ content, delayMs = TOOLTIP_DELAY_MS, side, follow, chi
   const childProps = children.props
   const child = cloneElement(children, {
     ref: composeRef<HTMLElement>(childProps.ref as Ref<HTMLElement> | undefined, anchor),
-    onMouseEnter: chain(childProps.onMouseEnter, show),
+    onMouseEnter: chain(childProps.onMouseEnter, enter),
+    onMouseMove: chain(childProps.onMouseMove, move),
     onMouseLeave: chain(childProps.onMouseLeave, leave),
     onPointerDown: chain(childProps.onPointerDown, press),
     onFocus: chain(childProps.onFocus, showOnKeyboardFocus),
@@ -161,14 +162,7 @@ export function Tooltip({ content, delayMs = TOOLTIP_DELAY_MS, side, follow, chi
     <>
       {child}
       {shown && (
-        <TooltipTag
-          id={tipId}
-          anchor={anchor}
-          content={content}
-          prefer={side}
-          follow={follow}
-          instant={shown === 'instant'}
-        />
+        <TooltipTag id={tipId} anchor={anchor} content={content} prefer={side} follow={follow} />
       )}
     </>
   )

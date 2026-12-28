@@ -4,6 +4,8 @@ import type { ComputerAction, ComputerElement } from './computer-driver.js'
 /** 按元素文字判敏感用的词:发送、付款、删除、购买、提交(以及英文)。 */
 const CONSEQUENTIAL_WORDS = [
   '发送', '发出', '付款', '支付', '付钱', '转账', '删除', '移除', '清空', '购买', '下单', '提交', '确认支付', '确认付款',
+  // 「要不要存储」对话框里丢掉改动的那一颗:点了就回不来。
+  '不存储', '不保存', '放弃更改', "don't save", 'discard',
   'send', 'pay', 'payment', 'purchase', 'buy', 'order', 'checkout', 'delete', 'remove', 'erase', 'trash', 'submit', 'transfer',
 ]
 

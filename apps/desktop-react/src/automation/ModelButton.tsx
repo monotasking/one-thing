@@ -3,6 +3,7 @@ import { ChevronDown } from '../components/icons'
 import {
   buildProviderGroups,
   ensureVisibleCatalogs,
+  recheckInstalledModels,
   useCatalogRecord,
   useCurrentModelSelection,
   useModelsSource,
@@ -25,6 +26,9 @@ export function ModelButton() {
   const catalogIds = useMemo(() => providers.map((provider) => provider.id), [providers])
   const catalog = useCatalogRecord(catalogIds, NEW_SESSION)
   const current = useCurrentModelSelection(NEW_SESSION)
+  useEffect(() => {
+    if (open) void recheckInstalledModels()
+  }, [open])
   useEffect(() => {
     void ensureVisibleCatalogs(current)
   }, [current])

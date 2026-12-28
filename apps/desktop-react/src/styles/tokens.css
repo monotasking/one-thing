@@ -25,6 +25,9 @@
   --ctl-lh: 1.4286;
   --field-fs: var(--fs-label);
   --field-gap: var(--sp-2);
+  --field-gap-tight: calc(var(--sp-1) / 2);
+  --field-line-h: calc(var(--sp-4) + var(--sp-1));
+  --field-wrap-py: calc((var(--ctl-h-sm) - 2 * var(--bw-1) - var(--field-line-h)) / 2);
   --menu-item-h: var(--ctl-h-sm);
   --menu-item-pad-x: var(--sp-2);
   --menu-item-gap: var(--sp-2);
@@ -94,6 +97,7 @@
   --modal-scrim: rgba(0, 0, 0, 0.1);
   --state-disabled-o: 0.5;
   --press-shift: 1px;
+  --press-icon-scale: 0.88;
   --pop-enter-shift: 8px;
   --pop-enter-scale: 0.95;
   --bw-1: 1px;
@@ -137,8 +141,7 @@
   --dur-nav-veil: 160ms;
   --dur-flash: 240ms;
   --dur-line-changed: 1400ms;
-  --dur-tooltip-delay: 700ms;
-  --dur-icon-tooltip-delay: 1200ms;
+  --dur-tooltip-delay: 1000ms;
   --dur-tip: 560ms;
   --ease-tip: cubic-bezier(0.3, 0, 0.3, 1);
   --ease-tip-string: cubic-bezier(0.3, 0.7, 0.2, 1);
@@ -250,12 +253,16 @@
   --shelf-strip-bottom-h: 32px;
   --shelf-tab-bottom-h: 24px;
   --panel-header-h: 40px;
-  --panel-head-inset: 0px;
+  --panel-header-bar-h: 44px;
+  --panel-header-bar-lead: 20px;
+  --panel-header-bar-trail: 10px;
   --panel-header-lead: var(--sp-3);
   --entry-dot-inset: 2px;
   --entry-menu-w: 216px;
   --entry-on-face: color-mix(in srgb, var(--text-1) 8%, transparent);
-  --workspace-swatch: 18px;
+  --workspace-swatch: 20px;
+  --workspace-dot: 6px;
+  --workspace-dot-hit: 14px;
   --workspace-swatch-r: 5px;
   --app-tile-w: 96px;
   --app-tile-face: 56px;
@@ -300,13 +307,20 @@
   --settings-nav-row-h-narrow: 44px;
   --settings-nav-group-gap: 18px;
   --settings-col-w: 680px;
-  --settings-page-pt: 28px;
+  --settings-label-w-detail: 144px;
+  --settings-label-w-reading: 84px;
+  --settings-page-pt: 20px;
+  --settings-page-px: 28px;
+  --settings-title-row-h: 40px;
+  --settings-list-pt: 52px;
   --settings-roster-w: 248px;
   --settings-roster-status-w: 112px;
   --settings-glyph-lg: 40px;
   --settings-input-w: 300px;
   --settings-input-w-narrow: 220px;
   --settings-number-w: 72px;
+  --service-field-w: 240px;
+  --service-note-w: 72px;
   --settings-theme-tile-w: 108px;
   --settings-theme-pic-h: 66px;
   --settings-accent-dot: 22px;
@@ -334,6 +348,8 @@
   --expose-nav-row-h: var(--expose-row-h);
   --expose-sec-h: var(--expose-row-h);
   --expose-sec-lead: 16px;
+  --expose-apart-lead: 24px;
+  --expose-apart-inner-lead: 8px;
   --expose-row-glyph: var(--icon-sm);
   --expose-row-gap-inline: var(--sp-2);
   --expose-caret-gap: var(--sp-1);
@@ -408,8 +424,6 @@
   --automation-when-w: 360px;
   --automation-form-w: 400px;
   --automation-menu-w: 240px;
-  --session-dir-menu-w: 280px;
-  --session-dir-menu-max-w: 400px;
   --automation-text-min-h: 56px;
   --automation-text-max-h: 40vh;
   --automation-page-top: 18vh;
@@ -447,9 +461,8 @@
   --tab-name-gap: 7px;
   --tab-pad-start: 12px;
   --tab-pad-end: 34px;
-  --tab-divider-inset: 33%;
-  --tab-shrink-w: 180px;
-  --tab-shrink-close-min: 56px;
+  --tab-face-h: 30px;
+  --tab-shrink-close-min: 72px;
   --tab-close-inset: 6px;
   --strip-grab-w: 0px;
   --dur-tab-close-in: 260ms;
@@ -468,8 +481,7 @@
   --tab-w-compact: 120px;
   --tab-compact-h: 24px;
   --tab-compact-pad: 8px;
-  --tab-soft-hover-face: color-mix(in srgb, var(--text-1) 5%, transparent);
-  --tab-soft-on-face: color-mix(in srgb, var(--text-1) 8.5%, transparent);
+  --tab-soft-on-face: var(--st-hover);
   --tab-name-underline-offset: 5px;
   --tab-name-underline-room: 8px;
   --tab-name-underline-y: 18.5px;
@@ -524,9 +536,7 @@
   --hover-well-accent-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.38);
   --chrome-icon-btn: 24px;
   --row-menu-btn: 24px;
-  --r-hover: calc(var(--radius-root) * 0.8);
-  --hover-paper: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.07));
-  --hover-paper-ring: 0 0 0 var(--bw-1) color-mix(in srgb, var(--text-1) 10%, transparent), 0 1px 2px light-dark(rgba(26, 26, 24, 0.08), rgba(0, 0, 0, 0.3));
+  --r-hover: var(--r-1);
   --row-menu-glyph: 16px;
   --chrome-icon-glyph: 16px;
   --chrome-tab-icon: 14px;
@@ -626,7 +636,6 @@
   --thread-ink-rest: var(--text-3);
   --thread-refs-max-h: 440px;
   --tool-row-h: 36px;
-  --tool-dur-w: 4.5ch;
   --tool-progress-h: 2px;
   --tool-progress-tail-max: 7.5rem;
   --tool-output-max: calc(var(--fs-micro) * var(--lh-ui) * 16);
@@ -641,12 +650,13 @@
   --composer-done-dot: 8px;
   --composer-strip-progress-w: 28px;
   --composer-strip-min: 120px;
-  --composer-ring: 18px;
-  --composer-tool-h: calc(var(--fs-pill) * var(--lh-ui) + 2 * var(--sp-1));
+  --composer-ring: 16px;
+  --composer-tool-pad-y: 2px;
+  --composer-tool-h: calc(var(--fs-pill) * var(--lh-ui) + 2 * var(--composer-tool-pad-y));
   --composer-capsule-pad: var(--sp-1-5);
   --composer-capsule-lead: 18px;
   --composer-capsule-r: calc(var(--btn-sm) / 2 + var(--composer-capsule-pad) + var(--bw-1));
-  --composer-tools-start: calc(var(--composer-capsule-lead) + var(--bw-1) - (var(--composer-tool-h) - var(--icon-sm)) / 2);
+  --composer-tools-start: calc(var(--composer-capsule-lead) + var(--bw-1) - (var(--composer-tool-h) - var(--icon-xs)) / 2);
   --composer-tools-end: calc(var(--composer-capsule-r) - var(--composer-ring) / 2);
   --composer-drawer-max: 320px;
   --composer-drawer-h: 320px;
@@ -668,7 +678,6 @@
   --model-chevron: 10px;
   --composer-send-icon: var(--icon-xs);
   --composer-mode-max: 120px;
-  --composer-permission-icon: var(--icon-xs);
   --ctx-ring: 18px;
   --ctx-ring-w: 2.6px;
   --ring-warn: var(--warn);
@@ -784,6 +793,7 @@
   --git-when-w: 88px;
   --git-label-max: 160px;
   --git-switch-w: 280px;
+  --git-switch-h: calc(var(--menu-item-h) * 7.5);
   --git-menu-max: 420px;
   --git-branch-max: 220px;
   --git-path-w: 260px;
@@ -1128,6 +1138,28 @@
   --usage-share-h: 4px;
   --agent-rules-select-w: 200px;
   --tasks-output-max-h: 240px;
+  /* ── 电脑操控画面(第三期,`src/computer-mini/`;12-27 起浮在会话里,`content/computer/ComputerLivePanel`)──
+     onething 自己的鼠标:强调色、带一个小标签,不和系统鼠标长得一样;从上一个位置滑到目标约 300ms(设计文档)。 */
+  --mini-panel-w: 360px;
+  --mini-panel-h: 240px;
+  --mini-panel-min-w: 240px;
+  --mini-panel-min-h: 170px;
+  --mini-panel-inset: 12px;
+  --mini-head-h: 32px;
+  --mini-foot-h: 30px;
+  --mini-cursor: 18px;
+  --mini-cursor-tag-gap: 4px;
+  --mini-ripple: 28px;
+  --mini-ripple-ring-gap: 8px;
+  --mini-box-w: 1.5px;
+  --mini-asking-w: 2px;
+  --mini-bubble-max-w: 180px;
+  --mini-trail-w: 2px;
+  --mini-arrow: 16px;
+  --computer-ask-preview-max-h: 180px;
+  --dur-mini-cursor: 300ms;
+  --dur-mini-ripple: 600ms;
+  --ease-mini-cursor: cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 :root {
   --ft-dir: var(--accent);

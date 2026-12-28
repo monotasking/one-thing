@@ -117,7 +117,10 @@ export function serviceModelOf(card: ModelCard): ServiceModel {
     id: card.id,
     contextWindow: card.contextWindow > 0 && !estimated.has('contextWindow') ? card.contextWindow : null,
     maxOutput: card.maxOutputTokens > 0 && !estimated.has('maxOutputTokens') ? card.maxOutputTokens : null,
-    price: estimated.has('price') ? null : { input: card.pricePerMillionTokens.input, output: card.pricePerMillionTokens.output },
+    price: estimated.has('price') ? null : card.pricePerMillionTokens,
+    reads: card.inputs,
+    tools: card.tools,
+    draws: card.imageOutput,
     thinking: {
       levels: card.thinking.levels.filter((level): level is ServiceThinkingLevel => levelOf(level) !== null),
       fallback: levelOf(card.thinking.default) ?? 'off',
@@ -156,15 +159,13 @@ export function serviceCredentialOf(card: CredentialCard): ServiceCredential | n
   return { kind: 'subscription', id: card.id, providerId: card.providerId, account: card.account, needsLogin: card.needsLogin, disabled: card.disabled, ...health }
 }
 
-export function movedCredentials(list: readonly ServiceCredential[], providerId: string, credentialId: string, delta: -1 | 1): { index: number; list: ServiceCredential[] } | null {
+export function movedCredentials(list: readonly ServiceCredential[], providerId: string, credentialId: string, to: number): ServiceCredential[] | null {
   const siblings = list.filter((one) => one.providerId === providerId)
   const from = siblings.findIndex((one) => one.id === credentialId)
-  const to = from + delta
-  if (from < 0 || to < 0 || to >= siblings.length) return null
-  const reordered = siblings.slice()
-  ;[reordered[from], reordered[to]] = [reordered[to]!, reordered[from]!]
+  if (from < 0 || to < 0 || to >= siblings.length || to === from) return null
+  const reordered = siblings.toSpliced(from, 1).toSpliced(to, 0, siblings[from]!)
   let cursor = 0
-  return { index: to, list: list.map((one) => (one.providerId === providerId ? reordered[cursor++]! : one)) }
+  return list.map((one) => (one.providerId === providerId ? reordered[cursor++]! : one))
 }
 
 export function serviceTiersOf(section: string, schema: Record<string, unknown>, value: Record<string, unknown>): ServiceTier[] {
@@ -192,7 +193,9 @@ export function serviceTiersOf(section: string, schema: Record<string, unknown>,
 }
 
 export function serviceBalanceOf(answer: CredentialBalance): ServiceBalance {
-  if (answer.state === 'ok') return { state: 'ok', available: answer.available, items: answer.items.map((item) => ({ currency: item.currency, total: item.total })) }
+  if (answer.state === 'ok') {
+    return { state: 'ok', available: answer.available, items: answer.items.map((item) => ({ currency: item.currency, total: item.total })), limits: answer.limits, topUpUrl: answer.topUpUrl }
+  }
   return { state: 'failed', failure: answer.failure, httpStatus: answer.httpStatus, message: '' }
 }
 
@@ -219,7 +222,6 @@ function spaceOf(payload: unknown): string | null {
 type KeyWrite =
   | { readonly kind: 'add'; readonly spaceId: string; readonly providerId: string; readonly secret: string; readonly label: string }
   | { readonly kind: 'remove'; readonly spaceId: string; readonly providerId: string; readonly credentialId: string; readonly pool: boolean }
-  | { readonly kind: 'disable'; readonly spaceId: string; readonly providerId: string; readonly credentialId: string; readonly disabled: boolean }
   | { readonly kind: 'logout'; readonly spaceId: string; readonly providerId: string; readonly credentialId: string }
   | { readonly kind: 'update'; readonly spaceId: string; readonly providerId: string; readonly credentialId: string; readonly secret?: string; readonly label?: string }
   | { readonly kind: 'move'; readonly spaceId: string; readonly providerId: string; readonly credentialId: string; readonly index: number; readonly order: readonly ServiceCredential[] }
@@ -303,7 +305,7 @@ function withShown(catalog: ServiceCatalog, write: ShownWrite): ServiceCatalog {
   }
 }
 
-const EMPTY_LIVE: ProviderSettingsLive = { flows: {}, balances: {}, poolErrors: {} }
+const EMPTY_LIVE: ProviderSettingsLive = { flows: {}, balances: {}, checking: {}, poolErrors: {} }
 
 
 export class NextProviderSettings implements ProviderSettingsBackend {
@@ -347,7 +349,7 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     })
 
     this.keyWrites = createMutation<KeyWrite, unknown>('providers.next.keys', {
-      key: (input) => (input.kind === 'add' || input.kind === 'update' || input.kind === 'move' || (input.kind === 'remove' && input.pool) ? this.poolKey(input.providerId) : this.rowKey(input.credentialId)),
+      key: (input) => (input.kind === 'add' || input.kind === 'move' || (input.kind === 'remove' && input.pool) ? this.poolKey(input.providerId) : this.rowKey(input.credentialId)),
       run: async (input) => {
         this.#setPoolError(input.providerId, undefined)
         try {
@@ -355,7 +357,6 @@ export class NextProviderSettings implements ProviderSettingsBackend {
           const api = await deps.credentials()
           if (input.kind === 'add') return await api.commands.add({ providerId: input.providerId, secret: input.secret, ...(input.label.trim() ? { label: input.label.trim() } : {}), spaceId: input.spaceId })
           if (input.kind === 'remove') return await api.commands.remove({ id: input.credentialId, spaceId: input.spaceId })
-          if (input.kind === 'disable') return await api.commands.setDisabled({ id: input.credentialId, disabled: input.disabled, spaceId: input.spaceId })
           if (input.kind === 'update') {
             const patch = { ...(input.secret === undefined ? {} : { secret: input.secret }), ...(input.label === undefined ? {} : { label: input.label }) }
             return await api.commands.update({ id: input.credentialId, ...patch, spaceId: input.spaceId })
@@ -369,7 +370,6 @@ export class NextProviderSettings implements ProviderSettingsBackend {
       },
       optimistic: (input) => {
         const credentials = this.credentials.get(input.spaceId)
-        if (input.kind === 'disable') return credentials.patch((prev) => prev?.map((one) => (one.id === input.credentialId ? { ...one, disabled: input.disabled } : one)))
         if (input.kind === 'move') return credentials.patch(() => input.order)
         if (input.kind === 'update' && input.secret === undefined && input.label !== undefined) {
           const label = input.label.trim() || null
@@ -561,10 +561,10 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     ]
   }
 
-  async addKey(spaceId: string, providerId: string, secret: string, label: string): Promise<void> {
+  async addKey(spaceId: string, providerId: string, secret: string, label: string): Promise<boolean> {
     const trimmed = secret.trim()
-    if (!trimmed) return
-    await this.keyWrites.run({ kind: 'add', spaceId, providerId, secret: trimmed, label })
+    if (!trimmed) return false
+    return (await this.keyWrites.run({ kind: 'add', spaceId, providerId, secret: trimmed, label })) !== undefined
   }
 
   async removeCredential(spaceId: string, providerId: string, credentialId: string): Promise<void> {
@@ -572,20 +572,26 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     await this.keyWrites.run({ kind: 'remove', spaceId, providerId, credentialId, pool })
   }
 
-  async setDisabled(spaceId: string, providerId: string, credentialId: string, disabled: boolean): Promise<void> {
-    await this.keyWrites.run({ kind: 'disable', spaceId, providerId, credentialId, disabled })
-  }
-
-  async updateKey(spaceId: string, providerId: string, credentialId: string, patch: { readonly secret?: string; readonly label?: string }): Promise<void> {
+  async updateKey(spaceId: string, providerId: string, credentialId: string, patch: { readonly secret?: string; readonly label?: string }): Promise<boolean> {
     const secret = patch.secret?.trim()
-    if (secret !== undefined && !secret) return
-    await this.keyWrites.run({ kind: 'update', spaceId, providerId, credentialId, ...(secret === undefined ? {} : { secret }), ...(patch.label === undefined ? {} : { label: patch.label }) })
+    if (secret !== undefined && !secret) return false
+    return (await this.keyWrites.run({ kind: 'update', spaceId, providerId, credentialId, ...(secret === undefined ? {} : { secret }), ...(patch.label === undefined ? {} : { label: patch.label }) })) !== undefined
   }
 
-  async moveKey(spaceId: string, providerId: string, credentialId: string, delta: -1 | 1): Promise<void> {
-    const moved = movedCredentials(this.credentials.get(spaceId).get().data ?? [], providerId, credentialId, delta)
-    if (!moved) return
-    await this.keyWrites.run({ kind: 'move', spaceId, providerId, credentialId, index: moved.index, order: moved.list })
+  async revealKey(spaceId: string, providerId: string, credentialId: string): Promise<string | null> {
+    this.#setPoolError(providerId, undefined)
+    try {
+      return (await (await this.#deps.credentials()).commands.reveal({ id: credentialId, spaceId })).secret
+    } catch (error) {
+      this.#setPoolError(providerId, messageOf(error))
+      return null
+    }
+  }
+
+  async moveKey(spaceId: string, providerId: string, credentialId: string, to: number): Promise<void> {
+    const order = movedCredentials(this.credentials.get(spaceId).get().data ?? [], providerId, credentialId, to)
+    if (!order) return
+    await this.keyWrites.run({ kind: 'move', spaceId, providerId, credentialId, index: to, order })
   }
 
   async logout(spaceId: string, providerId: string, credentialId: string): Promise<void> {
@@ -593,13 +599,15 @@ export class NextProviderSettings implements ProviderSettingsBackend {
   }
 
   async checkBalance(spaceId: string, credentialId: string): Promise<void> {
-    if (this.live.getState().balances[credentialId]?.state === 'checking') return
-    this.#setBalance(credentialId, { state: 'checking' })
+    if (this.live.getState().checking[credentialId]) return
+    this.#setChecking(credentialId, true)
     try {
       const answer = await (await this.#deps.credentials()).queries.balance({ credentialId, spaceId })
       this.#setBalance(credentialId, serviceBalanceOf(answer))
     } catch (error) {
       this.#setBalance(credentialId, { state: 'failed', failure: 'other', httpStatus: null, message: messageOf(error) })
+    } finally {
+      this.#setChecking(credentialId, false)
     }
   }
 
@@ -670,6 +678,12 @@ export class NextProviderSettings implements ProviderSettingsBackend {
 
   async refreshModels(spaceId: string, providerId: string): Promise<void> {
     await this.providerWrites.run({ kind: 'refresh', spaceId, providerId })
+  }
+
+  async recheckModels(spaceId: string, providerId: string): Promise<void> {
+    const lists = this.#deps.lists()
+    if (lists === null) return
+    await lists.then((api) => api.commands.recheck({ providerId, spaceId })).catch(() => undefined)
   }
 
   async setBaseUrl(spaceId: string, providerId: string, baseUrl: string): Promise<'saved' | 'invalid' | 'failed'> {
@@ -778,6 +792,13 @@ export class NextProviderSettings implements ProviderSettingsBackend {
 
   #setBalance(credentialId: string, balance: ServiceBalance): void {
     this.live.setState((state) => ({ balances: { ...state.balances, [credentialId]: balance } }))
+  }
+
+  #setChecking(credentialId: string, checking: boolean): void {
+    this.live.setState((state) => {
+      const { [credentialId]: _settled, ...others } = state.checking
+      return { checking: checking ? { ...others, [credentialId]: true } : others }
+    })
   }
 
   #setFlow(providerId: string, flow: AuthFlowState | undefined): void {

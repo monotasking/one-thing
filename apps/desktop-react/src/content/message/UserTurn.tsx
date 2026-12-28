@@ -5,6 +5,7 @@ import { useAsyncPending } from '../../data/kernel'
 import {
   buildProviderGroups,
   ensureVisibleCatalogs,
+  recheckInstalledModels,
   useCatalogRecord,
   useCurrentModelSelection,
   useProviderOptions,
@@ -160,6 +161,9 @@ function ComparePicker({ sessionId, messageId, onDone }: { sessionId: string; me
   const catalogIds = useMemo(() => providers.map((provider) => provider.id), [providers])
   const catalog = useCatalogRecord(catalogIds, sessionId)
   const current = useCurrentModelSelection(sessionId)
+  useEffect(() => {
+    void recheckInstalledModels()
+  }, [])
   useEffect(() => {
     void ensureVisibleCatalogs(current)
   }, [current])

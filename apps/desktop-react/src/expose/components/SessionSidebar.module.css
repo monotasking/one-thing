@@ -48,18 +48,16 @@
 
 /*
  * ── 工具条(2026-10-26)────────────────────────────────────────────────────
- * 一行里左右各有东西:左端是「对整个列表的操作」(搜索 / 新建),右端是模式开关。
- * 这样开关在右边(用户第三次拍板)却不再孤悬 —— 它与左边那两颗同属「这张列表的操作」。
+ * 一行里左端是当前工作区的名字,右端是模式开关。
  */
 .toolbar {
   flex: none;
   display: flex;
   align-items: center;
-  /* 只有右端那一件(左端留给用户要放的东西,先空着)。 */
   justify-content: flex-end;
   gap: var(--sp-2);
   /* 右内边距 18:开关右缘落在会话行**盒子**的右缘上(行用了 `margin-inline: -8`)。 */
-  padding: var(--sp-1) calc(var(--sp-2) + var(--sp-2) + 2px) var(--sp-1) var(--expose-glyph-w);
+  padding: var(--sp-1) calc(var(--sp-2) + var(--sp-2) + 2px) var(--sp-1) var(--sp-4);
 }
 
 /* 模式开关那一行 —— **列表的第一行**,不是面板头上一条悬空的带子。
@@ -128,8 +126,7 @@
   pointer-events: none;
   z-index: 0;
   opacity: 0;
-  background: var(--hover-paper);
-  box-shadow: var(--hover-paper-ring);
+  background: var(--st-hover);
   transition:
     transform var(--dur-nav-veil) cubic-bezier(0.22, 0.61, 0.36, 1),
     opacity var(--dur) var(--ease);
@@ -256,8 +253,7 @@
   top: 0;
   height: var(--expose-nav-row-h);
   border-radius: var(--r-hover);
-  background: var(--hover-paper);
-  box-shadow: var(--hover-paper-ring);
+  background: var(--st-hover);
   pointer-events: none;
   z-index: 0;
   opacity: 0;

@@ -98,3 +98,14 @@ DEEPSEEK_API_KEY=… node scripts/mcp-bench/mcp-bench.mjs --repeats 3
 - 长对话:`--long`,先垫约 2.3 万 token 的日志,统计不算垫的那一轮。没命中缓存的 token 主要看这一档。
 - 不花钱地试脚本通不通:`--provider fake --model fake-1 --only list-filter`,任务会判错,这是对的。
 - 服务商说余额不足就马上停。
+
+## AI 造工具的实测 `scripts/tool-creator-bench`(不是门,手跑)
+
+真模型造 3 种工具,造完在新会话里用平常的话问,看不用人改能不能跑通(判法见 `tool-skill.md` §9.4)。改了 `skills-tool-creator.md` 或登记的诊断之后跑一遍。要花钱。
+
+```bash
+DEEPSEEK_API_KEY=… node scripts/tool-creator-bench/tool-creator-bench.mjs --repeats 5
+```
+
+- 不到 13/15 退出码 1。先省着跑:不带 `--repeats` 就是每种 1 遍;只跑一种:`--only tickets`。
+- 起后端、发一轮的公用部分在 `scripts/bench/bench-backend.mjs`,`mcp-bench` 也用它。

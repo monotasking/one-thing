@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { resolveIcon } from '../../components/icons'
+import { resolveIcon, MessagesSquare } from '../../components/icons'
 import { SESSION_OPEN_MODE_LABELS, SESSION_OPEN_MODES, useSessionOpenMode } from '../../data/session-open-mode'
 import { useT } from '../../i18n'
 import { useBackendHas } from '../../platform/backend-capabilities'
@@ -31,7 +31,7 @@ export function OpenPage() {
       </SettingsBlock>
       <SettingsBlock title={t('settings.sectionSessions')}>
         <RowGroup>
-          <Row label={t('sessions.openMode')} help={t('sessions.openModeHint')} wrap>
+          <Row icon={MessagesSquare} label={t('sessions.openMode')} help={t('sessions.openModeHint')} wrap>
             <Segmented
               options={SESSION_OPEN_MODES.map((value) => ({ value, label: t(SESSION_OPEN_MODE_LABELS[value]) }))}
               value={mode}

@@ -50,25 +50,12 @@
   padding-inline: var(--sp-2);
   border-radius: var(--r-1);
   /* 这里不铺底:09-04 「不透明」那条随粘顶一起撤了,行后面就是宿主面。 */
-  /* 第 1 级:节名(2026-12-25 层级表,推翻从前「节头是结构线、降一档灰度」那条):从前 13/600/中灰,
-     与目录组头、会话行混成一片,用户第一眼找不到「会话」在哪;现在是这块面里最粗的一级、深灰(悬停提到墨黑),
-     字号仍比标题小,所以它是路标,不和标题抢。 */
-  font-size: var(--sb-sec-fs);
-  font-weight: var(--sb-sec-fw);
+  font-size: var(--fs-meta);
+  font-weight: 400;
   color: var(--text-2);
   letter-spacing: 0.04em;
   /* 行与节头都不是文本,点它是「收 / 展这一节」——不出文本光标。 */
   cursor: default;
-  transition: color var(--dur) var(--ease);
-}
-
-/*
- * 键盘活动项:字色跟着抬一档。**环不在这里画** —— 它是载体 `active` 那一格
- * (`data-focus-ring="active"` 写在这颗节头的 JSX 上,规则在 styles/global.css),
- * 与会话行共用同一条,而不是两块面各写一遍同一条配方。
- */
-.head[data-active='true'] {
-  color: var(--text-1);
 }
 
 /* 挤压纪律:结构行只截断不换行。节名是这一行唯一的弯腰件。 */
@@ -78,18 +65,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/*
- * 悬停只提字色(**2026-11-28** 用户:「sessions 的 group 不要 hover,只文字有一个高亮效果」)。
- *
- * 从前底交给列表那块薄膜(`SessionSidebar.module.css` 的 `.hoverVeil`)—— 组头是
- * 结构线,整行一层底读起来像「这一组被选中」;现在薄膜不再落在组头上(判据在
- * `SessionSidebar.tsx` 的 `handlePointerOver`),这里只把**字**的墨色抬一档
- * (箭头与动作组不跟着翻色),与会话行「指针压着它」的那一下同一个意思。
- */
-.head:hover .label {
-  color: var(--text-1);
 }
 
 /*
@@ -127,6 +102,7 @@
 .actions {
   --icon-btn-xs: var(--row-menu-btn);
   --icon-btn-glyph-xs: var(--row-menu-glyph);
+  --icon-btn-hover-face: transparent;
   flex: none;
   display: flex;
   align-items: center;

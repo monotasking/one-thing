@@ -98,6 +98,7 @@ describe('deepseek 查余额', () => {
     expect(result).toEqual({
       state: 'ok', credentialId: card.id, providerId: 'deepseek', checkedAt: expect.any(Number),
       available: true, items: [{ currency: 'CNY', total: '110.00', granted: '10.00', toppedUp: '100.00' }],
+      limits: [], topUpUrl: 'https://platform.deepseek.com/top_up',
     })
     expect(seen).toEqual([{ method: 'GET', url: '/user/balance', authorization: `Bearer ${KEY}`, accept: 'application/json' }])
     expect(JSON.stringify(result)).not.toContain(KEY)

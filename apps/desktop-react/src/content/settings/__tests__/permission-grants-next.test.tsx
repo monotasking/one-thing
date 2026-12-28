@@ -41,7 +41,7 @@ describe('PermissionGrants · 新后端', () => {
     expect(screen.queryByText(t('permissions.hint'))).toBeNull()
   })
 
-  it('删一条 → 当场没了、设置里也没了;改回先问 → 那一行没了、approval 写回 ask;选「直接动手」写 defaultYolo', async () => {
+  it('删一条 → 当场没了、设置里也没了;改回先问 → 那一行没了、approval 写回 ask;打开「新会话默认开 YOLO」写 defaultYolo', async () => {
     const { store } = setup()
     await act(async () => void render(<PermissionGrants />))
     await waitFor(() => expect(document.querySelectorAll('[data-command-rule]').length).toBe(2))
@@ -53,9 +53,10 @@ describe('PermissionGrants · 新后端', () => {
     await act(async () => void fireEvent.click(screen.getByTestId('auto-connector-ask')))
     expect(screen.queryByTestId('auto-connector')).toBeNull()
     await waitFor(() => expect((store.sections.mcp!.value.servers as Array<{ approval: string }>)[0]!.approval).toBe('ask'))
-    expect(await screen.findByText(t('permissions.connectorsEmpty'))).toBeTruthy()
+    expect(await screen.findByText(t('settings.noneYet'))).toBeTruthy()
 
-    const yolo = screen.getByRole('radio', { name: t('permissions.actDirectly') })
+    const yolo = screen.getByRole('switch', { name: t('permissions.newSessions') })
+    expect(yolo.getAttribute('aria-checked')).toBe('false')
     await act(async () => void fireEvent.click(yolo))
     await waitFor(() => expect(store.sections.permissions!.value.defaultYolo).toBe(true))
   })

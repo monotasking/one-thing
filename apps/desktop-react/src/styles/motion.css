@@ -6,6 +6,7 @@
 
 :root {
   --kf-label-in: labelIn;
+  --kf-mini-ripple: miniRipple;
   --kf-run-notice-in: runNoticeIn;
   --kf-word-in: wordIn;
   --kf-float-in: floatIn;
@@ -250,6 +251,18 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* 电脑操控小窗口:onething 的鼠标点下去那一圈波纹(第三期)。 */
+@keyframes miniRipple {
+  from {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(0.3);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
   }
 }
 
@@ -612,6 +625,8 @@
 
 :root[data-motion-tier='none'] {
   --dur-tip: 0ms;
+  --dur-mini-cursor: 0ms;
+  --dur-mini-ripple: 0ms;
   --dur: 0ms;
   --dur-line-changed: 0ms;
   --dur-enter: 0ms;

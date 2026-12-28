@@ -1,10 +1,9 @@
 import { useEffect, useState, type KeyboardEvent } from 'react'
-import s from '../../content/settings/SettingsLayout.module.css'
 import { useAsyncPending } from '../../data/kernel'
 import type { ProviderSettingsBackend, ServiceProvider } from '../../data/provider-settings'
 import { useT, type MessageKey } from '../../i18n'
 import { Input } from '../../ui/Input'
-import { Row, RowGroup } from '../../ui/RowGroup'
+import { Row } from '../../ui/RowGroup'
 import { isServiceAddress } from '../model-services'
 
 export function ServiceAddress({ backend, spaceId, member }: { backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider }) {
@@ -38,17 +37,16 @@ export function ServiceAddress({ backend, spaceId, member }: { backend: Provider
     if (event.key === 'Enter' && !event.nativeEvent.isComposing) void commit()
   }
   return (
-    <RowGroup>
       <Row
         label={t('modelServices.baseUrl')}
-        help={t(custom ? 'modelServices.endpointBaseUrlHelp' : 'modelServices.baseUrlHelp')}
         note={problem ? t(problem) : saving ? t('common.saving') : null}
         {...(problem ? { noteTone: 'danger' as const } : {})}
-        wrap
         data-testid={`service-address-${member.id}`}
       >
         <Input
-          className={s.input}
+          size="sm"
+          variant="inline"
+          atRest="value"
           value={draft}
           onValueChange={setDraft}
           onBlur={() => void commit()}
@@ -60,6 +58,5 @@ export function ServiceAddress({ backend, spaceId, member }: { backend: Provider
           autoComplete="off"
         />
       </Row>
-    </RowGroup>
   )
 }

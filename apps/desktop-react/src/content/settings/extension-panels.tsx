@@ -43,6 +43,7 @@ export const EXTENSION_FACES: readonly ExtensionFace[] = [
     status: (row, t) => textAt(row, 'modelId') || t('toolCall.sessionModel'),
   },
   { extension: 'skills', group: 'tools', render: () => <SkillsPanel /> },
+  { extension: 'computer', group: 'tools', setOnAnotherPage: true },
   { extension: 'wechat', group: 'outside', ownsSwitch: true, render: () => <WechatPanel />, status: () => <WechatRosterStatus /> },
   { extension: 'api-spy', group: 'outside', render: () => <ApiSpyPanel /> },
   { extension: 'mcp', group: 'outside', setOnAnotherPage: true },

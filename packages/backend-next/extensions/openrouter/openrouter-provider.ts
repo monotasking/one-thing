@@ -29,6 +29,8 @@ export class OpenRouterVendor extends OpenAIChatProvider {
       ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
       ...(price === null ? {} : { pricePerMillionTokens: price }),
       inputs: { image: inputs.includes('image'), document: inputs.includes('file') },
+      ...(Array.isArray(raw.supported_parameters) ? { tools: raw.supported_parameters.includes('tools') } : {}),
+      imageOutput: outputs.includes('image'),
       thinking: listedThinkingOf(raw),
     }
   }

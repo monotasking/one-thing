@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus, Trash2, X } from '../../components/icons'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useStore } from 'zustand'
+import { Pencil, Plus, RotateCw, Trash2, X } from '../../components/icons'
 import { LoadFailed } from '../../content/settings/LoadFailed'
 import { MoreMenu } from '../../content/settings/MoreMenu'
 import { DetailHead, Roster, type RosterItem } from '../../content/settings/Roster'
@@ -8,13 +9,13 @@ import { useSettingsNav } from '../../content/settings/store'
 import { useCredentialsLocked } from '../../data/credentials-lock-source'
 import { useAsyncPending, useQuery } from '../../data/kernel'
 import { providerSettingsBackend } from '../../data/provider-settings'
-import type { ProviderSettingsBackend, ServiceCredential, ServiceProvider } from '../../data/provider-settings'
+import type { ProviderSettingsBackend, ServiceBalance, ServiceCredential, ServiceProvider } from '../../data/provider-settings'
 import { useT, type TFn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
-import { useFrozenFlags } from '../../ui/list-placement'
+import { frozenFlagOf, useFrozenFlags } from '../../ui/list-placement'
 import { MenuItem, MenuSeparator } from '../../ui/Menu'
-import { Row, RowGroup } from '../../ui/RowGroup'
+import { Row } from '../../ui/RowGroup'
 import { Segmented } from '../../ui/Segmented'
 import { Select } from '../../ui/Select'
 import { Switch } from '../../ui/Switch'
@@ -24,15 +25,17 @@ import {
   familyConfiguredOf,
   familyCustomOf,
   familyEnabledOf,
+  familyIdle,
   familyListedOf,
   familyProblemOf,
   memberConnected,
   memberLabelFact,
-  modelListNoteOf,
+  modelListStatusOf,
   serviceFamiliesOf,
+  usageKeysOf,
+  waitsForReset,
 } from '../model-services'
 import type { ServiceFamily } from '../model-services'
-import { PROVIDER_MODEL_NOTES } from '../provider-model-notes'
 import { DEFAULT_CUSTOM_DIALECT, type CustomProviderForm } from '../store'
 import type { Fact } from '../types'
 import { AddProviderDialog } from './AddProviderDialog'
@@ -44,6 +47,7 @@ import { ProviderSettingsPanel } from './ProviderSettingsPanel'
 import { ServiceAccounts } from './ServiceAccounts'
 import { ServiceAddress } from './ServiceAddress'
 import { ServiceKeys } from './ServiceKeys'
+import { ServiceUsage } from './ServiceUsage'
 import { ServiceModelList } from './ServiceModelList'
 
 export function ModelServicesPage() {
@@ -56,20 +60,26 @@ const NO_CREDENTIALS: readonly never[] = []
 
 const factText = (t: TFn, fact: Fact): string => t(fact.key, fact.vars)
 
-function rosterItemOf(t: TFn, family: ServiceFamily, credentials: readonly ServiceCredential[], known: boolean): RosterItem {
+const PASSES_BY_ITSELF = 'modelServices.keyFailRateLimited'
+
+function rosterItemOf(t: TFn, family: ServiceFamily, credentials: readonly ServiceCredential[], known: boolean, balances: Readonly<Record<string, ServiceBalance>>): RosterItem {
+  const idle = familyIdle(family, credentials, known)
   const base = {
     id: family.id,
     name: family.name,
     lead: <ProviderGlyph familyId={family.id} label={family.name} custom={familyCustomOf(family)} />,
     data: { 'data-testid': `provider-row-${family.id}` },
+    off: idle,
   }
-  if (!familyEnabledOf(family)) return { ...base, off: true, status: t('extensions.off') }
   const problem = familyProblemOf(family, credentials, known)
-  return problem ? { ...base, status: factText(t, problem), tone: 'warn' } : base
+  if (idle || !problem || problem.key === PASSES_BY_ITSELF || waitsForReset(family, credentials, balances)) return base
+  if (problem.key === 'providers.factUnknown') return { ...base, status: factText(t, problem) }
+  return { ...base, tone: 'warn', toneLabel: factText(t, problem) }
 }
 
 export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBackend }) {
   const t = useT()
+  const balances = useStore(backend.live, (live) => live.balances)
   const spaceId = useCurrentSpaceId()
 
   useEffect(() => {
@@ -90,6 +100,9 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
   const settled = catalog.data !== undefined && (credentialsQuery.data !== undefined || Boolean(credentialsQuery.error) || credentialsLocked)
   const opened = `${spaceId}:${settled}:${known}`
   const enabledAtOpen = useFrozenFlags(listed, (one) => one.id, familyEnabledOf, opened)
+  const usedAtOpen = useFrozenFlags(listed, (one) => one.id, (one) => !familyIdle(one, credentials, known), opened)
+  const isShown = (providerId: string, modelId: string) => catalog.data?.providers.find((one) => one.id === providerId)?.shown?.models.includes(modelId) ?? false
+  const shownAtOpen = useFrozenFlags(catalog.data?.models ?? [], (one) => `${one.providerId}/${one.id}`, (one) => isShown(one.providerId, one.id), opened)
   const [adding, setAdding] = useState(false)
   const families = enabledFirst(listed.filter((one) => familyListedOf(one, credentials)), enabledAtOpen)
   const hasKey = (one: ServiceFamily): boolean => known && familyConfiguredOf(one, credentials)
@@ -100,10 +113,12 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
   const [pickedMember, setPickedMember] = useState<Record<string, string>>({})
   const [rowMenu, setRowMenu] = useState<{ familyId: string; x: number; y: number } | null>(null)
   const [endpointDialog, setEndpointDialog] = useState<{ open: boolean; editingId?: string }>({ open: false })
-  const family = families.find((one) => one.id === selectedId) ?? families[0]
+  const family = families.find((one) => one.id === selectedId) ?? families.find((one) => frozenFlagOf(usedAtOpen, one.id, false)) ?? families[0]
   const member: ServiceProvider | undefined = family
     ? family.members.find((one) => one.id === pickedMember[family.id]) ?? family.members[0]
     : undefined
+
+  const connected = member !== undefined && (!known || member.configured === true || memberConnected(member, credentials))
 
   const enabledPending = useAsyncPending(backend.providerWrites, family ? backend.familyKey(family.id) : 'family:')
   const menuFamily = rowMenu ? families.find((one) => one.id === rowMenu.familyId) : undefined
@@ -136,6 +151,9 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
   const ready = catalog.data !== undefined && settled ? catalog.data : undefined
   const canAdd = ready !== undefined && (ready.customEndpoints || addable.length > 0)
   const openAdd = () => setAdding(true)
+  const usedFirst = (one: ServiceFamily) => frozenFlagOf(usedAtOpen, one.id, !familyIdle(one, credentials, known))
+  const ordered = [...families.filter(usedFirst), ...families.filter((one) => !usedFirst(one))]
+  const sections = [{ id: 'all', items: ready ? ordered.map((one) => rosterItemOf(t, one, credentials, known, balances)) : [] }]
 
   return (
     <div className={s.host} data-testid="providers-panel" data-backend-shape={ready ? 'services' : undefined}>
@@ -143,7 +161,7 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
         testId="provider-rail"
         title={t('item.providers')}
         action={canAdd ? <IconButton icon={Plus} size="md" label={t('modelServices.addTitle')} testId="provider-add-custom" onClick={openAdd} /> : null}
-        sections={[{ id: 'all', items: ready ? families.map((one) => rosterItemOf(t, one, credentials, known)) : [] }]}
+        sections={sections}
         selectedId={family?.id ?? null}
         onSelect={setSelectedId}
         {...(ready && (ready.toggles || ready.customEndpoints) ? { onItemMenu: (familyId: string, x: number, y: number) => setRowMenu({ familyId, x, y }) } : {})}
@@ -165,6 +183,7 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
         {ready && family && member ? (
           <>
             <DetailHead lead={<ProviderGlyph familyId={family.id} label={family.name} custom={familyCustomOf(family)} size="md" />} title={family.name}>
+              <RefreshAll key={member.id} backend={backend} spaceId={spaceId} member={member} credentials={credentials} connected={connected} />
               {ready.toggles || familyCustomOf(family) ? (
                 <MoreMenu label={t('settings.moreOf', { name: family.name })} testId="provider-more">
                   {(close) =>
@@ -181,7 +200,7 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
                 </MoreMenu>
               ) : null}
               {ready.toggles ? (
-                <Switch label={t('modelServices.enableInSpaceFor', { name: family.name })} checked={familyEnabledOf(family)} disabled={enabledPending} onChange={() => toggleFamily(family)} />
+                <Switch label={t('modelServices.enableInSpaceFor', { name: family.name })} checked={familyEnabledOf(family)} onChange={() => { if (!enabledPending) toggleFamily(family) }} />
               ) : null}
             </DetailHead>
             {family.members.length > 1 ? (
@@ -193,14 +212,12 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
                 data-testid="provider-mode"
               />
             ) : null}
-            {member.kind === 'subscription' ? (
-              <ServiceAccounts key={member.id} backend={backend} spaceId={spaceId} member={member} />
-            ) : (
-              <ServiceKeys key={member.id} backend={backend} spaceId={spaceId} member={member} />
-            )}
-            {member.settings ? <ServiceTiers backend={backend} spaceId={spaceId} section={member.settings} /> : null}
-            <MemberModels backend={backend} spaceId={spaceId} member={member} connected={!known || memberConnected(member, credentials)} />
-            <ServiceAddress key={`address:${member.id}`} backend={backend} spaceId={spaceId} member={member} />
+            <Connection key={member.id} backend={backend} spaceId={spaceId} member={member}>
+              {member.settings ? <ServiceTiers backend={backend} spaceId={spaceId} section={member.settings} /> : null}
+              <ServiceAddress key={`address:${member.id}`} backend={backend} spaceId={spaceId} member={member} />
+            </Connection>
+            <ServiceUsage key={`usage:${member.id}`} backend={backend} spaceId={spaceId} member={member} />
+            <MemberModels shownAtOpen={shownAtOpen} backend={backend} spaceId={spaceId} member={member} connected={connected} />
           </>
         ) : null}
       </Roster>
@@ -260,6 +277,11 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
   )
 }
 
+function Connection({ backend, spaceId, member, children }: { backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider; children: ReactNode }) {
+  const Credentials = member.kind === 'subscription' ? ServiceAccounts : ServiceKeys
+  return <Credentials backend={backend} spaceId={spaceId} member={member}>{children}</Credentials>
+}
+
 function endpointFormOf(member: ServiceProvider): CustomProviderForm {
   return { name: member.name, description: '', dialect: DEFAULT_CUSTOM_DIALECT, baseUrl: member.custom?.baseUrl ?? '', apiKey: '', model: '', modelsUrl: '', headers: [], thinkingWire: member.custom?.thinkingWire ?? 'none' }
 }
@@ -273,38 +295,66 @@ function ServiceTiers({ backend, spaceId, section }: { backend: ProviderSettings
   const pending = useAsyncPending(backend.tierWrites, section)
   if (!tiers || tiers.length === 0) return null
   return (
-    <RowGroup data-testid={`service-tier-${section}`}>
+    <>
       {tiers.map((tier) => (
-        <Row key={tier.key} label={tier.title} {...(tier.note ? { help: tier.note } : {})} wrap>
+        <Row key={tier.key} label={tier.title} {...(tier.note ? { help: tier.note } : {})} data-testid={`service-tier-${section}`}>
           <Select
+            variant="inline"
+            size="sm"
             label={tier.title}
             options={tier.options.map((option) => ({ value: option.value, label: option.label }))}
             value={tier.value}
             onChange={(value) => void backend.setTier(spaceId, tier, value)}
-            disabled={pending}
+            aria-busy={pending || undefined}
           />
         </Row>
       ))}
-    </RowGroup>
+    </>
   )
 }
 
-function MemberModels({ backend, spaceId, member, connected }: { backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider; connected: boolean }) {
+function RefreshAll({ backend, spaceId, member, credentials, connected }: { backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider; credentials: readonly ServiceCredential[]; connected: boolean }) {
   const t = useT()
+  const listing = useAsyncPending(backend.providerWrites, backend.providerKey('list', member.id))
+  const { all } = usageKeysOf(member, credentials)
+  const checking = useStore(backend.live, (live) => live.checking)
+  const reading = all.some((id) => checking[id])
+  const lists = connected && member.modelList !== null && member.modelList.problem !== 'unsupported'
+  if (!lists && all.length === 0) return null
+  const busy = listing || reading
+  return (
+    <IconButton
+      icon={RotateCw}
+      size="md"
+      turning={busy}
+      label={t(busy ? 'modelServices.refreshing' : 'modelServices.refresh')}
+      aria-busy={busy}
+      testId="service-refresh"
+      onClick={() => {
+        if (lists && !listing) void backend.refreshModels(spaceId, member.id)
+        for (const id of all) if (!checking[id]) void backend.checkBalance(spaceId, id)
+      }}
+    />
+  )
+}
+
+function MemberModels({ shownAtOpen, backend, spaceId, member, connected }: { shownAtOpen: ReadonlyMap<string, boolean>; backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider; connected: boolean }) {
+  const t = useT()
+  const first = useCallback((modelId: string) => shownAtOpen.get(`${member.id}/${modelId}`) ?? false, [shownAtOpen, member.id])
   const catalog = useQuery(backend.catalog.get(spaceId)).data
   const models = useMemo(() => (catalog?.models ?? []).filter((model) => model.providerId === member.id), [catalog, member.id])
   useAsyncPending(backend.thinkingWrites)
-  const note = modelListNoteOf(t, member, connected, models.length, Date.now())
-  const familyNote = PROVIDER_MODEL_NOTES[member.family]
-  const help = [member.shown ? t('modelServices.shownHelp') : '', familyNote ? t(familyNote) : '', note.help].filter(Boolean).join(' ')
-  const refreshable = connected && member.modelList !== null && member.modelList.problem !== 'unsupported'
+  useEffect(() => {
+    if (member.enabled) void backend.recheckModels(spaceId, member.id)
+  }, [backend, spaceId, member.id, member.enabled])
+  const note = modelListStatusOf(t, member, connected, models.length)
   return (
     <ServiceModelList
       key={member.id}
       providerId={member.id}
       models={models}
       billing={member.kind === 'subscription' ? 'plan' : member.billing}
-      placementToken={`${spaceId}:${member.id}:${member.modelList?.fetchedAt ?? ''}`}
+      first={first}
       {...(member.shown
         ? {
             shown: {
@@ -317,18 +367,7 @@ function MemberModels({ backend, spaceId, member, connected }: { backend: Provid
         : {})}
       pendingOf={(modelId) => backend.thinkingWrites.isPending(backend.modelKey(member.id, modelId))}
       onThinking={(modelId, level) => void backend.setThinking(spaceId, member.id, modelId, level)}
-      {...(note.status ? { note: note.status } : {})}
-      {...(help ? { help } : {})}
-      {...(refreshable
-        ? {
-            refresh: {
-              action: backend.providerWrites,
-              pendingKey: backend.providerKey('list', member.id),
-              label: t('modelServices.listRefreshFor', { name: member.name }),
-              onRefresh: () => void backend.refreshModels(spaceId, member.id),
-            },
-          }
-        : {})}
+      {...(note ? { note } : {})}
     />
   )
 }

@@ -311,6 +311,7 @@ export const legacyModelsBackend: ModelsBackend = {
   start,
   refresh,
   ensureCatalog,
+  recheckInstalledModels: async () => undefined,
   ensureVisibleCatalogs,
   setSessionModel,
   confirmSessionModel,

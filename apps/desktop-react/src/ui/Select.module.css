@@ -19,8 +19,35 @@
   composes: md from './Input.module.css';
 }
 
+.xs[data-size] {
+  --input-h: var(--field-line-h);
+}
+
+.inline[data-size] {
+  --pad: var(--sp-2);
+  --input-line: transparent;
+  --input-line-hover: transparent;
+  --input-face: transparent;
+  --input-face-hover: var(--st-hover);
+  --input-shadow: none;
+  --input-radius: var(--r-1);
+  width: auto;
+  padding: 0 var(--sp-1) 0 var(--pad);
+  margin-inline-start: calc(-1 * var(--pad) - var(--bw-1));
+}
+
+.inline.xs[data-size] {
+  --pad: var(--sp-1);
+  gap: var(--field-gap-tight);
+}
+
+.inline[aria-expanded='true'] {
+  --input-face: var(--st-hover);
+}
+
 .disabled {
   composes: disabled from './Input.module.css';
+  transition: opacity var(--dur) var(--ease) var(--dur-hover-fade);
 }
 
 .invalid {
@@ -76,6 +103,10 @@
   font-size: var(--fs-micro);
   line-height: var(--select-label-lh);
   color: var(--text-3);
+}
+
+.content .description {
+  white-space: normal;
 }
 
 .content {

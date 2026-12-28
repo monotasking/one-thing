@@ -16,7 +16,7 @@ class ListingProvider extends Provider {
   calls = 0
   answer: () => Promise<readonly ListedModel[] | null> = async () => [{ id: 'known' }, { id: 'fresh' }]
 
-  constructor(private readonly key: string, private readonly missing = false) {
+  constructor(private readonly key: string, private readonly missing = false, override readonly modelsInstalledByUser = false) {
     super()
   }
 
@@ -194,5 +194,31 @@ describe('ModelListFetcher:每个空间一家服务商一份现拉的模型列�
     gated.optionsChanged('work')
     await gated.refresh('work', 'vendor')
     expect(disabled.calls).toBe(1)
+  })
+
+  it('模型由用户自己装的那几家:存的那份没过期,登记时也后台重读;recheck 只读这几家,不标 refreshing,读不到留着上一份;关掉自动拉或停用时不读', async () => {
+    const stored = { version: MODEL_LIST_FILE_VERSION, lists: { vendor: { key: 'k1', fetchedAt: 4_999, models: [{ id: 'removed' }] } } }
+    const { subject, changes } = fetcher()
+    await subject.openSpace('default', await storageWith(stored))
+    const local = new ListingProvider('k1', false, true)
+    local.answer = async () => [{ id: 'installed' }]
+    subject.attach('default', local)
+    expect([ids(local), subject.status('default', 'vendor').refreshing]).toEqual([['removed'], false])
+    await subject.recheck('default')
+    expect([local.calls, ids(local), changes]).toEqual([1, ['installed'], ['default/vendor']])
+    local.answer = async () => { throw new ProviderHttpError('vendor', 0, '没在运行') }
+    await subject.recheck('default', 'vendor')
+    expect([ids(local), subject.status('default', 'vendor').problem]).toEqual([['installed'], 'unreachable'])
+    await subject.recheck('default', 'someone-else')
+    expect(local.calls).toBe(2)
+
+    for (const [options, installed] of [[{ fetchOnRegister: false }, true], [{ enabled: false }, true], [{}, false]] as const) {
+      const other = fetcher(options)
+      await other.subject.openSpace('default', await storageWith(stored))
+      const untouched = new ListingProvider('k1', false, installed)
+      other.subject.attach('default', untouched)
+      await other.subject.recheck('default')
+      expect([untouched.calls, ids(untouched)]).toEqual([0, ['removed']])
+    }
   })
 })

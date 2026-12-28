@@ -4,9 +4,12 @@ import type {
   ClientAction,
   ClientActionDone,
   ClientActionResults,
+  ComputerScreenPointer,
+  ComputerScreenPointerMark,
   ShowOpenDialogProperty,
   ShowOpenDialogRequest,
   ShowOpenDialogResponse,
+  SystemSettingsPane,
 } from '@shared/contracts/client-action'
 import { isWindowBackground } from './window-background.js'
 
@@ -32,6 +35,12 @@ import { isWindowBackground } from './window-background.js'
  */
 
 const EXTERNAL_SCHEMES = new Set(['http:', 'https:', 'mailto:'])
+/** 系统设置里两格隐私权限的地址;渲染层只给词,地址只在这里。 */
+export const SYSTEM_SETTINGS_URLS: Readonly<Record<SystemSettingsPane, string>> = {
+  accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+  screenRecording: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+}
+
 const DIALOG_PROPERTIES = new Set<ShowOpenDialogProperty>(['openFile', 'openDirectory', 'multiSelections', 'createDirectory'])
 
 /** 主进程递进来的真动作(四下屏幕上的事 + 三下后端进程的事,后三下第④步批 2b 加)。 */
@@ -46,6 +55,11 @@ export interface ClientActionPorts {
   restartBackend(): Promise<ClientActionDone>
   revealBackendLog(): void
   setWindowBackground(color: string): void
+  /** 只在 macOS 上有;别的平台不递(`undefined`),答一句做不了。 */
+  openSystemSettings?: (url: string) => Promise<void>
+  setComputerStopHotkey(active: boolean): ClientActionDone
+  /** 真屏幕上 onething 的鼠标(电脑操控第四期);`null` 收起。 */
+  computerPointer(pointer: ComputerScreenPointer | null): void
 }
 
 /** 收件侧对载荷的判词:合规矩就是一个 `ClientAction`,不合就是一句为什么。 */
@@ -83,9 +97,47 @@ export function parseClientAction(raw: unknown): ClientAction | { error: string 
       return isWindowBackground(value.color)
         ? { kind: 'setWindowBackground', color: value.color }
         : { error: 'color must be #rrggbb' }
+    case 'openSystemSettings':
+      return value.pane === 'accessibility' || value.pane === 'screenRecording'
+        ? { kind: 'openSystemSettings', pane: value.pane }
+        : { error: 'pane must be accessibility or screenRecording' }
+    case 'setComputerStopHotkey':
+      return typeof value.active === 'boolean'
+        ? { kind: 'setComputerStopHotkey', active: value.active }
+        : { error: 'active must be a boolean' }
+    case 'computerPointer': {
+      if (value.pointer === null) return { kind: 'computerPointer', pointer: null }
+      const pointer = parseScreenPointer(value.pointer)
+      return 'error' in pointer ? pointer : { kind: 'computerPointer', pointer }
+    }
     default:
       return { error: `unknown client action ${JSON.stringify(value.kind)}` }
   }
+}
+
+const POINTER_MARKS = new Set<ComputerScreenPointerMark>(['none', 'click', 'double', 'secondary', 'bubble', 'scroll', 'drag'])
+const POINTER_DIRECTIONS = new Set(['up', 'down', 'left', 'right'])
+/** 屏幕点的坐标再大也大不过这么多(多块屏拼起来也一样);超出就不是真坐标。 */
+const POINTER_LIMIT = 100_000
+export const POINTER_TEXT_LIMIT = 60
+
+const isCoordinate = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= POINTER_LIMIT
+
+function parseScreenPointer(raw: unknown): ComputerScreenPointer | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'pointer must be an object or null' }
+  const value = raw as Record<string, unknown>
+  if (!isCoordinate(value.x) || !isCoordinate(value.y)) return { error: 'pointer x and y must be screen points' }
+  if (!POINTER_MARKS.has(value.mark as ComputerScreenPointerMark)) return { error: 'unknown pointer mark' }
+  if (value.text !== null && (typeof value.text !== 'string' || value.text.length > POINTER_TEXT_LIMIT)) return { error: `pointer text must be a string of at most ${POINTER_TEXT_LIMIT} characters or null` }
+  let to: ComputerScreenPointer['to'] = null
+  if (value.to !== null) {
+    const point = value.to as Record<string, unknown> | undefined
+    if (!point || typeof point !== 'object' || !isCoordinate(point.x) || !isCoordinate(point.y)) return { error: 'pointer to must be a screen point or null' }
+    to = { x: point.x, y: point.y }
+  }
+  if (value.direction !== null && !POINTER_DIRECTIONS.has(value.direction as string)) return { error: 'unknown pointer direction' }
+  if (typeof value.asking !== 'boolean') return { error: 'pointer asking must be a boolean' }
+  return { x: value.x, y: value.y, mark: value.mark as ComputerScreenPointerMark, text: value.text as string | null, to, direction: value.direction as ComputerScreenPointer['direction'], asking: value.asking }
 }
 
 function parseDialogRequest(raw: unknown): ShowOpenDialogRequest | { error: string } {
@@ -164,6 +216,15 @@ export async function runClientAction(
         return { ok: true }
       case 'setWindowBackground':
         ports.setWindowBackground(action.color)
+        return { ok: true }
+      case 'openSystemSettings':
+        if (!ports.openSystemSettings) return { ok: false, error: 'system settings are only on macOS' }
+        await ports.openSystemSettings(SYSTEM_SETTINGS_URLS[action.pane])
+        return { ok: true }
+      case 'setComputerStopHotkey':
+        return ports.setComputerStopHotkey(action.active)
+      case 'computerPointer':
+        ports.computerPointer(action.pointer)
         return { ok: true }
     }
   } catch (error) {

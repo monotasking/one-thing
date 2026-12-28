@@ -1,7 +1,8 @@
 import type { ExtensionApi, ToolQuestion } from '@onething/backend-next/extension'
+import type { ComputerActivityFeed, ComputerStep } from './computer-activity.js'
 import { appRuleOf, appVerdictOf, type ComputerAppRule } from './computer-apps.js'
 import type { ComputerAction, ComputerAppInfo, ComputerAppState, ComputerCallFacts, ComputerDriver, ComputerElement, ComputerLookOptions, ComputerScreenshot, ComputerTarget } from './computer-driver.js'
-import { ElementMemory, elementsFromText, renderElements, StaleElementError, untrustedText } from './computer-elements.js'
+import { dialogOf, ElementMemory, elementsFromText, renderElements, StaleElementError, untrustedText } from './computer-elements.js'
 import type { ComputerGrantLevel, ComputerGrants } from './computer-grants.js'
 import type { ComputerLease } from './computer-lease.js'
 import { judgeSensitive } from './computer-sensitive.js'
@@ -49,6 +50,15 @@ export interface ComputerOperatorDeps {
   /** 此刻有没有授权卡在等人答(任何会话)。操控 onething 自己时,有卡在等就不动手。 */
   asksWaiting(): boolean
   say(key: string, values?: Readonly<Record<string, string | number>>): string
+  /** 操控小窗口的数据源(第三期);不给就不发 computer.activity。 */
+  readonly activity?: Pick<ComputerActivityFeed, 'step'>
+}
+
+/** 一次授权询问时,小窗口要画的那一步。 */
+interface PendingStep {
+  readonly text: string
+  readonly action: ComputerAction | null
+  readonly element: ComputerElement | null
 }
 
 interface LookGeometry {
@@ -76,8 +86,10 @@ export class ComputerOperator {
     this.refuseIfBarred(app, rule)
     const driver = await this.deps.driver()
     this.deps.lease.take(caller.sessionId, app)
-    await this.permit(caller, app, rule, 'view')
-    const state = await driver.look(this.facts(caller, app, true), lookOptions())
+    const looking: PendingStep = { text: `查看 ${app}`, action: null, element: null }
+    await this.permit(caller, app, rule, 'view', looking)
+    const state = await this.watched(caller, app, looking, () => driver.look(this.facts(caller, app, true), lookOptions()))
+    this.step(caller, app, 'look', looking, { ...(state.screenshot === undefined ? {} : { shot: state.screenshot }) })
     return this.outcome(caller, app, state, wantScreenshot, null)
   }
 
@@ -87,22 +99,31 @@ export class ComputerOperator {
     this.refuseByClass(app, rule, action)
     this.refuseSelfWhileAsking(app, rule)
     const driver = await this.deps.driver()
+    if (driver.canAct === false) throw new ComputerRefusedError(this.deps.say('cannot-act', { app }))
     this.deps.lease.take(caller.sessionId, app)
     const element = this.elementOf(caller.sessionId, app, action)
     if (element?.secure === true && (action.kind === 'set_value' || action.kind === 'type')) throw new ComputerRefusedError(this.deps.say('secure-field', { app }))
     if (action.kind === 'type' && this.focused.get(keyOf(caller.sessionId, app))?.secure === true) throw new ComputerRefusedError(this.deps.say('secure-field', { app }))
     const resolved = this.toScreenPoints(caller.sessionId, app, action)
-    await this.permit(caller, app, rule, 'act')
+    const doing: PendingStep = { text: describe(action, element), action: resolved, element }
+    await this.permit(caller, app, rule, 'act', doing)
     const verdict = judgeSensitive({ action, rule, element, modelAsked: options.consequential === true })
     if (verdict.sensitive) {
-      await caller.ask({ kind: COMPUTER_CONSEQUENTIAL_EFFECT, title: `在 ${app} 里${describe(action, element)}(${verdict.why ?? '敏感动作'})`, waivable: false })
+      await this.asking(caller, app, doing, () => caller.ask({ kind: COMPUTER_CONSEQUENTIAL_EFFECT, title: `在 ${app} 里${doing.text}(${verdict.why ?? '敏感动作'})`, waivable: false }))
     }
     this.deps.log.info('computer action', { sessionId: caller.sessionId, app, action: action.kind, element: element?.label.slice(0, 80) ?? null, sensitive: verdict.sensitive })
-    this.refuseSelfWhileAsking(app, rule)
+    try {
+      this.refuseSelfWhileAsking(app, rule)
+    } catch (err) {
+      this.step(caller, app, 'refused', doing)
+      throw err
+    }
     const facts = this.facts(caller, app, true)
-    const after = await driver.act(facts, resolved, lookOptions()) ?? await driver.look(facts, lookOptions())
+    this.step(caller, app, 'before', doing)
+    const after = await this.watched(caller, app, doing, async () => await driver.act(facts, resolved, lookOptions()) ?? await driver.look(facts, lookOptions()))
+    this.step(caller, app, 'after', doing, { ...(after.screenshot === undefined ? {} : { shot: after.screenshot }), ...(after.effect === undefined ? {} : { effect: after.effect }) })
     if (element !== null && (action.kind === 'click' || action.kind === 'set_value')) this.focused.set(keyOf(caller.sessionId, app), element)
-    return this.outcome(caller, app, after, options.wantScreenshot, describe(action, element))
+    return this.outcome(caller, app, after, options.wantScreenshot, doing.text)
   }
 
   /** 这一轮结束或被中止:还租约,忘掉焦点;序号表留着(下一轮还能按序号接着做)。 */
@@ -127,17 +148,48 @@ export class ComputerOperator {
     if (rule.class === 'self' && this.deps.asksWaiting()) throw new ComputerRefusedError(this.deps.say('self-ask-waiting', { app }))
   }
 
-  private async permit(caller: ComputerCaller, app: string, rule: ComputerAppRule, level: ComputerGrantLevel): Promise<void> {
+  private async permit(caller: ComputerCaller, app: string, rule: ComputerAppRule, level: ComputerGrantLevel, pending: PendingStep): Promise<void> {
     const { grants } = this.deps
     if (grants.granted(caller.sessionId, app, level)) return
     const warning = rule.warning === null ? '' : `(注意:${rule.warning})`
     const title = level === 'view' ? `让模型查看 ${app}${warning}` : `让模型操作 ${app}:点击、输入、按键${warning}`
-    await caller.ask({
+    await this.asking(caller, app, pending, () => caller.ask({
       kind: level === 'view' ? COMPUTER_VIEW_EFFECT : COMPUTER_ACT_EFFECT,
       title,
       ...(caller.remote ? {} : { always: { label: `以后不再问 ${app}`, remember: () => grants.grantAlways(app, level) } }),
-    })
+    }))
     grants.grantForSession(caller.sessionId, app, level)
+  }
+
+  /** 出卡之前告诉小窗口「等你确认这一步」;没放行就再说一句「没做」。 */
+  private async asking(caller: ComputerCaller, app: string, pending: PendingStep, ask: () => Promise<void>): Promise<void> {
+    this.step(caller, app, 'asking', pending)
+    try {
+      await ask()
+    } catch (err) {
+      this.step(caller, app, 'refused', pending)
+      throw err
+    }
+  }
+
+  /** 驱动那一下出错了:小窗口画「出错」,错误照旧往上抛。 */
+  private async watched<T>(caller: ComputerCaller, app: string, pending: PendingStep, run: () => Promise<T>): Promise<T> {
+    try {
+      return await run()
+    } catch (err) {
+      this.step(caller, app, 'failed', pending)
+      throw err
+    }
+  }
+
+  private step(caller: ComputerCaller, app: string, phase: ComputerStep['phase'], pending: PendingStep, extra: Pick<ComputerStep, 'shot' | 'effect'> = {}): void {
+    const feed = this.deps.activity
+    if (feed === undefined) return
+    try {
+      feed.step({ sessionId: caller.sessionId, app, phase, text: pending.text, action: pending.action, element: pending.element, ...extra })
+    } catch (err) {
+      this.deps.log.warn('computer activity step failed', { app, phase, problem: err instanceof Error ? err.message : String(err) })
+    }
   }
 
   private elementOf(sessionId: string, app: string, action: ComputerAction): ComputerElement | null {
@@ -174,8 +226,11 @@ export class ComputerOperator {
     const attach = state.screenshot !== undefined && (wantScreenshot ?? parsed.length < SPARSE_ELEMENTS)
     const screenshot = attach && state.screenshot !== undefined ? state.screenshot : null
     this.geometry.set(keyOf(caller.sessionId, app), { screenshot: screenshot ?? this.geometry.get(keyOf(caller.sessionId, app))?.screenshot ?? null })
+    const dialog = dialogOf(parsed)
     const lines = [
       ...(did === null ? [] : [this.deps.say('did', { app, action: did })]),
+      ...(did === null || state.effect === undefined ? [] : [this.deps.say(`effect-${state.effect.kind}`, { note: state.effect.note ?? '' }).trim()]),
+      ...(dialog === null ? [] : [this.deps.say('dialog', { app, index: dialog.index, buttons: dialog.buttons.length === 0 ? '?' : dialog.buttons.map((n) => `[${n}]`).join('、') })]),
       untrustedText(app, tree === '' ? this.deps.say('empty-tree') : tree, this.deps.say('untrusted', { app })),
       ...(screenshot === null ? [] : [this.deps.say('screenshot', { app, width: screenshot.width, height: screenshot.height })]),
     ]

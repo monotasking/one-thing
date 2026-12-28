@@ -13,13 +13,14 @@
  *    (缺省值不假设:先读后端此刻那一格);列表行上没有开关;
  *  ③ **带设置的扩展,表单画出来,改一格后读回来是新值**:自动标题 → 表单只画「标题最长几个字」一格 → 改成 31、失焦 →
  *    `settings.get('auto-title').maxChars === 31`;详情里 axe 扫一遍;
+ *  ③b **Skill 页**:撞名、缺密钥、读不了的都写出来;工具设置里填密钥、开关自动运行,后端跟着变;
  *  ④ **连接器加一台**:对话框里填名字与那只小脚本的命令行 → 保存 → 行出现、状态「已连接」、1 只工具,设置里那一台 `approval: 'ask'`;
  *    **「调用工具前」能换**:换成直接调用 → 设置里 `approval: 'auto'`;
  *  ⑤ **权限页**:列出放过的那两类(按工作目录分组,组头是路径)→ 删 `ls` → 设置里只剩 `git status`、屏上那一行没了;
  *    「不问就用的连接器」里有刚才那一台 → 改回先问 → `approval: 'ask'`、那一行没了;「新会话」换一格 → `defaultYolo`
  *    翻过去;axe 扫一遍;
  *  ⑥ **连接器删掉**:详情的 ⋯ → 删除 → 确认 → 行没了、设置里一台都不剩;
- *  ⑦ **窄档一次一屏**:面板 ≤820 宽时导航、页、详情各占一屏,左上返回;再宽左右两栏,九页逐页量;
+ *  ⑦ **窄档一次一屏**:面板 ≤820 宽时导航、页、详情各占一屏,左上返回;再宽左右两栏,每页逐页量;
  *  全程页面零报错。
  *
  * 纪律(harness 文件头):产物进门自己的构建目录(不碰 `dist/` 与 `dist-electron/`)、屏外档、临时 `--user-data-dir`、
@@ -202,7 +203,6 @@ const measureSettingsInHost = (page, width) => page.evaluate(({ panelWidth, pane
     layout: content.getAttribute('data-layout'),
     panel: box(panel),
     nav: box(nav.parentElement),
-    headInset: parseFloat(getComputedStyle(panel).getPropertyValue('--panel-head-inset')),
     content: box(content),
     back: box(back),
     navTokenWidth: parseFloat(getComputedStyle(panel).getPropertyValue('--settings-nav-w')),
@@ -214,37 +214,29 @@ const measureSettingsInHost = (page, width) => page.evaluate(({ panelWidth, pane
   }
 }, { panelWidth: width, panelHeight: MEASURE_PANEL_HEIGHT, probe: SCROLL_PROBE_PX })
 
-const windowTopFaces = (page) => page.evaluate(() => {
-  const dialog = document.querySelector('[data-testid="settings-panel"]').closest('[role="dialog"]')
-  const pane = dialog.querySelector('nav').parentElement
-  const heading = dialog.querySelector('nav button').getBoundingClientRect()
-  const more = dialog.querySelector('[data-testid="panel-hide"]').getBoundingClientRect()
-  const faceAt = (x, y) => {
-    for (const el of document.elementsFromPoint(x, y)) {
-      const face = getComputedStyle(el).backgroundColor
-      if (face !== 'rgba(0, 0, 0, 0)' && !face.endsWith('/ 0)')) return face
-    }
-    return ''
-  }
+const headerBarLayout = (page) => page.evaluate(() => {
+  const panel = document.querySelector('[data-testid="settings-panel"]')
+  const dialog = panel.closest('[role="dialog"]')
+  const header = dialog.querySelector('header')
+  const close = dialog.querySelector('[data-testid="panel-hide"]')
   const outer = dialog.getBoundingClientRect()
-  const navBox = pane.getBoundingClientRect()
-  const x = navBox.right - 12
-  const right = more.left - 20
+  const bar = header.getBoundingClientRect()
+  const body = panel.getBoundingClientRect()
+  const cross = close.getBoundingClientRect()
   return {
-    navGap: navBox.top - outer.top,
-    navTop: faceAt(x, outer.top + 12),
-    navBottom: faceAt(x, outer.bottom - 24),
-    mainTop: faceAt(right, outer.top + 12),
-    mainBottom: faceAt(navBox.right + 6, outer.bottom - 24),
-    clear: heading.top >= more.bottom,
+    barTop: bar.top - outer.top,
+    barSpare: outer.width - bar.width,
+    bodyGap: body.top - bar.bottom,
+    closeInBar: header.contains(close) && cross.bottom <= bar.bottom,
+    closeRight: outer.right - cross.right,
   }
 })
 
-const checkTwoFaces = async (page, name) => {
-  const seen = await windowTopFaces(page)
+const checkHeaderBar = async (page, name) => {
+  const seen = await headerBarLayout(page)
   check(
-    seen.navGap <= 2 && seen.navTop === seen.navBottom && seen.mainTop === seen.mainBottom && seen.navTop !== seen.mainTop && seen.clear,
-    `${name}:导航的底色通到窗顶,整扇窗只有左右两块底色`,
+    seen.barTop <= 2 && seen.barSpare <= 2 && Math.abs(seen.bodyGap) <= 1 && seen.closeInBar && seen.closeRight <= 12,
+    `${name}:窗头横贯整窗、关闭在它右端,内容区从窗头下面开始`,
     JSON.stringify(seen),
   )
 }
@@ -258,9 +250,9 @@ const clearSettingsHostSize = (page) => page.evaluate(() => {
 
 const describeSettingsPanel = ({ nav, back, content }) => `导航 ${nav.width}×${nav.height},返回 ${back.width}×${back.height},内容区 ${content.width}×${content.height}`
 
-const oneScreenNarrowLayout = ({ panel, nav, back, content, headInset }, width) => (
+const oneScreenNarrowLayout = ({ panel, nav, back, content }, width) => (
   nav.width === 0
-  && nearly(back.top, panel.top + headInset)
+  && nearly(back.top, panel.top)
   && back.height > 0
   && nearly(back.bottom, content.top)
   && nearly(content.left, panel.left)
@@ -272,14 +264,14 @@ const navOnlyNarrowLayout = ({ panel, nav, content }, width) => (
   content.width === 0 && nearly(nav.width, width) && nearly(nav.height, panel.height)
 )
 
-const sideBySideWideLayout = ({ panel, nav, back, content, layout, headInset, navTokenWidth }, width) => (
+const sideBySideWideLayout = ({ panel, nav, back, content, navTokenWidth }, width) => (
   back.height === 0
   && nearly(nav.width, navTokenWidth)
   && nearly(nav.top, panel.top)
   && nearly(nav.height, panel.height)
   && nearly(content.left, nav.right)
   && nearly(content.width, width - navTokenWidth)
-  && nearly(content.top, panel.top + (layout === 'fill' ? 0 : headInset))
+  && nearly(content.top, panel.top)
   && nearly(content.bottom, panel.bottom)
 )
 
@@ -325,8 +317,8 @@ async function main() {
     await waitFor('设置开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))), 10_000, 20)
     const nav = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="settings-nav-"]')].map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
     check(['extensions', 'connectors', 'permissions'].every((id) => nav.includes(id)), `导航里有「扩展」「连接器」「权限」(列着:${nav.join(' / ')})`)
-    check(nav.join(' ') === 'general appearance open keymap models connectors extensions permissions usage', '导航恰好九页、按页表的顺序;还走旧接口的五页不在')
-    await checkTwoFaces(page, '弹窗')
+    check(nav.join(' ') === 'general appearance open keymap models connectors computer extensions permissions usage', '导航恰好十页、按页表的顺序;还走旧接口的五页不在')
+    await checkHeaderBar(page, '弹窗')
     const frame = await page.evaluate(() => {
       const dialog = document.querySelector('[data-testid="settings-panel"]').closest('[role="dialog"]')
       return { kind: dialog.getAttribute('data-panel-kind'), more: Boolean(dialog.querySelector('[data-testid="panel-more"]')), hide: Boolean(dialog.querySelector('[data-testid="panel-hide"]')), tabs: dialog.querySelectorAll('[role="tab"]').length }
@@ -384,6 +376,42 @@ async function main() {
     await shot(page, '02-extension-detail')
     await axeSettings(page, '扩展详情(带表单)')
 
+    for (const [dir, field] of [['weather', 'onething-command: run.sh\n  onething-secrets: WEATHER_API_KEY'], ['git', 'onething-command: run.sh'], ['plain', 'note: x']]) {
+      mkdirSync(path.join(nextStore, 'skills', dir), { recursive: true })
+      writeFileSync(path.join(nextStore, 'skills', dir, 'run.sh'), '#!/bin/sh\necho ok\n')
+      writeFileSync(path.join(nextStore, 'skills', dir, 'SKILL.md'), `---\nname: ${dir}\ndescription: gate\nmetadata:\n  ${field}\n---\ngate\n`)
+    }
+    mkdirSync(path.join(nextStore, 'skills', 'broken'), { recursive: true })
+    writeFileSync(path.join(nextStore, 'skills', 'broken', 'SKILL.md'), 'no frontmatter')
+    const weather = async () => (await call('skills', 'list', {})).skills.find((one) => one.name === 'weather')
+    await waitFor('天气工具登记上', async () => (await weather())?.command === 'weather', 20_000)
+    await openExtension(page, 'skills')
+    const toolRows = await waitFor('skill 列出来', async () => {
+      const found = await page.evaluate(() => [...document.querySelectorAll('[data-testid="skill-row"]')].map((el) => [el.getAttribute('data-skill-name'), Boolean(el.querySelector('[data-testid="skill-tool-open"]')), Boolean(el.querySelector('[data-testid="skill-problem"]')), Boolean(el.querySelector('[data-testid="skill-missing"]'))]))
+      return found.length === 4 ? found : undefined
+    }, 10_000)
+    check(JSON.stringify(toolRows) === JSON.stringify([['git', true, true, false], ['plain', false, false, false], ['weather', true, false, true], ['tool-creator', false, false, false]]), 'Skill 页:撞名的写出原因、缺密钥的写在行上、普通 skill 没有工具设置、自带的排在最后', JSON.stringify(toolRows))
+    check(await page.evaluate(() => document.querySelector('[data-testid="skills-unreadable"]')?.textContent?.includes('broken') === true), '读不了的文件夹单独列出来')
+    await shot(page, '02b-skills')
+    await axeSettings(page, 'Skill')
+    await clickIn(page, '[data-skill-name="weather"] [data-testid="skill-tool-open"]', '天气的设置')
+    const secretInput = '[data-secret-name="WEATHER_API_KEY"] input'
+    await waitFor('工具设置开出来', () => page.evaluate((sel) => Boolean(document.querySelector(sel)), secretInput), 5_000, 20)
+    await shot(page, '02c-skill-tool-empty')
+    await fillAndBlur(page, secretInput, 'gate-key')
+    await clickIn(page, '[data-testid="skill-secret-save"]:not([disabled])', '保存密钥')
+    await waitFor('密钥填上了', async () => (await weather()).tool.secrets[0].filled, 10_000)
+    await waitFor('输入框收起来', () => page.evaluate((sel) => !document.querySelector(sel), secretInput), 5_000, 20)
+    await clickIn(page, '[data-testid="skill-tool"] [role="switch"]', '自动运行')
+    await waitFor('自动运行打开', async () => (await weather()).tool.auto === 'on', 10_000)
+    await shot(page, '02d-skill-tool-filled')
+    await waitFor('自动运行的开关又能点', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="skill-tool"] [role="switch"][aria-checked="true"]:not([disabled])'))), 5_000, 20)
+    await clickIn(page, '[data-testid="skill-tool"] [role="switch"]:not([disabled])', '自动运行')
+    await waitFor('自动运行关掉', async () => (await weather()).tool.auto === 'off', 10_000)
+    check(true, '工具设置里填密钥、打开再关掉自动运行,后端跟着变')
+    await page.keyboard.press('Escape')
+    await waitFor('工具设置关掉,设置还开着', () => page.evaluate(() => !document.querySelector('[data-testid="skill-tool"]') && Boolean(document.querySelector('[data-testid="settings-panel"]'))), 5_000, 20)
+
     process.stdout.write('\n[7/9] ④ 连接器加一台、「调用工具前」能换\n')
     await openSettingsPage(page, 'connectors')
     await waitFor('「添加连接器」能点(列表读到之前它是禁着的)', () => page.evaluate(() => document.querySelector('[data-testid="connectors-add"]')?.hasAttribute('disabled') === false), 10_000, 20)
@@ -429,9 +457,15 @@ async function main() {
     await waitFor('那一行没了', () => page.evaluate(() => !document.querySelector('[data-testid="auto-connector"]')), 5_000, 20)
     check(true, '改回先问 → 设置里 approval 是 ask,那一行没了')
     const yoloBefore = (await call('settings', 'get', { id: 'permissions' })).value.defaultYolo
-    await pressChoice(page, 'permissions.newSessions', yoloBefore ? 'permissions.askFirst' : 'permissions.actDirectly')
+    const pressed = await page.evaluate((labels) => {
+      const toggle = [...document.querySelectorAll('[role="switch"]')].find((el) => labels.includes(el.getAttribute('aria-label')))
+      if (!(toggle instanceof HTMLElement)) return false
+      toggle.click()
+      return true
+    }, msg('permissions.newSessions'))
+    check(pressed, '「新会话默认开 YOLO」是一只开关,点得到')
     await waitFor(`defaultYolo → ${!yoloBefore}`, async () => (await call('settings', 'get', { id: 'permissions' })).value.defaultYolo === !yoloBefore, 10_000)
-    check(true, `「新会话」换了一格:defaultYolo ${yoloBefore} → ${!yoloBefore}`)
+    check(true, `「新会话默认开 YOLO」切了一下:defaultYolo ${yoloBefore} → ${!yoloBefore}`)
 
     await openSettingsPage(page, 'connectors')
     await clickIn(page, `[data-testid="connector-row"][data-connector-id="${server.id}"]`, '连接器那一行')
