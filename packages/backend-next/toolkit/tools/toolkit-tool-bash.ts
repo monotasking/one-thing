@@ -18,10 +18,9 @@ export class BashTool extends Tool<BashArgs> {
   readonly id = BASH_TOOL_ID
   readonly textFile = 'toolkit/tools/toolkit-tool-bash.md'
   readonly textValues = { defaultWait: TOOL_WAIT_DEFAULT_SECONDS, maxWait: BASH_MAX_WAIT_SECONDS }
-  readonly inputSchema = { type: 'object', properties: { desc: { type: 'string' }, command: { type: 'string' }, wait: { type: 'number' } }, required: ['desc', 'command'] }
+  readonly inputSchema = { type: 'object', properties: { desc: { type: 'string' }, command: { type: 'string' }, wait: { type: 'number' } }, required: ['command'] }
 
   parse(args: unknown): BashArgs {
-    this.requireString(args, 'desc')
     const wait = this.optionalNumber(args, 'wait')
     return {
       command: this.requireString(args, 'command'),

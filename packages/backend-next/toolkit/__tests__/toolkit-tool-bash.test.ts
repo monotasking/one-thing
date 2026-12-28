@@ -107,10 +107,10 @@ describe('bash 经管道跑(bash.md §2–§4)', () => {
     expect(bashTool.waitSeconds({ command: 'ls', wait: 7 })).toBe(7)
   })
 
-  it('desc 排在 command 前面、必填:漏写就打回,命令不跑;确认和号上的标签仍是命令本身,不是 desc', () => {
-    expect(bashTool.inputSchema).toEqual({ type: 'object', properties: { desc: { type: 'string' }, command: { type: 'string' }, wait: { type: 'number' } }, required: ['desc', 'command'] })
+  it('desc 排在 command 前面、可不写:漏写照样跑;确认和号上的标签仍是命令本身,不是 desc', () => {
+    expect(bashTool.inputSchema).toEqual({ type: 'object', properties: { desc: { type: 'string' }, command: { type: 'string' }, wait: { type: 'number' } }, required: ['command'] })
     expect(Object.keys(bashTool.inputSchema.properties)).toEqual(['desc', 'command', 'wait'])
-    expect(() => bashTool.parse({ command: 'rm -rf build' })).toThrow('工具 bash 的参数不对:desc 要是非空字符串')
+    expect(bashTool.parse({ command: 'rm -rf build' })).toEqual(bashTool.parse({ desc: '清掉构建产物', command: 'rm -rf build' }))
     expect(bashTool.callLabel(bashTool.parse({ desc: '看看目录', command: 'rm -rf build' }))).toBe('rm -rf build')
   })
 

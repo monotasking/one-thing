@@ -64,7 +64,7 @@ Skills are written procedures for specific tasks. When a task matches a skill's 
   "properties": {
     "desc": {
       "type": "string",
-      "description": "这条命令要做的事,一句短话,命令执行时用户看到的就是它。写目的,不复述命令,例如「跑登录页的测试」"
+      "description": "可不写。这条命令要做的事,一句短话,写了命令执行时用户看到的就是它,不写就显示命令本身。写目的,不复述命令,例如「跑登录页的测试」"
     },
     "command": {
       "type": "string"
@@ -74,7 +74,6 @@ Skills are written procedures for specific tasks. When a task matches a skill's 
     }
   },
   "required": [
-    "desc",
     "command"
   ]
 }
