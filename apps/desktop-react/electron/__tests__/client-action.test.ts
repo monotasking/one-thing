@@ -22,6 +22,7 @@ function ports(): ClientActionPorts & { calls: string[] } {
     setWindowBackground: vi.fn(color => { calls.push(`background:${color}`) }),
     openSystemSettings: vi.fn(async url => { calls.push(`system:${url}`) }),
     setComputerStopHotkey: vi.fn(active => { calls.push(`hotkey:${String(active)}`); return { ok: true as const } }),
+    computerPointer: vi.fn(pointer => { calls.push(`pointer:${pointer === null ? 'none' : `${pointer.x},${pointer.y},${pointer.mark}`}`) }),
   }
 }
 
@@ -124,5 +125,21 @@ describe('电脑操控的两个动词', () => {
     const p = ports()
     await expect(runClientAction({ kind: 'setComputerStopHotkey', active: true }, p)).resolves.toEqual({ ok: true })
     expect(p.calls).toEqual(['hotkey:true'])
+  })
+
+  it('computerPointer 只收屏幕点与认得的标记;null 收起', async () => {
+    const good = { x: 120, y: 215, mark: 'click', text: null, to: null, direction: null, asking: false }
+    expect(parseClientAction({ kind: 'computerPointer', pointer: good })).toEqual({ kind: 'computerPointer', pointer: good })
+    expect(parseClientAction({ kind: 'computerPointer', pointer: null })).toEqual({ kind: 'computerPointer', pointer: null })
+    expect(parseClientAction({ kind: 'computerPointer', pointer: { ...good, x: Number.NaN } })).toEqual({ error: 'pointer x and y must be screen points' })
+    expect(parseClientAction({ kind: 'computerPointer', pointer: { ...good, mark: 'explode' } })).toEqual({ error: 'unknown pointer mark' })
+    expect(parseClientAction({ kind: 'computerPointer', pointer: { ...good, text: 'x'.repeat(61) } })).toMatchObject({ error: expect.stringContaining('at most 60') })
+    expect(parseClientAction({ kind: 'computerPointer', pointer: { ...good, to: { x: 1 } } })).toEqual({ error: 'pointer to must be a screen point or null' })
+    expect(parseClientAction({ kind: 'computerPointer', pointer: { ...good, direction: 'sideways' } })).toEqual({ error: 'unknown pointer direction' })
+    expect(parseClientAction({ kind: 'computerPointer', pointer: { ...good, asking: 'no' } })).toEqual({ error: 'pointer asking must be a boolean' })
+    const p = ports()
+    await expect(runClientAction({ kind: 'computerPointer', pointer: { ...good, mark: 'drag', to: { x: 300, y: 400 } } }, p)).resolves.toEqual({ ok: true })
+    await expect(runClientAction({ kind: 'computerPointer', pointer: null }, p)).resolves.toEqual({ ok: true })
+    expect(p.calls).toEqual(['pointer:120,215,drag', 'pointer:none'])
   })
 })

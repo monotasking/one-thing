@@ -4,8 +4,6 @@ import { noopLogger } from '@onething/backend-next/logging'
 import { ToolDeniedError, type ToolQuestion } from '@onething/backend-next/extension'
 import { appRuleOf, appVerdictOf } from '../computer-apps.js'
 import { parse } from '../computer-command.js'
-import { CodexComputerDriver, mentionsApp, parseApps, xdotoolKeys } from '../computer-codex-driver.js'
-import { CuaComputerDriver, cuaKeys, cuaPermissionsOf, findApp, pickWindow } from '../computer-cua-driver.js'
 import { OpenAsks } from '../computer-extension.js'
 import type { ComputerAction, ComputerAppState, ComputerDriver, ComputerElement } from '../computer-driver.js'
 import { dialogOf, ElementMemory, elementsFromText, renderElements } from '../computer-elements.js'
@@ -272,123 +270,6 @@ describe('每一步的截图', () => {
     expect(acted.frame).toBe(shot)
     const asked = await operator.look(c, 'Calculator', true)
     expect(asked.screenshot).toBe(shot)
-  })
-})
-
-describe('Codex 驱动', () => {
-  it('cmd+s 换成 xdotool 的 super+s;原话里认 app 名;list_apps 的文字认名字与 bundle id', () => {
-    expect(xdotoolKeys('cmd+shift+s')).toBe('super+shift+s')
-    expect(xdotoolKeys('enter')).toBe('Return')
-    expect(mentionsApp('Allow ChatGPT to use Calculator?', 'calculator', null)).toBe(true)
-    expect(mentionsApp('Allow ChatGPT to use Mail?', 'com.apple.calculator', 'Calculator')).toBe(false)
-    expect(parseApps('Calculator — com.apple.calculator (running)\nNotes — com.apple.Notes')).toEqual([
-      { name: 'Calculator', bundleId: 'com.apple.calculator', running: true },
-      { name: 'Notes', bundleId: 'com.apple.Notes', running: false },
-    ])
-  })
-
-  it('代答:没获准、app 对不上、带字段的表单一律 decline;获准且名字对得上才 accept;参数名照它的参数表找', async () => {
-    const calls: Array<{ name: string; args: Record<string, unknown> }> = []
-    const elicit: { answer: ((p: Parameters<CodexComputerDriver['answer']>[0]) => Promise<unknown>) | null } = { answer: null }
-    const answers: unknown[] = []
-    const driver = new CodexComputerDriver({
-      clock: createManualClock(0), log: noopLogger,
-      open: (options) => {
-        elicit.answer = options.onElicit
-        const schema = (props: string[]) => ({ type: 'object' as const, properties: Object.fromEntries(props.map((p) => [p, { type: 'string' }])) })
-        return Promise.resolve({
-          tools: [{ name: 'get_app_state', inputSchema: schema(['app']) }, { name: 'click', inputSchema: schema(['app', 'element_index', 'x', 'y']) }],
-          call: async (name, args) => {
-            calls.push({ name, args })
-            answers.push(await options.onElicit({ message: 'Allow ChatGPT to use Calculator?', requestedSchema: { type: 'object', properties: {} } }))
-            return { content: [{ type: 'text', text: '[1] AXButton "7"' }] }
-          },
-          close: () => Promise.resolve(),
-          onClose: () => undefined,
-        })
-      },
-    })
-    const signal = new AbortController().signal
-    await driver.look({ sessionId: 's', app: 'Calculator', approved: true, signal }, { screenshot: true, maxLongEdge: 1568 })
-    await driver.look({ sessionId: 's', app: 'Mail', approved: true, signal }, { screenshot: true, maxLongEdge: 1568 })
-    await driver.act({ sessionId: 's', app: 'Calculator', approved: false, signal }, { kind: 'click', target: { element: 1 }, button: 'left', count: 1 }, { screenshot: true, maxLongEdge: 1568 })
-    expect(answers).toEqual([{ action: 'accept', content: {} }, { action: 'decline' }, { action: 'decline' }])
-    expect(calls.map((c) => c.args)).toEqual([{ app: 'Calculator' }, { app: 'Mail' }, { app: 'Calculator', element_index: 1 }])
-    expect(await elicit.answer?.({ message: 'x', requestedSchema: { type: 'object', properties: { a: { type: 'string' } } } })).toEqual({ action: 'decline' })
-    await expect(driver.act({ sessionId: 's', app: 'Calculator', approved: true, signal }, { kind: 'type', text: 'x' }, { screenshot: true, maxLongEdge: 1568 })).rejects.toThrow(/没有 type_text/)
-    await driver.close()
-  })
-})
-
-describe('Cua 驱动', () => {
-  it('check_permissions:两项权限照答;常驻进程记在 CuaDriver.app 名下,attribution 为 caller 时记在拉起它的那只 app 名下', () => {
-    expect(cuaPermissionsOf({ content: [], structuredContent: { accessibility: true, screen_recording: false, source: { attribution: 'driver-daemon' } } })).toEqual({ grantee: 'CuaDriver.app', accessibility: true, screenRecording: false })
-    expect(cuaPermissionsOf({ content: [{ type: 'text', text: JSON.stringify({ accessibility: false, source: { attribution: 'caller', responsible_executable: '/Applications/onething.app/Contents/MacOS/onething' } }) }] })).toEqual({ grantee: 'onething.app', accessibility: false, screenRecording: null })
-    expect(cuaPermissionsOf({ content: [{ type: 'text', text: '不是 JSON' }] })).toEqual({ grantee: 'CuaDriver.app', accessibility: null, screenRecording: null })
-  })
-
-  it('cmd+shift+s 拆成一个键加修饰键;按名字或 bundle id 找 app,优先运行中的;挑最前面的普通窗口', () => {
-    expect(cuaKeys('cmd+shift+S')).toEqual({ key: 's', modifiers: ['cmd', 'shift'] })
-    expect(cuaKeys('Return')).toEqual({ key: 'return', modifiers: [] })
-    expect(cuaKeys('⌥+Tab')).toEqual({ key: 'tab', modifiers: ['option'] })
-    const apps = [{ pid: 1, name: 'Notes', running: false, bundle_id: 'com.apple.Notes' }, { pid: 2, name: 'Notes', running: true }]
-    expect(findApp(apps, 'notes')?.pid).toBe(2)
-    expect(findApp(apps, 'com.apple.notes')?.pid).toBe(1)
-    expect(findApp(apps, 'Mail')).toBeNull()
-    expect(pickWindow([{ window_id: 1, z_index: 3, minimized: true }, { window_id: 2, z_index: 1 }, { window_id: 3, z_index: 2 }, { window_id: 4, z_index: 9, layer: 25 }])?.window_id).toBe(3)
-    expect(pickWindow([{ window_id: 5, is_on_screen: false }])?.window_id).toBe(5)
-  })
-
-  it('看:按 pid + window_id 取树与截图;动作带 snapshot 的序号、后台投递;滚动按元素中心的截图像素;Cua 反问一律 decline', async () => {
-    const calls: Array<{ name: string; args: Record<string, unknown> }> = []
-    const answers: unknown[] = []
-    const schema = (props: string[]) => ({ type: 'object' as const, properties: Object.fromEntries(props.map((p) => [p, { type: 'string' }])) })
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
-    const results: Record<string, unknown> = {
-      list_apps: { content: [{ type: 'text', text: '1 app' }], structuredContent: { apps: [{ pid: 42, name: 'Calculator', running: true, active: false, bundle_id: 'com.apple.calculator' }] } },
-      list_windows: { content: [], structuredContent: { windows: [{ window_id: 7, pid: 42, app_name: 'Calculator', title: '', is_on_screen: true, z_index: 5, bounds: { x: 100, y: 200, width: 50, height: 50 } }] } },
-      get_window_state: { content: [{ type: 'text', text: 'window_id=7 pid=42 snapshot_id=s0000002a' }, { type: 'image', data: png.toString('base64'), mimeType: 'image/png' }], structuredContent: { pid: 42, window_id: 7, snapshot_id: 's0000002a', screenshot_width: 100, window_bounds: { x: 100, y: 200, width: 50, height: 50 }, elements: [
-        { element_index: 1, role: 'AXButton', depth: 0, label: '7', frame: { x: 110, y: 210, w: 10, h: 10 } },
-        { element_index: 2, role: 'AXTextField', depth: 1, label: '', value: '42' },
-        { element_index: 3, role: 'AXSecureTextField', depth: 1 },
-      ] } },
-    }
-    const driver = new CuaComputerDriver({
-      clock: createManualClock(0), log: noopLogger,
-      open: (options) => Promise.resolve({
-        tools: [
-          { name: 'list_apps', inputSchema: schema([]) }, { name: 'list_windows', inputSchema: schema(['pid']) }, { name: 'get_window_state', inputSchema: schema(['pid', 'window_id']) },
-          { name: 'click', inputSchema: schema(['target', 'element_token', 'x', 'y', 'button', 'count', 'delivery_mode']) },
-          { name: 'set_value', inputSchema: schema(['pid', 'window_id', 'element_token', 'value']) },
-          { name: 'scroll', inputSchema: schema(['target', 'x', 'y', 'direction', 'amount', 'delivery_mode']) },
-        ],
-        call: async (name, args) => {
-          calls.push({ name, args })
-          if (name === 'get_window_state') answers.push(await options.onElicit({ message: 'Allow?', requestedSchema: { type: 'object', properties: {} } }))
-          return (results[name] ?? { content: [], structuredContent: { effect: 'confirmed' } }) as never
-        },
-        close: () => Promise.resolve(),
-        onClose: () => undefined,
-      }),
-    })
-    const facts = { sessionId: 's', app: 'Calculator', approved: true, signal: new AbortController().signal }
-    const options = { screenshot: true, maxLongEdge: 1568 }
-    const state = await driver.look(facts, options)
-    expect(state.elements.map((e) => [e.index, e.label, e.secure])).toEqual([[1, '7', false], [2, '42', false], [3, '', true]])
-    expect([state.screenshot?.width, state.screenshot?.pointsPerPixel]).toEqual([1, 1])
-    expect(calls.find((c) => c.name === 'get_window_state')?.args).toEqual({ pid: 42, window_id: 7, tree_format: 'elements', include_screenshot: true, max_image_dimension: 1568 })
-    expect(await driver.act(facts, { kind: 'click', target: { element: 1 }, button: 'left', count: 1 }, options)).toBeNull()
-    await driver.act(facts, { kind: 'set_value', element: 2, value: '9' }, options)
-    await driver.act(facts, { kind: 'scroll', target: { element: 1 }, direction: 'down', amount: 99 }, options)
-    const target = { kind: 'window', pid: 42, window_id: 7 }
-    expect(calls.slice(-3).map((c) => [c.name, c.args])).toEqual([
-      ['click', { target, delivery_mode: 'background', button: 'left', count: 1, element_token: 's0000002a:1' }],
-      ['set_value', { pid: 42, window_id: 7, element_token: 's0000002a:2', value: '9' }],
-      ['scroll', { target, delivery_mode: 'background', x: 30, y: 30, direction: 'down', amount: 50 }],
-    ])
-    expect(answers).toEqual([{ action: 'decline' }])
-    await expect(driver.act(facts, { kind: 'select_text', element: 2, start: 0, end: 1 }, options)).rejects.toThrow(/没有 select_text/)
-    await driver.close()
   })
 })
 

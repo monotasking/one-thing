@@ -55,6 +55,12 @@ function ComputerBody({ backend }: { backend: ComputerSettingsBackend }) {
             <Row label={t('computerSettings.miniWindow')} help={t('computerSettings.miniWindowHelp')}>
               <MiniWindowSwitch backend={backend} view={data} />
             </Row>
+            <Row label={t('computerSettings.liveView')} help={t('computerSettings.liveViewHelp')}>
+              <FlagSwitch label={t('computerSettings.liveView')} checked={data.liveView} mutation={backend.setLiveView} />
+            </Row>
+            <Row label={t('computerSettings.screenCursor')} help={t('computerSettings.screenCursorHelp')}>
+              <FlagSwitch label={t('computerSettings.screenCursor')} checked={data.screenCursor} mutation={backend.setScreenCursor} />
+            </Row>
           </RowGroup>
         </SettingsBlock>
       ) : null}
@@ -94,6 +100,11 @@ function MiniWindowSwitch({ backend, view }: { backend: ComputerSettingsBackend;
   const t = useT()
   const pending = useAsyncPending(backend.setMiniWindow)
   return <Switch label={t('computerSettings.miniWindow')} checked={view.miniWindow} disabled={pending} onChange={(on) => void backend.setMiniWindow.run(on)} />
+}
+
+function FlagSwitch({ label, checked, mutation }: { label: string; checked: boolean; mutation: ComputerSettingsBackend['setLiveView'] }) {
+  const pending = useAsyncPending(mutation)
+  return <Switch label={label} checked={checked} disabled={pending} onChange={(on) => void mutation.run(on)} />
 }
 
 /** auto 选的是第一家可用的;选了一家指定的就只用它,不可用时报错,不偷偷换一家。 */

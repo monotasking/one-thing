@@ -113,9 +113,9 @@ describe('NativeLink:和 onething-computer 一行一个 JSON', () => {
 describe('onething 自带驱动', () => {
   const probe = (extra: Partial<NativeProbe> = {}): NativeProbe => ({ platform: 'darwin', darwinMajor: 24, candidates: ['/a/onething-computer', '/b/onething-computer'], exists: (file) => Promise.resolve(file === '/b/onething-computer'), ...extra })
 
-  it('检测:只在 macOS 14 起可用,找第一只存在的小程序;排在 Cua(40)前面', async () => {
+  it('检测:只在 macOS 14 起可用,找第一只存在的小程序;优先级 50', async () => {
     const provider = createNativeDriverProvider(() => probe())
-    expect(provider.priority).toBeGreaterThan(40)
+    expect(provider.priority).toBe(50)
     expect(await provider.detect()).toEqual({ available: true, reason: null })
     expect((await createNativeDriverProvider(() => probe({ platform: 'linux' })).detect()).available).toBe(false)
     expect((await createNativeDriverProvider(() => probe({ darwinMajor: 22 })).detect()).reason).toContain('macOS 14')
@@ -155,6 +155,24 @@ describe('onething 自带驱动', () => {
     expect([...state.screenshot!.bytes]).toEqual([0xff, 0xd8, 0xff, 0xe0])
     await driver.look(call('Notes'), { screenshot: false, maxLongEdge: 1568 })
     expect(helpers[0]!.lines.filter((line) => JSON.parse(line).method === 'hello')).toHaveLength(1)
+  })
+
+  it('实时画面的一帧:只截这个会话最近看过的那扇窗口,不读树;截不到答 null', async () => {
+    const jpeg = Buffer.from([1, 2, 3]).toString('base64')
+    const { link, helpers } = linkWith((method, params) => {
+      if (method === 'hello') return HELLO
+      if (method === 'look') return { app: { name: params.app }, window: { id: 77 }, elements: [], truncated: 0, snapshot: 3 }
+      if (method === 'frame') return params.app === 'Gone' ? {} : { window: { id: params.window ?? 1 }, screenshot: { data: jpeg, mime: 'image/jpeg', width: 480, height: 300, pointsPerPixel: 2, origin: { x: 10, y: 20 } } }
+      return {}
+    })
+    const driver = new NativeComputerDriver({ link, log: log as never })
+    await driver.look(call('Notes'), { screenshot: false, maxLongEdge: 1568 })
+    const shot = await driver.frame(call('Notes'), { maxLongEdge: 960 })
+    expect(JSON.parse(helpers[0]!.lines.at(-1)!).params).toEqual({ app: 'Notes', maxLongEdge: 960, window: 77 })
+    expect(shot).toMatchObject({ width: 480, height: 300, pointsPerPixel: 2, origin: { x: 10, y: 20 } })
+    expect([...shot!.bytes]).toEqual([1, 2, 3])
+    expect(await driver.frame(call('Gone'), { maxLongEdge: 960 })).toBeNull()
+    expect(JSON.parse(helpers[0]!.lines.at(-1)!).params).toEqual({ app: 'Gone', maxLongEdge: 960 })
   })
 
   it('协议版本对不上就不用(第一期的小程序答 1,挡在门外)', async () => {

@@ -87,7 +87,7 @@ export function untrustedText(app: string, body: string, note: string): string {
 }
 
 /**
- * Codex 这类驱动只交文字树。逐行认「序号 + 其余」:`[12] AXButton "发送"`、`12 button Send`、`12: …`;
+ * 只交文字树的驱动(从前的 Codex 电脑操控是这样,第四期删了;登记表仍认这种驱动)。逐行认「序号 + 其余」:`[12] AXButton "发送"`、`12 button Send`、`12: …`;
  * 认不出的行跳过。认出来的元素只用于敏感判定与密码框判定,渲染照用驱动的原文。
  */
 export function elementsFromText(text: string): ComputerElement[] {

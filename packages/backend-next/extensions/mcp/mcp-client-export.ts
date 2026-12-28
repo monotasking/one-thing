@@ -6,7 +6,7 @@ import type { McpTransportOpener } from './mcp-transport.js'
 
 /**
  * 别的扩展借 MCP 扩展的连接代码起一只自己的客户端(不进 mcp.servers、不生成 SKILL.md、不登记命令)。
- * computer 扩展的 Codex 驱动用它;询问由借用方自己答。
+ * 询问由借用方自己答。
  */
 export interface McpOpenedClient {
   readonly tools: readonly McpRemoteTool[]

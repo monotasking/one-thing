@@ -125,6 +125,18 @@ export class NativeComputerDriver implements ComputerDriver {
     return state
   }
 
+  /**
+   * 实时画面的一帧:只截这个会话最近看过的那扇窗口(没看过就是这个 app 最上层那扇),不读树、不存快照、不和动作排队。
+   * 截不到答 null(窗口没了、没屏幕录制权限),画面留在上一帧;小程序卡住、退出照常抛,由调的那一方决定歇一会儿。
+   */
+  async frame(call: ComputerCallFacts, options: { readonly maxLongEdge: number }): Promise<ComputerScreenshot | null> {
+    const remembered = this.snapshots.get(snapshotKey(call))
+    const params: Record<string, unknown> = { app: call.app, maxLongEdge: options.maxLongEdge }
+    if (remembered?.window !== null && remembered?.window !== undefined) params.window = remembered.window
+    const answer = await this.call('frame', params, call.signal, false)
+    return isObject(answer.screenshot) ? screenshotOf(answer.screenshot) : null
+  }
+
   async permissions(signal: AbortSignal): Promise<ComputerPermissions> {
     return permissionsOf(await this.call('permissions', {}, signal))
   }

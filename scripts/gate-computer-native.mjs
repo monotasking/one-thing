@@ -89,7 +89,7 @@ function ask(method, params = {}, timeoutMs = 15_000) {
 let exitCode = 0
 try {
   const hello = await ask('hello')
-  check('① hello 协议版本是 2', hello.result?.protocol === 2, `macOS ${hello.result?.macos ?? '?'}`)
+  check('① hello 协议版本是 3', hello.result?.protocol === 3, `macOS ${hello.result?.macos ?? '?'}`)
   check('① hello 说能动手', hello.result?.actions === true)
   note(`后台投递:${hello.result?.skyLight?.delivery === 'skylight' ? '系统私有接口 SLEventPostToPid' : '降级为公开接口 CGEvent.postToPid'};让窗口在后台成为 key:${hello.result?.skyLight?.postEventRecord ? '有' : '没有(键盘事件可能收不到)'};点击盖窗口内坐标:${hello.result?.skyLight?.windowLocation ? '有' : '没有(被挡着的窗口可能收不到点击)'};自然滚动:${hello.result?.skyLight?.naturalScrolling ? '开' : '关'}`)
 
@@ -122,6 +122,15 @@ try {
           await writeFile(file, Buffer.from(shot.data, 'base64'))
           note(`截图存在 ${file}`)
         }
+        // 实时画面(第四期):操控画面开着时后端每秒约问 5 次 frame;连问 10 次,每次都要截到同一扇窗口,平均一次要够快。
+        const windowId = look.result.window?.id
+        const frames = []
+        const framesStarted = Date.now()
+        for (let i = 0; i < 10; i += 1) frames.push(await ask('frame', { app: target, ...(windowId === undefined ? {} : { window: windowId }), maxLongEdge: 960 }))
+        const perFrame = Math.round((Date.now() - framesStarted) / frames.length)
+        const good = frames.filter((one) => one.result?.screenshot?.width > 0 && one.result.window?.id === windowId && Math.max(one.result.screenshot.width, one.result.screenshot.height) <= 960)
+        check('④ 实时画面 frame 连截 10 帧都是这扇窗口', good.length === frames.length, good.length === frames.length ? `平均每帧 ${perFrame}ms` : JSON.stringify(frames.find((one) => !good.includes(one))?.error ?? {}))
+        check('④ 实时画面一帧够快(平均 150ms 以内,才撑得住每秒 5 帧)', perFrame <= 150, `平均每帧 ${perFrame}ms`)
       } else {
         note(`没有屏幕录制权限,截图那一条跳过:${look.result.screenshotError?.message ?? ''}`)
       }
