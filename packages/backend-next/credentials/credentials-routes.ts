@@ -28,6 +28,10 @@ export function credentialsRoutes(pools: CredentialsPools, logins: CredentialsLo
     const { id, spaceId, ...patch } = c.req.valid('json')
     return c.json(await pools.update(spaces.resolveLive(spaceId), id, patch))
   })
+  app.post('/api/credentials/reveal', zValidator('json', commands.reveal.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json({ secret: await poolIn(input.spaceId).revealApiKey(input.id) })
+  })
   app.post('/api/credentials/move', zValidator('json', commands.move.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     return c.json(await pools.move(spaces.resolveLive(input.spaceId), input.id, input.index))

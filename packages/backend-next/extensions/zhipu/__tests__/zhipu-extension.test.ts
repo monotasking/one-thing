@@ -60,7 +60,7 @@ describe('zhipu 扩展', () => {
     const b = await assemble()
     const schema = b.settings.describe('zhipu').schema as { properties: Record<string, { title?: string; options?: Record<string, string>; enum?: string[] }> }
     const endpoint = schema.properties.endpoint
-    expect(endpoint.title).toBe('钥匙是在哪开的')
+    expect(endpoint.title).toBe('付费方式')
     expect(endpoint.enum).toEqual(['general', 'coding'])
     expect(Object.keys(endpoint.options ?? {})).toEqual(endpoint.enum)
     expect(b.providers.presentationOf('default', 'zhipu')).toMatchObject({ settings: 'zhipu', family: 'zhipu' })

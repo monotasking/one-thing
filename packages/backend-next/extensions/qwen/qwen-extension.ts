@@ -5,7 +5,7 @@ import { QwenProvider } from './qwen-provider.js'
 export const QWEN_API_KEY_ENV = 'DASHSCOPE_API_KEY'
 
 export const qwenSettingsSchema = z.object({
-  endpoint: z.enum(['cn', 'intl', 'coding']).default('cn').describe('千问的钥匙是在哪开的:国内版按量付费、海外版按量付费,还是国内版 Coding Plan 订阅;订阅的钥匙只在订阅那边能用,选错了会连不上,或者在订阅之外再按用量扣一次钱。').meta({ title: '钥匙是在哪开的', options: { cn: '国内版按量付费', intl: '海外版按量付费', coding: '国内版 Coding Plan 订阅' } }),
+  endpoint: z.enum(['cn', 'intl', 'coding']).default('cn').describe('千问的钥匙是在哪开的:国内版按量付费、海外版按量付费,还是国内版 Coding Plan 订阅;订阅的钥匙只在订阅那边能用,选错了会连不上,或者在订阅之外再按用量扣一次钱。').meta({ title: '钥匙来源', options: { cn: '国内版按量付费', intl: '海外版按量付费', coding: '国内版 Coding Plan 订阅' } }),
 })
 
 type QwenSettings = z.infer<typeof qwenSettingsSchema>

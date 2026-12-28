@@ -15,5 +15,7 @@ export const listedModelSchema = z.object({
   pricePerMillionTokens: modelPriceSchema.optional(),
   thinking: listedThinkingSchema.optional(),
   inputs: z.object({ image: z.boolean(), document: z.boolean() }).optional(),
+  tools: z.boolean().optional(),
+  imageOutput: z.boolean().optional(),
   maxImages: z.number().int().positive().optional(),
 })

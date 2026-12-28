@@ -1,5 +1,5 @@
 import { ContractError } from '@onething/contract/contract-define'
-import { balanceItemSchema, type BalanceFailure, type BalanceItem, type CredentialBalance } from '@onething/contract/credentials'
+import { balanceItemSchema, usageLimitSchema, type BalanceFailure, type BalanceItem, type CredentialBalance, type UsageLimit } from '@onething/contract/credentials'
 import { z } from 'zod'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
@@ -16,9 +16,11 @@ export interface BalanceRequest {
 export interface BalanceReading {
   readonly available: boolean
   readonly items: readonly BalanceItem[]
+  readonly limits?: readonly UsageLimit[]
 }
 
 export interface BalanceSource {
+  readonly topUpUrl?: string
   request(apiKey: string): BalanceRequest
   read(body: unknown): BalanceReading | null
 }
@@ -34,32 +36,37 @@ type Answer =
   | { readonly ok: true; readonly reading: z.infer<typeof readingSchema> }
   | { readonly ok: false; readonly failure: BalanceFailure; readonly httpStatus: number | null }
 
-const readingSchema = z.object({ available: z.boolean(), items: z.array(balanceItemSchema) })
+const readingSchema = z.object({ available: z.boolean(), items: z.array(balanceItemSchema), limits: z.array(usageLimitSchema).default([]) })
 
 export class CredentialsBalance {
   private readonly sources = new Map<string, BalanceSource>()
 
   constructor(private readonly options: CredentialsBalanceOptions) {}
 
-  register(providerId: string, source: BalanceSource): () => void {
-    if (this.sources.has(providerId)) throw new Error(`服务商 ${providerId} 已经登记了查余额`)
-    this.sources.set(providerId, source)
+  register(providerId: string, source: BalanceSource, spaceId: string | null = null): () => void {
+    const key = sourceKey(spaceId, providerId)
+    if (this.sources.has(key)) throw new Error(`服务商 ${providerId} 已经登记了查余额`)
+    this.sources.set(key, source)
     return () => {
-      if (this.sources.get(providerId) === source) this.sources.delete(providerId)
+      if (this.sources.get(key) === source) this.sources.delete(key)
     }
   }
 
-  supports(providerId: string): boolean {
-    return this.sources.has(providerId)
+  supports(spaceId: string, providerId: string): boolean {
+    return this.sourceFor(spaceId, providerId) !== undefined
+  }
+
+  private sourceFor(spaceId: string, providerId: string): BalanceSource | undefined {
+    return this.sources.get(sourceKey(spaceId, providerId)) ?? this.sources.get(sourceKey(null, providerId))
   }
 
   async check(spaceId: string, credentialId: string): Promise<CredentialBalance> {
     const entry = await this.options.pools.of(spaceId).apiKeyEntry(credentialId)
-    const source = this.sources.get(entry.providerId)
+    const source = this.sourceFor(spaceId, entry.providerId)
     if (source === undefined) throw new ContractError('BALANCE_NOT_SUPPORTED', `服务商 ${entry.providerId} 没有登记查余额`)
     const answer = await this.ask(source, entry.secret)
     const facts = { credentialId, providerId: entry.providerId, checkedAt: this.options.clock.now() }
-    if (answer.ok) return { state: 'ok', ...facts, available: answer.reading.available, items: answer.reading.items }
+    if (answer.ok) return { state: 'ok', ...facts, available: answer.reading.available, items: answer.reading.items, limits: answer.reading.limits, topUpUrl: source.topUpUrl ?? null }
     this.options.log.warn('balance check failed', { spaceId, providerId: entry.providerId, credentialId, failure: answer.failure, httpStatus: answer.httpStatus })
     return { state: 'failed', ...facts, failure: answer.failure, httpStatus: answer.httpStatus }
   }
@@ -80,6 +87,10 @@ export class CredentialsBalance {
     const reading = readingSchema.safeParse(readOrNull(source, text))
     return reading.success ? { ok: true, reading: reading.data } : { ok: false, failure: 'malformed', httpStatus: response.status }
   }
+}
+
+function sourceKey(spaceId: string | null, providerId: string): string {
+  return JSON.stringify([spaceId, providerId])
 }
 
 function readOrNull(source: BalanceSource, text: string): BalanceReading | null {

@@ -122,6 +122,15 @@ describe('契约 credentials 按空间', () => {
     expect((await world.credentials.forProvider('default', 'acme')).map((entry) => entry.kind === 'apiKey' && entry.secret)).toEqual(['sk-home'])
   })
 
+  it('reveal 只在那条钥匙所在的空间答原文', async () => {
+    world = await buildWorld({ http: true })
+    const api = credentialsApi()
+    await spacesApi().commands.create({ id: 'work', name: '工作' })
+    const key = await api.commands.add({ providerId: 'acme', secret: 'sk-work-0001', spaceId: 'work' })
+    expect(await api.commands.reveal({ id: key.id, spaceId: 'work' })).toEqual({ secret: 'sk-work-0001' })
+    await expect(api.commands.reveal({ id: key.id })).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_FOUND' })
+  })
+
   it('update / move 带 spaceId:改值只回末四位、改备注、挪先后;别的空间里没有这一条 CREDENTIAL_NOT_FOUND;密文 CREDENTIAL_IS_SECRET;oauth 换值 CREDENTIAL_NOT_API_KEY;index 不是非负整数 INVALID_INPUT;改完 list 的 inUse 跟着第一条走', async () => {
     world = await buildWorld({ http: true })
     const api = credentialsApi()

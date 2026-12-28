@@ -77,7 +77,7 @@ export interface ProviderRegistration {
 
 export interface SpaceProviderRegistration {
   register(provider: Provider): () => void
-  registerWithApiKey(input: KeyedProvider): Promise<() => void>
+  registerWithApiKey(input: KeyedProvider & { readonly balance?: BalanceSource }): Promise<() => void>
 }
 
 export interface ProviderPresentation {
@@ -110,7 +110,7 @@ export interface CredentialsCollection {
 }
 
 export interface BalanceCollection {
-  register(providerId: string, source: BalanceSource): () => void
+  register(providerId: string, source: BalanceSource, spaceId?: string): () => void
 }
 
 export interface OAuthLoginCollection {
@@ -537,7 +537,20 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       onDispose(unregister)
       return unregister
     },
-    registerWithApiKey: (input) => registerKeyedProvider(wiring, spaceId, input, onDispose),
+    registerWithApiKey: async ({ balance, ...keyed }) => {
+      const offBalance = balance === undefined ? () => {} : wiring.collections().balances.register(keyed.providerId, balance, spaceId)
+      onDispose(offBalance)
+      try {
+        const off = await registerKeyedProvider(wiring, spaceId, keyed, onDispose)
+        return () => {
+          offBalance()
+          off()
+        }
+      } catch (err) {
+        offBalance()
+        throw err
+      }
+    },
   })
   const storageIn = (spaceId: string, pinned: boolean): ExtensionStorageSpace => {
     const collections = wiring.collections()

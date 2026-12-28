@@ -109,10 +109,20 @@ describe('CredentialsBalance', () => {
     balances.register('vendor-a', testSource(() => base))
     const id = await addKey()
     const result = await balances.check('default', id)
-    expect(result).toEqual({ state: 'ok', credentialId: id, providerId: 'vendor-a', checkedAt: 5_000, available: true, items: READING.items })
+    expect(result).toEqual({ state: 'ok', credentialId: id, providerId: 'vendor-a', checkedAt: 5_000, available: true, items: READING.items, limits: [], topUpUrl: null })
     expect(seen).toEqual([{ method: 'GET', url: '/balance', authorization: `Bearer ${SECRET}` }])
     expect(JSON.stringify(result)).not.toContain(SECRET)
     expect(logLines.join('\n')).not.toContain(SECRET)
+  })
+
+  it('只在一个空间登记的查法别的空间用不到;限额与充值页原样答出', async () => {
+    const limits = [{ window: 'week', percent: 100, resetsAt: 9_000 }] as const
+    const unregister = balances.register('vendor-a', { ...testSource(() => base), topUpUrl: 'https://vendor.test/top-up' }, 'default')
+    handler = json(200, { reading: { available: false, items: [], limits } })
+    expect([balances.supports('default', 'vendor-a'), balances.supports('work', 'vendor-a')]).toEqual([true, false])
+    expect(await balances.check('default', await addKey())).toMatchObject({ state: 'ok', available: false, limits, topUpUrl: 'https://vendor.test/top-up' })
+    unregister()
+    expect(balances.supports('default', 'vendor-a')).toBe(false)
   })
 
   it('停用的钥匙也能查', async () => {

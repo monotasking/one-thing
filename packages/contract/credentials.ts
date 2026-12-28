@@ -111,8 +111,20 @@ export const balanceItemSchema = z.object({
 
 export type BalanceItem = z.infer<typeof balanceItemSchema>
 
+export const USAGE_WINDOWS = ['fiveHour', 'week', 'month'] as const
+
+export type UsageWindow = (typeof USAGE_WINDOWS)[number]
+
+export const usageLimitSchema = z.object({
+  window: z.enum(USAGE_WINDOWS),
+  percent: z.number().min(0).max(100),
+  resetsAt: z.number().nullable(),
+})
+
+export type UsageLimit = z.infer<typeof usageLimitSchema>
+
 export const credentialBalanceSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('ok'), credentialId: z.string(), providerId: z.string(), checkedAt: z.number(), available: z.boolean(), items: z.array(balanceItemSchema) }),
+  z.object({ state: z.literal('ok'), credentialId: z.string(), providerId: z.string(), checkedAt: z.number(), available: z.boolean(), items: z.array(balanceItemSchema), limits: z.array(usageLimitSchema), topUpUrl: z.url().nullable() }),
   z.object({ state: z.literal('failed'), credentialId: z.string(), providerId: z.string(), checkedAt: z.number(), failure: z.enum(BALANCE_FAILURES), httpStatus: z.number().nullable() }),
 ])
 
@@ -120,7 +132,7 @@ export type CredentialBalance = z.infer<typeof credentialBalanceSchema>
 
 const spaceIdInput = z.string().min(1).optional()
 
-export const credentialsContract = defineContract('credentials', '服务商凭证的池子:每个空间一个池子,缺省空间 default 的是根下的 credentials.json,别的空间是 spaces/<id>/credentials.json;条目整段用同一把主密钥 AES-256-GCM 加密落盘;主密钥按档位放在登录钥匙串、store 里的 0600 文件或不加密(只给测试)。命令与查询的 spaceId 不给是 default,给了必须是清单里没在删的空间(SPACE_NOT_FOUND / SPACE_DELETING);空间之间严格隔离,不回落;凭证 id 只在一个空间里唯一(复制空间、导入会让两个空间有同 id 的条目)。apiKey 凭证能查服务商那边的余额(balance;哪家能查由那家的扩展登记查法)。同一家有几条能用的凭证(没停用的 apiKey、没停用且登着的 oauth)时按先后用:一次请求用排在前面的那条失败,是这条凭证自己的问题(钥匙无效或登录失效、没有权限或被封、额度用完、被限流,由那家服务商的协议按状态码与错误体判),而且回答还一个字都没吐,就换下一条重发,都失败才把最后那个错交出去;连不上、超时、服务商 5xx 不换。出过错的那条记下原因与时刻(卡片的 failure)、排到还好用的那几条后面:额度用完的一小时后、被限流的一分钟后回到原位,无效与被封的一直排在最后。凭证有三种:apiKey(一把钥匙)、oauth(用订阅账号经浏览器登录拿到的令牌;login 在 127.0.0.1 起一个回调监听、答授权地址,浏览器回调到了就换令牌存进池子,令牌快过期时发请求前自动刷新,刷新令牌失效就把这条标成要重新登录)与 secret(扩展经 api.secrets 存的密文,比如 IM 机器人的令牌;owner 是 ext:<扩展 id>,同一 owner 下 name 唯一,只有那只扩展读得到;secret 全局一份,存在根下的 credentials.json,任何空间的 list 都列上,remove 给哪个空间都删得到)。钥匙读不到时是「已锁定」:读答空、写拒绝。任何接口都不交出钥匙、令牌或密文原文,导出交出的是口令封住的密文(一次一个空间;oauth 条目只带账号与登记,不带令牌;secret 条目整条不带,换机器后重新登录那只扩展)。复制空间时拷的也是这一份(oauth 条目在新空间要重新登录,secret 不拷);删空间只删本地,不去服务商那边撤销登录。', {
+export const credentialsContract = defineContract('credentials', '服务商凭证的池子:每个空间一个池子,缺省空间 default 的是根下的 credentials.json,别的空间是 spaces/<id>/credentials.json;条目整段用同一把主密钥 AES-256-GCM 加密落盘;主密钥按档位放在登录钥匙串、store 里的 0600 文件或不加密(只给测试)。命令与查询的 spaceId 不给是 default,给了必须是清单里没在删的空间(SPACE_NOT_FOUND / SPACE_DELETING);空间之间严格隔离,不回落;凭证 id 只在一个空间里唯一(复制空间、导入会让两个空间有同 id 的条目)。apiKey 凭证能查服务商那边的余额(balance;哪家能查由那家的扩展登记查法)。同一家有几条能用的凭证(没停用的 apiKey、没停用且登着的 oauth)时按先后用:一次请求用排在前面的那条失败,是这条凭证自己的问题(钥匙无效或登录失效、没有权限或被封、额度用完、被限流,由那家服务商的协议按状态码与错误体判),而且回答还一个字都没吐,就换下一条重发,都失败才把最后那个错交出去;连不上、超时、服务商 5xx 不换。出过错的那条记下原因与时刻(卡片的 failure)、排到还好用的那几条后面:额度用完的一小时后、被限流的一分钟后回到原位,无效与被封的一直排在最后。凭证有三种:apiKey(一把钥匙)、oauth(用订阅账号经浏览器登录拿到的令牌;login 在 127.0.0.1 起一个回调监听、答授权地址,浏览器回调到了就换令牌存进池子,令牌快过期时发请求前自动刷新,刷新令牌失效就把这条标成要重新登录)与 secret(扩展经 api.secrets 存的密文,比如 IM 机器人的令牌;owner 是 ext:<扩展 id>,同一 owner 下 name 唯一,只有那只扩展读得到;secret 全局一份,存在根下的 credentials.json,任何空间的 list 都列上,remove 给哪个空间都删得到)。钥匙读不到时是「已锁定」:读答空、写拒绝。交出原文的接口只有 reveal 一个(只给 apiKey,人在设置里核对与改那把钥匙用),别的都不带;登录令牌与扩展的密文任何接口都不交出,导出交出的是口令封住的密文(一次一个空间;oauth 条目只带账号与登记,不带令牌;secret 条目整条不带,换机器后重新登录那只扩展)。复制空间时拷的也是这一份(oauth 条目在新空间要重新登录,secret 不拷);删空间只删本地,不去服务商那边撤销登录。', {
   commands: {
     add: {
       description: '往池子里加一条服务商钥匙(apiKey),答它的卡片(kind apiKey,不含原文,只带末四位)',
@@ -138,9 +150,14 @@ export const credentialsContract = defineContract('credentials', '服务商凭�
       output: credentialCardSchema,
     },
     update: {
-      description: '改 spaceId 那个空间的一条服务商凭证,条目 id 与它在先后里的位置不变:secret 换这把钥匙的值(只有 apiKey 有,oauth 给了答 CREDENTIAL_NOT_API_KEY;换了值,这条上次出错的记录清掉),label 改备注(trim 之后是空串就去掉备注;apiKey 与 oauth 都能改);两样都不给什么都不改。扩展存的密文改不了(CREDENTIAL_IS_SECRET)。答改完的卡片(不含原文)',
+      description: '改 spaceId 那个空间的一条服务商凭证,条目 id 与它在先后里的位置不变:secret 换这把钥匙的值(只有 apiKey 有,oauth 给了答 CREDENTIAL_NOT_API_KEY;换了值,这条上次出错的记录清掉、停用的也重新启用),label 改备注(trim 之后是空串就去掉备注;apiKey 与 oauth 都能改);两样都不给什么都不改。扩展存的密文改不了(CREDENTIAL_IS_SECRET)。答改完的卡片(不含原文)',
       input: z.object({ id: z.string().min(1), secret: z.string().trim().min(1).optional(), label: z.string().trim().optional(), spaceId: spaceIdInput }),
       output: credentialCardSchema,
+    },
+    reveal: {
+      description: '答一条 apiKey 凭证的原文,给人在设置里核对与改那把钥匙;交出原文的命令只有这一条,oauth 登录答 CREDENTIAL_NOT_API_KEY,扩展存的密文答 CREDENTIAL_IS_SECRET,池子锁着答 CREDENTIALS_LOCKED。原文不进日志、不进信号',
+      input: z.object({ id: z.string().min(1), spaceId: spaceIdInput }),
+      output: z.object({ secret: z.string() }),
     },
     move: {
       description: '把 spaceId 那个空间的一条服务商凭证挪到它那家服务商那几条凭证里的第 index 位(0 起;超出就放到最后):先后就是用的顺序,上移下移就是挪到前一位或后一位;别家的凭证位置不动。扩展存的密文没有先后(CREDENTIAL_IS_SECRET)。答挪完的卡片',
@@ -200,7 +217,7 @@ export const credentialsContract = defineContract('credentials', '服务商凭�
       output: z.array(z.string()),
     },
     balance: {
-      description: '查一条 apiKey 凭证(一把钥匙)在服务商那边的余额:后端按这家扩展登记的查法发一次请求(走后端自己的网络,代理照套,10 秒超时),不缓存、不轮询;停用的钥匙也能查。state ok 时带 available(服务商说这把钥匙的余额够不够调用)与 items(每种币种一行:currency、total、granted 赠送的、toppedUp 充值的;金额是十进制字符串,原样照抄服务商,不转浮点;服务商不分项时 granted / toppedUp 为 null);state failed 时带原因码 failure —— unauthorized(服务商不认这把钥匙,HTTP 401 / 403)、http(别的非 2xx)、network(连不上)、timeout(超时)、malformed(答的不是认得的余额)—— 与 httpStatus(有 HTTP 应答时是状态码,否则 null)。两种都带 credentialId、providerId 与 checkedAt;输出里没有钥匙原文',
+      description: '查一条 apiKey 凭证(一把钥匙)在服务商那边的余额:后端按这家扩展登记的查法发一次请求(走后端自己的网络,代理照套,10 秒超时),不缓存、不轮询;停用的钥匙也能查。state ok 时带 available(服务商说这把钥匙的余额够不够调用)、limits(订阅的限额,每个窗口一行:window 是 fiveHour / week / month,percent 是用掉的百分比,resetsAt 是重置时刻或 null;按余额付费的是空数组)、topUpUrl(这家的充值页,没有就是 null)与 items(每种币种一行:currency、total、granted 赠送的、toppedUp 充值的;金额是十进制字符串,原样照抄服务商,不转浮点;服务商不分项时 granted / toppedUp 为 null);state failed 时带原因码 failure —— unauthorized(服务商不认这把钥匙,HTTP 401 / 403)、http(别的非 2xx)、network(连不上)、timeout(超时)、malformed(答的不是认得的余额)—— 与 httpStatus(有 HTTP 应答时是状态码,否则 null)。两种都带 credentialId、providerId 与 checkedAt;输出里没有钥匙原文',
       input: z.object({ credentialId: z.string().min(1), spaceId: spaceIdInput }),
       output: credentialBalanceSchema,
     },
