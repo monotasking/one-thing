@@ -1,0 +1,17 @@
+.mark {
+  display: inline-flex;
+  color: var(--text-3);
+}
+
+.mark svg {
+  width: calc(var(--icon-md) + var(--sp-1) / 2);
+  height: calc(var(--icon-md) + var(--sp-1) / 2);
+}
+
+.mark[data-is='yes'] {
+  color: var(--ok);
+}
+
+.mark[data-is='no'] {
+  color: var(--danger);
+}

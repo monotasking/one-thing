@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react'
 import { useStore } from 'zustand'
 import { LogIn, LogOut, Plus, Trash2 } from '../../components/icons'
 import { MoreMenu } from '../../content/settings/MoreMenu'
 import { SettingsBlock } from '../../content/settings/SettingsPage'
-import s from '../../content/settings/SettingsLayout.module.css'
+import shared from '../../content/settings/SettingsLayout.module.css'
 import { useAsyncPending, useQuery } from '../../data/kernel'
 import type { ProviderSettingsBackend, ServiceAccount, ServiceProvider } from '../../data/provider-settings'
 import { useT } from '../../i18n'
@@ -10,11 +11,13 @@ import { Button } from '../../ui/Button'
 import { useConfirm } from '../../ui/Dialog'
 import { MenuItem, MenuSeparator } from '../../ui/Menu'
 import { Row, RowGroup } from '../../ui/RowGroup'
+import { Tooltip } from '../../ui/Tooltip'
 import { IDLE_AUTH_FLOW } from '../auth'
 import { credentialsOfMember, serviceAccountNoteOf } from '../model-services'
 import { AuthFlowScreen } from './AuthFlowScreen'
+import s from './ServiceDetail.module.css'
 
-export function ServiceAccounts({ backend, spaceId, member }: { backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider }) {
+export function ServiceAccounts({ backend, spaceId, member, children }: { backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider; children?: ReactNode }) {
   const t = useT()
   const credentials = useQuery(backend.credentials.get(spaceId)).data ?? []
   const live = useStore(backend.live)
@@ -25,15 +28,15 @@ export function ServiceAccounts({ backend, spaceId, member }: { backend: Provide
   const error = flow.error ?? live.poolErrors[member.id]
   return (
     <SettingsBlock
-      title={t('providers.subAccount')}
-      testId={`service-accounts-${member.id}`}
+      title={t('modelServices.connection')}
+      testId={`service-connection-${member.id}`}
       {...(accounts.length > 0 && !flow.kind
         ? { actions: <Button variant="ghost" disabled={flow.busy || busy} data-testid="service-account-add" onClick={() => signIn()}><Plus aria-hidden="true" />{t('modelServices.accountAdd')}</Button> }
         : {})}
     >
-      <RowGroup>
+      <RowGroup layout="form" className={s.connection}>
         {flow.kind ? (
-          <div className={`${s.tokensBox} ${s.form}`}>
+          <div className={`${shared.tokensBox} ${shared.form}`}>
             <AuthFlowScreen
               flow={flow}
               onOpen={() => void backend.openSignInPage(member.id)}
@@ -45,8 +48,8 @@ export function ServiceAccounts({ backend, spaceId, member }: { backend: Provide
           </div>
         ) : null}
         {!flow.kind && accounts.length === 0 ? (
-          <Row label={t('modelServices.subscriptionPitch')} note={error} {...(error ? { noteTone: 'danger' as const } : {})}>
-            <Button variant="primary" disabled={flow.busy} data-testid="service-account-sign-in" onClick={() => signIn()}>
+          <Row label={t('providers.subAccount')}>
+            <Button disabled={flow.busy} data-testid="service-account-sign-in" onClick={() => signIn()}>
               {t(flow.busy ? 'modelServices.signingIn' : 'providers.subSignIn')}
             </Button>
           </Row>
@@ -55,6 +58,7 @@ export function ServiceAccounts({ backend, spaceId, member }: { backend: Provide
           <AccountRow
             key={account.id}
             account={account}
+            first={index === 0}
             name={account.account.trim() || t('providers.subAccountNumbered', { n: index + 1 })}
             state={serviceAccountNoteOf(t, member, credentials, account.id)}
             busy={busy}
@@ -64,14 +68,16 @@ export function ServiceAccounts({ backend, spaceId, member }: { backend: Provide
             onRemove={() => void backend.removeCredential(spaceId, member.id, account.id)}
           />
         ))}
+        {error && !flow.kind ? <p className={s.error} role="alert">{error}</p> : null}
+        {children}
       </RowGroup>
-      {error && accounts.length > 0 && !flow.kind ? <p className={`${s.quiet} ${s.danger}`} role="alert">{error}</p> : null}
     </SettingsBlock>
   )
 }
 
 function AccountRow({
   account,
+  first,
   name,
   state,
   busy,
@@ -81,6 +87,7 @@ function AccountRow({
   onRemove,
 }: {
   account: ServiceAccount
+  first: boolean
   name: string
   state: string | null
   busy: boolean
@@ -95,18 +102,20 @@ function AccountRow({
     if (await confirm({ title: t('modelServices.accountRemoveTitle', { name }), description: t('modelServices.accountRemoveBody'), confirmLabel: t('providers.keyDelete') })) onRemove()
   }
   return (
-    <Row label={name} data-testid={`oauth-account-${account.id}`} data-needs-login={account.needsLogin ? 'true' : undefined}>
+    <Row label={first ? t('providers.subAccount') : ''} data-testid={`oauth-account-${account.id}`} data-needs-login={account.needsLogin ? 'true' : undefined}>
+      <span className={s.account}>
+        <Tooltip content={name}><span className={s.accountName}>{name}</span></Tooltip>
+        {account.needsLogin ? null : state ? <span className={s.hint} data-testid={`oauth-account-note-${account.id}`}>{state}</span> : null}
+      </span>
       {account.needsLogin ? (
         <>
-          <span className={s.warn}>{t('modelServices.accountNeedsLogin')}</span>
+          <span className={s.hint}>{t('modelServices.accountNeedsLogin')}</span>
           <Button disabled={signingIn || busy} data-testid={`oauth-account-relogin-${account.id}`} onClick={onSignIn}>
             {t(signingIn ? 'modelServices.signingIn' : 'modelServices.accountRelogin')}
           </Button>
         </>
-      ) : state ? (
-        <span className={account.failure ? s.warn : s.value} data-testid={`oauth-account-note-${account.id}`}>{state}</span>
       ) : null}
-      <MoreMenu label={t('settings.moreOf', { name })} disabled={busy} testId={`oauth-account-menu-${account.id}`}>
+      <MoreMenu size="sm" label={t('settings.moreOf', { name })} disabled={busy} testId={`oauth-account-menu-${account.id}`}>
         {(close) => (
           <>
             <MenuItem icon={LogIn} disabled={signingIn} testId={`oauth-account-reauth-${account.id}`} onClick={() => (close(), onSignIn())}>{t('modelServices.accountRelogin')}</MenuItem>

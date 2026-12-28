@@ -3,8 +3,9 @@ import { settingKey, ENABLED_SETTING_KEY, type ExtensionsBackend } from '../../d
 import { extensionsBackend } from '../../data/extensions-source'
 import { useT } from '../../i18n'
 import { openExternal } from '../../platform/open-external'
-import { Button } from '../../ui/Button'
+import { IconButton } from '../../ui/IconButton'
 import { CopyButton } from '../../ui/CopyButton'
+import { ExternalLink } from '../../components/icons'
 import { Row, RowEmpty, RowGroup } from '../../ui/RowGroup'
 import { useExtensionSection } from './extension-section'
 import { fieldWordsOf } from './extension-words'
@@ -31,12 +32,10 @@ function ApiSpyBody({ backend }: { backend: ExtensionsBackend }) {
   return (
     <div className={s.stack} data-testid="api-spy-panel">
       <SettingsSchemaForm fields={fields} value={data.value} source={backend.patchSetting} pendingKeyOf={(key) => settingKey('api-spy', key)} commit={commit} />
-      <SettingsBlock
+      {enabled ? <SettingsBlock
         title={t('apiSpy.addresses')}
         actions={
-          <Button variant="ghost" data-testid="api-spy-open" disabled={!enabled || base === null} onClick={() => { if (base !== null) void openExternal(`${base}/`) }}>
-            {t('apiSpy.open')}
-          </Button>
+          <IconButton icon={ExternalLink} label={t('apiSpy.open')} data-testid="api-spy-open" disabled={base === null} onClick={() => { if (base !== null) void openExternal(`${base}/`) }} />
         }
       >
         <RowGroup>
@@ -48,7 +47,7 @@ function ApiSpyBody({ backend }: { backend: ExtensionsBackend }) {
             </Row>
           ))}
         </RowGroup>
-      </SettingsBlock>
+      </SettingsBlock> : null}
     </div>
   )
 }

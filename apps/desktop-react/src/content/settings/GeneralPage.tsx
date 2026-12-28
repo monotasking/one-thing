@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { AsyncButton } from '../../ui/AsyncButton'
+import { IconButton } from '../../ui/IconButton'
+import { useAsyncPending } from '../../data/kernel'
+import { Activity, Languages, Power, RotateCw } from '../../components/icons'
 import { Row, RowGroup } from '../../ui/RowGroup'
 import { Segmented } from '../../ui/Segmented'
 import { Switch } from '../../ui/Switch'
@@ -38,7 +40,7 @@ export function GeneralPage() {
     <SettingsPage titleKey="settings.sectionGeneral">
       <SettingsBlock>
         <RowGroup>
-          <Row label={t('settings.language')} wrap>
+          <Row icon={Languages} label={t('settings.language')} wrap>
             <Segmented
               options={LOCALE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
               value={locale}
@@ -73,6 +75,7 @@ function BackendRows() {
   const state = useBackendHostState()
   const keepRunning = useQuery(backendKeepRunningQuery)
   const saving = useMutation(saveKeepRunningMutation)
+  const restarting = useAsyncPending(restartBackendMutation)
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => { if (canKeepRunning) void backendKeepRunningQuery.ensure() }, [canKeepRunning])
@@ -89,6 +92,7 @@ function BackendRows() {
   return (
     <RowGroup>
       {canKeepRunning ? <Row
+        icon={Power}
         label={t('backend.keepRunning')}
         help={t('backend.keepRunningHelp')}
         note={keepRunningProblem}
@@ -104,19 +108,13 @@ function BackendRows() {
       </Row> : null}
       {text ? (
         <Row
+          icon={Activity}
           label={t('backend.service')}
           note={state?.ownedByDesktop === false ? t('backend.notOwnedHint') : null}
           data-testid="backend-status"
         >
           <span>{text}</span>
-          <AsyncButton
-            action={restartBackendMutation}
-            pendingLabel={t('backend.restarting')}
-            disabled={!canRestartBackend(state)}
-            onClick={() => { void restartBackendMutation.run() }}
-          >
-            {t('backend.restartShort')}
-          </AsyncButton>
+          <IconButton icon={RotateCw} label={t(restarting ? 'backend.restarting' : 'backend.restartShort')} turning={restarting} disabled={restarting || !canRestartBackend(state)} onClick={() => { void restartBackendMutation.run() }} />
         </Row>
       ) : null}
     </RowGroup>

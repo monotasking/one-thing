@@ -105,7 +105,7 @@ describe('本体行两行布局 + 药丸永不折行(09-03 报障的产地)', ()
   it('发送键与输入面同行、贴底;工具行在胶囊之外', () => {
     expect(block('.writeRow')).toMatch(/align-items:\s*flex-end/)
     expect(block('.writeRow')).not.toMatch(/flex-direction:\s*column/)
-    expect(block('.toolRow')).toMatch(/margin-top:\s*var\(--sp-2\)/)
+    expect(block('.toolRow')).toMatch(/margin-top:\s*var\(--sp-1\)/)
   })
 
   it('.modelPill 永不换行,而且真的缩得下去(min-width: 0 解开自动最小尺寸)', () => {
@@ -213,6 +213,6 @@ describe('命令行三格 + 参数幽灵占位(09-12)', () => {
   it('幽灵占位点不中、选不中 —— 它是画出来的一句提示,不是能被点中的东西', () => {
     expect(block('.argGhost')).toMatch(/pointer-events:\s*none/)
     expect(block('.argGhost')).toMatch(/user-select:\s*none/)
-    expect(block('.argGhost')).toMatch(/color:\s*var\(--text-4\)/)
+    expect(block('.argGhost')).toMatch(/color:\s*var\(--text-3\)/)
   })
 })

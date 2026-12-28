@@ -357,6 +357,6 @@
 .errorText {
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
   overflow-wrap: anywhere;
 }

@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import type { ServiceCredential, ServiceProvider } from '../../data/provider-settings'
+import type { ServiceBalance, ServiceCredential, ServiceProvider } from '../../data/provider-settings'
 import {
-  balanceTextOf,
+  balanceFailureText,
   familyCustomOf,
   familyEnabledOf,
   familyOrderOf,
   isServiceAddress,
-  modelListNoteOf,
+  familyIdle,
+  keyStatusOf,
+  modelListStatusOf,
+  moneyText,
+  usageKeysOf,
+  waitsForReset,
   serviceAccountNoteOf,
   serviceAuthStatusOf,
   enabledFirst,
@@ -26,7 +31,7 @@ const provider = (id: string, extra: Partial<ServiceProvider> = {}): ServiceProv
   id, name: id, family: id, kind: 'apiKey', balance: false, billing: 'metered', settings: null, enabled: true, configured: true, listed: null, baseUrl: null, custom: null, shown: null, modelList: { source: 'catalog', fetchedAt: null, refreshing: false, problem: null, httpStatus: null }, ...extra,
 })
 
-const t = ((key: string, vars?: Record<string, unknown>) => `${key}${vars ? JSON.stringify(vars) : ''}`) as Parameters<typeof balanceTextOf>[0]
+const t = ((key: string, vars?: Record<string, unknown>) => `${key}${vars ? JSON.stringify(vars) : ''}`) as Parameters<typeof balanceFailureText>[0]
 
 describe('家', () => {
   it('列不列:添加过就列,关着、没钥匙都一样;移除了就不列,有钥匙也一样;没动过的看开没开、有没有钥匙、换没换过地址;自定义端点总列', () => {
@@ -146,13 +151,42 @@ describe('钥匙池与账号', () => {
     expect(status).toMatchObject({ isLoggedIn: true, lastError: '退不出去', accounts: [{ entryId: 'o1', email: 'a@b.c', isExpired: true }, { entryId: 'o2', isExpired: false }] })
   })
 
-  it('查余额那一句:在查、读数(人民币写 ¥,不够用了另说)、几种失败', () => {
-    expect(balanceTextOf(t, undefined)).toBeNull()
-    expect(balanceTextOf(t, { state: 'checking' })).toBe('modelServices.balanceChecking')
-    expect(balanceTextOf(t, { state: 'ok', available: true, items: [{ currency: 'CNY', total: '12.3' }] })).toBe('modelServices.balanceAmount{"amount":"¥12.3"}')
-    expect(balanceTextOf(t, { state: 'ok', available: false, items: [{ currency: 'XYZ', total: '1' }] })).toContain('modelServices.balanceShort')
-    expect(balanceTextOf(t, { state: 'failed', failure: 'unauthorized', httpStatus: 401, message: '' })).toBe('modelServices.balanceUnauthorized')
-    expect(balanceTextOf(t, { state: 'failed', failure: 'other', httpStatus: null, message: '没登记' })).toBe('modelServices.balanceFailedWith{"message":"没登记"}')
+  it('余额:人民币、美元写符号,别的写币种;没查到按原因说', () => {
+    expect([moneyText({ currency: 'CNY', total: '12.3' }), moneyText({ currency: 'XYZ', total: '1' })]).toEqual(['¥12.3', '1 XYZ'])
+    expect(balanceFailureText(t, { state: 'failed', failure: 'unauthorized', httpStatus: 401, message: '' })).toBe('modelServices.balanceUnauthorized')
+    expect(balanceFailureText(t, { state: 'failed', failure: 'other', httpStatus: null, message: '没登记' })).toBe('modelServices.balanceFailedWith{"message":"没登记"}')
+  })
+
+  const keyOf = (id: string, extra: Partial<Extract<ServiceCredential, { kind: 'apiKey' }>> = {}): ServiceCredential => ({ kind: 'apiKey', id, providerId: 'acme', label: null, last4: '0001', disabled: false, ...extra })
+  const limitsOf = (percent: number, resetsAt: number | null): ServiceBalance => ({ state: 'ok', items: [], available: percent < 100, topUpUrl: null, limits: [{ window: 'fiveHour', percent, resetsAt }, { window: 'week', percent: 10, resetsAt: null }] })
+
+  it('密钥的状态只有一个词:没事不写;停用过的说怎么再用;额度用完时知道几点恢复就写几点', () => {
+    const now = new Date(2026, 9, 25, 9, 0).getTime()
+    const statusOf = (extra: Parameters<typeof keyOf>[1], balance?: ServiceBalance) => keyStatusOf(t, servicePoolOf(provider('acme'), [keyOf('k1', extra)]).rows[0]!, balance, now)
+    const quota = { failure: { fault: 'quota' as const, at: now } }
+    expect(statusOf({})).toBeNull()
+    expect(statusOf({ disabled: true })).toEqual({ word: 'modelServices.keyDisabled', detail: 'modelServices.keyDisabledHow' })
+    expect(statusOf({ failure: { fault: 'invalid', at: now } })?.word).toBe('modelServices.keyInvalid')
+    expect(statusOf(quota)?.word).toBe('modelServices.keyQuota')
+    expect(statusOf(quota, limitsOf(40, now + 60_000))?.word).toBe('modelServices.keyQuota')
+    expect(statusOf(quota, limitsOf(100, new Date(2026, 9, 25, 14, 30).getTime()))).toEqual({ word: 'modelServices.keyBack{"when":"14:30"}', detail: 'modelServices.limitReached{"limits":"modelServices.limitFiveHour"}' })
+    expect(statusOf(quota, limitsOf(100, new Date(2026, 10, 4, 8, 0).getTime()))?.word).toBe('modelServices.keyBack{"when":"11-04"}')
+    expect(statusOf(quota, limitsOf(100, null))?.word).toBe('modelServices.keyQuota')
+  })
+
+  it('查用量:查正在用的那一把和额度用完的那几把,坏的、停用的不查;这家不给查就一把都不查', () => {
+    const acme = provider('acme', { balance: true })
+    const keys = [keyOf('bad', { failure: { fault: 'invalid', at: 0 } }), keyOf('empty', { failure: { fault: 'quota', at: 0 } }), keyOf('now', { inUse: true }), keyOf('spare'), keyOf('off', { disabled: true, failure: { fault: 'quota', at: 0 } })]
+    expect(usageKeysOf(acme, keys)).toEqual({ current: 'now', all: ['empty', 'now'] })
+    expect(usageKeysOf(acme, [keyOf('bad', { inUse: true, failure: { fault: 'invalid', at: 0 } })])).toEqual({ current: null, all: [] })
+    expect(usageKeysOf(provider('acme'), keys)).toEqual({ current: null, all: [] })
+  })
+
+  it('左栏:限额到了会自己恢复,不算要处理;停用的和从来没接上的算没在用', () => {
+    const [family] = serviceFamiliesOf([provider('acme', { balance: true, configured: false })])
+    const keys = [keyOf('k1', { inUse: true, failure: { fault: 'quota', at: 0 } })]
+    expect([waitsForReset(family!, keys, { k1: limitsOf(100, 5) }), waitsForReset(family!, keys, { k1: limitsOf(99, 5) }), waitsForReset(family!, keys, {})]).toEqual([true, false, false])
+    expect([familyIdle(family!, keys, true), familyIdle(family!, [], true), familyIdle(serviceFamiliesOf([provider('acme', { enabled: false })])[0]!, keys, true)]).toEqual([false, true, true])
   })
 })
 
@@ -170,18 +204,13 @@ describe('启用、自定义端点、型号表的来处', () => {
     ])
   })
 
-  it('模型卡上的两句:正在获取、取不到为什么(再说此刻列的是上次的还是内置的;一型都没有就不说「先用」)画出来;没接上会从哪获取、从哪获取的与什么时候、这家不给列表收进「?」;这台后端不拉就两句都空', () => {
-    const vendor = (extra: Partial<NonNullable<ServiceProvider['modelList']>>) => provider('acme', { name: 'Acme', modelList: { source: 'vendor', fetchedAt: new Date(2026, 9, 25, 14, 3).getTime(), refreshing: false, problem: null, httpStatus: null, ...extra } })
-    const now = new Date(2026, 9, 25, 18, 0).getTime()
-    expect(modelListNoteOf(t, provider('acme', { name: 'Acme' }), false, 3, now)).toEqual({ status: '', help: 'modelServices.listNeedsKey{"name":"Acme"}' })
-    expect(modelListNoteOf(t, provider('plan', { name: '订阅', kind: 'subscription' }), false, 3, now)).toEqual({ status: '', help: 'modelServices.listNeedsLogin{"name":"订阅"}' })
-    expect(modelListNoteOf(t, vendor({}), true, 3, now)).toEqual({ status: '', help: 'modelServices.listFromVendor{"name":"Acme","time":"time.clock{\\"hh\\":\\"14\\",\\"mm\\":\\"03\\"}"}' })
-    expect(modelListNoteOf(t, vendor({ refreshing: true }), true, 3, now)).toEqual({ status: 'modelServices.listRefreshing{"name":"Acme"}', help: '' })
-    expect(modelListNoteOf(t, vendor({ problem: 'unreachable' }), true, 3, now)).toEqual({ status: 'modelServices.listWithFallback{"reason":"modelServices.listUnreachable{\\"name\\":\\"Acme\\"}","fallback":"modelServices.listKeepLast"}', help: '' })
-    expect(modelListNoteOf(t, vendor({ source: 'catalog', problem: 'failed', httpStatus: 500 }), true, 3, now)).toEqual({ status: 'modelServices.listWithFallback{"reason":"modelServices.listFailed{\\"name\\":\\"Acme\\",\\"status\\":500}","fallback":"modelServices.listKeepBuiltin"}', help: '' })
-    expect(modelListNoteOf(t, vendor({ source: 'catalog', problem: 'rejected', httpStatus: 401 }), true, 0, now)).toEqual({ status: 'modelServices.listRejected{"name":"Acme"}', help: '' })
-    expect(modelListNoteOf(t, vendor({ problem: 'unsupported' }), true, 3, now)).toEqual({ status: '', help: 'modelServices.listUnsupported{"name":"Acme"}' })
-    expect(modelListNoteOf(t, provider('acme', { modelList: null }), true, 3, now)).toEqual({ status: '', help: '' })
+  it('模型列表的一句状态:正在获取、取不到为什么,再说此刻列的是上次的还是内置的;一型都没有就不说「先用」;没接上、正常、这家不给列表都不说', () => {
+    const vendor = (extra: Partial<NonNullable<ServiceProvider['modelList']>>) => provider('acme', { name: 'Acme', modelList: { source: 'vendor', fetchedAt: 1, refreshing: false, problem: null, httpStatus: null, ...extra } })
+    expect(modelListStatusOf(t, vendor({ refreshing: true }), true, 3)).toBe('modelServices.listRefreshing{"name":"Acme"}')
+    expect(modelListStatusOf(t, vendor({ problem: 'unreachable' }), true, 3)).toBe('modelServices.listWithFallback{"reason":"modelServices.listUnreachable{\\"name\\":\\"Acme\\"}","fallback":"modelServices.listKeepLast"}')
+    expect(modelListStatusOf(t, vendor({ source: 'catalog', problem: 'failed', httpStatus: 500 }), true, 3)).toContain('modelServices.listKeepBuiltin')
+    expect(modelListStatusOf(t, vendor({ source: 'catalog', problem: 'rejected' }), true, 0)).toBe('modelServices.listRejected{"name":"Acme"}')
+    expect([modelListStatusOf(t, vendor({}), true, 3), modelListStatusOf(t, vendor({ problem: 'rejected' }), false, 3), modelListStatusOf(t, vendor({ problem: 'unsupported' }), true, 3), modelListStatusOf(t, provider('acme', { modelList: null }), true, 3)]).toEqual([null, null, null, null])
   })
 
   it('服务地址只认 http / https 网址', () => {

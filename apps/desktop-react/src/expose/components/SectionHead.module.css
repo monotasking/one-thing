@@ -51,22 +51,17 @@
   border-radius: var(--r-1);
   /* 这里不铺底:09-04 「不透明」那条随粘顶一起撤了,行后面就是宿主面。 */
   font-size: var(--fs-meta);
-  font-weight: 600;
-  color: var(--text-3);
-  /* 节头是**结构线**不是主角:降一档字号与灰度,行的标题才是这屏的主角。 */
+  font-weight: 400;
+  color: var(--text-2);
   letter-spacing: 0.04em;
   /* 行与节头都不是文本,点它是「收 / 展这一节」——不出文本光标。 */
   cursor: default;
-  transition: color var(--dur) var(--ease);
 }
 
-/*
- * 键盘活动项:字色跟着抬一档。**环不在这里画** —— 它是载体 `active` 那一格
- * (`data-focus-ring="active"` 写在这颗节头的 JSX 上,规则在 styles/global.css),
- * 与会话行共用同一条,而不是两块面各写一遍同一条配方。
- */
-.head[data-active='true'] {
-  color: var(--text-2);
+.icon {
+  flex: none;
+  width: var(--expose-glyph-w);
+  height: var(--expose-glyph-w);
 }
 
 /* 挤压纪律:结构行只截断不换行。节名是这一行唯一的弯腰件。 */
@@ -76,18 +71,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/*
- * 悬停只提字色(**2026-11-28** 用户:「sessions 的 group 不要 hover,只文字有一个高亮效果」)。
- *
- * 从前底交给列表那块薄膜(`SessionSidebar.module.css` 的 `.hoverVeil`)—— 组头是
- * 结构线,整行一层底读起来像「这一组被选中」;现在薄膜不再落在组头上(判据在
- * `SessionSidebar.tsx` 的 `handlePointerOver`),这里只把**字**的墨色抬一档
- * (箭头与动作组不跟着翻色),与会话行「指针压着它」的那一下同一个意思。
- */
-.head:hover .label {
-  color: var(--text-2);
 }
 
 /*
@@ -125,6 +108,7 @@
 .actions {
   --icon-btn-xs: var(--row-menu-btn);
   --icon-btn-glyph-xs: var(--row-menu-glyph);
+  --icon-btn-hover-face: transparent;
   flex: none;
   display: flex;
   align-items: center;

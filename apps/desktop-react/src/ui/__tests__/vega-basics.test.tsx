@@ -40,7 +40,7 @@ describe('Button 照 vega 的四档', () => {
     expect(block(button, ".btn:has(> [data-icon='inline-start']) {")).toMatch(/padding-left:\s*var\(--sp-1-5\)/)
     expect(block(button, ".md:has(> [data-icon='inline-start']),")).toMatch(/padding-left:\s*var\(--sp-2\)/)
     expect(block(button, '.lg.iconOnly {')).toMatch(/width:\s*var\(--ctl-h-lg\)/)
-    expect(block(button, '.outline {')).toMatch(/color:\s*var\(--text-1\)/)
+    expect(block(button, '.outline {')).toMatch(/color:\s*var\(--btn-ink, var\(--text-1\)\)/)
   })
 })
 

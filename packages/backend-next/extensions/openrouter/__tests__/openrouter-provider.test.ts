@@ -125,7 +125,7 @@ describe('OpenRouterVendor 的模型列表', () => {
     ] }), { status: 200, headers: { 'content-type': 'application/json' } }))
     expect(await vendor.listModels(new AbortController().signal)).toEqual([{
       id: 'acme/thinker-2', contextWindow: 200_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
-      thinking: { thinks: true, graded: ['low', 'medium', 'high'] }, inputs: { image: true, document: true },
+      thinking: { thinks: true, graded: ['low', 'medium', 'high'] }, inputs: { image: true, document: true }, tools: true, imageOutput: false,
     }])
   })
 

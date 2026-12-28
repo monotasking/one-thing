@@ -224,7 +224,7 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
       face={face}
       panel={floating}
       grab={floating && !Header && host.onChromePointerDown === undefined}
-      after={addable ? <NewTabMenu leafId={leaf.id} count={leaf.tabs.length} /> : undefined}
+      after={addable ? <NewTabMenu leafId={leaf.id} tabs={leaf.tabs} /> : undefined}
       onSelect={onSelect}
       onClose={onClose}
       onTabPointerDown={onTabPointerDown}

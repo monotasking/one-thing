@@ -4,20 +4,10 @@
   gap: var(--sp-3);
 }
 
-.totals,
-.pair {
+.totals {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-1);
-}
-
-.totals {
-  margin-inline: calc(-1 * var(--sp-3));
-}
-
-.pair {
-  flex: 1 1 calc(2 * var(--settings-stat-min-w));
-  min-width: 0;
 }
 
 .stat {
@@ -27,21 +17,9 @@
   flex-direction: column;
   align-items: flex-start;
   gap: calc(var(--sp-1) / 2);
-  padding: var(--sp-2) var(--sp-3) var(--sp-2-5);
+  padding: var(--sp-2) 0 var(--sp-2-5);
   border-radius: var(--r-ctl);
   text-align: start;
-}
-
-.stat[role='radio']:hover {
-  background: var(--st-hover);
-}
-
-.stat[aria-checked='true'] {
-  background: var(--st-sel);
-}
-
-.stat[aria-checked='true']:hover {
-  background: var(--st-sel-hover);
 }
 
 .statLabel {
@@ -58,8 +36,14 @@
   font-weight: 600;
   line-height: var(--lh-ui);
   font-variant-numeric: tabular-nums;
-  color: var(--text-1);
+  color: var(--text-3);
   white-space: nowrap;
+  transition: color var(--dur) var(--ease);
+}
+
+.stat:hover .statValue,
+.stat[aria-checked='true'] .statValue {
+  color: var(--text-1);
 }
 
 .axis {
@@ -103,7 +87,7 @@
 .first {
   width: 40%;
   max-width: 0;
-  padding-inline-start: var(--sp-4);
+  padding-inline-start: 0;
 }
 
 .name {
@@ -128,7 +112,7 @@
 }
 
 .last {
-  padding-inline-end: var(--sp-4);
+  padding-inline-end: 0;
 }
 
 .unpriced {

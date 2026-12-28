@@ -71,13 +71,6 @@
   min-width: 0;
 }
 
-.before {
-  flex: none;
-  display: flex;
-  align-items: stretch;
-  -webkit-app-region: no-drag;
-}
-
 .tabs[data-after] {
   padding-inline-end: var(--strip-grab-w, 0);
 }
@@ -86,7 +79,9 @@
   flex: none;
   display: flex;
   align-items: center;
-  padding-inline: var(--bw-3);
+  --icon-btn-sm: min(var(--tab-face-h), calc(var(--tab-soft-bar-h) - var(--sp-2)));
+  --icon-btn-glyph: var(--tab-icon);
+  padding-inline: var(--sp-2) var(--bw-3);
   -webkit-app-region: no-drag;
 }
 
@@ -112,7 +107,6 @@
 /* `cursor` 不在这里改写(2026-09-15 用户两次点名):单 tab 照样拖得走,光标是
  * 「能不能拖」的第一句话,不因为「切不了」就收回。 */
 .chrome[data-single] [data-look='soft'] {
-  --tab-soft-hover-face: transparent;
   --tab-soft-on-face: transparent;
 }
 

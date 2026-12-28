@@ -100,6 +100,35 @@ describe('SessionSidebar', () => {
     expect(backend.watchSpace).toHaveBeenCalledWith('default')
   })
 
+  it('工作目录按住组头能拖着换位,次序记在本机;搜索时拖不动', async () => {
+    const rect = (top: number) => ({ top, bottom: top + 40, height: 40, left: 0, right: 200, width: 200, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const dirs = [...document.querySelectorAll('[data-dir]')]
+      return rect(Math.max(0, dirs.indexOf(this)) * 40)
+    })
+    useSessionSidebarUi.setState({ mode: 'coding', dirOrder: { default: ['/w/alpha', '/w/beta', '/w/empty'] } })
+    render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
+    const order = () => [...document.querySelectorAll<HTMLElement>('[data-dir]')].map((el) => el.dataset.dir)
+    const drag = () => {
+      const head = document.querySelector('[data-dir="/w/alpha"] [data-section-id]')!
+      const send = (type: string, y: number) => head.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientY: y }))
+      act(() => {
+        send('pointerdown', 10)
+        send('pointermove', 100)
+        send('pointerup', 100)
+      })
+    }
+    drag()
+    expect(order()).toEqual(['/w/beta', '/w/empty', '/w/alpha'])
+    expect(useSessionSidebarUi.getState().dirOrder.default).toEqual(['/w/beta', '/w/empty', '/w/alpha'])
+    act(() => useSessionSidebarUi.setState({ query: '/w/' }))
+    drag()
+    expect(useSessionSidebarUi.getState().dirOrder.default).toEqual(['/w/beta', '/w/empty', '/w/alpha'])
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    spy.mockRestore()
+    useSessionSidebarUi.setState({ dirOrder: {} })
+  })
+
   it('分屏的合并项:两条会话只占一行,行上写着两个名字(点它 = 切整格)', () => {
     // 真的那一种自己注册(模块级副作用);列表只读它的 `composite.parts`。
     void pairContentKind

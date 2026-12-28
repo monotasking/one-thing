@@ -2,11 +2,14 @@ import { useRef, type MouseEvent, type ReactNode } from 'react'
 import { useRoving } from '../../ui/a11y/roving'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { HelpTip } from '../../ui/HelpTip'
+import { StatusDot, type StatusDotTone } from '../../ui/StatusDot'
 import { Tooltip } from '../../ui/Tooltip'
 import { useSettingsNav } from './store'
 import s from './SettingsLayout.module.css'
 
 export type RosterTone = 'warn' | 'danger'
+
+const DOT_OF: Readonly<Record<RosterTone, StatusDotTone>> = { warn: 'warn', danger: 'bad' }
 
 export interface RosterItem {
   readonly id: string
@@ -14,6 +17,7 @@ export interface RosterItem {
   readonly lead?: ReactNode
   readonly status?: ReactNode
   readonly tone?: RosterTone
+  readonly toneLabel?: string
   readonly off?: boolean
   readonly data?: Readonly<Record<`data-${string}`, string>>
 }
@@ -117,9 +121,14 @@ function RosterRow({
         <span className={s.itemName}>{item.name}</span>
       </Tooltip>
       {item.status ? (
-        <span className={s.itemStatus} data-tone={item.tone}>
+        <span className={s.itemStatus}>
+          {item.tone ? <StatusDot className={s.itemDot} tone={DOT_OF[item.tone]} /> : null}
           {item.status}
         </span>
+      ) : item.tone && item.toneLabel ? (
+        <Tooltip content={item.toneLabel}>
+          <span className={s.itemMark}><StatusDot tone={DOT_OF[item.tone]} label={item.toneLabel} /></span>
+        </Tooltip>
       ) : null}
     </ButtonBase>
   )

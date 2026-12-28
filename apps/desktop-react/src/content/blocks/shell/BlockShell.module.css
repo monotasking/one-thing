@@ -84,7 +84,7 @@
 }
 
 .meta {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .stat {
   display: inline-flex;
@@ -172,6 +172,6 @@
 
 .failureReason {
   font-family: var(--font-mono);
-  color: var(--text-4);
+  color: var(--text-3);
   overflow-wrap: anywhere;
 }

@@ -14,16 +14,17 @@ describe('backgroundBarOf', () => {
     expect(backgroundBarOf([], t)).toBeNull()
   })
 
-  it('有在跑的:绿点、数在跑的、淡色半句是最近那条在跑的命令', () => {
+  it('有在跑的:只画图标,几条在跑和最近那条命令写在提示里', () => {
     const bar = backgroundBarOf([row(1), row(2, { running: false, exitCode: 0 }), row(3)], t)
-    expect(bar?.indicator).toEqual({ kind: 'dot', tone: 'ok' })
+    expect(bar?.iconOnly).toBe(true)
+    expect(bar?.indicator).toMatchObject({ kind: 'icon', live: true })
     expect(bar?.text).toBe(t('background.barRunning', { count: 2 }))
-    expect(bar?.detail?.startsWith('npm run dev -- --port 3003'.slice(0, 20))).toBe(true)
+    expect(bar?.tip?.startsWith(`${bar.text} · npm run dev`)).toBe(true)
   })
 
-  it('全都退出了:灰点、数全部', () => {
+  it('全都退出了:图标不亮、数全部', () => {
     const bar = backgroundBarOf([row(1, { running: false, exitCode: 1 }), row(2, { running: false, exitCode: 0 })], t)
-    expect(bar?.indicator).toEqual({ kind: 'dot', tone: 'idle' })
+    expect(bar?.indicator).toMatchObject({ kind: 'icon', live: false })
     expect(bar?.text).toBe(t('background.barExited', { count: 2 }))
   })
 })

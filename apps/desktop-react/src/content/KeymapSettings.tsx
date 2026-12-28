@@ -6,6 +6,9 @@ import { Input } from '../ui/Input'
 import { Kbd } from '../ui/Kbd'
 import { MenuItem, MenuSeparator } from '../ui/Menu'
 import { Reveal, REVEAL_SCOPE } from '../ui/Reveal'
+import { findItem } from '../stage/items'
+import { TOGGLE_COMMAND_PREFIX } from '../keymap/commands'
+import { resolveIcon } from '../components/icons'
 import { Row, RowEmpty, RowGroup } from '../ui/RowGroup'
 import { Select } from '../ui/Select'
 import { focusTree } from '../focus/registry'
@@ -36,6 +39,11 @@ type ImportSummary =
   | { kind: 'imported'; name: string; accepted: number; unknown: string[]; bad: string[]; when: string[] }
   | { kind: 'exported'; name: string }
   | { kind: 'failed'; reason: 'read' | 'json' | 'shape' | 'export' }
+
+function iconOfCommand(id: string) {
+  const item = id.startsWith(TOGGLE_COMMAND_PREFIX) ? findItem(id.slice(TOGGLE_COMMAND_PREFIX.length)) : undefined
+  return item ? resolveIcon(item.icon) : undefined
+}
 
 export function KeymapSettings() {
   const t = useT()
@@ -169,7 +177,7 @@ export function KeymapSettings() {
     return [...claimed, ...shared].join(' · ')
   }
 
-  function editor(command: KeymapCommand) {
+  function editor() {
     return (
       <>
         {taken ? (
@@ -187,35 +195,19 @@ export function KeymapSettings() {
             {t('keymap.recording')}
           </span>
         )}
-        <Button variant="ghost" onClick={stopRecording} data-key-cancel={command.id}>
-          {t('common.cancel')}
-        </Button>
       </>
     )
   }
 
   function keys(command: KeymapCommand, name: string) {
     const combos = effectiveCombos(keymap, command.id)
+    const recordingHere = recording === command.id
     const record = () => {
       setRecording(command.id)
       setTaken(null)
     }
     return (
       <>
-        {hasOverride(keymap, command.id) ? (
-          <Reveal>
-            <IconButton icon={RotateCcw} label={t('keymap.resetOf', { name })} onClick={() => reset(command.id)} />
-          </Reveal>
-        ) : null}
-        {combos.length === 0 ? (
-          <Button variant="ghost" aria-label={t('keymap.recordOf', { name })} onClick={record}>
-            {t('keymap.add')}
-          </Button>
-        ) : (
-          <Reveal>
-            <IconButton icon={Plus} label={t('keymap.recordOf', { name })} onClick={record} />
-          </Reveal>
-        )}
         {combos.map((combo) => {
           const caps = capsOf(combo)
           const text = caps.join(' ')
@@ -237,6 +229,20 @@ export function KeymapSettings() {
             </span>
           )
         })}
+        {recordingHere ? editor() : null}
+        <Reveal key="record">
+          <IconButton
+            icon={recordingHere ? X : Plus}
+            label={recordingHere ? t('common.cancel') : t('keymap.recordOf', { name })}
+            onClick={recordingHere ? stopRecording : record}
+            data-key-cancel={recordingHere ? command.id : undefined}
+          />
+        </Reveal>
+        {hasOverride(keymap, command.id) && !recordingHere ? (
+          <Reveal>
+            <IconButton icon={RotateCcw} label={t('keymap.resetOf', { name })} onClick={() => reset(command.id)} />
+          </Reveal>
+        ) : null}
       </>
     )
   }
@@ -335,9 +341,9 @@ export function KeymapSettings() {
             {group.commands.map((command) => {
               const name = t(command.labelKey)
               return (
-                <Row key={command.id} label={name} help={othersOnSameKey(command)} dense {...REVEAL_SCOPE}>
+                <Row key={command.id} icon={iconOfCommand(command.id)} label={name} help={othersOnSameKey(command)} dense {...REVEAL_SCOPE}>
                   <div className={s.slot} data-key-slot={command.id}>
-                    {recording === command.id ? editor(command) : keys(command, name)}
+                    {keys(command, name)}
                   </div>
                 </Row>
               )

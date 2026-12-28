@@ -8,7 +8,7 @@ import { MODELS_DEV_FILE, MODELS_DEV_MAX_AGE_MS, MODELS_DEV_RETRY_GAP_MS, Models
 
 const BODY = {
   anthropic: { id: 'anthropic', models: {
-    'claude-haiku-5-5': { id: 'claude-haiku-5-5', reasoning: true, reasoning_options: [{ type: 'toggle' }, { type: 'effort', values: ['low', 'medium', 'high', 'xhigh', 'max'] }], limit: { context: 1_000_000, output: 128_000 }, cost: { input: 0.1, output: 0.5, cache_read: 0.01, cache_write: 0.125, tiers: [{ input: 0.5, output: 2.5, cache_read: 0.05, cache_write: 0.625, tier: { type: 'context', size: 100_000 } }, { input: 9, output: 9, tier: { type: 'someday', size: 1 } }] }, modalities: { input: ['text', 'image', 'pdf'], output: ['text'] } },
+    'claude-haiku-5-5': { id: 'claude-haiku-5-5', tool_call: true, reasoning: true, reasoning_options: [{ type: 'toggle' }, { type: 'effort', values: ['low', 'medium', 'high', 'xhigh', 'max'] }], limit: { context: 1_000_000, output: 128_000 }, cost: { input: 0.1, output: 0.5, cache_read: 0.01, cache_write: 0.125, tiers: [{ input: 0.5, output: 2.5, cache_read: 0.05, cache_write: 0.625, tier: { type: 'context', size: 100_000 } }, { input: 9, output: 9, tier: { type: 'someday', size: 1 } }] }, modalities: { input: ['text', 'image', 'pdf'], output: ['text'] } },
     'claude-sonnet-4-5': { id: 'claude-sonnet-4-5', reasoning: true, reasoning_options: [{ type: 'budget_tokens', min: 1024 }], limit: { context: 200_000, output: 64_000 }, cost: { input: 3, output: 15 } },
   } },
   openai: { id: 'openai', models: {
@@ -25,7 +25,7 @@ describe('models.dev 的一个模型换成一层资料', () => {
   it('档名照厂商的原样收(minimal 到 max);只给预算的算低中高三档;有 toggle 或 effort 里有 none 才算能关;没说的不填;上下文、输出、单价、收图收 PDF 照抄,0 当不知道', () => {
     const byId = (provider: string) => new Map(referenceModelsOf(BODY, provider).map((model) => [model.id, model]))
     const anthropic = byId('anthropic')
-    expect(anthropic.get('claude-haiku-5-5')).toEqual({ id: 'claude-haiku-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, longContext: [{ aboveInputTokens: 100_000, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 }] }, inputs: { image: true, document: true }, thinking: { thinks: true, graded: ['low', 'medium', 'high', 'xhigh', 'max'], switchable: true } })
+    expect(anthropic.get('claude-haiku-5-5')).toEqual({ id: 'claude-haiku-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, longContext: [{ aboveInputTokens: 100_000, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 }] }, inputs: { image: true, document: true }, tools: true, imageOutput: false, thinking: { thinks: true, graded: ['low', 'medium', 'high', 'xhigh', 'max'], switchable: true } })
     expect(anthropic.get('claude-sonnet-4-5')?.thinking).toEqual({ thinks: true, graded: ['low', 'medium', 'high'] })
     const openai = byId('openai')
     expect(openai.get('gpt-5')?.thinking).toEqual({ thinks: true, graded: ['minimal', 'low', 'medium', 'high'] })

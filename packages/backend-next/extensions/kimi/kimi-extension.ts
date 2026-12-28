@@ -5,7 +5,7 @@ import { KimiProvider } from './kimi-provider.js'
 export const KIMI_API_KEY_ENV = ['MOONSHOT_API_KEY', 'KIMI_API_KEY'] as const
 
 export const kimiSettingsSchema = z.object({
-  endpoint: z.enum(['cn', 'global', 'coding']).default('cn').describe('Kimi 的钥匙是在哪开的:国内版开放平台、海外版开放平台,还是 Kimi Code 编程套餐;选错了会连不上,或者在套餐之外再按用量扣一次钱。').meta({ title: '钥匙是在哪开的', options: { cn: '国内版开放平台', global: '海外版开放平台', coding: 'Kimi Code 编程套餐' } }),
+  endpoint: z.enum(['cn', 'global', 'coding']).default('cn').describe('Kimi 的钥匙是在哪开的:国内版开放平台、海外版开放平台,还是 Kimi Code 编程套餐;选错了会连不上,或者在套餐之外再按用量扣一次钱。').meta({ title: '钥匙来源', options: { cn: '国内版开放平台', global: '海外版开放平台', coding: 'Kimi Code 编程套餐' } }),
 })
 
 type KimiSettings = z.infer<typeof kimiSettingsSchema>

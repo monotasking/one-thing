@@ -5,7 +5,7 @@ import { SiliconflowProvider } from './siliconflow-provider.js'
 export const SILICONFLOW_API_KEY_ENV = ['SILICONFLOW_API_KEY', 'SILICONFLOW_CN_API_KEY'] as const
 
 export const siliconflowSettingsSchema = z.object({
-  endpoint: z.enum(['cn', 'global']).default('cn').describe('中国站和国际站的钥匙互不通用。').meta({ title: '钥匙是在哪开的', options: { cn: '中国站', global: '国际站' } }),
+  endpoint: z.enum(['cn', 'global']).default('cn').describe('中国站和国际站的钥匙互不通用。').meta({ title: '钥匙来源', options: { cn: '中国站', global: '国际站' } }),
 })
 
 type SiliconflowSettings = z.infer<typeof siliconflowSettingsSchema>

@@ -75,7 +75,7 @@
 
 .barTitle {
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .chrome {
@@ -84,7 +84,7 @@
   margin-block-start: var(--sp-2);
   font-family: var(--font-ui);
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .ruler {
@@ -220,7 +220,7 @@
 
 .lab[data-type='draft'] :global([data-tool-head-title]) {
   font-weight: 400;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .lab[data-type='draft'] :global([data-tool-head] > span:not(:first-child)) {
@@ -315,7 +315,7 @@
 
 .galleryLabel {
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .lab:not([data-proc='now']) :global([data-roll]) {

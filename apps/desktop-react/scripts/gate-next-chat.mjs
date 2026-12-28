@@ -1562,7 +1562,7 @@ async function stepTerminal({ page, cdp, cutProxy, record, run }) {
   ))
 
   const before = (await nextCall(record, 'terminal', 'list', {})).items.map((item) => item.terminalId)
-  await clickTestId(page, 'new-tab')
+  await page.evaluate(() => document.querySelector('[data-testid="new-tab"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
   await waitFor('「＋」菜单里有「终端」', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="new-terminal"]'))), 5_000, 20)
   await clickTestId(page, 'new-terminal')
   const opened = await waitFor('新后端多出一个终端', async () => {

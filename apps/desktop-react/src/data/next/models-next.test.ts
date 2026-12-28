@@ -27,11 +27,11 @@ function cardsOf(configured: (modelId: string) => ThinkingLevel | null): ModelCa
   return [
     {
       ...base, id: 'fake-1', contextWindow: 8_000, pricePerMillionTokens: { input: 0, output: 0 },
-      thinking: { levels: [], default: 'off', configured: null }, inputs: { image: false, document: false },
+      thinking: { levels: [], default: 'off', configured: null }, inputs: { image: false, document: false }, tools: true, imageOutput: false,
     },
     {
       ...base, id: 'fake-counted', contextWindow: 16_000, pricePerMillionTokens: { input: 3, output: 6 },
-      thinking: { levels: FAKE_LEVELS, default: 'off', configured: configured('fake-counted') }, inputs: { image: true, document: true },
+      thinking: { levels: FAKE_LEVELS, default: 'off', configured: configured('fake-counted') }, inputs: { image: true, document: true }, tools: true, imageOutput: false,
     },
   ]
 }
@@ -177,7 +177,7 @@ describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
   })
 
   it('只有按量付费又明确标价 0 的才算免费:套餐内、自定义端点没填价、价格不知道的都不算', () => {
-    const card = (price: number, estimated: ModelCard['estimated'] = []): ModelCard => ({ providerId: 'p', id: 'm', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: price, output: price }, tokenizer: null, thinking: { levels: ['off'], default: 'off', configured: null }, inputs: { image: false, document: false }, source: 'builtin', estimated })
+    const card = (price: number, estimated: ModelCard['estimated'] = []): ModelCard => ({ providerId: 'p', id: 'm', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: price, output: price }, tokenizer: null, thinking: { levels: ['off'], default: 'off', configured: null }, inputs: { image: false, document: false }, tools: true, imageOutput: false, source: 'builtin', estimated })
     const read = (...args: Parameters<typeof catalogModelOf>) => { const { pricing, free } = catalogModelOf(...args); return { pricing, free } }
     expect(read(card(0), 'metered')).toEqual({ pricing: { input: 0, output: 0 }, free: true })
     expect(read(card(2), 'metered')).toEqual({ pricing: { input: 2, output: 2 } })

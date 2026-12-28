@@ -70,26 +70,18 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
     expect(css).not.toMatch(/--drop-ring-line/)
   })
 
-  /**
-   * **悬停与选中各有自己一格底**(U2 立「悬停看不见」那一格;2026-10-09 换成 `soft` 档)。
-   *
-   * 两格都是同一种墨的浓度(`--tab-soft-hover-face` / `--tab-soft-on-face`),不许退回
-   * `--st-hover`:那一族是画在 `--surface-*` 纸上的列表行悬停,与标签的两档不是一件事。
-   * 这条断言守两头 —— 册上真有这两格,而那两条规则真的读它们。
-   */
-  it('soft 档的悬停 / 选中底读自己那两格 token', () => {
-    expect(tokens).toMatch(/--tab-soft-hover-face\s*:/)
+  it('soft 档只有选中有圆角浅底,悬停没有;没选中的字淡一档,格间不画线', () => {
+    expect(tokens).not.toMatch(/--tab-soft-hover-face\s*:/)
     expect(tokens).toMatch(/--tab-soft-on-face\s*:/)
     const css = readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui/Tabs.module.css'),
       'utf-8',
     ).replace(/\/\*[\s\S]*?\*\//g, '')
-    const hover = /\n\.tab:hover \{[^}]*\}/.exec(css)
-    expect(hover, 'soft 档有那条悬停规则').toBeTruthy()
-    expect(hover?.[0]).toMatch(/background:\s*var\(--tab-soft-hover-face\)/)
-    const on = /\n\.tab\[aria-selected='true'\] \{[^}]*\}/.exec(css)
-    expect(on, 'soft 档有那条选中规则').toBeTruthy()
-    expect(on?.[0]).toMatch(/background:\s*var\(--tab-soft-on-face\)/)
+    expect(css).not.toMatch(/\n\.tab:hover \{/)
+    expect(css).toMatch(/\n\.tab\[aria-selected='true'\] \{[^}]*background:\s*var\(--tab-soft-on-face\)/)
+    expect(/\n\.tab \{[^}]*\}/.exec(css)?.[0]).toMatch(/border-radius:\s*var\(--r-1\)/)
+    expect(css).not.toMatch(/\.tab \+ \.tab::before/)
+    expect(/\n\.tab \{[^}]*\}/.exec(css)?.[0]).toMatch(/color:\s*var\(--text-2\)/)
   })
 
   /**
@@ -120,16 +112,16 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
     expect(tokens.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--tab-joined-|--tab-shoulder|--tab-sep-inset|--strip-face-[02]/)
   })
 
-  it('文字档:按内容定宽,不拉长;能缩的格有默认宽,只许变窄,最窄剩图标', () => {
+  it('文字档:按内容定宽,不拉长;不够时先压长的那几格,最窄剩图标', () => {
     const css = readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui/Tabs.module.css'),
       'utf-8',
     )
-    expect(/\n\.tab \{[^}]*\}/.exec(css)?.[0]).toMatch(/flex:\s*none/)
-    expect(/\n\.tab\[data-tab-shrink\] \{[^}]*\}/.exec(css)?.[0]).toMatch(/flex:\s*0 1 auto;\s*width:\s*var\(--tab-shrink-w\);\s*min-width:\s*calc\(var\(--tab-pad-start\) \* 2 \+ var\(--tab-icon\)\)/)
-    expect(css).toMatch(/\.tab\[data-tab-shrink\] \.label \{[^}]*text-overflow:\s*clip;[^}]*mask-image/)
-    expect(css).not.toMatch(/\[data-tight\][^{]*\{[^}]*(?:padding|justify-content|display:\s*none)/)
-    expect(pxOf('tab-shrink-w')).toBeGreaterThan(pxOf('tab-shrink-close-min') ?? 0)
+    expect(/\n\.tab \{[^}]*\}/.exec(css)?.[0]).toMatch(/min-width:\s*max-content/)
+    expect(/\n\.row \{[^}]*\}/.exec(css)?.[0]).toMatch(/grid-auto-columns:\s*minmax\(auto, max-content\)/)
+    expect(/\n\.tab\[data-tab-shrink\] \{[^}]*\}/.exec(css)?.[0]).toMatch(/min-width:\s*calc\(var\(--tab-pad-start\) \* 2 \+ var\(--tab-icon\)\)/)
+    expect(css).not.toMatch(/\.tab\[data-tab-shrink\] \.label \{[^}]*(?:mask-image|text-overflow:\s*clip)/)
+    expect(css).not.toMatch(/\[data-tight\][^{]*\{[^}]*(?:justify-content|display:\s*none)/)
   })
 
   /** **图标档那一格**(32):定了档就得在 tokens 里登记,不然它悄悄退回文字档的宽。 */

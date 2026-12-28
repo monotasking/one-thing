@@ -38,7 +38,6 @@ interface LeafStripProps {
   chromeId?: string
   headerTabId?: string
   face?: TabFace
-  before?: ReactNode
   testId?: string
 }
 
@@ -62,7 +61,6 @@ export function LeafStrip({
   chromeId,
   headerTabId,
   face,
-  before,
   testId,
 }: LeafStripProps) {
   const select = useSelectIntoContent(activeId, onSelect)
@@ -118,7 +116,6 @@ export function LeafStrip({
       )}
       {restTabs.length > 0 && (
       <div className={s.tabs} data-after={after ? '' : undefined}>
-        {before && <div className={s.before}>{before}</div>}
         <Tabs
           items={restTabs}
           activeId={restActiveId}

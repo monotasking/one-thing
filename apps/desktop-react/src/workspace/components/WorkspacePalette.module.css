@@ -96,7 +96,7 @@
   gap: var(--sp-3);
   padding: var(--sp-2) var(--sp-2) var(--sp-1);
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 @media (prefers-reduced-motion: reduce) {

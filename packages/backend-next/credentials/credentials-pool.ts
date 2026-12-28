@@ -141,7 +141,7 @@ export class CredentialsPool {
       const found = requireProviderEntry(entries, id)
       if (patch.secret !== undefined && found.kind !== 'apiKey') throw new ContractError('CREDENTIAL_NOT_API_KEY', `这条凭证是 ${found.kind},没有钥匙的值可换:${id}`)
       const relabeled = patch.label === undefined ? found : withLabel(found, patch.label)
-      const entry = patch.secret === undefined || relabeled.kind !== 'apiKey' ? relabeled : withoutFailure({ ...relabeled, secret: patch.secret })
+      const entry = patch.secret === undefined || relabeled.kind !== 'apiKey' ? relabeled : withoutFailure({ ...relabeled, secret: patch.secret, disabled: false })
       const next = entries.map((e) => (e.id === id ? entry : e))
       return { entries: entry === found ? entries : next, touched: [entry.providerId], result: this.cardIn(next, id) }
     })
@@ -231,6 +231,15 @@ export class CredentialsPool {
     const entry = requireEntry(read.pool.entries, id)
     if (entry.kind !== 'apiKey') throw new ContractError('CREDENTIAL_NOT_API_KEY', `这条凭证是 ${entry.kind},不是 apiKey,查不了余额:${id}`)
     return entry
+  }
+
+  async revealApiKey(id: string): Promise<string> {
+    const read = await this.read()
+    if (read.kind === 'locked') throw lockedError(read.reason)
+    const entry = requireEntry(read.pool.entries, id)
+    if (entry.kind === 'secret') throw new ContractError('CREDENTIAL_IS_SECRET', `这条是扩展存的密文,看不了原文:${id}`)
+    if (entry.kind !== 'apiKey') throw new ContractError('CREDENTIAL_NOT_API_KEY', `这条凭证是 ${entry.kind},没有钥匙的值可看:${id}`)
+    return entry.secret
   }
 
   saveLogin(providerId: string, grant: OAuthGrant, replaceId?: string): Promise<OAuthCard> {

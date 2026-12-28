@@ -1,10 +1,11 @@
 import type { HTMLAttributes, ReactNode } from 'react'
+import type { LucideIcon } from '../components/icons'
 import { HelpTip } from './HelpTip'
 import s from './RowGroup.module.css'
 
-export function RowGroup({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
+export function RowGroup({ layout = 'list', className, children, ...rest }: HTMLAttributes<HTMLDivElement> & { layout?: 'list' | 'form' }) {
   return (
-    <div {...rest} className={[s.group, className].filter(Boolean).join(' ')}>
+    <div {...rest} data-layout={layout} className={[layout === 'form' ? s.form : s.list, className].filter(Boolean).join(' ')}>
       {children}
     </div>
   )
@@ -12,6 +13,7 @@ export function RowGroup({ className, children, ...rest }: HTMLAttributes<HTMLDi
 
 export interface RowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   label: ReactNode
+  icon?: LucideIcon
   help?: string
   note?: ReactNode
   noteTone?: 'danger'
@@ -20,7 +22,7 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children
   children?: ReactNode
 }
 
-export function Row({ label, help, note, noteTone, dense, wrap, className, children, ...rest }: RowProps) {
+export function Row({ label, icon: Icon, help, note, noteTone, dense, wrap, className, children, ...rest }: RowProps) {
   return (
     <div
       {...rest}
@@ -30,6 +32,7 @@ export function Row({ label, help, note, noteTone, dense, wrap, className, child
     >
       <div className={s.line}>
         <div className={s.label}>
+          {Icon ? <Icon className={s.icon} strokeWidth={1.75} aria-hidden="true" /> : null}
           <span className={s.text}>{label}</span>
           {help ? <HelpTip content={help} /> : null}
         </div>

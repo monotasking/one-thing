@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Client, Transport } from '@onething/client-next/client-next'
-import { skillsContract } from '@onething/contract/skills'
+import { skillsContract, type SkillsListing } from '@onething/contract/skills'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { createSkillsExtension } from '../skills-extension.js'
 
@@ -19,6 +19,7 @@ afterEach(async () => {
 })
 
 const skillsApi = () => new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(skillsContract)
+const placed = ({ skills }: SkillsListing) => skills.filter((skill) => skill.scope !== 'builtin')
 const INTRO = "Skills are written procedures for specific tasks. When a task matches a skill's description, read its SKILL.md with the read tool before acting, and follow it. Relative paths inside a skill are relative to the directory of its SKILL.md."
 
 async function writeSkill(root: string, dir: string, frontmatter: string): Promise<string> {
@@ -69,7 +70,7 @@ describe('skills 扩展', () => {
     const projectBeta = await writeSkill(projectAgents, 'beta', 'name: beta\ndescription: Project beta.')
     const gamma = await writeSkill(projectAgents, 'gamma', 'description: Use when: gamma.')
     const listing = await skillsApi().commands.refresh({ workdir: world.workdir })
-    expect(listing.skills.map((skill) => [skill.scope, skill.name, skill.location, skill.shadowed])).toEqual([
+    expect(placed(listing).map((skill) => [skill.scope, skill.name, skill.location, skill.shadowed])).toEqual([
       ['user', 'alpha', alpha, false],
       ['user', 'beta', userBeta, true],
       ['project', 'beta', projectBeta, false],
@@ -85,21 +86,21 @@ describe('skills 扩展', () => {
     await session.send({ text: '一' })
     await session.idle()
     const system = world.fake.requests[0].system
-    const user = `${INTRO}\n<available_skills scope="user">\n${entry('alpha', 'Use when alpha &amp; &lt;beta&gt; things happen.', alpha)}\n</available_skills>`
+    const user = `<available_skills scope="user">\n${entry('alpha', 'Use when alpha &amp; &lt;beta&gt; things happen.', alpha)}\n</available_skills>`
     const project = `<available_skills scope="project">\n${entry('beta', 'Project beta.', projectBeta)}\n${entry('gamma', 'Use when: gamma.', gamma)}\n</available_skills>`
     expect(system.endsWith(`\n\n${user}\n\n${project}`)).toBe(true)
     expect(system.split(INTRO)).toHaveLength(2)
   }, 30_000)
 
   it('只有项目层时用法跟着项目段;一只都没有时两段与用法都不出现', async () => {
-    const chat = await world.sessions.create({})
+    const chat = await world.sessions.create({ settings: { tools: ['read'] } })
     await chat.send({ text: '一' })
     await chat.idle()
     expect(world.fake.requests[0].system).not.toContain('available_skills')
     expect(world.fake.requests[0].system).not.toContain(INTRO)
     const gamma = await writeSkill(path.join(world.workdir, '.claude', 'skills'), 'gamma', 'name: gamma\ndescription: Gamma.')
     await skillsApi().commands.refresh({ workdir: world.workdir })
-    const session = await world.sessions.create({ workdir: world.workdir })
+    const session = await world.sessions.create({ workdir: world.workdir, settings: { tools: ['read'] } })
     await session.send({ text: '二' })
     await session.idle()
     expect(world.fake.requests[1].system.endsWith(`\n\n${INTRO}\n<available_skills scope="project">\n${entry('gamma', 'Gamma.', gamma)}\n</available_skills>`)).toBe(true)
@@ -114,13 +115,13 @@ describe('skills 扩展', () => {
     await skillsApi().commands.refresh({ workdir: world.workdir })
     const session = await world.sessions.create({ workdir: world.workdir })
     const reminders = (requestIndex: number): string[] => world.fake.requests[requestIndex].messages.filter((m) => m.role === 'system').map((m) => (m.content[0] as { text: string }).text)
-    const catalogNames = (): string[] => [...session.task().memory.system.map((segment) => segment.text).join('\n').matchAll(/<name>(.+?)<\/name>/g)].map((match) => match[1])
+    const catalogNames = (): string[] => [...session.task().memory.system.map((segment) => segment.text).join('\n').matchAll(/<name>(\w+)<\/name>/g)].map((match) => match[1])
     await session.send({ text: '一' })
     await session.idle()
     expect(reminders(0)).toEqual([])
     const seen = (await session.records()).filter((record) => record.type === 'ext/skills/seen')
     expect(seen).toHaveLength(1)
-    expect(Object.keys((seen[0].data as { skills: Record<string, unknown> }).skills).sort()).toEqual(['edit', 'gone', 'keep'])
+    expect(Object.keys((seen[0].data as { skills: Record<string, unknown> }).skills).sort()).toEqual(['edit', 'gone', 'keep', 'tool-creator'])
     const added = await writeSkill(userAgents, 'fresh', 'name: fresh\ndescription: Fresh.')
     await fs.writeFile(edit, '---\nname: edit\ndescription: Edited.\n---\nNew body.\n')
     await fs.rm(path.dirname(gone), { recursive: true })
@@ -147,8 +148,8 @@ describe('skills 扩展', () => {
     const fresh = path.join(world.root, 'fresh-project')
     const delta = await writeSkill(path.join(fresh, '.agents', 'skills'), 'delta', 'name: delta\ndescription: Delta.')
     await skillsApi().commands.refresh({})
-    expect((await skillsApi().queries.list({})).skills.map((skill) => skill.name)).toEqual(['alpha'])
-    expect((await skillsApi().queries.list({ workdir: fresh })).skills.map((skill) => [skill.name, skill.location])).toEqual([
+    expect(placed(await skillsApi().queries.list({})).map((skill) => skill.name)).toEqual(['alpha'])
+    expect(placed(await skillsApi().queries.list({ workdir: fresh })).map((skill) => [skill.name, skill.location])).toEqual([
       ['alpha', path.join(home, '.agents', 'skills', 'alpha', 'SKILL.md')],
       ['delta', delta],
     ])
@@ -169,9 +170,9 @@ describe('skills 扩展', () => {
     expect(listed(open)).toEqual(['alpha', 'gamma', 'beta'])
 
     const listing = await skillsApi().commands.setEnabled({ names: ['alpha', 'beta'], enabled: false })
-    expect(listing.skills.map((skill) => [skill.name, skill.disabled])).toEqual([['alpha', true], ['beta', true], ['gamma', false]])
+    expect(placed(listing).map((skill) => [skill.name, skill.disabled])).toEqual([['alpha', true], ['beta', true], ['gamma', false]])
     expect(world.settings.get('skills')).toEqual({ disabled: ['alpha', 'beta'], trusted: {} })
-    expect((await skillsApi().queries.list({ workdir: world.workdir })).skills.map((skill) => [skill.scope, skill.name, skill.disabled])).toEqual([
+    expect(placed(await skillsApi().queries.list({ workdir: world.workdir })).map((skill) => [skill.scope, skill.name, skill.disabled])).toEqual([
       ['user', 'alpha', true], ['user', 'beta', true], ['user', 'gamma', false], ['project', 'beta', false],
     ])
     expect(listed(open)).toEqual(['gamma', 'beta'])

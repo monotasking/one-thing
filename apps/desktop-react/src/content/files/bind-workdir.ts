@@ -5,6 +5,8 @@ import { sessionCwdOf } from '../../data/files-source'
 import { sessionMutation, useSessionsSource, workdirKey } from '../../data/sessions-source'
 import { notify } from '../../services/notify'
 import { chooseNewSessionDir, useNewSessionDir } from '../../expose/store'
+import { findSession } from '../../expose/projection'
+import { sessionHomeOf } from '../session-home'
 import { requestDirectory } from './open-dir-hub'
 
 export function useBindWorkdir(sessionId: string) {
@@ -43,4 +45,12 @@ export function useNewSessionWorkdir() {
     })
   }, [cwd])
   return { cwd, pending: false, pick, choose: chooseNewSessionDir }
+}
+
+export function useSessionDir(sessionId: string) {
+  const known = useSessionsSource((st) => findSession(st.sessions, sessionId) !== undefined)
+  const bound = useBindWorkdir(sessionId)
+  const fresh = useNewSessionWorkdir()
+  const dir = sessionId === '' ? fresh : bound
+  return { ...dir, choosable: sessionHomeOf(sessionId) === null && (sessionId === '' || known) }
 }

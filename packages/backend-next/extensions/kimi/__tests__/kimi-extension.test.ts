@@ -60,7 +60,7 @@ describe('kimi 扩展', () => {
     const b = await assemble()
     const schema = b.settings.describe('kimi').schema as { properties: Record<string, { title?: string; options?: Record<string, string>; enum?: string[] }> }
     const endpoint = schema.properties.endpoint
-    expect(endpoint.title).toBe('钥匙是在哪开的')
+    expect(endpoint.title).toBe('钥匙来源')
     expect(endpoint.enum).toEqual(['cn', 'global', 'coding'])
     expect(Object.keys(endpoint.options ?? {})).toEqual(endpoint.enum)
     expect(b.providers.presentationOf('default', 'kimi')).toMatchObject({ settings: 'kimi', family: 'kimi' })

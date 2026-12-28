@@ -5,9 +5,7 @@ export const EXIT_MS = 120
 export const RELEASE_MS = 160
 export const FLASH_MS = 240
 export const LINE_CHANGED_MS = 1400
-export const TOOLTIP_DELAY_MS = 700
-export const ICON_TOOLTIP_DELAY_MS = 1200
-export const TOOLTIP_WARM_MS = 300
+export const TOOLTIP_DELAY_MS = 1000
 export const SKELETON_DELAY_MS = 150
 export const ESC_STOP_WINDOW_MS = 2000
 
@@ -95,6 +93,9 @@ export const MUSIC_SPIN_DOWN_MS = 1600
 
 export const MUSIC_LOGIN_POLL_MS = 2_500
 
-export const PREVIEW_DELAY_MS = 3000
+export const NEW_TAB_MENU_HOVER_MS = 500
+export const NEW_TAB_MENU_LEAVE_MS = 250
+
+export const PREVIEW_DELAY_MS = 1500
 export const PREVIEW_LEAVE_GRACE_MS = 180
 export const PREVIEW_REOPEN_QUIET_MS = 500

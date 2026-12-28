@@ -379,7 +379,6 @@ export interface ContentKind {
    */
   exists?(ref: ContentRef): boolean
   tabNote?(ref: ContentRef, open: readonly ContentRef[]): string | undefined
-  tabLead?: ComponentType<TabLeadProps>
   /**
    * **标签条上的图标节点**(2026-11-25)。`icon` 是给拖拽预览 / 菜单用的
    * lucide 名字,而标签条现在要能画文件类型字标(那是一个节点,不是一个名字)。
@@ -455,10 +454,6 @@ export interface ContentKind {
    * 不据此授权 —— 这一格是给将来的鉴权留的入口。
    */
   presents?(ref: ContentRef): string | null
-}
-
-export interface TabLeadProps {
-  readonly contentRef: ContentRef
 }
 
 /** 自带的头拿到的东西:它是哪一格。其余(清单、搜索)由内容自己的数据层给。 */

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>线程卡的三种排法</title>
+<style>
+:root{color-scheme:light dark;--page:light-dark(#eceef1,#121417);--s0:light-dark(#fff,#1c1f23);--s1:light-dark(#f4f6f8,#25292e);--s2:light-dark(#fff,#2b3036);--t1:light-dark(#23282e,#e9ebee);--t2:light-dark(#4d555e,#b8bec6);--t3:light-dark(#69727c,#969da6);--line:light-dark(#e3e6ea,#343a41);--ac:light-dark(#1668dc,#6ea8ff);--onac:light-dark(#fff,#10151c);--me:light-dark(#e8effc,#26344d);--hf:#ec6464;--ha:#f3a526;--hw:#ee8661;--hd:#58b27c;--hv:light-dark(rgb(30 40 50/.06),rgb(255 255 255/.08))}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--t1);font:15px/1.65 'DM Sans','Schibsted Grotesk','Noto Sans SC','PingFang SC',system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:start}button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+main{max-width:1160px;margin:0 auto;padding:40px 24px 96px}h1{font-size:28px;line-height:1.3;margin:0}h2{font-size:21px;line-height:1.35;margin:0}p{margin:0}
+.top{display:flex;align-items:center;justify-content:space-between}.plain{font-size:14px;color:var(--t2);padding:4px 10px;border-radius:7px}.plain:hover{background:var(--hv)}
+section{margin-top:40px}.lead{color:var(--t2);margin:4px 0 14px}
+.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 28px;align-items:start;background:var(--s0);border:1px solid var(--line);border-radius:14px;padding:20px 24px 26px}.board h3{font-size:13px;font-weight:500;color:var(--t3);margin:0 0 8px}
+.refs{border-radius:18px;background:var(--s1);font-size:14px;line-height:22px;padding:4px}.refs.solo{padding:0}
+.th{border-radius:14px;padding:8px;cursor:pointer;transition:background .12s}.solo .th{border-radius:18px;padding:12px}.th:hover{background:var(--hv)}.th:has(.chev:hover,.tabs:hover,.full:hover){background:none}
+.hd{display:grid;grid-template-columns:auto minmax(0,1fr) auto 28px;column-gap:12px;align-items:center}
+.t{display:block;width:100%;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.s{display:block;font-size:13px;line-height:18px;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.m{font-size:12.500px;color:var(--t3);white-space:nowrap}
+.face{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--h) 42%,var(--s2));color:color-mix(in srgb,var(--h) 32%,var(--t1))}.face svg{width:28px;height:28px}
+.chev{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--t3)}.chev:hover{background:var(--hv);color:var(--t1)}.chev svg{width:16px;height:16px;transition:transform .2s}.chev[aria-expanded=true] svg{transform:rotate(180deg)}
+.x{font-size:13.500px;line-height:21px;color:var(--t1)}.clip2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.full{white-space:pre-wrap;max-height:252px;overflow-y:auto;overscroll-behavior:contain;cursor:auto}.full.cut{mask-image:linear-gradient(#000 calc(100% - 44px),transparent)}
+.paper{background:var(--s2);border-radius:10px;padding:10px 12px;margin-top:10px}.solo .paper{margin:12px -4px -4px;border-radius:14px}
+.tabs{display:flex;gap:2px;margin:0 0 6px -8px}.tabs button{padding:2px 8px;border-radius:7px;font-size:13px;line-height:20px;color:var(--t3)}.tabs button:hover{background:var(--hv)}.tabs [aria-pressed=true]{color:var(--t1);font-weight:600}
+.c .hd{grid-template-columns:minmax(0,1fr) 28px}.c .x{margin-top:2px;color:var(--t2);padding-inline-end:4px}.c .ft{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;line-height:22px;color:var(--t2)}.c .refs:not(.solo) .ft{margin-top:0}.c .ft .s{line-height:22px;flex:1;min-width:0}.c .face{width:22px;height:22px;border-radius:6px;flex:none}.c .face svg{width:17px;height:17px}.c .refs:not(.solo) .th{padding:8px 8px 10px 12px}.c .solo .th{padding:12px 12px 12px 16px}.c .tabs{margin-top:4px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}@media(max-width:760px){main{padding:28px 14px 64px}.board{grid-template-columns:minmax(0,1fr);padding:16px 12px}.m{max-width:84px;overflow:hidden;text-overflow:ellipsis}}
+</style></head><body><main><div class="top"><h1>线程卡的三种排法</h1><button class="plain" id="theme">切换深浅</button></div><div id="out"></div></main><script>
+const P={down:'M6 9l6 6 6-6',x:'M6 6l12 12M18 6L6 18',up:'M12 19V5M6 11l6-6 6 6'}
+const I=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`
+const ring=(()=>{let p='';for(let i=0;i<64;i++){const a=i/64*2*Math.PI,r=23.5+1.3*Math.sin(2*a+.8)+.7*Math.sin(3*a);p+=(i?'L':'M')+(32+r*1.04*Math.cos(a)).toFixed(1)+' '+(33+r*.96*Math.sin(a)).toFixed(1)}return p+'Z'})()
+const EYE={look:'<ellipse cx="29" cy="30" rx="3.600" ry="5.200" fill="currentColor"/><ellipse cx="41" cy="30" rx="3.600" ry="5.200" fill="currentColor"/>',work:'<ellipse cx="26" cy="37" rx="3.600" ry="3.800" fill="currentColor"/><ellipse cx="38" cy="37" rx="3.600" ry="3.800" fill="currentColor"/>',fail:'<path d="M22.800 29.800l6.400 6.400M29.200 29.800l-6.400 6.400M34.800 29.800l6.400 6.400M41.200 29.800l-6.400 6.400" stroke="currentColor" stroke-width="3.200" stroke-linecap="round"/>',done:'<path d="M22.600 34.600q3.400 -5 6.800 0M34.600 34.600q3.400 -5 6.800 0" fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round"/>'}
+EYE.call=EYE.look
+const HUE={look:'hw',work:'hw',fail:'ha',call:'ha',done:'hd'}
+const face=m=>`<span class="face" style="--h:var(--${HUE[m]})"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="${ring}" fill="none" stroke="currentColor" stroke-width="5"/>${EYE[m]}</svg></span>`
+const ASK=`给翻译 app 画一套菜单图标，方向是「狗味品牌家族」。
+
+背景：已有一版验收过的贴纸狗，源码在 /tmp/paper-dog/dog.html。菜单图标要和它像一家人，但不能抢戏。
+
+要做的：
+1. 八个图标：翻译、历史、收藏、词典、发音、截图、设置、退出。
+2. 每个图标只借狗的一个特征（耳朵、鼻头或尾巴），不画整只狗。
+3. 单色，24×24 画布，线宽 1.75，端点圆头。
+4. 在 16px 下逐个检查，看不清就减笔画。
+
+做完的标准：
+- 交付 menu2-翻译.svg 等 8 个文件，放在 /tmp/paper-dog/icons/。
+- 拼一张 menu2-final.png，浅色和深色背景各一排，每个图标 16、24、48 三种尺寸。
+- 自己打分：家族一致性、16px 可读性、狗味克制度、语义直白度，每项 5 分。
+
+不要做的：
+- 不要改 dog.html。
+- 不要加渐变、阴影和描边。
+
+汇报：设计说明两三句，加四项自评分，加交付文件清单。`
+const esc=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;')
+const T={A:{t:'菜单图标方案 A：素线极简家族',m:'gemini-4-argon',ask:ASK.replace('狗味品牌家族','素线极简家族')},B:{t:'菜单图标方案 B：狗味品牌家族',m:'gemini-4-argon',ask:ASK},C:{t:'把三套旧图标的尺寸问题列出来',m:'claude-haiku-5-5',ask:'读 /tmp/paper-dog/old/ 下三套旧图标，列出 16px 下看不清的，每个写一句原因。只读，不要改文件。'}}
+const REP={A:['八个图标只用直线和圆弧，每个最多三笔，靠统一的开口方向成为一家。','自评：家族一致性 5，16px 可读性 5，狗味克制度 3，语义直白度 4。「发音」在 16px 下去掉了第三道声波。','文件：/tmp/paper-dog/icons/menu1-*.svg 共 8 个，menu1-final.png。'],B:['八个图标各借狗的一处特征：翻译用一对耳朵，词典用鼻头当书签，退出用尾巴当箭头。','自评：家族一致性 4，16px 可读性 4，狗味克制度 5，语义直白度 4。「收藏」在 16px 下耳朵偏尖，已经减了一笔。','文件：/tmp/paper-dog/icons/menu2-*.svg 共 8 个，menu2-final.png。'],C:['旧图标里有 5 个在 16px 下看不清：历史（表针糊在一起）、词典（书脊线太密）、截图（四角断开）、设置（齿太多）、退出（箭头和门重叠）。']}
+const flat=x=>esc(x.replace(/\s*\n+\s*/g,' '))
+const V={a:['A　只有两行','指令和回话都收进箭头里。做完后，第二行换成回话的开头。'],b:['B　头一行，下面一张纸','上面是谁在做、做到哪；纸上是内容：先是交代的话，做完换成回话。'],c:['C　先内容，后状态','标题和内容用满整宽，小人缩到底边，和状态、模型排成一行。']}
+const G=[['进行中',1,[['B','work','正在看 dog.html']]],['做完了',1,[['B','done','做完了']]],['开几个',0,[['A','done','做完了'],['B','work','正在写 menu2-发音.svg'],['C','work','正在看 old 里有什么']]],['展开',1,[['B','done','做完了']],1]]
+const st={}
+function card(v,g,solo,[id,mood,s]){const k=v+g+id,o=st[k]||(st[k]={open:!!G[g][3],tab:'rep'}),t=T[id],done=mood==='done',rep=REP[id].join('\n\n'),tab=done?o.tab:'ask'
+ const ch=`<button class="chev" data-open="${k}" aria-expanded="${o.open}" aria-label="展开">${I('down')}</button>`,tt=`<button class="t">${t.t}</button>`,mo=`<span class="m">${t.m}</span>`
+ const line=done&&!o.open&&(v==='a'||!solo)?flat(rep):s
+ const full=o.open?`${done?`<div class="tabs"><button data-tab="${k}:rep" aria-pressed="${tab==='rep'}">回话</button><button data-tab="${k}:ask" aria-pressed="${tab==='ask'}">指令</button></div>`:''}<div class="x full" tabindex="0">${esc(tab==='rep'?rep:t.ask)}</div>`:solo&&v!=='a'?`<div class="x clip2">${flat(done?rep:t.ask)}</div>`:''
+ if(v==='c')return `<div class="th" style="--h:var(--${HUE[mood]})"><div class="hd">${tt}${ch}</div>${full}<div class="ft">${face(mood)}<span class="s">${line}</span>${mo}</div></div>`
+ return `<div class="th" style="--h:var(--${HUE[mood]})"><div class="hd">${face(mood)}<div style="min-width:0">${tt}<span class="s">${line}</span></div>${mo}${ch}</div>${full?`<div class="paper">${full}</div>`:''}</div>`}
+const cut=()=>document.querySelectorAll('.full').forEach(e=>e.classList.toggle('cut',e.scrollHeight-e.scrollTop-e.clientHeight>2))
+function draw(){document.getElementById('out').innerHTML=Object.entries(V).map(([v,[a,b]])=>`<section class="${v}"><h2>${a}</h2><p class="lead">${b}</p><div class="board">${G.map(([n,solo,l],g)=>`<div><h3>${n}</h3><div class="refs ${solo?'solo':''}">${l.map(c=>card(v,g,solo,c)).join('')}</div></div>`).join('')}</div></section>`).join('');cut()}
+document.addEventListener('scroll',cut,true)
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset
+ if(b.id==='theme'){const r=document.documentElement,k=r.style.colorScheme?r.style.colorScheme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;r.style.colorScheme=k?'light':'dark'}
+ else if(d.open){st[d.open].open=!st[d.open].open;draw()}else if(d.tab){const [k,t]=d.tab.split(':');st[k].tab=t;draw()}})
+draw()
+</script></body></html>

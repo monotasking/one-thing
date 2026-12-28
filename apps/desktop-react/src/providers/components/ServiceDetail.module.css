@@ -1,0 +1,191 @@
+.fact,
+.hint {
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+}
+
+.connection {
+  --input-inline-w: var(--service-field-w);
+}
+
+.key {
+  min-width: 0;
+}
+
+.waiting {
+  visibility: hidden;
+}
+
+.eye {
+  display: inline-flex;
+  opacity: 0;
+}
+
+.keyRow:hover .eye,
+.key:focus-within .eye,
+.eye[data-shown] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .eye {
+    opacity: 1;
+  }
+}
+
+.keyActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.keyLine {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--ctl-h-sm);
+  display: grid;
+  grid-template-columns: minmax(0, calc(var(--service-field-w) - 2 * (var(--sp-2) + var(--bw-1)))) var(--service-note-w) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--sp-4);
+}
+
+.keyRow .keyLine[data-lift] {
+  box-shadow: none;
+}
+
+.keyLine[data-lift]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(-1 * (var(--sp-2) + var(--bw-1)));
+  border-radius: var(--r-1);
+  background: var(--surface-0);
+  box-shadow: var(--drag-lift-shadow);
+}
+
+.noteBox {
+  display: flex;
+  margin-inline-start: var(--sp-1);
+}
+
+.noteBox > .nameField {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.noteBox[data-empty]:not(:focus-within) {
+  opacity: 0;
+}
+
+.keyRow:hover .noteBox[data-empty] {
+  opacity: 1;
+}
+
+.status {
+  line-height: var(--ctl-h-sm);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-micro);
+  color: var(--text-2);
+}
+
+.handle,
+.remove {
+  position: absolute;
+  top: 0;
+  height: var(--ctl-h-sm);
+  display: inline-flex;
+  align-items: center;
+  opacity: 0;
+}
+
+.handle {
+  inset-inline-end: calc(100% + var(--sp-2) + var(--bw-1));
+}
+
+.remove {
+  inset-inline-start: 100%;
+}
+
+.keyRow:hover :is(.handle, .remove),
+:is(.handle, .remove):focus-within,
+.keyLine[data-lift] .handle {
+  opacity: 1;
+}
+
+[data-reordering] .keyRow :is(.remove, .noteBox[data-empty]),
+[data-reordering] .keyLine:not([data-lift]) .handle {
+  opacity: 0;
+}
+
+@media (hover: none) {
+  .handle,
+  .remove,
+  .noteBox[data-empty]:not(:focus-within) {
+    opacity: 1;
+  }
+}
+
+.value {
+  color: var(--text-1);
+}
+
+.topUp {
+  padding: 0;
+}
+
+.error {
+  margin: 0;
+  padding-inline-start: var(--row-label);
+  font-size: var(--fs-micro);
+  color: var(--danger);
+}
+
+.account {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.accountName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-1);
+}
+
+.limit {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.4em 9em;
+  align-items: center;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+.percent {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.reset {
+  text-align: end;
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}

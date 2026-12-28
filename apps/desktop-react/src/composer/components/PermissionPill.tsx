@@ -1,10 +1,9 @@
-import { ShieldCheck, ShieldOff } from '../../components/icons'
 import { useAsyncPending } from '../../data/kernel'
 import { permissionModeBackend, type PermissionModeSlot } from '../../data/permission-mode'
 import { useT } from '../../i18n'
 import { ButtonBase } from '../../ui/ButtonBase'
+import { SwitchFace } from '../../ui/Switch'
 import { Tooltip } from '../../ui/Tooltip'
-import { announce } from '../../ui/a11y/live-region'
 import s from './PermissionPill.module.css'
 
 export function PermissionPill({ sessionId }: { sessionId: string }) {
@@ -18,23 +17,17 @@ function PermissionPillBody({ slot, sessionId }: { slot: PermissionModeSlot; ses
   const pending = useAsyncPending(slot.set, sessionId)
   if (!mode) return null
 
-  const state = t(mode.direct ? 'composer.permissionDirect' : 'composer.permissionAsk')
-  const tip = mode.followsProject ? t('composer.permissionFollowsProject') : t('composer.permissionName')
-  const Icon = mode.direct ? ShieldOff : ShieldCheck
-
   const toggle = () => {
     if (mode.followsProject || pending) return
-    const direct = !mode.direct
-    void slot.set.run({ sessionId, direct })
-    announce(t('composer.permission', { state: t(direct ? 'composer.permissionDirect' : 'composer.permissionAsk') }))
+    void slot.set.run({ sessionId, direct: !mode.direct })
   }
 
   return (
-    <Tooltip content={tip}>
-      
+    <Tooltip content={t(mode.followsProject ? 'composer.permissionFollowsProject' : 'composer.permissionYoloTip')}>
       <ButtonBase
         className={s.permissionPill}
-        aria-label={t('composer.permission', { state })}
+        role="switch"
+        aria-checked={mode.direct}
         aria-busy={pending}
         aria-disabled={mode.followsProject || undefined}
         data-permission-mode={mode.direct ? 'direct' : 'ask'}
@@ -42,8 +35,8 @@ function PermissionPillBody({ slot, sessionId }: { slot: PermissionModeSlot; ses
         data-testid="permission-pill"
         onClick={toggle}
       >
-        <Icon className={s.permissionPillIcon} strokeWidth={1.75} aria-hidden="true" />
-        <span className={s.permissionPillLabel}>{state}</span>
+        {t('composer.permissionYolo')}
+        <SwitchFace checked={mode.direct} size="sm" />
       </ButtonBase>
     </Tooltip>
   )

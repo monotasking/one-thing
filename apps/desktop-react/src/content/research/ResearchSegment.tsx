@@ -18,7 +18,7 @@ import type {
 } from '../model/segments'
 import { copyPathAnnouncing } from '../FileActionsMenu'
 import { ToolDrawer } from '../tools/ToolDrawer'
-import { EXPANDABLE_STATUSES, formatDuration } from '../tools/status'
+import { EXPANDABLE_STATUSES } from '../tools/status'
 import { useGeometryReport } from '../geometry-report'
 import { sourceStep, stackDomains } from './episode'
 import { openSourceUrl } from './open-source'
@@ -66,7 +66,6 @@ export function ResearchSegment({
       <Fold open={open} onOpenChange={(next) => setOpen(toggle(next))}>
         
         <FoldTrigger className={s.head}>
-          <CaretIcon className={s.caret} strokeWidth={2} aria-hidden="true" />
           <FaviconStack domains={stackDomains(episode.sources)} />
           <span className={s.headText}>
             <span className={s.headLabel}>{t('chat.research.label')}</span>
@@ -93,9 +92,7 @@ export function ResearchSegment({
                 {t('chat.research.queries', { n: episode.queries.length })}
               </span>
             )}
-            {episode.durationMs !== undefined && (
-              <span className={s.duration}>{formatDuration(episode.durationMs)}</span>
-            )}
+            <CaretIcon className={s.caret} strokeWidth={2} aria-hidden="true" />
           </span>
         </FoldTrigger>
         <LazyFoldBody open={open}>

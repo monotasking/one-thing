@@ -83,7 +83,7 @@
 .count {
   flex: none;
   font-size: var(--fs-nano);
-  color: var(--text-4);
+  color: var(--text-3);
   white-space: nowrap;
 }
 
@@ -91,7 +91,7 @@
   flex: none;
   font-family: var(--font-mono);
   font-size: var(--fs-nano);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 /* ‹ › 一组,彼此不留空 —— 它们读起来是一个控件的两半。 */
@@ -168,7 +168,7 @@
 
 .role {
   font-size: var(--fs-nano);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .text {

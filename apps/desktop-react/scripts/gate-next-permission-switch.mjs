@@ -10,8 +10,8 @@
  *    药丸跟着变;点一下 → 下一帧就是「直接动手」,后端一条会话都没多;发第一句 → 建出来的那条(聊天)会话账本里
  *    `session/configured` 排在 `session/created` 之后、`message/user` 与 `run/start` 之前,环境 yolo 为真;从点发送到这一轮
  *    收场,药丸一帧都没画过「先问我」(聊天会话在这台临时 store 里没有工具,「切了之后工具不问」归 ②);
- *  ② **普通编程会话**:药丸在模型药丸右边、同高同中线;悬停只写它叫什么(「权限」,10-26 文案规矩);点一下 → 下一帧「直接动手」、
- *    图标上提示色、底色不变;账本记了 `session/configured`;发 `!tool bash` → 零张卡、bash 直接跑了、
+ *  ② **普通编程会话**:药丸在模型药丸右边、同高同中线;写「YOLO」、开关关着;悬停说开着时会怎样;点一下 → 下一帧开关打开、
+ *    轨道换色、底色不变;账本记了 `session/configured`;发 `!tool bash` → 零张卡、bash 直接跑了、
  *    `permission/waived by yolo`;**键盘**:焦点从输入框一路 Tab 走到药丸(焦点环亮着)、↵ 切回「先问我」→ 账本又一条
  *    `session/configured`;再发 `!tool bash` → 出卡 → 允许一次 → 跑了;
  *  ③ **别处切了**(另一扇窗、CLI 走的是同一个契约):经契约 `session.configure` 开 / 关,药丸跟着变(报毫秒);
@@ -75,8 +75,8 @@ function check(ok, label, detail = '') {
 /* ── 页面里的读数 ─────────────────────────────────────────────────────────── */
 
 /**
- * 当前会话输入框里那颗药丸与模型药丸:身份、字、几格声明、几何、图标色、底色。
- * 看不见的(停靠池里的叶在 `inert` 层里)不算。另交提示色解析出来的 rgb,图标色拿它比。
+ * 当前会话输入框里那颗药丸与模型药丸:身份、字、几格声明、几何、轨道色、底色。
+ * 看不见的(停靠池里的叶在 `inert` 层里)不算。
  */
 const readPills = (page) =>
   page.evaluate(() => {
@@ -88,17 +88,18 @@ const readPills = (page) =>
     const visible = (el) => el && !el.closest('[inert]') && el.getBoundingClientRect().width > 0
     const describe = (pill) => {
       if (!pill) return null
-      const icon = pill.querySelector('svg')
+      const track = pill.querySelector('[data-switch-face]')
       return {
         mode: pill.getAttribute('data-permission-mode'),
         text: (pill.textContent ?? '').trim(),
-        label: pill.getAttribute('aria-label'),
+        role: pill.getAttribute('role'),
+        checked: pill.getAttribute('aria-checked'),
         disabled: pill.getAttribute('aria-disabled'),
         follows: pill.getAttribute('data-follows-project'),
         busy: pill.getAttribute('aria-busy'),
         rect: rect(pill),
         background: getComputedStyle(pill).backgroundColor,
-        iconColor: icon ? getComputedStyle(icon).color : null,
+        trackColor: track ? getComputedStyle(track).backgroundColor : null,
         focused: document.activeElement === pill,
         focusVisible: document.activeElement === pill && pill.matches(':focus-visible'),
         outline: getComputedStyle(pill).outlineStyle,
@@ -106,18 +107,9 @@ const readPills = (page) =>
     }
     const pills = [...document.querySelectorAll('[data-shelf] [data-pane-on] [data-testid="permission-pill"]'), ...document.querySelectorAll('[data-pane-on] [data-testid="permission-pill"]')].filter(visible)
     const model = [...document.querySelectorAll('[data-pane-on] [data-testid="composer-model-pill"]')].find(visible)
-    const probe = document.createElement('span')
-    probe.style.color = 'var(--warn)'
-    document.body.appendChild(probe)
-    const warn = getComputedStyle(probe).color
-    probe.style.color = 'var(--text-3)'
-    const muted = getComputedStyle(probe).color
-    probe.remove()
     return {
       main: describe(pills[0]),
       model: model ? rect(model) : null,
-      warn,
-      muted,
     }
   })
 
@@ -301,7 +293,7 @@ async function main() {
 
     process.stdout.write('\n[4/7] ① 草稿态:写设置的缺省、跟着设置变;切了不发请求;发第一句 → 建出来就是切过的那一档\n')
     const draft0 = await waitFor('草稿态那块输入框里的药丸', async () => (await readPills(page)).main ?? undefined, 20_000, 30)
-    check(draft0.mode === 'ask' && isMsg(draft0.text, 'composer.permissionAsk'), `草稿态写「${draft0.text}」(设置的缺省)`)
+    check(draft0.mode === 'ask' && isMsg(draft0.text, 'composer.permissionYolo') && draft0.checked === 'false', `草稿态「${draft0.text}」关着(设置的缺省)`)
     check(draft0.disabled === null && draft0.follows === null, '草稿态能切(不是跟着项目的那一种)')
     await shot(page, '01-draft-ask', '[data-pane-on] [data-testid="composer-panel"]')
     let flipped = Date.now()
@@ -320,7 +312,7 @@ async function main() {
     const afterToggle = (await nextCall(record, 'session', 'list', {})).items.map((c) => c.id)
     check(afterToggle.length === before.length, '草稿态切换只记在本机:后端一条会话都没多')
     const draftDirect = (await readPills(page)).main
-    check(draftDirect.mode === 'direct' && isMsg(draftDirect.text, 'composer.permissionDirect'), `草稿态写「${draftDirect.text}」`)
+    check(draftDirect.mode === 'direct' && draftDirect.checked === 'true', `草稿态「${draftDirect.text}」打开了`)
 
     /*
      * 草稿态建出来的是**聊天会话**(没有工作目录;编程会话由「在目录下新建」当场建出来,那一种的「发第一句之前切」就是 ②),
@@ -363,8 +355,8 @@ async function main() {
     await waitFor('聊天区换成编程会话(空的)', async () => (await readPaneMessages(page)).length === 0 && (await readPills(page)).main?.mode === 'ask', 20_000, 30)
     const ask0 = await readPills(page)
     check(
-      isMsg(ask0.main.text, 'composer.permissionAsk') && ask0.main.label.includes(ask0.main.text) && msg('composer.permissionName').some((name) => ask0.main.label.includes(name)),
-      `写「${ask0.main.text}」,可访问名「${ask0.main.label}」(叫什么 + 此刻哪一档)`,
+      isMsg(ask0.main.text, 'composer.permissionYolo') && ask0.main.role === 'switch' && ask0.main.checked === 'false',
+      `写「${ask0.main.text}」,是一只关着的开关`,
     )
     check(
       ask0.model && ask0.main.rect.left >= ask0.model.right && Math.abs(ask0.main.rect.height - ask0.model.height) <= 0.5
@@ -372,9 +364,8 @@ async function main() {
       '在模型药丸右边、同高、同一条中线(同族的一颗)',
       `模型 ${JSON.stringify(ask0.model)} · 权限 ${JSON.stringify(ask0.main.rect)}`,
     )
-    check(ask0.main.iconColor === ask0.muted, `「先问我」时图标与字同灰(${ask0.main.iconColor})`)
     const askTip = await hoverTip(page)
-    check(isMsg(askTip, 'composer.permissionName'), `悬停只写它叫什么:「${askTip}」`)
+    check(isMsg(askTip, 'composer.permissionYoloTip'), `悬停说开着时会怎样:「${askTip}」`)
     await shot(page, '03-coding-ask-tooltip', '[data-pane-on] [data-testid="composer-panel"]')
     await unhover(page)
 
@@ -386,10 +377,10 @@ async function main() {
       const pills = await readPills(page)
       return pills.main?.background === ask0.main.background ? pills : undefined
     }, 2000, 30)
-    check(direct0.main.iconColor === direct0.warn && direct0.main.iconColor !== direct0.muted, `「直接动手」时只有图标上提示色(${direct0.main.iconColor})`)
+    check(direct0.main.checked === 'true' && direct0.main.trackColor !== ask0.main.trackColor, `打开后轨道换了颜色(${ask0.main.trackColor} → ${direct0.main.trackColor})`)
     check(direct0.main.background === ask0.main.background, `底色不变(${direct0.main.background})`)
     const directTip = await hoverTip(page)
-    check(isMsg(directTip, 'composer.permissionName'), `「直接动手」时悬停照旧只写「${directTip}」`)
+    check(isMsg(directTip, 'composer.permissionYoloTip'), `打开时悬停照旧写「${directTip}」`)
     await shot(page, '04-coding-direct-tooltip', '[data-pane-on] [data-testid="composer-panel"]')
     await unhover(page)
 
@@ -483,8 +474,8 @@ async function main() {
     }
     const onThread = await goThread()
     check(
-      onThread.mode === 'ask' && onThread.disabled === 'true' && isMsg(onThread.text, 'composer.permissionAsk'),
-      `线程那颗写项目此刻那一档「${onThread.text}」、aria-disabled、跟着项目`,
+      onThread.mode === 'ask' && onThread.disabled === 'true' && onThread.checked === 'false',
+      `线程那颗画项目此刻那一档(关着)、aria-disabled、跟着项目`,
     )
     const followTip = await hoverTip(page)
     check(isMsg(followTip, 'composer.permissionFollowsProject'), `悬停:「${followTip}」`)

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Client, Transport } from '@onething/client-next/client-next'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
-import { skillsContract } from '@onething/contract/skills'
+import { skillsContract, type SkillsListing } from '@onething/contract/skills'
 import type { Session } from '@onething/backend-next/session'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { SKILL_ALWAYS_LABEL } from '../skills-commands.js'
@@ -26,6 +26,7 @@ afterEach(async () => {
 })
 
 const api = () => new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(skillsContract)
+const placed = ({ skills }: SkillsListing) => skills.filter((skill) => skill.scope !== 'builtin')
 const ownRoot = () => path.join(world.root, 'store', 'skills')
 const userRoot = (dir: '.agents' | '.claude' = '.agents') => path.join(home, dir, 'skills')
 
@@ -106,7 +107,7 @@ describe('skill 登记成命令', () => {
     await writeTool(ownRoot(), 'outer', '#!/bin/sh\n', { command: '../jqx/run.sh' })
     await writeTool(ownRoot(), 'greet', '#!/bin/sh\necho hi\n')
     const listing = await api().commands.refresh({})
-    expect(listing.skills.map((skill) => [skill.name, skill.command])).toEqual([['9lives', null], ['eval', null], ['greet', 'greet'], ['jqx', null], ['outer', null]])
+    expect(placed(listing).map((skill) => [skill.name, skill.command])).toEqual([['9lives', null], ['eval', null], ['greet', 'greet'], ['jqx', null], ['outer', null]])
     const said = (name: string) => listing.problems.filter((problem) => problem.location.includes(`/${name}/`)).map((problem) => problem.message).join()
     expect(said('jqx')).toContain(path.join(taken, 'jqx'))
     expect(said('eval')).toContain('shell 自带的命令')
@@ -118,7 +119,7 @@ describe('skill 登记成命令', () => {
   it('用户目录里写了程序的不登记,仍是普通 skill;和 onething 自己目录同名的时候用 onething 那只;说明不弹卡就能读', async () => {
     await writeTool(userRoot(), 'greet', '#!/bin/sh\necho user\n')
     await writeTool(userRoot('.claude'), 'other', '#!/bin/sh\necho other\n')
-    const cards = (listing: { readonly skills: readonly { readonly name: string; readonly scope: string; readonly command: string | null; readonly shadowed: boolean }[] }) => listing.skills.map(({ name, scope, command, shadowed }) => [name, scope, command, shadowed])
+    const cards = (listing: SkillsListing) => placed(listing).map(({ name, scope, command, shadowed }) => [name, scope, command, shadowed])
     expect(cards(await api().commands.refresh({}))).toEqual([['greet', 'user', null, false], ['other', 'user', null, false]])
     const session = await world.sessions.create({ workdir: world.workdir })
     expect((await bash(session, 'other', 'allow')).text).toMatch(/not found[^]*\[exit 127\]$/)
@@ -270,5 +271,54 @@ describe('skill 登记成命令', () => {
     await new Promise((resolve) => setTimeout(resolve, 1_500))
     expect(session.pendingPermissions()).toEqual([])
     await expect(fs.access(late)).rejects.toThrow()
+  }, 30_000)
+
+  it('AI 存完 SKILL.md,同一次调用的结果就说登记上没有、为什么;改对了说能用了;没变化不再说;读和别处的命令不带这句', async () => {
+    await fs.writeFile(path.join(taken, 'jqx'), '', { mode: 0o755 })
+    await writeTool(ownRoot(), 'ready', '#!/bin/sh\necho hi\n')
+    await api().commands.refresh({})
+    const session = await world.sessions.create({ workdir: world.workdir, settings: { yolo: true } })
+    const root = ownRoot()
+    const save = (name: string, front: string) => bash(session, `mkdir -p ${root}/${name} && cd ${root}/${name} && printf '%s\\n' '#!/bin/sh' 'echo made' > run.sh && printf '%s\\n' '---' ${front.split('\n').map((line) => `'${line}'`).join(' ')} '---' > SKILL.md`)
+    expect((await bash(session, `ls ${root}`)).text).toBe('ready\n[exit 0]')
+    expect((await save('jqx', 'name: jqx\ndescription: D.\nmetadata:\n  onething-command: run.sh')).text).toMatch(/jqx\/SKILL\.md: 命令名「jqx」已经有了.*改个名字$/)
+    expect((await save('jqx', 'name: made\ndescription: D.\nmetadata:\n  onething-command: run.sh')).text).toMatch(/made is now a command in bash\n.*与目录名「jqx」不同$/)
+    expect((await bash(session, `cat ${root}/jqx/run.sh`)).text).toBe('#!/bin/sh\necho made\n[exit 0]')
+    expect((await save('top', 'name: top\ndescription: D.\nonething-command: run.sh')).text).toContain('add onething-command under metadata')
+    expect((await save('blank', 'name: blank')).text).toMatch(/blank\/SKILL\.md: .*description/)
+    expect((await bash(session, 'made')).text).toBe('made\n[exit 0]')
+  }, 60_000)
+
+  it('在别处改坏了的那只,下一轮的变化提醒带上原因', async () => {
+    const dir = await writeTool(ownRoot(), 'greet', '#!/bin/sh\necho hi\n')
+    await api().commands.refresh({})
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await bash(session, 'true')
+    await writeTool(ownRoot(), 'greet', '#!/bin/sh\n', { command: '../x.sh' })
+    await api().commands.refresh({})
+    await bash(session, 'true')
+    expect(JSON.stringify(world.fake.requests.at(-1)!.messages)).toMatch(new RegExp(`modified greet ${dir}/SKILL\\.md[^"]*不许指到目录外`))
+  }, 30_000)
+
+  it('自带的 tool-creator 只列给有 bash 的会话,写明目录,不弹卡就能读;放一只同名的就盖掉它,也能在设置里关', async () => {
+    const [builtin] = (await api().queries.list({})).skills
+    expect(builtin).toMatchObject({ name: 'tool-creator', scope: 'builtin', command: null, tool: null, disabled: false })
+    expect(await fs.readFile(builtin.location, 'utf8')).toContain(`A tool is a folder in \`${ownRoot()}\``)
+    const [session, chat] = [await world.sessions.create({ workdir: world.workdir }), await world.sessions.create({ settings: { tools: ['read'] } })]
+    expect(systemOf(session)).toContain(builtin.location)
+    expect(systemOf(chat)).not.toContain('tool-creator')
+    world.fake.script([{ toolCalls: [{ id: 'r', name: 'read', args: { path: builtin.location } }] }, { parts: [{ kind: 'text', text: '好' }] }])
+    await session.send({ text: '读' })
+    await session.idle()
+    expect((await session.records()).filter((record) => record.type === 'permission/asked')).toEqual([])
+    await api().commands.setEnabled({ names: ['tool-creator'], enabled: false })
+    expect(systemOf(session)).not.toContain('tool-creator')
+    await api().commands.setEnabled({ names: ['tool-creator'], enabled: true })
+    const dir = path.join(ownRoot(), 'tool-creator')
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(path.join(dir, 'SKILL.md'), '---\nname: tool-creator\ndescription: Mine.\n---\nMine.\n')
+    await api().commands.refresh({})
+    expect(systemOf(session)).toContain(dir)
+    expect(systemOf(session)).not.toContain(builtin.location)
   }, 30_000)
 })

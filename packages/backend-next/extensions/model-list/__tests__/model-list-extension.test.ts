@@ -174,7 +174,7 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
     await until('列表换成厂商那一份', async () => ((await card('deepseek-v9')) === undefined ? undefined : true))
     expect(await card('deepseek-v9')).toEqual({
       providerId: 'deepseek', id: 'deepseek-v9', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0.15, output: 0.6 },
-      tokenizer: expect.any(String), inputs: { image: true, document: false }, source: 'builtin', estimated: [],
+      tokenizer: expect.any(String), inputs: { image: true, document: false }, tools: true, imageOutput: false, source: 'builtin', estimated: [],
       thinking: { levels: ['off', 'low', 'high', 'max'], default: 'high', configured: null },
     })
     const saved = await w.storage.extensionSpace('model-list', ['derived']).readJson<{ providers: Record<string, unknown> }>('derived', MODELS_DEV_FILE)

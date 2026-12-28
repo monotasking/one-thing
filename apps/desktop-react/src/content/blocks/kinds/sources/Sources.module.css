@@ -15,7 +15,7 @@
 }
 .num {
   flex: none;
-  color: var(--text-4);
+  color: var(--text-3);
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
 }
@@ -31,7 +31,7 @@
 .domain {
   flex: none;
   margin-inline-start: auto;
-  color: var(--text-4);
+  color: var(--text-3);
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
 }

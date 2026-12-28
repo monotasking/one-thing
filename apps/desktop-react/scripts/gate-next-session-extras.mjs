@@ -144,7 +144,7 @@ async function settledTurns(record, sessionId, turns) {
 /** 活动那一层输入框顶上后台命令那一条(按它的无障碍名认)。 */
 const readBackgroundBar = (page, labels) => page.evaluate((names) => {
   const bar = [...document.querySelectorAll('[data-pane-on] [data-testid="composer-panel"] button[aria-label]')].find((el) => names.includes(el.getAttribute('aria-label')))
-  return bar ? { text: (bar.textContent ?? '').trim(), expanded: bar.getAttribute('aria-expanded') } : null
+  return bar ? { text: (bar.getAttribute('aria-description') ?? '').split(' · ')[0], shown: (bar.textContent ?? '').trim(), expanded: bar.getAttribute('aria-expanded') } : null
 }, labels)
 
 const backgroundRow = (page, number) => page.evaluate((n) => {
@@ -301,6 +301,7 @@ async function main() {
     }, 30_000, 20)
     timings.barShown = Date.now() - sentAt
     check(bar.text.includes('1'), `条上写「${bar.text}」(点发送 → 上屏 ${timings.barShown}ms)`)
+    check(bar.shown === '', '条上只画图标,不写字', bar.shown)
     await settledTurns(record, sessionA, 1)
     const [listed] = await callRows(record, sessionA)
     check(listed?.id.endsWith('#1') && listed.state === 'running', `后端那张表:#1 在跑(输出文件 ${listed?.output})`)
@@ -396,7 +397,7 @@ async function main() {
     check(isMsg(view.title, 'sessionContext.title'), `抽屉的名字「${view.title}」(点「明细」→ 开着 ${timings.drawer}ms)`)
     check(['sessionContext.who', 'sessionContext.system', 'sessionContext.turn', 'sessionContext.tools', 'sessionContext.history'].every((key, i) => msg(key).some((text) => view.sections[i].startsWith(text))), `五节依次是「${view.sections.join(' / ')}」`)
     check(Boolean(view.usage), `顶上写上一次请求用了多少「${view.usage}」`)
-    check(view.who.some((line) => line.includes('fake')) && view.who.some((line) => msg('composer.permissionDirect').some((text) => line.endsWith(text))), `谁在回答:${view.who.join(' · ')}`)
+    check(view.who.some((line) => line.includes('fake')) && view.who.some((line) => line.startsWith('YOLO') && msg('sessionContext.on').some((text) => line.endsWith(text))), `谁在回答:${view.who.join(' · ')}`)
     const system = view.system.join(' | ')
     check(view.system.some((line) => line.startsWith('对话规则') && /来自\s*对话规则/.test(line)) && view.system.some((line) => line.startsWith('工具用法')) && view.system.some((line) => line.startsWith('项目说明') && /来自\s*项目说明/.test(line)), `每次都带的说明各写来自谁:${system}`)
     check(view.turn.some((line) => line.startsWith('当前目录') && /来自\s*工作环境/.test(line)) && view.turn.some((line) => line.startsWith('日期')), `每轮附上的现况:${view.turn.join(' | ')}`)

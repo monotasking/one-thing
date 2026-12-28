@@ -44,9 +44,10 @@ function SkillSwitches({ backend }: { backend: NextSkillsBackend }) {
   if (data.skills.length === 0 && data.unreadable.length === 0) return <RowGroup><RowEmpty>{t('skills.empty')}</RowEmpty></RowGroup>
 
   const groups = [
-    { id: 'own', title: t('skills.groupOwn'), skills: shown.filter((skill) => skill.own) },
-    { id: 'user', title: t('skills.groupUser'), skills: shown.filter((skill) => !skill.own) },
-  ].filter(({ skills }) => skills.length > 0)
+    { id: 'onething', title: t('skills.groupOwn') },
+    { id: 'user', title: t('skills.groupUser') },
+    { id: 'builtin', title: t('skills.groupBuiltin') },
+  ].map((group) => ({ ...group, skills: shown.filter((skill) => skill.group === group.id) })).filter(({ skills }) => skills.length > 0)
   const switchAll = (skills: readonly SkillSwitch[], enabled: boolean) => {
     const names = skills.filter((skill) => skill.enabled !== enabled).map((skill) => skill.name)
     void backend.setEnabled.run({ names, enabled })
@@ -104,7 +105,7 @@ function SkillSwitches({ backend }: { backend: NextSkillsBackend }) {
           ))}
         </RowGroup>
       ) : null}
-      <SkillToolDialog backend={backend} skill={data.skills.find((skill) => skill.own && skill.name === opened) ?? null} onClose={() => setOpened(null)} />
+      <SkillToolDialog backend={backend} skill={data.skills.find((skill) => skill.group === 'onething' && skill.name === opened) ?? null} onClose={() => setOpened(null)} />
     </div>
   )
 }

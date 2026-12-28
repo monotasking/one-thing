@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { TAB_CLOSE_GUARD_MS, TabButton, Tabs, revealOffset } from '../Tabs'
+import { TAB_CLOSE_GUARD_MS, Tabs, revealOffset } from '../Tabs'
 import { tabStripChoreo } from '../tab-reorder'
 import type { TabSpec } from '../Tabs'
 
@@ -373,7 +373,7 @@ describe('名字迟到的格子(会话标题由第一条消息之后才生成)',
   it('样式:一排横滚、不画滚动条;还没有名字的格不占地方', () => {
     const css = cssText()
     expect(css).toMatch(/\.row\s*\{[^}]*overflow-x:\s*auto[^}]*scrollbar-width:\s*none/)
-    expect(css).toMatch(/\.tab\[data-tab-untitled\]\s*\{[^}]*flex:\s*0 0 0/)
+    expect(css).toMatch(/\.tab\[data-tab-untitled\]\s*\{[^}]*width:\s*0/)
     expect(css).toMatch(/animation:\s*var\(--kf-tab-label-in\)/)
   })
 })
@@ -397,17 +397,6 @@ describe('标签条里的每一格', () => {
       expect(tab.closest('[data-tab-row]')).not.toBeNull()
       expect(tab.querySelector('[data-tab-close]')).not.toBeNull()
     }
-  })
-})
-
-describe('标签条前面的按钮', () => {
-  it('图标、字、向下箭头,点了只触发自己', () => {
-    const onClick = vi.fn()
-    render(<TabButton icon="Folder" text="repo" onClick={onClick} />)
-    const button = screen.getByRole('button', { name: 'repo' })
-    expect(button.querySelectorAll('svg')).toHaveLength(2)
-    fireEvent.click(button)
-    expect(onClick).toHaveBeenCalledTimes(1)
   })
 })
 

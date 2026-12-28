@@ -60,7 +60,7 @@ describe('qwen 扩展', () => {
     const b = await assemble()
     const schema = b.settings.describe('qwen').schema as { properties: Record<string, { title?: string; options?: Record<string, string>; enum?: string[] }> }
     const endpoint = schema.properties.endpoint
-    expect(endpoint.title).toBe('钥匙是在哪开的')
+    expect(endpoint.title).toBe('钥匙来源')
     expect(endpoint.enum).toEqual(['cn', 'intl', 'coding'])
     expect(Object.keys(endpoint.options ?? {})).toEqual(endpoint.enum)
     expect(b.providers.presentationOf('default', 'qwen')).toMatchObject({ settings: 'qwen', family: 'qwen' })
