@@ -144,7 +144,7 @@ async function settledTurns(record, sessionId, turns) {
 /** 活动那一层输入框顶上后台命令那一条(按它的无障碍名认)。 */
 const readBackgroundBar = (page, labels) => page.evaluate((names) => {
   const bar = [...document.querySelectorAll('[data-pane-on] [data-testid="composer-panel"] button[aria-label]')].find((el) => names.includes(el.getAttribute('aria-label')))
-  return bar ? { text: (bar.textContent ?? '').trim(), expanded: bar.getAttribute('aria-expanded') } : null
+  return bar ? { text: (bar.getAttribute('aria-description') ?? '').split(' · ')[0], shown: (bar.textContent ?? '').trim(), expanded: bar.getAttribute('aria-expanded') } : null
 }, labels)
 
 const backgroundRow = (page, number) => page.evaluate((n) => {
@@ -301,6 +301,7 @@ async function main() {
     }, 30_000, 20)
     timings.barShown = Date.now() - sentAt
     check(bar.text.includes('1'), `条上写「${bar.text}」(点发送 → 上屏 ${timings.barShown}ms)`)
+    check(bar.shown === '', '条上只画图标,不写字', bar.shown)
     await settledTurns(record, sessionA, 1)
     const [listed] = await callRows(record, sessionA)
     check(listed?.id.endsWith('#1') && listed.state === 'running', `后端那张表:#1 在跑(输出文件 ${listed?.output})`)

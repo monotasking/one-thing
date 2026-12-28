@@ -3,7 +3,7 @@ import { ChevronDown, Cloud, Folder, GitBranch, Plus } from '../../components/ic
 import { useAsyncPending, useQuery } from '../../data/kernel'
 import { gitRefsQuery, switchBranchMutation, useGitLive } from '../../data/git-source'
 import type { GitRef, GitRefs } from '../../data/git-source'
-import { useShownSessionDir } from '../shown-session-dir'
+import { useSessionDir } from '../SessionDirTab'
 import { useT } from '../../i18n'
 import { useBackendHas } from '../../platform/backend-capabilities'
 import { ButtonBase } from '../../ui/ButtonBase'
@@ -48,7 +48,7 @@ function SwitcherButton({ workdir }: { workdir: string }) {
 
   return (
     <div className={s.place} data-testid="branch-switcher">
-      <Tooltip content={t('git.switchBranch')}>
+      <Tooltip content={t('git.switchBranchNow', { name: now.name })}>
         <ButtonBase
           ref={buttonRef}
           className={s.button}
@@ -70,7 +70,7 @@ function SwitcherButton({ workdir }: { workdir: string }) {
           x={0}
           y={0}
           anchor={() => buttonRef.current?.getBoundingClientRect() ?? null}
-          anchorPlace="below-end"
+          anchorPlace="above-start"
           owner={buttonRef}
           label={t('git.switchBranch')}
           minWidth="var(--git-switch-w)"
@@ -118,8 +118,8 @@ function SwitcherButton({ workdir }: { workdir: string }) {
   )
 }
 
-export function BranchSwitcher() {
-  const workdir = useShownSessionDir()
+export function BranchSwitcher({ sessionId }: { sessionId: string }) {
+  const { cwd: workdir } = useSessionDir(sessionId)
   const has = useBackendHas()
   return workdir && has('git', true) ? <SwitcherButton key={workdir} workdir={workdir} /> : null
 }

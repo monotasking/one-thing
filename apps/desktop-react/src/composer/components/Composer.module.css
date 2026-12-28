@@ -72,6 +72,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.stripGlyph {
+  flex: none;
+  width: var(--att-icon);
+  height: var(--att-icon);
+}
+.stripGlyph[data-live] {
+  color: var(--ok);
+}
 .stripAccent {
   color: var(--accent);
 }
@@ -538,6 +546,14 @@
   flex: none;
   align-items: center;
   margin-inline-start: auto;
+}
+.toolStrips[data-icons-only] {
+  flex: none;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+.toolStrips[data-icons-only] + .toolsRight {
+  margin-inline-start: 0;
 }
 @container composerTools (max-width: 448px) {
   .toolStrips {

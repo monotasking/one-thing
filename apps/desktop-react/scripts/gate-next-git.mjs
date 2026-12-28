@@ -95,11 +95,25 @@ async function main() {
     await connected()
     await size(1440, 900)
 
-    process.stdout.write('\n[1] 标题栏的分支按钮与提交历史面板\n')
+    process.stdout.write('\n[1] 输入框下方的分支按钮与提交历史面板\n')
     await ensureOverview(page, `session-row-${session}`)
     await clickTestId(page, `session-row-${session}`)
-    await waitFor('标题栏写着当前分支', async () => (await textOf('[data-testid="branch-button"]')) === 'main')
-    check(true, '标题栏写着 main')
+    await waitFor('输入框下方写着当前分支', async () => (await textOf('[data-testid="branch-button"]')) === 'main')
+    check(true, '输入框下方写着 main')
+    const foot = await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="sidebar-foot"]')).borderBlockStartWidth)
+    check(foot === '0px', '左栏底部那一条与会话列表之间没有线', foot)
+    const heights = await page.evaluate(() => {
+      const button = document.querySelector('[data-testid="branch-button"]')
+      const holder = button.closest('[data-testid="branch-switcher"]')
+      const rowHeight = () => holder.parentElement.parentElement.getBoundingClientRect().height
+      const shown = rowHeight()
+      holder.style.display = 'none'
+      const without = rowHeight()
+      holder.style.display = ''
+      return { shown, without }
+    })
+    check(heights.shown === heights.without, '多了分支,输入框下方那一排不变高', `${heights.shown} / ${heights.without}`)
+    check(await page.evaluate(() => document.querySelector('[data-testid="composer-panel"] [data-testid="branch-button"]') !== null && document.querySelector('[data-testid="topbar"] [data-testid="branch-button"]') === null), '分支在输入框那一排,标题栏里没有')
     const opened = Date.now()
     await pressEntry(page, 'git')
     await waitFor('提交列表画出来', () => page.evaluate(() => document.querySelectorAll('[data-git-commit]').length > 5))
@@ -170,18 +184,20 @@ async function main() {
     await page.keyboard.type('try/dark')
     await page.keyboard.press('Enter')
     await waitFor('真仓库切到了新分支', () => branchNow() === 'try/dark', 10_000)
-    await waitFor('标题栏跟着换', async () => (await textOf('[data-testid="branch-button"]')) === 'try/dark')
+    await waitFor('输入框下方跟着换', async () => (await textOf('[data-testid="branch-button"]')) === 'try/dark')
     check(git(repo, ['rev-parse', 'try/dark']) === seeded.themes, '新分支从选中的那一笔开始,没提交的改动还在', git(repo, ['status', '--short']))
     await shot('07-switched')
 
-    process.stdout.write('\n[5] 标题栏切换分支\n')
+    process.stdout.write('\n[5] 输入框下方切换分支\n')
+    await clickTestId(page, `session-row-${session}`)
+    await waitFor('回到会话,分支按钮看得见', () => page.evaluate(() => (document.querySelector('[data-testid="branch-button"]')?.getBoundingClientRect().width ?? 0) > 0))
     await clickTestId(page, 'branch-button')
     await waitFor('分支菜单', () => page.evaluate(() => document.querySelectorAll('[role="menuitemradio"], [role="menuitem"]').length >= 4))
     await shot('08-switch-menu')
     await axe('[role="menu"]', '切换分支菜单')
     await clickText('menuitemradio', 'main')
     await waitFor('真仓库切回 main', () => branchNow() === 'main', 10_000)
-    await waitFor('标题栏写回 main', async () => (await textOf('[data-testid="branch-button"]')) === 'main')
+    await waitFor('输入框下方写回 main', async () => (await textOf('[data-testid="branch-button"]')) === 'main')
     check(true, '切回 main')
 
     process.stdout.write('\n[6] 切换会盖掉没提交的改动时不动文件\n')

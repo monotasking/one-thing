@@ -1,13 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand'
-import { SessionDirTab } from '../SessionDirTab'
-import { useShownSessionDir } from '../shown-session-dir'
+import { SessionDirTab, useSessionDir } from '../SessionDirTab'
 import { NEW_AUTOMATION_REF, sessionRefOf } from '../session-ref'
 import { chooseNewSessionDir, newSessionDirNow, resetPendingNewSessionDraft, useExposeStore } from '../../expose/store'
 import { useSessionsSource } from '../../data/sessions-source'
-import { useWorkbenchStore } from '../../workbench/store'
-import { CENTER_REGION } from '../../workbench/regions'
 import type { SessionSummary } from '../../expose/types'
 import '../kinds'
 
@@ -82,20 +79,15 @@ describe('会话前面那一格目录', () => {
   })
 })
 
-describe('右上角的分支读哪个目录', () => {
-  const Probe = () => <output>{useShownSessionDir() ?? '无'}</output>
-  const show = (id: string) =>
-    useWorkbenchStore.setState({
-      regions: { [CENTER_REGION]: { kind: 'leaf', id: 'l', tabs: [sessionRefOf(id)], active: 0 } } as never,
-    })
+describe('输入框下方的分支读哪个目录', () => {
+  const Probe = ({ sessionId }: { sessionId: string }) => <output>{useSessionDir(sessionId).cwd ?? '无'}</output>
 
-  it('看着会话读会话的目录;看着新会话页读刚选的目录', () => {
-    show('s1')
-    const view = render(<Probe />)
+  it('每个会话读自己的目录;新会话页读刚选的目录', () => {
+    const view = render(<Probe sessionId="s1" />)
     expect(screen.getByRole('status').textContent).toBe('/w/one')
-    show('')
     chooseNewSessionDir('/w/two')
-    view.rerender(<Probe />)
+    expect(screen.getByRole('status').textContent).toBe('/w/one')
+    view.rerender(<Probe sessionId="" />)
     expect(screen.getByRole('status').textContent).toBe('/w/two')
   })
 })
