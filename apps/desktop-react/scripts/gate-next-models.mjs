@@ -15,7 +15,7 @@
  *    (302 到本机回调)→ 账号那一行出现 → 退出登录 → 那一行标「要重新登录」→ 重新登录走另一条路:不打回调,
  *    把回调地址贴进框里提交 → 那一行回来 → 删除这个账号 → 那一行没了;
  *  ③ 思考档:假服务商 fake-counted 那一行选「高」→ `models.list` 里那一型的 configured 是 high;
- *  ④ 档位:Kimi 那一家「钥匙是在哪开的」切到编程套餐 → 设置里 kimi.endpoint = coding,型号表换成套餐那几只(k3);
+ *  ④ 档位:Kimi 那一家「钥匙来源」切到编程套餐 → 设置里 kimi.endpoint = coding,型号表换成套餐那几只(k3);
  *  ⑤ 模型选择器:加了钥匙的 OpenAI 只有一个组头,没登录的 ChatGPT 订阅不出现;在抽屉里挑 fake-counted → 点「新会话」→
  *    新会话的环境就是 fake/fake-counted(`session.create` 带上了);
  *  ⑥ 导出导入:「工作区」页导出(对话框里有「订阅登录不在里面」那一句;下载落到门自己的临时目录)→ 经后端删掉那把钥匙 →
@@ -264,15 +264,13 @@ async function main() {
     await waitFor('预建那把钥匙在列表里、标「正在用」', () => page.evaluate((id) => document.querySelector(`[data-testid="pool-row-${id}"]`)?.getAttribute('data-in-use') === 'true', seededKey.id), 10_000)
     check(true, `预建那把(${seededKey.id},尾号 ${seededKey.last4})列着、标「正在用」`)
     await clickTestId(page, 'service-key-add')
-    await waitFor('添加密钥的对话框开了', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="service-key-form"] input[type="password"]'))), 5_000, 20)
-    await typeInto(page, '[data-testid="service-key-form"] input[type="password"]', 'sk-gate-added-0002')
-    await clickTestId(page, 'service-key-save')
+    await waitFor('「粘贴密钥」那一格', () => hasTestId(page, 'service-key-new'), 10_000, 20)
+    await typeInto(page, '[data-testid="service-key-new"] input', 'sk-gate-added-0002')
+    await clickTestId(page, 'service-key-new-save')
     const added = await waitFor('后端列表里多了一把', async () => (await poolCards(record)).find((card) => card.kind === 'apiKey' && card.providerId === 'deepseek' && card.last4 === '0002'), 10_000)
     await waitFor('界面上多了那一行', () => hasTestId(page, `pool-row-${added.id}`), 10_000)
     check((await page.evaluate((id) => document.querySelector(`[data-testid="pool-row-${id}"]`)?.getAttribute('data-in-use'), added.id)) === null, '加的那一把排在后面、不是「正在用」')
-    await clickTestId(page, `pool-row-menu-${seededKey.id}`)
-    await waitFor('第一把的 ⋯ 菜单开了', () => menuOpen(page), 5_000, 20)
-    await clickTestId(page, `pool-row-toggle-${seededKey.id}`)
+    await nextCall(record, 'credentials', 'setDisabled', { id: seededKey.id, disabled: true })
     await waitFor('第一把停用:那一行标停用、「正在用」挪到第二把', () => page.evaluate(({ first, second }) =>
       document.querySelector(`[data-testid="pool-row-${first}"]`)?.getAttribute('data-disabled') === 'true'
       && document.querySelector(`[data-testid="pool-row-${second}"]`)?.getAttribute('data-in-use') === 'true', { first: seededKey.id, second: added.id }), 10_000)
@@ -281,17 +279,14 @@ async function main() {
     await waitFor('后端那边这一把停用了', async () => (await poolCards(record)).find((card) => card.id === seededKey.id)?.disabled === true, 10_000)
     check(true, '后端那边这一把是停用的')
     await shot(page, '03-keys-disabled')
-    await clickTestId(page, `pool-row-menu-${added.id}`)
-    await waitFor('第二把的 ⋯ 菜单开了', () => menuOpen(page), 5_000, 20)
-    await clickTestId(page, `pool-row-delete-${added.id}`)
+    await clickTestId(page, `pool-row-remove-${added.id}`)
     await confirmRemoval(page)
     await waitFor('删掉的那一行没了', async () => !(await hasTestId(page, `pool-row-${added.id}`)), 10_000)
     check(!(await poolCards(record)).some((card) => card.id === added.id), '删掉的那一把后端列表里也没了')
-    await clickTestId(page, `pool-row-menu-${seededKey.id}`)
-    await waitFor('第一把的 ⋯ 菜单开了', () => menuOpen(page), 5_000, 20)
-    await clickTestId(page, `pool-row-toggle-${seededKey.id}`)
-    await waitFor('第一把重新启用', () => page.evaluate((id) => document.querySelector(`[data-testid="pool-row-${id}"]`)?.getAttribute('data-in-use') === 'true', seededKey.id), 10_000)
-    check(true, '重新启用之后第一把又是「正在用」')
+    await typeInto(page, `[data-testid="pool-row-field-${seededKey.id}"] input`, 'sk-gate-again-0003')
+    await clickTestId(page, `pool-row-field-${seededKey.id}-save`)
+    await waitFor('第一把恢复', () => page.evaluate((id) => document.querySelector(`[data-testid="pool-row-${id}"]`)?.getAttribute('data-in-use') === 'true', seededKey.id), 10_000)
+    check((await poolCards(record)).find((card) => card.id === seededKey.id)?.last4 === '0003', '以前停用的那一把重新粘贴密钥就恢复,又是「正在用」')
 
     process.stdout.write('\n[7/10] ② 订阅登录(假 OAuth):浏览器回调一遍、退出登录、贴回调地址重新登录、删除这个账号\n')
     await selectFamily(page, 'fake-oauth')
@@ -336,7 +331,8 @@ async function main() {
 
     process.stdout.write('\n[8/10] ③ 思考档:fake-counted 选「高」;④ 档位:Kimi 切到编程套餐\n')
     await selectFamily(page, 'fake')
-    const trigger = '[data-testid="service-model-fake-fake-counted"] [role="combobox"]'
+    await clickTestId(page, 'service-model-details-fake-counted')
+    const trigger = '[data-testid="service-model-sheet-fake-counted"] [role="combobox"]'
     await waitFor('fake-counted 那一行的思考档', () => page.evaluate((selector) => Boolean(document.querySelector(selector)), trigger), 10_000)
     await page.evaluate((selector) => document.querySelector(selector)?.click(), trigger)
     await waitFor('思考档的下拉开了', () => page.evaluate(() => document.querySelectorAll('[role="option"]').length > 0), 5_000, 20)
@@ -345,7 +341,7 @@ async function main() {
       if (!(option instanceof HTMLElement)) return false
       option.click()
       return true
-    }, msg('modelServices.thinkingAt').map((template, at) => template.replace('{level}', msg('composer.thinkHigh')[at])))
+    }, msg('composer.thinkHigh'))
     check(picked, '点了「高」')
     const configured = await waitFor('models.list 里 fake-counted 配成了 high', async () => {
       const list = await nextCall(record, 'models', 'list', {})
@@ -439,7 +435,7 @@ async function main() {
     await typeInto(page, '[data-testid="credentials-passphrase"]', 'gate passphrase')
     await clickTestId(page, 'credentials-confirm')
     const restored = await waitFor('导入之后那把钥匙回来了', async () => (await poolCards(record)).find((card) => card.id === seededKey.id), 15_000)
-    check(restored.last4 === seededKey.last4 && restored.providerId === 'deepseek', `同一个 id、同一个尾号(${restored.last4})`)
+    check(restored.last4 === '0003' && restored.providerId === 'deepseek', `同一个 id、同一个尾号(${restored.last4})`)
 
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))
     process.stdout.write(`\n[gate:next-models] ok —— ${results.length} 条断言:锁定横幅与重试、OpenAI 一家两种接法、钥匙的加 / 停用 / 删、订阅登录(回调与贴地址两条路、退出登录与删除分开)、思考档、档位、新会话用挑过的型号、导出导入,全走新后端\n`)

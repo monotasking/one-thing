@@ -34,7 +34,7 @@
 }
 
 .tag {
-  color: var(--text-4);
+  color: var(--text-3);
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
 }

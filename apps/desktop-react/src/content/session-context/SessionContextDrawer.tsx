@@ -118,7 +118,7 @@ function Who({ sessionId, view, t }: { sessionId: string; view: SessionContextVi
     [t('sessionContext.thinking'), rung ? thinkingLabel(t, rung, thinking.levelLabels) : t('sessionContext.noThinking')],
   ]
   if (view.rules) rows.push([t('sessionContext.rules'), view.rules.builtin ? t('sessionContext.builtin') : view.rules.name])
-  if (mode) rows.push([t('sessionContext.permission'), t(mode.direct ? 'composer.permissionDirect' : 'composer.permissionAsk')])
+  if (mode) rows.push([t('composer.permissionYolo'), t(mode.direct ? 'sessionContext.on' : 'sessionContext.off')])
   return (
     <dl className={s.who} data-testid="session-context-who">
       {rows.map(([key, value]) => (

@@ -1,5 +1,5 @@
 import { Fragment, useId, useRef, useState } from 'react'
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { ChevronDown } from '../components/icons'
 import type { LucideIcon } from '../components/icons'
 import { Menu, MenuItem } from './Menu'
@@ -20,7 +20,7 @@ export interface SelectGroup {
   options: SelectOption[]
 }
 
-export type SelectSize = 'sm' | 'md'
+export type SelectSize = 'xs' | 'sm' | 'md'
 
 export interface SelectProps
   extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onChange' | 'value' | 'defaultValue' | 'children'> {
@@ -28,9 +28,11 @@ export interface SelectProps
   value: string
   onChange: (value: string) => void
   size?: SelectSize
+  variant?: 'field' | 'inline'
   placeholder?: string
   invalid?: boolean
   label?: string
+  valueText?: ReactNode
 }
 
 const MIN_CONTENT_W = 144
@@ -63,10 +65,12 @@ export function Select({
   value,
   onChange,
   size = 'md',
+  variant = 'field',
   disabled,
   placeholder,
   invalid,
   label,
+  valueText,
   className,
   onKeyDown,
   ...rest
@@ -79,7 +83,7 @@ export function Select({
   const current = groups.flatMap((group) => group.options).find((option) => option.value === value)
   const anchorRect = () => ref.current?.getBoundingClientRect() ?? null
   const fallback = open ? anchorRect() : null
-  const cls = [s.trigger, s[size], disabled ? s.disabled : '', invalid ? s.invalid : '', className ?? '']
+  const cls = [s.trigger, s[size], variant === 'inline' ? s.inline : '', disabled ? s.disabled : '', invalid ? s.invalid : '', className ?? '']
     .filter(Boolean)
     .join(' ')
 
@@ -110,7 +114,7 @@ export function Select({
           }
         }}
       >
-        <span className={s.value}>{current ? <OptionBody option={current} /> : placeholder}</span>
+        <span className={s.value}>{valueText ?? (current ? <OptionBody option={current} /> : placeholder)}</span>
         <ChevronDown className={s.chevron} aria-hidden="true" />
       </button>
 

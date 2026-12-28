@@ -23,6 +23,7 @@ function ToolReviewBody({ backend }: { backend: ExtensionsBackend }) {
   const { data, error, commit } = useExtensionSection(backend, 'tool-review')
   const saving = useAsyncPending(backend.patchSetting, settingKey('tool-review', 'tools'))
   if (!data) return <p className={s.quiet} role="status">{error ?? t('extensions.loading')}</p>
+  const off = data.value.enabled !== true
   const stored = Array.isArray(data.value.tools) ? data.value.tools.filter((one): one is string => typeof one === 'string') : []
   const reviewed = stored.length > 0 ? stored : REVIEWED_TOOLS.map((tool) => tool.id)
   return (
@@ -34,6 +35,7 @@ function ToolReviewBody({ backend }: { backend: ExtensionsBackend }) {
             <Switch
               label={t(labelKey)}
               checked={on}
+              dormant={off}
               disabled={saving || (on && reviewed.length === 1)}
               onChange={(next) => void commit('tools', next ? [...reviewed, id] : reviewed.filter((one) => one !== id))}
             />

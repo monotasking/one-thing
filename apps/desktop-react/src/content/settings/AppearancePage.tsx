@@ -29,7 +29,7 @@ import {
 } from '../../reading/types'
 import { useT } from '../../i18n'
 import type { MessageKey } from '../../i18n'
-import { ChevronRight } from '../../components/icons'
+import { ChevronRight, Zap } from '../../components/icons'
 import s from './AppearancePage.module.css'
 
 type Labelled<T extends string> = Array<{ value: T; labelKey: MessageKey }>
@@ -100,7 +100,7 @@ function MetricRow({
 }) {
   const t = useT()
   return (
-    <Row label={t(labelKey)} help={helpKey ? t(helpKey) : undefined} dense className={s.axisRow}>
+    <Row label={t(labelKey)} help={helpKey ? t(helpKey) : undefined} dense>
       <div className={s.axis}>
         <Slider
           value={value}
@@ -318,7 +318,7 @@ const MotionSettings = memo(function MotionSettings() {
   return (
     <SettingsBlock>
       <RowGroup>
-        <Row label={t('settings.motion')} help={t('settings.motionHint')} wrap>
+        <Row icon={Zap} label={t('settings.motion')} help={t('settings.motionHint')} wrap>
           <Segmented
             options={MOTION_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
             value={motion}

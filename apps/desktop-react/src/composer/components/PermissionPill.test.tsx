@@ -51,13 +51,13 @@ describe('PermissionPill', () => {
     expect(screen.queryByTestId('permission-pill')).toBeNull()
   })
 
-  it('先问我:写「先问我」、名字说得出是哪一档;点一下切到直接动手', async () => {
+  it('先问我:YOLO 开关是关的;点一下打开', async () => {
     withSwitch({ direct: false, followsProject: false })
     render(<PermissionPill sessionId="s1" />)
     const pill = screen.getByTestId('permission-pill')
-    expect(pill.textContent).toBe(t('composer.permissionAsk'))
+    expect(pill).toBe(screen.getByRole('switch', { name: 'YOLO' }))
+    expect(pill.getAttribute('aria-checked')).toBe('false')
     expect(pill.getAttribute('data-permission-mode')).toBe('ask')
-    expect(pill.getAttribute('aria-label')).toBe(t('composer.permission', { state: t('composer.permissionAsk') }))
     expect(pill.getAttribute('aria-disabled')).toBeNull()
     vi.useFakeTimers()
     try {
@@ -65,7 +65,7 @@ describe('PermissionPill', () => {
         fireEvent.mouseEnter(pill)
         vi.advanceTimersByTime(2_000)
       })
-      expect(screen.getByRole('tooltip').textContent).toBe(t('composer.permissionName'))
+      expect(screen.getByRole('tooltip').textContent).toBe(t('composer.permissionYoloTip'))
       act(() => {
         fireEvent.mouseLeave(pill)
       })
@@ -78,11 +78,11 @@ describe('PermissionPill', () => {
     expect(fake.writes).toEqual([{ sessionId: 's1', direct: true }])
   })
 
-  it('直接动手:写「直接动手」、图标那一格换档;点一下切回先问我', async () => {
+  it('直接动手:YOLO 开关是开的;点一下关掉', async () => {
     withSwitch({ direct: true, followsProject: false })
     render(<PermissionPill sessionId="" />)
     const pill = screen.getByTestId('permission-pill')
-    expect(pill.textContent).toBe(t('composer.permissionDirect'))
+    expect(pill.getAttribute('aria-checked')).toBe('true')
     expect(pill.getAttribute('data-permission-mode')).toBe('direct')
     await act(async () => {
       fireEvent.click(pill)
@@ -90,11 +90,11 @@ describe('PermissionPill', () => {
     expect(fake.writes).toEqual([{ sessionId: '', direct: false }])
   })
 
-  it('线程跟着项目:写项目那一档、aria-disabled、点不动;悬停说去项目的主聊天里切', async () => {
+  it('线程跟着项目:开关画项目那一档、aria-disabled、点不动;悬停说去项目的主聊天里切', async () => {
     withSwitch({ direct: true, followsProject: true })
     render(<PermissionPill sessionId="t1" />)
     const pill = screen.getByTestId('permission-pill')
-    expect(pill.textContent).toBe(t('composer.permissionDirect'))
+    expect(pill.getAttribute('aria-checked')).toBe('true')
     expect(pill.getAttribute('aria-disabled')).toBe('true')
     expect(pill.getAttribute('data-follows-project')).toBe('true')
     await act(async () => {

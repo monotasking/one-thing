@@ -29,7 +29,7 @@ export const STAGE_ITEMS: StageItemSpec[] = [
   { id: 'browser', titleKey: 'item.browser', level: 'app', entry: 'new', panel: 'content', icon: 'Globe', defaultPlacement: CENTER },
   { id: TASKS_ITEM_ID, titleKey: 'item.tasks', level: 'space', entry: 'global', panel: 'tool', icon: 'Workflow', defaultPlacement: RIGHT, requires: 'job', nextOnly: true },
   { id: NOTIFICATIONS_ITEM_ID, titleKey: 'item.notifications', level: 'space', entry: 'global', panel: 'popover', icon: 'Bell', defaultPlacement: LAYER },
-  { id: SETTINGS_ITEM_ID, titleKey: 'item.settings', level: 'app', entry: 'global', panel: 'dialog', icon: 'Settings', defaultPlacement: LAYER, dialogSize: { w: 980, h: 700 }, headerOver: true },
+  { id: SETTINGS_ITEM_ID, titleKey: 'item.settings', level: 'app', entry: 'global', panel: 'dialog', icon: 'Settings', defaultPlacement: LAYER, dialogSize: { w: 980, h: 700 }, headerBar: true },
   { id: WORKSPACE_ITEM_ID, titleKey: 'item.workspace', level: 'app', entry: 'space', panel: 'dialog', icon: 'Layers', defaultPlacement: LAYER, dialogSize: { w: 656 }, requires: 'spaces' },
   { id: APPS_ITEM_ID, titleKey: 'item.apps', level: 'app', entry: 'space', icon: 'LayoutGrid', defaultPlacement: FULL },
   { id: 'search', titleKey: 'item.search', level: 'space', entry: 'apps', icon: 'Search', defaultPlacement: FLOAT, requires: LEGACY_RPC },

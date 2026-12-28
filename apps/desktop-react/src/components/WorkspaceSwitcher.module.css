@@ -1,57 +1,68 @@
-.row {
+.strip {
   display: flex;
   align-items: center;
-  border-radius: var(--r-hover);
-  color: var(--text-1);
-  font-size: var(--fs-meta);
-  font-weight: 500;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+.space {
+  flex: 0 1 auto;
+  width: var(--icon-btn-md);
+  min-width: var(--workspace-dot-hit);
+  height: var(--icon-btn-md);
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+  border-radius: var(--r-1);
   cursor: default;
   transition: background-color var(--dur) var(--ease);
-  flex: 1;
-  min-width: 0;
-  gap: var(--sp-2);
-  height: var(--sidebar-row-h);
-  padding-inline: calc(var(--content-lead-left) - var(--workspace-swatch) / 2 - var(--sp-2)) var(--sp-2);
 }
 
-.row:hover {
-  background: var(--hover-paper);
-  box-shadow: var(--hover-paper-ring);
+.space[aria-current] {
+  flex-shrink: 0;
 }
 
-.row[aria-expanded='true'] {
-  background: var(--entry-on-face);
-  box-shadow: none;
+.space:hover,
+.space[aria-expanded='true'] {
+  background: var(--st-hover);
 }
 
 .swatch {
-  flex: none;
   display: grid;
   place-items: center;
   width: var(--workspace-swatch);
   height: var(--workspace-swatch);
   border-radius: var(--workspace-swatch-r);
-  background: var(--ws-face, var(--text-3));
+  background: color-mix(in srgb, var(--ws-face) 18%, transparent);
+  color: color-mix(in srgb, var(--ws-face) 45%, var(--text-1));
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 1;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+.space[aria-current] .swatch {
+  background: var(--ws-face);
   color: var(--surface-2);
 }
 
-.glyph {
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-}
+@container (max-width: 22px) {
+  .swatch {
+    width: var(--workspace-dot);
+    height: var(--workspace-dot);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--ws-face) 60%, transparent);
+  }
 
-.name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chev {
-  flex: none;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--text-3);
+  .initial {
+    display: none;
+  }
 }

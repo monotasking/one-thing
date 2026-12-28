@@ -74,7 +74,7 @@ const headOf = (container: HTMLElement) =>
   container.querySelector('[data-tool-head]') as HTMLElement | null
 
 
-describe('工具头只有一行:进行中只报状态,收场后才写做了几条与耗时', () => {
+describe('工具头只有一行:进行中只报状态,收场后才写做了几条', () => {
   const drawCard = (
     calls: ProjectedToolCall[],
     state: { running?: boolean; thinking?: boolean },
@@ -125,14 +125,13 @@ describe('工具头只有一行:进行中只报状态,收场后才写做了几�
     expect(shimmering(container)).toBe(false)
   })
 
-  it('收场之后才在末尾写这组的耗时,不带「用时」两个字', () => {
+  it('收场之后只写做了几条,不写耗时', () => {
     const { container } = drawCard(
       [call('c1', 'read', { durationMs: 500, arguments: { path: 'a.ts' } })],
       { running: false },
     )
     expect(titleOf(container)).toBe('读取了 1 个文件')
-    expect(headOf(container)!.textContent).toContain('0.5s')
-    expect(headOf(container)!.textContent).not.toContain('用时')
+    expect(headOf(container)!.textContent).toBe('读取了 1 个文件')
     expect(shimmering(container)).toBe(false)
   })
 
@@ -442,12 +441,12 @@ describe('V2:状态长在图标上,不长成一个词', () => {
     expect(container.textContent).toContain('ENOENT: 没有这个文件')
   })
 
-  it('运行中 = busy 态,右端是**活的耗时**而不是「执行中」,**不转圈**', async () => {
+  it('运行中 = busy 态,右端不写耗时也不写「执行中」,**不转圈**', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(T0 + 1_400)
     const { container } = await single({ status: 'executing', startTime: T0 })
     expect(rowOf(container, 'c1').getAttribute('data-tool-tone')).toBe('busy')
-    expect(container.textContent).toContain('1.4s')
+    expect(container.textContent).not.toContain('1.4s')
     expect(container.textContent).not.toContain('执行中')
     expect(container.querySelector('[aria-hidden="true"][class*="ring"]')).toBeNull()
   })
@@ -591,7 +590,7 @@ describe('C1 抽屉:行下原位下拉', () => {
 
 
 describe('多步:头行说的是这几步本身,不是一句计数旁白', () => {
-  it('头行 = 摘要句 + 右端总耗时,收起时清单不在场', async () => {
+  it('头行 = 摘要句,没有总耗时,收起时清单不在场', async () => {
     const { container } = await draw([
       call('c1', 'read', { durationMs: 120 }),
       call('c2', 'bash', { durationMs: 380 }),
@@ -600,18 +599,10 @@ describe('多步:头行说的是这几步本身,不是一句计数旁白', () =>
     expect(head.textContent).not.toContain('执行了')
     expect(head.querySelector('[data-tool-head-title]')?.textContent).toContain('读取了 1 个文件')
     expect(head.querySelector('[data-tool-head-title]')?.textContent).toContain('运行了 1 条命令')
-    expect(head.textContent).toContain('0.5s')
+    expect(head.textContent).not.toContain('0.5s')
     expect(visibleRows(container)).toHaveLength(0)
     await open(head)
     expect(visibleRows(container)).toHaveLength(2)
-  })
-
-  it('过了一分钟换成分秒说 —— 「1m 05s」比「65.0s」读得快', async () => {
-    const { container } = await draw([
-      call('c1', 'read', { durationMs: 65_000 }),
-      call('c2', 'bash', { durationMs: 0 }),
-    ])
-    expect(headOf(container)!.textContent).toContain('1m 05s')
   })
 
   it('头行按类型汇总,不把单步工具名一个个列出来', async () => {
@@ -783,15 +774,14 @@ describe('§6.5 第 6 / 7 条:活槽位常驻、快步骤不闪', () => {
     expect(visibleRows(container).map((row) => row.getAttribute('data-call-id'))).toEqual(['c1', 'c2'])
   })
 
-  it('没有正在跑的:头行是计数加总耗时,不写「用时」,点开仍是全部步', async () => {
+  it('没有正在跑的:头行只有计数,点开仍是全部步', async () => {
     const { container } = await draw([
       call('c1', 'read', { durationMs: 30 }),
       call('c2', 'bash', { durationMs: 40 }),
     ])
     const head = headOf(container)!
     expect(head.querySelector('[data-tool-head-title]')?.textContent).toBe('读取了 1 个文件 · 运行了 1 条命令')
-    expect(head.textContent).not.toContain('用时')
-    expect(head.textContent).toContain('0.1s')
+    expect(head.textContent).toBe('读取了 1 个文件 · 运行了 1 条命令')
     expect(visibleRows(container)).toHaveLength(0)
     await open(head)
     expect(visibleRows(container).map((row) => row.getAttribute('data-call-id'))).toEqual(['c1', 'c2'])
@@ -827,7 +817,7 @@ describe('§6.6 活性读数:分得清「还在收」和「卡住了」', () => 
     expect(row.getAttribute('data-tool-tone')).toBe('warn')
     expect(row.textContent).not.toContain('没收到数据')
     expect(row.textContent).not.toContain('可能卡住了')
-    expect(row.textContent).toContain('5.1s')
+    expect(row.textContent).not.toContain('5.1s')
   })
 
   it('参数流静默说的是另一句(「参数已 N 秒没有新字符」)', async () => {
@@ -872,15 +862,6 @@ describe('§6.6 活性读数:分得清「还在收」和「卡住了」', () => 
     expect(row.textContent).not.toContain('没收到数据')
   })
 
-  it('耗时仍然每秒走一格', async () => {
-    const { container } = await mountThenWait({ status: 'executing', liveAt: T0 }, 5_100)
-    expect(rowOf(container, 'c1').textContent).toContain('5.1s')
-    await act(async () => {
-      vi.advanceTimersByTime(1_000)
-    })
-    expect(rowOf(container, 'c1').textContent).toContain('6.1s')
-  })
-
   it('冷开一条两年前的会话:静默从**打开会话**算起,不是从对端的钟算起', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(T0 + 86_400_000 * 700)
@@ -911,11 +892,13 @@ describe('§6.5 第 2 / 9 条:几何锁定的样式契约', () => {
     expect(block('.row[hidden]')).toContain('display: none')
   })
 
-  it('耗时定宽右对齐 + tabular-nums:活耗时走一格不推邻格', () => {
-    const rule = block('.toolDuration')
-    expect(rule).toContain('font-variant-numeric: tabular-nums')
-    expect(rule).toContain('min-width: var(--tool-dur-w)')
-    expect(rule).toContain('text-align: end')
+  it('悬停不改底色和字色,箭头平时藏着,悬停或键盘聚焦才出现', () => {
+    expect(code).not.toMatch(/\.row[^{}]*:hover/)
+    expect(code.match(/[^{}]*\.workingHead:hover[^{}]*\{/g)?.map((one) => one.trim())).toEqual([
+      '.workingHead:hover .caret,\n.workingHead:focus-visible .caret {',
+    ])
+    expect(block('.caret {')).toContain('opacity: 0')
+    expect(block('.workingHead:hover .caret')).toContain('opacity: 1')
   })
 
   it('摘要单行截断,不换行 —— 一条 delta 不许把行撑高', () => {

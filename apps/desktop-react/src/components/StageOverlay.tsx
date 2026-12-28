@@ -78,7 +78,7 @@ export function StageOverlay() {
             role="dialog"
             aria-label={name ?? live}
             data-panel-kind={item?.panel}
-            data-header-over={item?.headerOver || undefined}
+            data-header-bar={item?.headerBar || undefined}
             style={dialog ? dialogStyle(item.dialogSize) : undefined}
           >
             <header

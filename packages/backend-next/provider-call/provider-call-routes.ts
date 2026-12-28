@@ -8,7 +8,7 @@ import type { ProviderRegistry } from './provider-call-registry.js'
 import type { ModelThinking } from './provider-call-thinking.js'
 
 export interface BalanceSupport {
-  supports(providerId: string): boolean
+  supports(spaceId: string, providerId: string): boolean
 }
 
 export function modelsRoutes(providers: ProviderRegistry, thinking: ModelThinking, spaces: Pick<Spaces, 'resolveLive'>, balances: BalanceSupport): Hono {
@@ -22,6 +22,8 @@ export function modelsRoutes(providers: ProviderRegistry, thinking: ModelThinkin
     tokenizer: provider.tokenizer(model.id)?.method ?? null,
     thinking: { levels: [...model.thinking.levels], default: model.thinking.default, configured: thinking.levelFor(spaceId, provider.id, model.id) },
     inputs: { image: model.inputs.image, document: model.inputs.document },
+    tools: model.tools ?? provider.capabilities.tools,
+    imageOutput: model.imageOutput ?? provider.capabilities.imageOutput,
     source: 'builtin',
     estimated: [...(model.estimated ?? [])],
   })
@@ -31,7 +33,7 @@ export function modelsRoutes(providers: ProviderRegistry, thinking: ModelThinkin
     const listed = providers.list(spaceId, { includeDisabled: includeDisabled === true }).filter((provider) => wanted === undefined || provider.id === wanted)
     const cards: ProviderCard[] = listed.map((provider) => {
       const presentation = providers.presentationOf(spaceId, provider.id)
-      return { id: provider.id, name: presentation?.name ?? provider.id, family: presentation?.family ?? provider.id, balance: balances.supports(provider.id), billing: provider.billing, settings: presentation?.settings ?? null, capabilities: provider.capabilities, enabled: providers.enabled(spaceId, provider.id) }
+      return { id: provider.id, name: presentation?.name ?? provider.id, family: presentation?.family ?? provider.id, balance: balances.supports(spaceId, provider.id), billing: provider.billing, settings: presentation?.settings ?? null, capabilities: provider.capabilities, enabled: providers.enabled(spaceId, provider.id) }
     })
     return c.json({ providers: cards, models: listed.flatMap((provider) => provider.models().map((model) => cardOf(spaceId, provider, model))) })
   })

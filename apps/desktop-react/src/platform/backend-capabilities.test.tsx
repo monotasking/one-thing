@@ -1,4 +1,4 @@
-import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AppShell } from '../components/AppShell'
 import { COMPOSER_STRIPS } from '../composer/strips'
@@ -37,7 +37,7 @@ const NEXT_ONLY_TILES = ['tasks', 'board', 'git']
 const KEPT_TILES = [...WIRED_TILES, 'browser', 'notifications', 'settings']
 const NEW_TAB_TILES = ['terminal', 'browser']
 const entry = (id: string) => screen.queryByTestId(NEW_TAB_TILES.includes(id) ? `new-${id}` : `entry-${id}`)
-const openNewTab = () => act(() => screen.getByTestId('new-tab').click())
+const openNewTab = () => act(() => void fireEvent.contextMenu(screen.getByTestId('new-tab')))
 const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
 
 beforeEach(() => {

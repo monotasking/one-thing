@@ -17,7 +17,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding-block-start: var(--panel-head-inset);
+  padding-block-start: var(--sp-2);
   background: var(--surface-1);
   border-inline-end: var(--bw-1) solid var(--line-1);
 }
@@ -27,7 +27,7 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: var(--sp-4) var(--sp-2-5);
+  padding: var(--sp-1) var(--sp-2-5) var(--sp-4);
 }
 
 .navGroup {
@@ -100,7 +100,6 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding-block-start: var(--panel-head-inset);
 }
 
 .back {
@@ -123,8 +122,6 @@
 }
 
 .page[data-layout='fill'] {
-  margin-block-start: calc(-1 * var(--panel-head-inset));
-  padding-block-start: var(--panel-head-inset);
   overflow: hidden;
   display: flex;
 }
@@ -156,7 +153,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-2) var(--sp-3);
-  min-height: calc(var(--sp-6) + var(--sp-1));
+  min-height: var(--settings-title-row-h);
   margin-block-end: calc(-1 * var(--sp-2));
 }
 
@@ -171,6 +168,12 @@
 }
 
 .actions {
+  --ctl-h-md: var(--ctl-h-sm);
+  --input-line: transparent;
+  --input-line-hover: transparent;
+  --input-face: transparent;
+  --input-face-hover: var(--st-hover);
+  --input-shadow: none;
   display: flex;
   align-items: center;
   gap: var(--sp-1-5);
@@ -181,14 +184,18 @@
   display: flex;
   align-items: center;
   gap: var(--sp-1-5);
-  min-height: calc(var(--sp-5) + var(--sp-1));
-  margin-block-end: var(--sp-2);
+  min-height: var(--ctl-h-sm);
+  margin-block-end: var(--sp-1);
+}
+
+.blockHead .actions:has(> [data-variant='ghost']:last-child) {
+  margin-inline-end: calc(-1 * var(--sp-2-5) - var(--bw-1));
 }
 
 .blockTitle {
   margin: 0;
   font-size: var(--fs-label);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--text-1);
 }
 
@@ -204,7 +211,6 @@
 }
 
 .rosterList {
-  position: relative;
   flex: none;
   width: var(--settings-roster-w);
   min-height: 0;
@@ -213,20 +219,12 @@
   border-inline-end: var(--bw-1) solid var(--line-1);
 }
 
-.rosterList::before {
-  content: '';
-  position: absolute;
-  inset-block: calc(-1 * var(--panel-head-inset)) 100%;
-  inset-inline-end: calc(-1 * var(--bw-1));
-  border-inline-end: var(--bw-1) solid var(--line-1);
-}
-
 .rosterHead {
   flex: none;
   display: flex;
   align-items: center;
   gap: var(--sp-1);
-  min-height: calc(var(--sp-7) + var(--sp-3));
+  min-height: var(--settings-list-pt);
   padding: var(--sp-2) var(--sp-2-5) 0 calc(var(--sp-4) + var(--sp-1) / 2);
 }
 
@@ -237,8 +235,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   margin: 0;
-  font-size: var(--fs-title);
-  font-weight: 650;
+  font-size: var(--fs-body);
+  font-weight: 600;
   color: var(--text-1);
 }
 
@@ -295,9 +293,24 @@
   white-space: nowrap;
 }
 
-.item[data-off] .itemName,
-.item[data-off] .itemLead {
+.item[data-off] .itemName {
   color: var(--text-3);
+}
+
+.item[data-off] .itemLead {
+  opacity: var(--btn-disabled-o);
+}
+
+.itemMark {
+  flex: none;
+  display: inline-flex;
+  padding: var(--sp-1);
+}
+
+.itemDot {
+  display: inline-block;
+  margin-inline-end: var(--sp-1-5);
+  vertical-align: middle;
 }
 
 .itemLead {
@@ -312,19 +325,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-meta);
+  font-size: var(--fs-micro);
   color: var(--text-3);
 }
 
-.itemStatus[data-tone='warn'] {
-  color: var(--warn);
-}
-
-.itemStatus[data-tone='danger'] {
-  color: var(--danger);
-}
-
 .detail {
+  --row-label-w: var(--settings-label-w-detail);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -333,19 +339,29 @@
 }
 
 .detailBody {
-  max-width: calc(var(--settings-col-w) + 2 * var(--settings-page-pt));
-  padding: calc(var(--sp-4) + var(--sp-1)) var(--settings-page-pt) var(--sp-7);
+  --detail-px: var(--settings-page-px);
+  max-width: calc(var(--settings-col-w) + 2 * var(--detail-px));
+  padding: var(--settings-page-pt) var(--detail-px) var(--sp-7);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-6);
+  gap: var(--sp-5);
+}
+
+.detailBody:has(.detailHead) {
+  padding-block-start: 0;
 }
 
 .detailHead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  min-height: var(--settings-glyph-lg);
-  margin-block-end: calc(-1 * var(--sp-2));
+  min-height: calc(var(--settings-page-pt) + var(--settings-title-row-h));
+  margin: 0 calc(-1 * var(--detail-px));
+  padding: var(--settings-page-pt) var(--detail-px) 0;
+  background: var(--surface-0);
 }
 
 .detailTitleBox {
@@ -363,7 +379,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-headline);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--text-1);
 }
 
@@ -390,10 +406,30 @@
 
 .input {
   width: var(--settings-input-w);
+  margin-inline-start: calc(-1 * var(--ctl-px) - var(--bw-1));
+}
+
+.toolDialog {
+  --row-label-w: var(--settings-label-w-detail);
+}
+
+.toolSecret {
+  --input-line: var(--line-2);
+  --input-line-hover: var(--line-2);
+  flex: 1;
+  min-width: 0;
 }
 
 .numberInput {
-  width: var(--settings-number-w);
+  margin-inline-start: calc(-1 * var(--ctl-px) - var(--bw-1));
+}
+
+.numberInput input {
+  field-sizing: content;
+}
+
+.numberInput + .value {
+  margin-inline-start: calc(-1 * var(--sp-3));
 }
 
 .search {
@@ -436,8 +472,17 @@
 
 .value {
   min-width: 0;
-  color: var(--text-3);
+  color: var(--text-1);
   overflow-wrap: anywhere;
+}
+
+.none {
+  color: var(--text-3);
+}
+
+.keys {
+  display: inline-flex;
+  gap: calc(var(--sp-1) / 2);
 }
 
 .quiet {
@@ -463,11 +508,11 @@
 .tokens {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-1-5);
+  gap: var(--sp-1) var(--sp-5);
 }
 
 .tokensBox {
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--sp-1) 0;
 }
 
 .token {
@@ -475,9 +520,6 @@
   align-items: center;
   max-width: 100%;
   min-height: var(--sp-6);
-  padding: calc(var(--sp-1) / 2) var(--sp-2);
-  border-radius: var(--r-ctl);
-  background: var(--st-sel);
   font-family: var(--font-mono);
   font-size: var(--fs-meta);
   color: var(--text-1);
@@ -495,6 +537,11 @@
 }
 
 @container settings (max-width: 820px) {
+  .main,
+  .detail {
+    --row-label-w: 38%;
+  }
+
   .navPane {
     width: 100%;
     background: var(--surface-0);
@@ -503,15 +550,6 @@
 
   .nav {
     padding: var(--sp-4);
-  }
-
-  .page[data-layout='fill'] {
-    margin-block-start: 0;
-    padding-block-start: 0;
-  }
-
-  .rosterList::before {
-    content: none;
   }
 
   .navItem,
@@ -544,6 +582,11 @@
     border-inline-end: 0;
   }
 
+  .rosterHead,
+  .detailHead {
+    min-height: var(--sp-7);
+  }
+
   .rosterHead {
     padding: var(--sp-1) var(--sp-3) 0 calc(var(--sp-4) + var(--sp-1));
   }
@@ -560,9 +603,15 @@
     background: none;
   }
 
+  .detailHead {
+    margin-block-end: calc(-1 * var(--sp-2));
+    padding-block-start: 0;
+  }
+
   .detailBody {
+    --detail-px: calc(var(--sp-4) + var(--sp-1));
     max-width: none;
-    padding: var(--sp-2-5) calc(var(--sp-4) + var(--sp-1)) var(--sp-6);
+    padding: var(--sp-2-5) var(--detail-px) var(--sp-6);
   }
 
   .frame[data-view='page'] .detail,

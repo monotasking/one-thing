@@ -77,10 +77,6 @@
   fill: var(--text-1);
 }
 
-.tip[data-instant] :is(.tag, .thread) {
-  animation: none;
-}
-
 .content [data-kbd] {
   height: auto;
   min-width: 0;

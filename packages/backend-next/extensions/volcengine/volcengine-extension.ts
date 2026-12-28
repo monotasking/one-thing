@@ -5,7 +5,7 @@ import { VolcengineProvider } from './volcengine-provider.js'
 export const VOLCENGINE_API_KEY_ENV = 'ARK_API_KEY'
 
 export const volcengineSettingsSchema = z.object({
-  endpoint: z.enum(['general', 'coding']).default('general').describe('方舟的钥匙是按量付费的,还是 Coding Plan 编程套餐的;选错了会按量扣费或连不上。').meta({ title: '钥匙是在哪开的', options: { general: '按量付费', coding: 'Coding Plan 编程套餐' } }),
+  endpoint: z.enum(['general', 'coding']).default('general').describe('方舟的钥匙是按量付费的,还是 Coding Plan 编程套餐的;选错了会按量扣费或连不上。').meta({ title: '付费方式', options: { general: '按量付费', coding: 'Coding Plan 编程套餐' } }),
 })
 
 type VolcengineSettings = z.infer<typeof volcengineSettingsSchema>

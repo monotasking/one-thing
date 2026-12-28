@@ -6,7 +6,7 @@ import { listedModelSchema } from './model-list-shapes.js'
 
 export const MODEL_LIST_TIMEOUT_MS = 20_000
 export const MODEL_LIST_FILE = 'model-lists.json'
-export const MODEL_LIST_FILE_VERSION = 4
+export const MODEL_LIST_FILE_VERSION = 5
 export const MODEL_LIST_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 type ModelListStatus = Omit<ModelListRow, 'providerId'>

@@ -81,7 +81,7 @@
   max-width: 100%;
   font-family: var(--font-mono);
   font-size: var(--files-meta-fs);
-  color: var(--text-4);
+  color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

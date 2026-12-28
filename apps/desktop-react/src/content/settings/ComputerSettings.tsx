@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react'
-import { X } from '../../components/icons'
+import { X, Accessibility, AppWindow, Cpu, ExternalLink, MonitorPlay, MousePointer2, MousePointerClick, OctagonX, ScreenShare, Settings2, ShieldCheck, ShieldOff } from '../../components/icons'
 import { COMPUTER_DRIVER_AUTO, type ComputerPermissionsView, type ComputerSettingsBackend, type ComputerSettingsView } from '../../data/computer-settings-backend'
 import { computerSettingsBackend } from '../../data/computer-settings-source'
 import { useAsyncPending, useQuery } from '../../data/kernel'
@@ -8,19 +8,15 @@ import { canRunClientActions, openSystemSettingsViaHost } from '../../platform/h
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { Input } from '../../ui/Input'
-import { Row, RowEmpty, RowGroup } from '../../ui/RowGroup'
+import { Row, RowGroup } from '../../ui/RowGroup'
 import { Select } from '../../ui/Select'
-import { StatusDot } from '../../ui/StatusDot'
+import { YesNo } from './YesNo'
+import { Kbd } from '../../ui/Kbd'
 import { Switch } from '../../ui/Switch'
 import { LoadFailed } from './LoadFailed'
 import { SettingsBlock, SettingsPage } from './SettingsPage'
 import s from './SettingsLayout.module.css'
 
-/**
- * 设置页「电脑操控」(computer use 第三期):开关、选驱动(自动或指定一家,每家的检测结果)、
- * 此刻会用的那家要的两项系统权限(辅助功能、屏幕录制,带去系统设置的按钮)、系统设置放行、
- * 「以后不再问」的 app(可撤销)、你自己的「不许操控」名单(第四期,能加能删)、与 mcp.servers 的冲突提示。只在新后端上有。
- */
 export function ComputerSettings() {
   const backend = computerSettingsBackend()
   return (
@@ -30,48 +26,61 @@ export function ComputerSettings() {
   )
 }
 
+const STOP_KEYS = ['⌘', '⇧', 'Esc'] as const
+
 function ComputerBody({ backend }: { backend: ComputerSettingsBackend }) {
   const t = useT()
   const status = backend.status()
   const { data, error, phase, inflight } = useQuery(status)
+  const permissionsQuery = backend.permissions()
+  const permissions = useQuery(permissionsQuery)
   useEffect(() => {
     void status.ensure()
-  }, [status])
+    void permissionsQuery.ensure()
+    const recheck = () => void permissionsQuery.refetch()
+    window.addEventListener('focus', recheck)
+    return () => window.removeEventListener('focus', recheck)
+  }, [status, permissionsQuery])
   if (!data) {
     if (error) return <LoadFailed title={t('computerSettings.loadFailed')} error={error} retryLabel={t('extensions.retry')} busy={inflight} onRetry={() => void status.refetch()} />
     return phase === 'initial' ? <p className={s.quiet} role="status">{t('computerSettings.loading')}</p> : null
   }
+  const view = permissions.data
+  const missing = view && view.grantee !== null && !view.problem ? missingOf(view) : []
   return (
     <div className={s.stack} data-testid="computer-settings">
+      {data.enabled && permissions.error ? <LoadFailed title={t('computerSettings.permissionsFailed')} error={permissions.error} retryLabel={t('extensions.retry')} busy={permissions.inflight} onRetry={() => void permissionsQuery.refetch()} /> : null}
+      {data.enabled && view && missing.length > 0 ? <AskPermissions backend={backend} view={view} /> : null}
       <RowGroup>
-        <Row label={t('computerSettings.enabled')} help={t('computerSettings.enabledHelp')}>
+        <Row icon={MousePointerClick} label={t('computerSettings.enabled')} help={t('computerSettings.enabledHelp')}>
           <EnabledSwitch backend={backend} view={data} />
         </Row>
+        <DriverRow backend={backend} view={data} />
+        {data.enabled && view ? <PermissionsRow t={t} view={view} settled={missing.length === 0} /> : null}
+        {data.enabled && view?.background === 'public' ? (
+          <Row label={t('computerSettings.background')} note={t('computerSettings.backgroundPublicHelp')} data-testid="computer-background" />
+        ) : null}
       </RowGroup>
-      <Drivers backend={backend} view={data} />
-      <Permissions backend={backend} />
-      {canRunClientActions() ? (
-        <SettingsBlock title={t('computerSettings.visible')}>
-          <RowGroup>
-            <Row label={t('computerSettings.miniWindow')} help={t('computerSettings.miniWindowHelp')}>
-              <MiniWindowSwitch backend={backend} view={data} />
-            </Row>
-            <Row label={t('computerSettings.liveView')} help={t('computerSettings.liveViewHelp')}>
-              <FlagSwitch label={t('computerSettings.liveView')} checked={data.liveView} mutation={backend.setLiveView} />
-            </Row>
-            <Row label={t('computerSettings.screenCursor')} help={t('computerSettings.screenCursorHelp')}>
-              <FlagSwitch label={t('computerSettings.screenCursor')} checked={data.screenCursor} mutation={backend.setScreenCursor} />
-            </Row>
-          </RowGroup>
-        </SettingsBlock>
-      ) : null}
-      <SettingsBlock title={t('computerSettings.safety')}>
+      <SettingsBlock title={t('computerSettings.whileRunning')}>
         <RowGroup>
-          <Row label={t('computerSettings.allowSystemSettings')} help={t('computerSettings.allowSystemSettingsHelp')}>
+          {canRunClientActions() ? (
+            <>
+              <Row icon={AppWindow} label={t('computerSettings.miniWindow')}>
+                <MiniWindowSwitch backend={backend} view={data} />
+              </Row>
+              <Row icon={MonitorPlay} label={t('computerSettings.liveView')} help={t('computerSettings.liveViewHelp')}>
+                <FlagSwitch label={t('computerSettings.liveView')} checked={data.liveView} dormant={!data.enabled} mutation={backend.setLiveView} />
+              </Row>
+              <Row icon={MousePointer2} label={t('computerSettings.screenCursor')} help={t('computerSettings.screenCursorHelp')}>
+                <FlagSwitch label={t('computerSettings.screenCursor')} checked={data.screenCursor} dormant={!data.enabled} mutation={backend.setScreenCursor} />
+              </Row>
+            </>
+          ) : null}
+          <Row icon={Settings2} label={t('computerSettings.allowSystemSettings')} help={t('computerSettings.allowSystemSettingsHelp')}>
             <AllowSystemSettingsSwitch backend={backend} view={data} />
           </Row>
-          <Row label={t('computerSettings.stopHotkey')} help={t('computerSettings.stopHotkeyHelp')}>
-            <span className={s.value}>⌘⇧Esc</span>
+          <Row icon={OctagonX} label={t('computerSettings.stopHotkey')}>
+            <span className={s.keys}>{STOP_KEYS.map((key) => <Kbd key={key}>{key}</Kbd>)}</span>
           </Row>
         </RowGroup>
       </SettingsBlock>
@@ -79,7 +88,7 @@ function ComputerBody({ backend }: { backend: ComputerSettingsBackend }) {
       <Granted backend={backend} view={data} />
       {data.conflicts.length > 0 ? (
         <RowGroup data-testid="computer-conflicts">
-          {data.conflicts.map((line) => <RowEmpty key={line}><span className={s.warn}>{line}</span></RowEmpty>)}
+          {data.conflicts.map((line) => <Row key={line} label={<span className={s.warn}>{line}</span>} />)}
         </RowGroup>
       ) : null}
     </div>
@@ -95,44 +104,102 @@ function EnabledSwitch({ backend, view }: { backend: ComputerSettingsBackend; vi
 function AllowSystemSettingsSwitch({ backend, view }: { backend: ComputerSettingsBackend; view: ComputerSettingsView }) {
   const t = useT()
   const pending = useAsyncPending(backend.setAllowSystemSettings)
-  return <Switch label={t('computerSettings.allowSystemSettings')} checked={view.allowSystemSettings} disabled={pending} onChange={(on) => void backend.setAllowSystemSettings.run(on)} />
+  return <Switch label={t('computerSettings.allowSystemSettings')} checked={view.allowSystemSettings} disabled={pending} dormant={!view.enabled} onChange={(on) => void backend.setAllowSystemSettings.run(on)} />
 }
 
 function MiniWindowSwitch({ backend, view }: { backend: ComputerSettingsBackend; view: ComputerSettingsView }) {
   const t = useT()
   const pending = useAsyncPending(backend.setMiniWindow)
-  return <Switch label={t('computerSettings.miniWindow')} checked={view.miniWindow} disabled={pending} onChange={(on) => void backend.setMiniWindow.run(on)} />
+  return <Switch label={t('computerSettings.miniWindow')} checked={view.miniWindow} disabled={pending} dormant={!view.enabled} onChange={(on) => void backend.setMiniWindow.run(on)} />
 }
 
-function FlagSwitch({ label, checked, mutation }: { label: string; checked: boolean; mutation: ComputerSettingsBackend['setLiveView'] }) {
+function FlagSwitch({ label, checked, dormant, mutation }: { label: string; checked: boolean; dormant: boolean; mutation: ComputerSettingsBackend['setLiveView'] }) {
   const pending = useAsyncPending(mutation)
-  return <Switch label={label} checked={checked} disabled={pending} onChange={(on) => void mutation.run(on)} />
+  return <Switch label={label} checked={checked} disabled={pending} dormant={dormant} onChange={(on) => void mutation.run(on)} />
 }
 
-/** auto 选的是第一家可用的;选了一家指定的就只用它,不可用时报错,不偷偷换一家。 */
 export function driverInUse(view: ComputerSettingsView): string | null {
   if (view.driver !== COMPUTER_DRIVER_AUTO) return view.drivers.some((one) => one.id === view.driver && one.available) ? view.driver : null
   return view.drivers.find((one) => one.available)?.id ?? null
 }
 
-function Drivers({ backend, view }: { backend: ComputerSettingsBackend; view: ComputerSettingsView }) {
+function DriverRow({ backend, view }: { backend: ComputerSettingsBackend; view: ComputerSettingsView }) {
   const t = useT()
   const pending = useAsyncPending(backend.setDriver)
+  const using = driverInUse(view)
+  const usingName = view.drivers.find((one) => one.id === using)?.name
   const options = useMemo(() => {
-    const listed = [{ value: COMPUTER_DRIVER_AUTO, label: t('computerSettings.driverAuto') }, ...view.drivers.map((one) => ({ value: one.id, label: one.name }))]
+    const listed = [
+      { value: COMPUTER_DRIVER_AUTO, label: t('computerSettings.driverAuto'), description: t('computerSettings.driverAutoHow') },
+      ...view.drivers.map((one) => ({
+        value: one.id,
+        label: one.name,
+        disabled: !one.available,
+        ...(one.available ? {} : { description: one.reason ?? t('computerSettings.driverMissing') }),
+      })),
+    ]
     return listed.some((one) => one.value === view.driver) ? listed : [...listed, { value: view.driver, label: view.driver }]
   }, [t, view.driver, view.drivers])
-  const using = driverInUse(view)
+  const auto = view.driver === COMPUTER_DRIVER_AUTO
   return (
-    <SettingsBlock title={t('computerSettings.drivers')} help={t('computerSettings.driversHelp')}>
-      <RowGroup data-testid="computer-drivers">
-        <Row label={t('computerSettings.driver')} note={using === null ? <span className={s.warn} data-testid="computer-driver-none">{t(view.driver === COMPUTER_DRIVER_AUTO ? 'computerSettings.noDriver' : 'computerSettings.pickedUnavailable')}</span> : null}>
-          <Select label={t('computerSettings.driver')} value={view.driver} disabled={pending} options={options} onChange={(driver) => void backend.setDriver.run(driver)} />
-        </Row>
-        {view.drivers.map((one) => (
-          <Row key={one.id} label={one.name} data-testid="computer-driver" data-driver={one.id} data-available={one.available ? 'true' : 'false'} data-in-use={one.id === using ? 'true' : 'false'}>
-            <StatusDot tone={one.id === using ? 'ok' : one.available ? 'idle' : 'off'} />
-            <span className={s.value}>{one.id === using ? t('computerSettings.driverInUse') : one.available ? t('computerSettings.driverReady') : one.reason ?? t('computerSettings.driverMissing')}</span>
+    <Row
+      icon={Cpu}
+      label={t('computerSettings.driver')}
+      note={using === null ? <span className={s.warn} data-testid="computer-driver-none">{t(auto ? 'computerSettings.noDriver' : 'computerSettings.pickedUnavailable')}</span> : null}
+    >
+      <Select
+        label={t('computerSettings.driver')}
+        value={view.driver}
+        disabled={pending || !view.enabled}
+        options={options}
+        valueText={auto ? (usingName ? t('computerSettings.driverAutoUsing', { name: usingName }) : t('computerSettings.driverAuto')) : view.drivers.find((one) => one.id === view.driver)?.name ?? view.driver}
+        onChange={(driver) => void backend.setDriver.run(driver)}
+      />
+    </Row>
+  )
+}
+
+type Pane = 'accessibility' | 'screenRecording'
+
+const PANES: readonly Pane[] = ['accessibility', 'screenRecording']
+
+const PANE_ICONS = { accessibility: Accessibility, screenRecording: ScreenShare }
+
+const missingOf = (view: ComputerPermissionsView): readonly Pane[] => PANES.filter((pane) => view[pane] !== true)
+
+function PermissionsRow({ t, view, settled }: { t: TFn; view: ComputerPermissionsView; settled: boolean }) {
+  if (view.problem) {
+    return <Row icon={ShieldCheck} label={t('computerSettings.permissions')} noteTone="danger" note={t('computerSettings.permissionsProblem', { driver: view.driverName, problem: view.problem })} />
+  }
+  if (view.grantee === null) {
+    return <Row icon={ShieldCheck} label={t('computerSettings.permissions')} data-testid="computer-permissions-self"><span className={s.value}>{t('computerSettings.permissionsByDriver', { driver: view.driverName })}</span></Row>
+  }
+  if (!settled) return null
+  return <Row icon={ShieldCheck} label={t('computerSettings.permissions')} data-testid="computer-permissions-ok"><YesNo is="yes" label={t('computerSettings.allAllowed')} /></Row>
+}
+
+function AskPermissions({ backend, view }: { backend: ComputerSettingsBackend; view: ComputerPermissionsView }) {
+  const t = useT()
+  const canOpen = canRunClientActions()
+  const requesting = useAsyncPending(backend.requestPermissions)
+  const refused = PANES.filter((pane) => view[pane] === false).length
+  const restart = view.screenRecording !== true ? t('computerSettings.restartAfter') : ''
+  return (
+    <SettingsBlock
+      title={refused > 0 ? t('computerSettings.missing', { count: refused }) : t('computerSettings.permissions')}
+      help={`${t(view.canRequest ? 'computerSettings.missingHow' : 'computerSettings.grantee', { app: view.grantee ?? '' })}${restart}`}
+      actions={view.canRequest ? (
+        <Button variant="primary" disabled={requesting} data-testid="computer-permissions-request" onClick={() => void backend.requestPermissions.run()}>{t(requesting ? 'computerSettings.requesting' : 'computerSettings.requestButton')}</Button>
+      ) : null}
+    >
+      <RowGroup data-testid="computer-permissions">
+        {PANES.map((pane) => (
+          <Row key={pane} icon={PANE_ICONS[pane]} label={t(`computerSettings.${pane}`)} data-testid="computer-permission" data-pane={pane} data-granted={view[pane] === null ? 'unknown' : String(view[pane])}>
+            <YesNo
+              is={view[pane] === true ? 'yes' : view[pane] === false ? 'no' : 'unknown'}
+              label={t(view[pane] === true ? 'computerSettings.allowed' : view[pane] === false ? 'computerSettings.notAllowed' : 'computerSettings.unknown')}
+            />
+            {canOpen && view[pane] !== true ? <IconButton icon={ExternalLink} label={t('computerSettings.openSystemSettings')} onClick={() => void openSystemSettingsViaHost(pane)} /> : null}
           </Row>
         ))}
       </RowGroup>
@@ -140,72 +207,18 @@ function Drivers({ backend, view }: { backend: ComputerSettingsBackend; view: Co
   )
 }
 
-function Permissions({ backend }: { backend: ComputerSettingsBackend }) {
-  const t = useT()
-  const query = backend.permissions()
-  const { data, error, inflight } = useQuery(query)
-  useEffect(() => {
-    void query.ensure()
-  }, [query])
-  const recheck = <Button size="xs" variant="ghost" disabled={inflight} data-testid="computer-permissions-recheck" onClick={() => void query.refetch()}>{t(inflight ? 'computerSettings.checking' : 'computerSettings.recheck')}</Button>
-  return (
-    <SettingsBlock title={t('computerSettings.permissions')} help={t('computerSettings.permissionsHelp')} actions={recheck} testId="computer-permissions">
-      <RowGroup>
-        {error ? <RowEmpty><span className={s.warn}>{`${t('computerSettings.permissionsFailed')} · ${error}`}</span></RowEmpty> : null}
-        {data === undefined ? null : data === null ? (
-          <RowEmpty data-testid="computer-permissions-none">{t('computerSettings.permissionsNoDriver')}</RowEmpty>
-        ) : data.grantee === null && data.problem === null ? (
-          <RowEmpty data-testid="computer-permissions-self">{t('computerSettings.permissionsByDriver', { driver: data.driverName })}</RowEmpty>
-        ) : (
-          <PermissionRows t={t} view={data} backend={backend} />
-        )}
-      </RowGroup>
-    </SettingsBlock>
-  )
-}
-
-function PermissionRows({ t, view, backend }: { t: TFn; view: ComputerPermissionsView; backend: ComputerSettingsBackend }) {
-  const canOpen = canRunClientActions()
-  const requesting = useAsyncPending(backend.requestPermissions)
-  const missing = view.accessibility !== true || view.screenRecording !== true
-  const rows = [
-    { pane: 'accessibility' as const, label: t('computerSettings.accessibility'), granted: view.accessibility },
-    { pane: 'screenRecording' as const, label: t('computerSettings.screenRecording'), granted: view.screenRecording },
-  ]
-  return (
-    <>
-      {view.problem ? <RowEmpty><span className={s.warn} data-testid="computer-permissions-problem">{t('computerSettings.permissionsProblem', { driver: view.driverName, problem: view.problem })}</span></RowEmpty> : null}
-      {view.grantee ? <RowEmpty>{t('computerSettings.grantee', { app: view.grantee })}</RowEmpty> : null}
-      {view.canRequest && missing ? (
-        <Row label={t('computerSettings.request')} help={t('computerSettings.requestHelp')}>
-          <Button size="xs" disabled={requesting} data-testid="computer-permissions-request" onClick={() => void backend.requestPermissions.run()}>{t(requesting ? 'computerSettings.requesting' : 'computerSettings.requestButton')}</Button>
-        </Row>
-      ) : null}
-      {rows.map((row) => (
-        <Row key={row.pane} label={row.label} data-testid="computer-permission" data-pane={row.pane} data-granted={row.granted === null ? 'unknown' : String(row.granted)}>
-          <StatusDot tone={row.granted === true ? 'ok' : row.granted === false ? 'warn' : 'idle'} />
-          <span className={s.value}>{t(row.granted === true ? 'computerSettings.allowed' : row.granted === false ? 'computerSettings.notAllowed' : 'computerSettings.unknown')}</span>
-          {canOpen && row.granted !== true ? (
-            <Button size="xs" onClick={() => void openSystemSettingsViaHost(row.pane)}>{t('computerSettings.openSystemSettings')}</Button>
-          ) : null}
-        </Row>
-      ))}
-      {view.background === 'skylight' || view.background === 'public' ? (
-        <Row label={t('computerSettings.background')} help={t(view.background === 'skylight' ? 'computerSettings.backgroundHelp' : 'computerSettings.backgroundPublicHelp')} data-testid="computer-background" data-background={view.background}>
-          <StatusDot tone={view.background === 'skylight' ? 'ok' : 'warn'} />
-          <span className={s.value}>{t(view.background === 'skylight' ? 'computerSettings.backgroundSkyLight' : 'computerSettings.backgroundPublic')}</span>
-        </Row>
-      ) : null}
-    </>
-  )
-}
-
 function Granted({ backend, view }: { backend: ComputerSettingsBackend; view: ComputerSettingsView }) {
   const t = useT()
-  return (
-    <SettingsBlock title={t('computerSettings.granted.title')} help={t('computerSettings.granted.help')}>
+  if (view.granted.length === 0) {
+    return (
       <RowGroup data-testid="computer-granted">
-        {view.granted.length === 0 ? <RowEmpty data-testid="computer-granted-empty">{t('computerSettings.granted.empty')}</RowEmpty> : null}
+        <Row icon={ShieldCheck} label={t('computerSettings.granted.title')}><span className={s.none} data-testid="computer-granted-empty">{t('settings.noneYet')}</span></Row>
+      </RowGroup>
+    )
+  }
+  return (
+    <SettingsBlock title={t('computerSettings.granted.title')}>
+      <RowGroup data-testid="computer-granted">
         {view.granted.map((one) => <GrantedRow key={one.app} backend={backend} app={one.app} act={one.act} />)}
       </RowGroup>
     </SettingsBlock>
@@ -228,7 +241,7 @@ export function neverListHas(list: readonly string[], name: string): boolean {
   return list.some((one) => one.trim().toLowerCase() === key)
 }
 
-/** 你自己的「不许操控」名单:输入显示名或 bundle id(下拉里有驱动列得出的 app),回车或按「加入」;每一行能删。 */
+/** 你自己的「不许操控」名单(第四期):输入显示名或 bundle id(下拉里有驱动列得出的 app),回车或按「加入」;每一行能删。 */
 function NeverApps({ backend, view }: { backend: ComputerSettingsBackend; view: ComputerSettingsView }) {
   const t = useT()
   const [draft, setDraft] = useState('')
@@ -251,7 +264,7 @@ function NeverApps({ backend, view }: { backend: ComputerSettingsBackend; view: 
   return (
     <SettingsBlock title={t('computerSettings.never.title')} help={t('computerSettings.never.help')} testId="computer-never">
       <RowGroup>
-        <Row label={t('computerSettings.never.add')}>
+        <Row icon={ShieldOff} label={t('computerSettings.never.add')}>
           <Input
             size="sm"
             value={draft}
@@ -267,7 +280,7 @@ function NeverApps({ backend, view }: { backend: ComputerSettingsBackend; view: 
           </datalist>
           <Button size="xs" disabled={!canAdd} data-testid="computer-never-add" onClick={add}>{t('computerSettings.never.addButton')}</Button>
         </Row>
-        {view.neverApps.length === 0 ? <RowEmpty data-testid="computer-never-empty">{t('computerSettings.never.empty')}</RowEmpty> : null}
+        {view.neverApps.length === 0 ? <Row label={<span className={s.none} data-testid="computer-never-empty">{t('computerSettings.never.empty')}</span>} /> : null}
         {view.neverApps.map((app) => (
           <Row key={app} label={app} data-testid="computer-never-app" data-app={app}>
             <IconButton icon={X} size="sm" label={t('computerSettings.never.remove', { app })} disabled={pending} onClick={() => remove(app)} />

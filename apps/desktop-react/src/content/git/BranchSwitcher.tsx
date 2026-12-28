@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
-import { ChevronDown, Cloud, Folder, GitBranch, Plus } from '../../components/icons'
+import { Cloud, Folder, GitBranch, Plus } from '../../components/icons'
 import { useAsyncPending, useQuery } from '../../data/kernel'
 import { gitRefsQuery, switchBranchMutation, useGitLive } from '../../data/git-source'
 import type { GitRef, GitRefs } from '../../data/git-source'
-import { useShownSessionDir } from '../shown-session-dir'
+import { useSessionDir } from '../files/bind-workdir'
 import { useT } from '../../i18n'
 import { useBackendHas } from '../../platform/backend-capabilities'
 import { ButtonBase } from '../../ui/ButtonBase'
@@ -18,6 +18,7 @@ import type { BranchStart } from './NewBranchDialog'
 import s from './BranchSwitcher.module.css'
 
 const LISTED_MAX = 80
+const SHORT_LIST_MAX = 6
 
 export function switchableBranches(refs: GitRefs, query: string): GitRef[] {
   const wanted = query.trim().toLowerCase()
@@ -41,6 +42,7 @@ function SwitcherButton({ workdir }: { workdir: string }) {
 
   const now = headStart(refs)
   const branches = switchableBranches(refs, query)
+  const long = switchableBranches(refs, '').length > SHORT_LIST_MAX
   const close = () => {
     setOpen(false)
     setQuery('')
@@ -48,7 +50,7 @@ function SwitcherButton({ workdir }: { workdir: string }) {
 
   return (
     <div className={s.place} data-testid="branch-switcher">
-      <Tooltip content={t('git.switchBranch')}>
+      <Tooltip content={t('git.switchBranchNow', { name: now.name })}>
         <ButtonBase
           ref={buttonRef}
           className={s.button}
@@ -62,7 +64,6 @@ function SwitcherButton({ workdir }: { workdir: string }) {
         >
           <GitBranch className={s.icon} aria-hidden="true" />
           <span className={s.name}>{now.name}</span>
-          <ChevronDown className={s.icon} aria-hidden="true" />
         </ButtonBase>
       </Tooltip>
       {open && (
@@ -70,11 +71,11 @@ function SwitcherButton({ workdir }: { workdir: string }) {
           x={0}
           y={0}
           anchor={() => buttonRef.current?.getBoundingClientRect() ?? null}
-          anchorPlace="below-end"
+          anchorPlace="above-start"
           owner={buttonRef}
           label={t('git.switchBranch')}
           minWidth="var(--git-switch-w)"
-          className={s.menu}
+          className={long ? `${s.menu} ${s.long}` : s.menu}
           header={<Input size="sm" className={s.find} value={query} onValueChange={setQuery} placeholder={t('git.findBranch')} aria-label={t('git.findBranch')} />}
           onEscape={() => {
             if (query === '') return false
@@ -118,8 +119,8 @@ function SwitcherButton({ workdir }: { workdir: string }) {
   )
 }
 
-export function BranchSwitcher() {
-  const workdir = useShownSessionDir()
+export function BranchSwitcher({ sessionId }: { sessionId: string }) {
+  const { cwd: workdir } = useSessionDir(sessionId)
   const has = useBackendHas()
   return workdir && has('git', true) ? <SwitcherButton key={workdir} workdir={workdir} /> : null
 }

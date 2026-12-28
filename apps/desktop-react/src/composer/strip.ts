@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { LucideIcon } from 'lucide-react'
 import type { StatusDotTone } from '../ui/StatusDot'
 
 export interface ComposerStrip {
@@ -15,6 +16,7 @@ export type StripIndicator =
   | { readonly kind: 'progress'; readonly value: number }
   | { readonly kind: 'notice'; readonly severity: 'info' | 'warning' | 'error' }
   | { readonly kind: 'dot'; readonly tone: StatusDotTone }
+  | { readonly kind: 'icon'; readonly icon: LucideIcon; readonly live: boolean }
 
 export interface StripBarModel {
   readonly indicator: StripIndicator
@@ -23,4 +25,5 @@ export interface StripBarModel {
   readonly tone?: 'normal' | 'accent' | 'muted'
   readonly label: string
   readonly tip?: string
+  readonly iconOnly?: boolean
 }

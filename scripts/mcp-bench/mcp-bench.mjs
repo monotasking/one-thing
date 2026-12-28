@@ -1,17 +1,16 @@
 import { randomBytes } from 'node:crypto'
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { bootBackend, runTurn, stopBackends, textOf, until } from '../bench/bench-backend.mjs'
 import { TASKS } from './mcp-bench-tasks.mjs'
 import { seed } from './mcp-bench-tracker.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '../..')
 const TURN_MS = 180_000
-const PASSED_ENV = ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy', 'LANG', 'TMPDIR']
 
 const { values: opt } = parseArgs({
   options: {
@@ -32,54 +31,12 @@ const tasks = TASKS.filter(({ id }) => !opt.only || opt.only.split(',').includes
 const fake = opt.provider === 'fake'
 if (!fake && !process.env.DEEPSEEK_API_KEY) throw new Error('要设 DEEPSEEK_API_KEY')
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const running = []
-
-async function until(what, read, ms = 30_000) {
-  const end = Date.now() + ms
-  for (;;) {
-    const value = await read()
-    if (value) return value
-    if (Date.now() > end) throw new Error(`等不到:${what}`)
-    await sleep(100)
-  }
-}
-
 async function boot(arm, code, lane) {
   const dir = path.join(base, `${arm}-${lane}`)
-  const home = path.join(dir, 'home')
-  const store = path.join(dir, 'store')
   const db = path.join(dir, 'private', 'tracker.json')
-  for (const one of [home, store, path.dirname(db)]) fs.mkdirSync(one, { recursive: true })
+  fs.mkdirSync(path.dirname(db), { recursive: true })
   fs.writeFileSync(db, JSON.stringify(seed()))
-  const env = {
-    ...Object.fromEntries(PASSED_ENV.flatMap((key) => (process.env[key] ? [[key, process.env[key]]] : []))),
-    HOME: home,
-    SHELL: '/bin/sh',
-    PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`,
-    ONETHING_NEXT_CREDENTIALS_KEYRING: 'file',
-    ONETHING_NEXT_MODEL_LISTS: 'off',
-    ONETHING_NEXT_PROVIDER: opt.provider,
-    ONETHING_NEXT_MODEL: opt.model,
-    ONETHING_NEXT_STORE_PATH: store,
-    ...(fake ? { ONETHING_NEXT_TEST_EXTENSIONS: '1' } : { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY }),
-  }
-  const log = fs.openSync(path.join(dir, 'backend.log'), 'a')
-  const proc = spawn(process.execPath, ['--use-env-proxy', '--import', import.meta.resolve('tsx'), path.join(code, 'packages/backend-next/backend-standalone-main.ts'), '--store', store], { cwd: code, env, stdio: ['ignore', log, log] })
-  running.push(proc)
-  const address = await until(`后端起来(${dir}/backend.log)`, () => {
-    if (proc.exitCode !== null) throw new Error(`后端退出了,看 ${dir}/backend.log`)
-    const file = path.join(store, 'run/http.json')
-    if (!fs.existsSync(file)) return undefined
-    const found = JSON.parse(fs.readFileSync(file, 'utf8'))
-    return found.pid === proc.pid ? found : undefined
-  })
-  const call = async (name, body) => {
-    const response = await fetch(`http://127.0.0.1:${address.port}/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${address.token}` }, body: JSON.stringify(body) })
-    const text = await response.text()
-    if (!response.ok) throw new Error(`${name} ${response.status} ${text.slice(0, 300)}`)
-    return JSON.parse(text)
-  }
+  const { call } = await bootBackend({ dir, code, provider: opt.provider, model: opt.model })
   await call('settings/patch', { id: 'tool-review', patch: { enabled: false } })
   await call('settings/patch', { id: 'mcp', patch: { servers: [{ id: 'tracker', transport: 'stdio', command: process.execPath, args: [path.join(HERE, 'mcp-bench-server.mjs')], env: { TRACKER_DB: db }, approval: 'auto' }] } })
   await until('MCP 服务器连上', async () => (await call('mcp/servers', {})).servers[0]?.status === 'connected')
@@ -87,8 +44,6 @@ async function boot(arm, code, lane) {
 }
 
 const filler = () => `${Array.from({ length: 900 }, (_, index) => `${index} ${randomBytes(12).toString('hex')} 仓库第 ${index} 行记录`).join('\n')}\n\n上面是一份日志,先记着,只回复「收到」。`
-
-const textOf = (value) => (typeof value === 'string' ? value : value?.inline ?? value?.text ?? JSON.stringify(value))
 
 async function runOne(world, arm, task, repeat) {
   fs.writeFileSync(world.db, JSON.stringify(seed()))
@@ -105,18 +60,9 @@ async function runOne(world, arm, task, repeat) {
       startedAt = Date.now()
       skipped = records.length
     }
-    const { runId } = await world.call('session/send', { sessionId: id, text })
-    const deadline = Date.now() + TURN_MS
-    for (;;) {
-      records = (await world.call('session/ledger', { sessionId: id })).records
-      if (records.some((record) => record.type === 'run/end' && record.data.runId === runId)) break
-      if (Date.now() > deadline) {
-        timeout = true
-        await world.call('session/abort', { sessionId: id })
-        break
-      }
-      await sleep(300)
-    }
+    const turn = await runTurn(world.call, id, text, TURN_MS)
+    records = turn.records
+    timeout ||= turn.timeout
   }
   const of = (type) => records.slice(skipped).filter((record) => record.type === type).map((record) => record.data)
   const final = textOf(of('part/end').filter((part) => part.kind === 'text').at(-1)?.content ?? '')
@@ -154,10 +100,6 @@ function report(rows) {
 
 const rows = []
 let broke = false
-process.on('SIGINT', () => {
-  for (const proc of running) proc.kill('SIGTERM')
-  process.exit(130)
-})
 try {
   await Promise.all(arms.map(async ([arm, code]) => {
     const queue = Array.from({ length: Number(opt.repeats) }, (_, index) => tasks.map((task) => [task, index + 1])).flat()
@@ -176,7 +118,7 @@ try {
     }))
   }))
 } finally {
-  for (const proc of running) proc.kill('SIGTERM')
+  stopBackends()
 }
 report(rows)
 console.log(`\n逐条结果 ${out}`)

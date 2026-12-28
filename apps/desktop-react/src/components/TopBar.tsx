@@ -2,7 +2,6 @@ import { useShelfOpen } from '../stage/shelf-toggle'
 import { Separator } from '../ui/Separator'
 import { NavigateArrows } from '../workbench/NavigateArrows'
 import { TopBarLeafActions, TopBarLeafTabs } from '../workbench/TopBarTabs'
-import { BranchSwitcher } from '../content/git/BranchSwitcher'
 import { SessionSchedule } from '../automation/SessionSchedule'
 import { ComputerHolder } from '../content/computer/ComputerHolder'
 import { SessionEntries } from './SessionEntries'
@@ -25,7 +24,6 @@ export function TopBar() {
       <div className={s.trailing} data-testid="topbar-trailing" data-nodrop="">
         <ComputerHolder />
         <SessionSchedule />
-        <BranchSwitcher />
         <TopBarLeafActions />
         <SessionEntries />
         <Separator orientation="vertical" className={s.sep} />

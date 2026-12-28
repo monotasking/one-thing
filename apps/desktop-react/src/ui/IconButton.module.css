@@ -12,7 +12,6 @@
   flex: none;
   padding: 0;
   border: none;
-  border-radius: var(--r-hover);
   background: transparent;
   color: var(--icon-btn-ink, var(--text-3));
   /* 四态各换一格,三个属性同吃 --dur:换档时一起听(动效档纪律)。 */
@@ -43,8 +42,7 @@
 
 /* ── 状态表(rest / hover / active / pressed / disabled;focus 走全局环)── */
 .btn:hover:not(:disabled) {
-  background: var(--hover-paper);
-  box-shadow: var(--hover-paper-ring);
+  background: var(--icon-btn-hover-face, var(--st-hover));
   color: var(--text-1);
 }
 
@@ -54,17 +52,32 @@
  * 规范吗」问的正是这一族缺格)。
  */
 .btn:active:not(:disabled) {
-  background: var(--st-active);
-  box-shadow: none;
+  background: var(--icon-btn-hover-face, var(--st-active));
   color: var(--text-1);
 }
 
-.btn:active:not(:disabled):not([aria-haspopup]) {
+.flat {
+  border-radius: var(--r-1);
+}
+
+.flat .icon {
+  transition: transform var(--dur) var(--ease);
+}
+
+.flat:active:not(:disabled) .icon {
+  transform: scale(var(--press-icon-scale));
+}
+
+:is(.ink, .well, .solid):active:not(:disabled):not([aria-haspopup]) {
   transform: translateY(var(--press-shift));
 }
 
+.turning .icon {
+  animation: var(--kf-spin) var(--dur-spin) linear infinite;
+}
+
 .btn[aria-haspopup][aria-expanded='true'] {
-  background: var(--st-hover);
+  background: var(--icon-btn-hover-face, var(--st-hover));
   color: var(--text-1);
 }
 
@@ -74,7 +87,6 @@
 
 .ink:is(:hover, :active, [aria-expanded='true']):not(:disabled) {
   background: transparent;
-  box-shadow: none;
 }
 
 .ink:active:not(:disabled) {
@@ -196,7 +208,6 @@
 }
 
 .solid:hover:not(:disabled) {
-  box-shadow: none;
   background: color-mix(in srgb, var(--text-1) 86%, var(--surface-2));
   color: var(--surface-2);
 }
@@ -212,7 +223,6 @@
 }
 
 .danger:hover:not(:disabled) {
-  background: var(--hover-paper);
   color: var(--danger);
 }
 

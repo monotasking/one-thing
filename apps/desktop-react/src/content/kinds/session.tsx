@@ -12,7 +12,7 @@ import { ComputerLivePanel } from '../computer/ComputerLivePanel'
 import { composerStageOf } from './composer-stage'
 import { currentSessions, useSessionsSource } from '../../data/sessions-source'
 import { findSession } from '../../expose/projection'
-import { SessionDirTab, useSessionDir } from '../SessionDirTab'
+import { useSessionDir } from '../files/bind-workdir'
 import { useLiveTitleStore } from '../../stage/live-title'
 import { t, useT } from '../../i18n'
 import { useExposeStore } from '../../expose/store'
@@ -193,7 +193,6 @@ registerContentKind(
       const named = id ? findSession(currentSessions(), id)?.title : undefined
       return { text: named ?? t('topbar.newSession') }
     },
-    tabLead: SessionDirTab,
     tabShrink: true,
     icon: (ref) => (isNewAutomationRef(ref) ? 'Clock' : 'MessagesSquare'),
     render: (ref) => (isNewAutomationRef(ref) ? <NewAutomation owner={refId(ref)} /> : <SessionLeaf contentRef={ref} />),

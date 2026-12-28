@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 /*
  * 09-04 用户令「让它不透明」:粘顶节头要有底,行从底下滚过不许透出来 —— 那条随
- * 2026-10-27「节头当普通 item」一起撤了。今天钉的是:节头不画底,悬停只提字色。
+ * 2026-10-27「节头当普通 item」一起撤了。今天钉的是:节头不画底,悬停不变样。
  * jsdom 不排版,守在样式表源文本上(剥注释后判)。
  */
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -13,11 +13,10 @@ const block = (css: string, selector: string) => css.slice(css.indexOf(selector)
 
 /*
  * **节头改成普通 item**(2026-10-27 用户:「整个 sessions 的 item,hover 动画和 active
- * 动画都要和 session item 一样」),**悬停只提字色**(2026-11-28 用户:「sessions 的
- * group 不要 hover,只文字有一个高亮效果」)。
+ * 动画都要和 session item 一样」),**没有悬停效果**。
  *
  * 它不粘顶、不铺底,所以也不会挡列表那块 z-index: 0 的薄膜;而组头本身**不接**
- * 那块膜(判据在 `SessionSidebar.tsx` 的 `handlePointerOver`),反馈只剩字色一档。
+ * 那块膜(判据在 `SessionSidebar.tsx` 的 `handlePointerOver`),悬停不变样。
  */
 describe('节头当普通 item 用', () => {
   it('自己不铺底、不粘顶', () => {
@@ -26,11 +25,12 @@ describe('节头当普通 item 用', () => {
     expect(head).not.toMatch(/position:\s*sticky/)
   })
 
-  it('悬停只提字色,不画整行底', () => {
+  it('常规字重、次要字色,悬停不变样', () => {
     const css = read('SectionHead.module.css')
-    const hover = block(css, '.head:hover')
-    expect(hover).toMatch(/color:\s*var\(--text-2\)/)
-    expect(hover).not.toMatch(/background(-color|-image)?:/)
+    const head = block(css, '.head {')
+    expect(head).toMatch(/font-weight:\s*400/)
+    expect(head).toMatch(/color:\s*var\(--text-2\)/)
+    expect(css).not.toMatch(/\.head:hover( \.label)? \{/)
   })
 
   /*
@@ -87,6 +87,19 @@ describe('节头当普通 item 用', () => {
     expect(read('SessionTree.module.css')).toMatch(
       /\.section:first-child \{\s*--expose-sec-lead:\s*var\(--sp-1\)/,
     )
+  })
+
+  it('收起的组与下一组贴着,展开的组下面照旧留一段', () => {
+    expect(read('SessionTree.module.css')).toMatch(
+      /\.section:has\(> :only-child\) \+ \.section \{\s*--expose-sec-lead:\s*0px/,
+    )
+  })
+
+  it('自动化与项目两组和下面的分组隔得更开,收起时也一样', () => {
+    const css = read('SessionTree.module.css')
+    const apart = css.indexOf(".section[data-apart] + .section:not([data-apart])")
+    expect(block(css, ".section[data-apart] + .section:not([data-apart])")).toMatch(/--expose-sec-lead:\s*var\(--expose-apart-lead\)/)
+    expect(apart).toBeGreaterThan(css.indexOf('.section:has(> :only-child)'))
   })
 
   it('四个 Placement 宿主各自声明 --surface-host,且声明在真正铺内容底的那一格上(同块同色)', () => {

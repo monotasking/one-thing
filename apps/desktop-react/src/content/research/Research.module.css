@@ -36,11 +36,11 @@
   flex: none;
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .older {
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 .step {
   display: grid;
@@ -52,7 +52,7 @@
 
 .stepVerb {
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .stepWhat {
@@ -77,7 +77,7 @@
   display: inline-flex;
   align-items: center;
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
   white-space: nowrap;
 }
 .head {
@@ -89,11 +89,6 @@
   border-radius: var(--r-1);
   text-align: start;
   cursor: pointer;
-  transition: background var(--dur) var(--ease);
-}
-
-.head:hover {
-  background: var(--st-hover);
 }
 
 .caret {
@@ -101,7 +96,13 @@
   height: var(--fs-meta);
   flex: none;
   color: var(--text-4);
-  transition: transform var(--dur) var(--ease);
+  opacity: 0;
+  transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+}
+
+.head:hover .caret,
+.head:focus-visible .caret {
+  opacity: 1;
 }
 
 .episode[data-open] .caret {
@@ -144,13 +145,7 @@
 
 .meta {
   font-size: var(--fs-micro);
-  color: var(--text-4);
-}
-
-.duration {
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .failed {
@@ -220,14 +215,14 @@
 
 .queryCount {
   flex: none;
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .groupEmpty {
   margin: 0;
   padding: 0 var(--sp-2) var(--sp-2);
   font-size: var(--fs-micro);
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .sources {
@@ -326,7 +321,7 @@
   max-width: 50%;
   font-family: var(--font-mono);
   font-size: var(--fs-nano);
-  color: var(--text-4);
+  color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -372,7 +367,7 @@
 .detailUrl {
   font-family: var(--font-mono);
   font-size: var(--fs-nano);
-  color: var(--text-4);
+  color: var(--text-3);
   overflow-wrap: anywhere;
 }
 .detailAct {

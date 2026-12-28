@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { resolveIcon, Square } from '../../components/icons'
+import { resolveIcon, Square, Terminal } from '../../components/icons'
 import { openFileAt } from '../../content/viewer/open-target'
 import { backgroundCommandsBackend, type BackgroundCommandRow, type BackgroundCommandsSlot } from '../../data/background-commands'
 import { useAsyncPending } from '../../data/kernel'
@@ -48,10 +48,12 @@ export function backgroundBarOf(rows: readonly BackgroundCommandRow[] | undefine
   if (!rows || rows.length === 0) return null
   const running = rows.filter((row) => row.running)
   const latest = (running.length > 0 ? running : rows)[(running.length > 0 ? running : rows).length - 1]
+  const text = running.length > 0 ? t('background.barRunning', { count: running.length }) : t('background.barExited', { count: rows.length })
   return {
-    indicator: { kind: 'dot', tone: running.length > 0 ? 'ok' : 'idle' },
-    text: running.length > 0 ? t('background.barRunning', { count: running.length }) : t('background.barExited', { count: rows.length }),
-    detail: truncate(latest.command, DETAIL_MAX),
+    indicator: { kind: 'icon', icon: Terminal, live: running.length > 0 },
+    iconOnly: true,
+    text,
+    tip: `${text} · ${truncate(latest.command, DETAIL_MAX)}`,
     label: t('background.title'),
   }
 }

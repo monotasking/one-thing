@@ -13,6 +13,8 @@ export interface ModelInfo {
   readonly pricePerMillionTokens: ModelPrice
   readonly thinking: ModelThinking
   readonly inputs: { readonly image: boolean; readonly document: boolean }
+  readonly tools?: boolean
+  readonly imageOutput?: boolean
   readonly maxImages?: number
   readonly estimated?: readonly ModelFact[]
 }
@@ -26,6 +28,8 @@ export interface ListedModel {
   readonly pricePerMillionTokens?: ModelPrice
   readonly thinking?: ListedThinking
   readonly inputs?: { readonly image: boolean; readonly document: boolean }
+  readonly tools?: boolean
+  readonly imageOutput?: boolean
   readonly maxImages?: number
 }
 

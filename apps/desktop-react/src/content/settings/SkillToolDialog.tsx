@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { useAsyncPending } from '../../data/kernel'
 import { skillSecretKey, type NextSkillsBackend, type SkillSwitch } from '../../data/next/skills-next'
 import { useT } from '../../i18n'
+import { X } from '../../components/icons'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
+import { IconButton } from '../../ui/IconButton'
 import { Row, RowGroup } from '../../ui/RowGroup'
 import { SecretInput } from '../../ui/SecretInput'
 import { Switch } from '../../ui/Switch'
@@ -14,7 +16,7 @@ export function SkillToolDialog({ backend, skill, onClose }: { backend: NextSkil
   if (!skill || !tool) return null
   return (
     <Dialog open onClose={onClose} title={skill.name}>
-      <RowGroup data-testid="skill-tool">
+      <RowGroup className={s.toolDialog} data-testid="skill-tool">
         <AutoRow backend={backend} skill={skill.name} auto={tool.auto} />
         {tool.secrets.map((secret) => <SecretRow key={secret.name} backend={backend} skill={skill.name} name={secret.name} filled={secret.filled} />)}
       </RowGroup>
@@ -46,11 +48,11 @@ function SecretRow({ backend, skill, name, filled }: { backend: NextSkillsBacken
     setReplacing(false)
   }
   return (
-    <Row label={<span className={s.mono}>{name}</span>} wrap data-testid="skill-secret" data-secret-name={name} data-filled={filled ? '' : undefined}>
+    <Row label={<span className={s.mono}>{name}</span>} data-testid="skill-secret" data-secret-name={name} data-filled={filled ? '' : undefined}>
       {typing ? (
         <>
           <SecretInput
-            className={s.input}
+            className={s.toolSecret}
             value={value}
             aria-label={name}
             autoComplete="off"
@@ -64,7 +66,7 @@ function SecretRow({ backend, skill, name, filled }: { backend: NextSkillsBacken
             }}
           />
           <Button data-testid="skill-secret-save" disabled={saving || value.trim() === ''} onClick={() => void save()}>{t('skills.secretSave')}</Button>
-          {replacing ? <Button variant="ghost" disabled={saving} onClick={() => { setReplacing(false); setValue('') }}>{t('common.cancel')}</Button> : null}
+          {replacing ? <IconButton icon={X} label={t('common.cancel')} disabled={saving} onClick={() => { setReplacing(false); setValue('') }} /> : null}
         </>
       ) : (
         <>

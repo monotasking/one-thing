@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   ChevronLeft,
@@ -24,9 +24,24 @@ const movers = [...skin.matchAll(/:global\(\.(lucide-[a-z0-9-]+)\)/g)].map((foun
 afterEach(cleanup)
 
 describe('IconButton 的两种专用外观', () => {
-  it('缺省不挂 ink 也不挂 well', () => {
-    render(<IconButton icon={Copy} label="复制" />)
+  it('缺省是平底:只有一层浅底,没有影子也不浮起来;实心那颗不挂它', () => {
+    const { rerender } = render(<IconButton icon={Copy} label="复制" />)
+    expect(screen.getByRole('button').className).toMatch(/flat/)
     expect(screen.getByRole('button').className).not.toMatch(/ink|well/)
+    expect(skin).toMatch(/\.btn:hover:not\(:disabled\) \{\s*background: var\(--icon-btn-hover-face, var\(--st-hover\)\);\s*color: var\(--text-1\);\s*\}/)
+    rerender(<IconButton icon={Copy} label="复制" solid />)
+    expect(screen.getByRole('button').className).not.toMatch(/flat/)
+  })
+
+  it('转圈:停下之前把这一圈转完', () => {
+    const { rerender } = render(<IconButton icon={RotateCcw} label="刷新" turning />)
+    const button = screen.getByRole('button')
+    fireEvent.animationIteration(button)
+    expect(button.className).toMatch(/turning/)
+    rerender(<IconButton icon={RotateCcw} label="刷新" />)
+    expect(button.className).toMatch(/turning/)
+    fireEvent.animationIteration(button)
+    expect(button.className).not.toMatch(/turning/)
   })
 
   it.each(['ink', 'well'] as const)('look="%s" 只多挂自己那一类', (look) => {
@@ -62,7 +77,7 @@ describe('消息里的图标悬停时自己动', () => {
   })
 
   it('没有底色,动画关掉的档位不留时长', () => {
-    expect(skin).toMatch(/\.ink:is\([^{]*\{\s*background: transparent;\s*box-shadow: none;/)
+    expect(skin).toMatch(/\.ink:is\([^{]*\{\s*background: transparent;\s*\}/)
     const none = motion.slice(motion.indexOf("[data-motion-tier='none'] {"))
     expect(none).toMatch(/--dur-icon-move: 0ms;/)
   })

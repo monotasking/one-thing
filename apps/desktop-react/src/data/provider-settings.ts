@@ -50,12 +50,26 @@ export interface ServiceEndpointForm {
 
 export type ServiceThinkingLevel = 'off' | 'on' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
+export interface ServiceTokenPrice {
+  readonly input: number
+  readonly output: number
+  readonly cacheRead?: number
+  readonly cacheWrite?: number
+}
+
+export interface ServicePrice extends ServiceTokenPrice {
+  readonly longContext?: readonly (ServiceTokenPrice & { readonly aboveInputTokens: number })[]
+}
+
 export interface ServiceModel {
   readonly providerId: string
   readonly id: string
   readonly contextWindow: number | null
   readonly maxOutput: number | null
-  readonly price: { readonly input: number; readonly output: number } | null
+  readonly price: ServicePrice | null
+  readonly reads: { readonly image: boolean; readonly document: boolean }
+  readonly tools: boolean
+  readonly draws: boolean
   readonly thinking: {
     readonly levels: readonly ServiceThinkingLevel[]
     readonly fallback: ServiceThinkingLevel
@@ -108,14 +122,26 @@ export interface ServiceTier {
   readonly value: string
 }
 
+export interface ServiceLimit {
+  readonly window: 'fiveHour' | 'week' | 'month'
+  readonly percent: number
+  readonly resetsAt: number | null
+}
+
 export type ServiceBalance =
-  | { readonly state: 'checking' }
-  | { readonly state: 'ok'; readonly items: readonly { readonly currency: string; readonly total: string }[]; readonly available: boolean }
+  | {
+      readonly state: 'ok'
+      readonly items: readonly { readonly currency: string; readonly total: string }[]
+      readonly available: boolean
+      readonly limits: readonly ServiceLimit[]
+      readonly topUpUrl: string | null
+    }
   | { readonly state: 'failed'; readonly failure: 'unauthorized' | 'http' | 'network' | 'timeout' | 'malformed' | 'other'; readonly httpStatus: number | null; readonly message: string }
 
 export interface ProviderSettingsLive {
   readonly flows: Readonly<Record<string, AuthFlowState>>
   readonly balances: Readonly<Record<string, ServiceBalance>>
+  readonly checking: Readonly<Record<string, true>>
   readonly poolErrors: Readonly<Record<string, string>>
 }
 
@@ -135,11 +161,11 @@ export interface ProviderSettingsBackend {
   rowKey(credentialId: string): string
   modelKey(providerId: string, modelId: string): string
   start(): void
-  addKey(spaceId: string, providerId: string, secret: string, label: string): Promise<void>
+  addKey(spaceId: string, providerId: string, secret: string, label: string): Promise<boolean>
   removeCredential(spaceId: string, providerId: string, credentialId: string): Promise<void>
-  updateKey(spaceId: string, providerId: string, credentialId: string, patch: { readonly secret?: string; readonly label?: string }): Promise<void>
-  moveKey(spaceId: string, providerId: string, credentialId: string, delta: -1 | 1): Promise<void>
-  setDisabled(spaceId: string, providerId: string, credentialId: string, disabled: boolean): Promise<void>
+  updateKey(spaceId: string, providerId: string, credentialId: string, patch: { readonly secret?: string; readonly label?: string }): Promise<boolean>
+  revealKey(spaceId: string, providerId: string, credentialId: string): Promise<string | null>
+  moveKey(spaceId: string, providerId: string, credentialId: string, to: number): Promise<void>
   checkBalance(spaceId: string, credentialId: string): Promise<void>
   signIn(spaceId: string, providerId: string, credentialId?: string): Promise<void>
   setSignInText(providerId: string, text: string): void

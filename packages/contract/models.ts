@@ -40,6 +40,8 @@ export const modelCardSchema = z.object({
   tokenizer: z.string().nullable(),
   thinking: z.object({ levels: z.array(thinkingLevelSchema), default: thinkingLevelSchema, configured: thinkingLevelSchema.nullable() }),
   inputs: z.object({ image: z.boolean(), document: z.boolean() }),
+  tools: z.boolean(),
+  imageOutput: z.boolean(),
   source: z.literal('builtin'),
   estimated: z.array(z.enum(['contextWindow', 'maxOutputTokens', 'price'])),
 })

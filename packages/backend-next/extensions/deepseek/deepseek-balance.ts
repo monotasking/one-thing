@@ -13,6 +13,7 @@ const deepseekBalanceSchema = z.object({
 
 export function deepseekBalance(baseUrl: string): BalanceSource {
   return {
+    topUpUrl: 'https://platform.deepseek.com/top_up',
     request: (apiKey) => ({ url: `${baseUrl}/user/balance`, headers: { authorization: `Bearer ${apiKey}`, accept: 'application/json' } }),
     read: (body): BalanceReading | null => {
       const parsed = deepseekBalanceSchema.safeParse(body)

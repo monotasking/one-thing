@@ -47,6 +47,7 @@ import { DrawerModelPicker } from './DrawerModelPicker'
 import { DrawerPickList } from './DrawerPickList'
 import { ContextRing, MeterCard, MeterPop } from './MeterCard'
 import { PermissionPill } from './PermissionPill'
+import { BranchSwitcher } from '../../content/git/BranchSwitcher'
 import { ProviderGlyph } from '../../providers/components/ProviderGlyph'
 import { providerIconOf } from '../../providers/provider-icons'
 import { StripBar } from './StripBar'
@@ -477,10 +478,12 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
                   </ButtonBase>
                 </Tooltip>
               )}
+
+              <BranchSwitcher sessionId={sessionId} />
             </div>
 
             {activeStrips.length > 0 && (
-              <div className={s.toolStrips}>
+              <div className={s.toolStrips} data-icons-only={activeStrips.every(({ bar }) => bar.iconOnly) || undefined}>
                 {activeStrips.map(({ strip, bar }) => (
                   <StripBar
                     key={strip.id}

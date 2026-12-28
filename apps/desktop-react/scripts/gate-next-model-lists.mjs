@@ -166,26 +166,6 @@ async function closeSettings(page) {
   await waitFor('设置收起', async () => !(await hasTestId(page, 'settings-panel')), 10_000)
 }
 
-/**
- * 读某一块里那枚「?」(`ui/HelpTip`)的说明:在它身上派一次 mouseover(React 的 onMouseEnter 由它合成;不动真光标),
- * 等 `role="tooltip"` 浮出、读字,再派 mouseout 收起。
- */
-async function readHelpTip(page, scope) {
-  const labels = msg('common.help')
-  await waitFor(`${scope} 里有「?」`, () => page.evaluate(({ sel, names }) => {
-    const tip = [...document.querySelectorAll(`${sel} button[aria-label]`)].find((el) => names.includes(el.getAttribute('aria-label')))
-    if (!(tip instanceof HTMLElement)) return false
-    tip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    return true
-  }, { sel: scope, names: labels }), 10_000, 20)
-  const text = await waitFor('「?」的说明浮出来', () => page.evaluate(() => document.querySelector('[role="tooltip"]')?.textContent || undefined), 5_000, 20)
-  await page.evaluate(({ sel, names }) => {
-    const tip = [...document.querySelectorAll(`${sel} button[aria-label]`)].find((el) => names.includes(el.getAttribute('aria-label')))
-    tip?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
-  }, { sel: scope, names: labels })
-  return text
-}
-
 const modelRows = (page, providerId) => page.evaluate((id) => [...document.querySelectorAll(`[data-testid^="service-model-${id}-"]`)].map((el) => el.getAttribute('data-testid').slice(`service-model-${id}-`.length)), providerId)
 
 const testIdsAfter = (page, prefix) => page.evaluate((head) => [...document.querySelectorAll(`[data-testid^="${head}"]`)].map((el) => el.getAttribute('data-testid').slice(head.length)), prefix)
@@ -250,24 +230,18 @@ async function main() {
     check(vendor.seen.length === 0, '没有钥匙之前一发都没去拉')
 
     process.stdout.write('\n[4/7] ② 加钥匙 → 型号表从 /relay/v1/models 拉回来;厂商加一型 → 点「刷新」\n')
-    await clickTestId(page, 'service-key-add')
-    await waitFor('添加密钥的对话框开了', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="service-key-form"] input[type="password"]'))), 5_000, 20)
-    await typeInto(page, '[data-testid="service-key-form"] input[type="password"]', 'sk-gate-relay-0001')
-    await clickTestId(page, 'service-key-save')
+    await waitFor('「粘贴密钥」那一格', () => hasTestId(page, 'service-key-new'), 10_000, 20)
+    await typeInto(page, '[data-testid="service-key-new"] input', 'sk-gate-relay-0001')
+    await clickTestId(page, 'service-key-new-save')
     await waitFor('型号表里出现资料表没有的 deepseek-v9-gate', async () => (await modelRows(page, 'deepseek')).includes('deepseek-v9-gate'), 20_000)
     const listed = vendor.seen.filter((one) => one.path === '/relay/v1/models')
     check(listed.length >= 1 && listed.every((one) => one.authorization === 'Bearer sk-gate-relay-0001'), `列表来自假厂商:GET /relay/v1/models ${listed.length} 次,带的是刚加的那把钥匙`)
-    const fromVendor = msg('modelServices.listFromVendor').map((template) => template.split('{name}')[0])
-    const cardText = await page.evaluate(() => document.querySelector('[data-testid="service-models-deepseek"]')?.textContent ?? '')
-    check(!fromVendor.some((head) => cardText.includes(head)), '「从 DeepSeek 获取」那一句不摆在卡上(10-26 文案规矩:收进「?」)', cardText.slice(0, 120))
-    const tip = await readHelpTip(page, '[data-testid="service-models-deepseek"]')
-    check(fromVendor.some((head) => tip.includes(head)) && tip.includes('DeepSeek'), '卡标题旁的「?」里说模型是从 DeepSeek 获取的', tip.slice(0, 120))
     const status = (await nextCall(record, 'modelList', 'status', {})).providers.find((one) => one.providerId === 'deepseek')
     check(status?.source === 'vendor' && status.problem === null, `后端 modelList.status:source ${status?.source}`)
     await shot(page, '01-deepseek-relay-listed')
     vendor.models.relay = ['deepseek-flash', 'deepseek-v9-gate', 'deepseek-v10-gate']
     const before = vendor.seen.filter((one) => one.path === '/relay/v1/models').length
-    await clickTestId(page, 'service-models-refresh-deepseek')
+    await clickTestId(page, 'service-refresh')
     await waitFor('点了刷新:deepseek-v10-gate 出现', async () => (await modelRows(page, 'deepseek')).includes('deepseek-v10-gate'), 15_000)
     check(vendor.seen.filter((one) => one.path === '/relay/v1/models').length === before + 1, '「刷新」又拉了一次')
     const v10 = (await nextCall(record, 'models', 'list', { providerId: 'deepseek' })).models.find((one) => one.id === 'deepseek-v10-gate')
@@ -278,8 +252,6 @@ async function main() {
     const rowsBefore = await modelRows(page, 'deepseek')
     const rowHeights = () => page.evaluate(() => [...document.querySelectorAll('[data-testid^="service-model-deepseek-"]')].map((el) => Math.round(el.getBoundingClientRect().height)))
     const heightsBefore = await rowHeights()
-    await clickTestId(page, 'service-model-more-deepseek-v10-gate')
-    await waitFor('⋯ 菜单里有「设为默认」', () => hasTestId(page, 'service-model-set-default-deepseek-v10-gate'), 5_000, 20)
     await clickTestId(page, 'service-model-set-default-deepseek-v10-gate')
     await clickAria(page, msg('modelServices.showModelFor').map((template) => template.replace('{model}', 'deepseek-v9-gate')))
     const option = await waitFor('后端记下勾选与默认', async () => {
@@ -303,8 +275,11 @@ async function main() {
       const fresh = (await nextCall(record, 'session', 'list', {})).items.filter((card) => !sessionsBefore.includes(card.id))
       return fresh.length === 1 ? fresh[0].id : undefined
     }, 15_000)
-    const { settings } = await nextCall(record, 'task', 'describe', { id: createdId })
-    check(settings.providerId === 'deepseek' && settings.modelId === 'deepseek-v10-gate', `新会话就是它:${settings.providerId}/${settings.modelId}`)
+    const settings = await waitFor('新会话用的是 deepseek-v10-gate', async () => {
+      const now = (await nextCall(record, 'task', 'describe', { id: createdId })).settings
+      return now.providerId === 'deepseek' && now.modelId === 'deepseek-v10-gate' ? now : undefined
+    }, 5_000, 20)
+    check(true, `新会话就是它:${settings.providerId}/${settings.modelId}`)
     await waitFor('回答上屏', async () => (await readPaneMessages(page)).some((one) => one.role === 'assistant' && one.text.includes('中转站答:deepseek-v10-gate')), 20_000)
     // 自动标题那只扩展也会用这一型再问一次(起标题),所以这里数的是「至少一次、每一次都对」。
     const chats = vendor.seen.filter((one) => one.path === '/relay/v1/chat/completions')
@@ -357,18 +332,16 @@ async function main() {
     await waitFor('挑中的 Kimi 进左栏、选中', () => page.evaluate(() => document.querySelector('[data-testid="provider-row-kimi"]')?.getAttribute('aria-current') === 'true'), 10_000, 20)
     await waitFor('Kimi 打开了', async () => (await nextCall(record, 'providerOptions', 'list', {})).providers.find((one) => one.providerId === 'kimi')?.enabled === true, 10_000)
     check(await page.evaluate(() => {
-      const add = document.querySelector('[data-testid="service-key-add"]')
+      const add = document.querySelector('[data-testid="service-key-new"]')
       const panel = document.querySelector('[data-testid="providers-panel"]')?.getBoundingClientRect()
       const box = add?.getBoundingClientRect()
       return Boolean(box && panel && box.top >= panel.top && box.bottom <= panel.bottom)
-    }), '「添加密钥」一进来就看得见')
+    }), '「粘贴密钥」一进来就看得见')
     await shot(page, '10-added-kimi')
     await clickTestId(page, 'provider-add-custom')
     await waitFor('「添加」里有 OpenCode', () => hasTestId(page, 'add-provider-row-opencode'), 10_000, 20)
     await clickTestId(page, 'add-provider-row-opencode')
     await waitFor('OpenCode 的型号画出来', async () => (await modelRows(page, 'opencode')).length > 0, 10_000)
-    const opencodeTip = await readHelpTip(page, '[data-testid="service-models-opencode"]')
-    check(msg('modelServices.opencodeFreeNote').some((text) => opencodeTip.includes(text)), 'OpenCode 的「?」里写明免费模型为什么不列', opencodeTip.slice(0, 160))
     await shot(page, '11-opencode-note')
     await closeSettings(page)
     await openSettingsPage(page, 'models')
@@ -413,8 +386,7 @@ async function main() {
     const defaultList = (await nextCall(record, 'models', 'list', {})).providers.map((one) => one.id)
     const workList = (await nextCall(record, 'models', 'list', { spaceId: 'gate-work' })).providers.map((one) => one.id)
     check(!defaultList.includes('deepseek') && workList.includes('deepseek'), 'default 的模型列表没有 DeepSeek,gate-work 的照旧有', `default: ${defaultList.join(',')} / work: ${workList.join(',')}`)
-    const railText = await page.evaluate(() => document.querySelector('[data-testid="provider-row-deepseek"]')?.textContent ?? '')
-    check(msg('extensions.off').some((text) => railText.includes(text)), '左栏那一行写「已关闭」', railText)
+    check(await page.evaluate(() => document.querySelector('[data-testid="provider-row-deepseek"]')?.hasAttribute('data-off')), '左栏那一行变淡')
     check(JSON.stringify(await railRows(page)) === JSON.stringify(orderAtOpen), '关掉之后左栏顺序不动')
     await shot(page, '06-deepseek-disabled')
     await closeSettings(page)

@@ -12,15 +12,15 @@ vi.mock('../../../data/skill-switches-source', () => ({ skillSwitchesBackend: ()
 const notified = vi.hoisted(() => vi.fn())
 vi.mock('../../../services/notify', () => ({ notify: notified }))
 
-const card = (name: string, scope: 'onething' | 'user' | 'project' = 'user') => ({
+const card = (name: string, scope: 'onething' | 'user' | 'project' | 'builtin' = 'user') => ({
   name, description: `${name} 的说明`, location: `/${scope}/${name}/SKILL.md`, scope, shadowed: false, license: null, compatibility: null, metadata: {}, allowedTools: null, command: null, tool: null,
 })
 
-async function mount(names: readonly string[], disabled: string[] = [], own: readonly string[] = []) {
+async function mount(names: readonly string[], disabled: string[] = [], own: readonly string[] = [], builtin: readonly string[] = []) {
   const off = new Set(disabled)
   const calls: Array<{ names: string[]; enabled: boolean }> = []
   const control = { fail: false }
-  const listing = () => ({ skills: [...own.map((name) => ({ ...card(name, 'onething'), disabled: off.has(name) })), ...names.map((name) => ({ ...card(name), shadowed: own.includes(name), disabled: off.has(name) })), { ...card('in-project', 'project'), disabled: false }], problems: [] })
+  const listing = () => ({ skills: [...own.map((name) => ({ ...card(name, 'onething'), disabled: off.has(name) })), ...names.map((name) => ({ ...card(name), shadowed: own.includes(name), disabled: off.has(name) })), ...builtin.map((name) => ({ ...card(name, 'builtin'), disabled: off.has(name) })), { ...card('in-project', 'project'), disabled: false }], problems: [] })
   const skills = {
     queries: { list: async () => listing() },
     commands: {
@@ -85,11 +85,12 @@ describe('SkillsPanel', () => {
     await waitFor(() => expect(onNames()).toEqual([]))
   })
 
-  it('onething 自己目录的和用户目录的分两组;同名的只留 onething 那只', async () => {
-    await mount(['browser-use', 'weather'], [], ['weather'])
+  it('onething 自己目录的、用户目录的、自带的分三组;同名的只留 onething 那只', async () => {
+    await mount(['browser-use', 'weather'], [], ['weather'], ['tool-creator'])
     expect(screen.getAllByTestId('skills-group').map((group) => [group.getAttribute('aria-label'), [...group.querySelectorAll('[data-skill-name]')].map((row) => row.getAttribute('data-skill-name'))])).toEqual([
       [t('skills.groupOwn'), ['weather']],
       [t('skills.groupUser'), ['browser-use']],
+      [t('skills.groupBuiltin'), ['tool-creator']],
     ])
   })
 

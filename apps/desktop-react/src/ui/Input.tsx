@@ -1,4 +1,5 @@
-import type { InputHTMLAttributes, ReactNode, Ref } from 'react'
+import type { InputHTMLAttributes, MouseEvent, ReactNode, Ref, TextareaHTMLAttributes } from 'react'
+import { focusElement } from '../focus/target'
 import s from './Input.module.css'
 
 /**
@@ -24,7 +25,7 @@ import s from './Input.module.css'
  * 由调用方给;`invalid` 会落成 `aria-invalid`,读屏软件据此说「这里填错了」。
  * ──────────────────────────────────────────────────────────────────────
  */
-interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size' | 'prefix'> {
+export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size' | 'prefix'> {
   /**
    * 那只 `<input>` 本身(T2 补口,与 `ui/IconButton.ref` 逐字同一条判据)。
    *
@@ -51,7 +52,9 @@ interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size' 
    * 焦点载体、`invalid`、`disabled` 一个字都不变。圆角读 `--input-radius`,
    * 宿主想跟自己的格走(改名框跟标签格)就在身上设一格。
    */
-  variant?: 'field' | 'bare' | 'line'
+  variant?: 'field' | 'bare' | 'line' | 'inline'
+  wrap?: boolean
+  atRest?: 'hint' | 'value' | 'ask' | 'dim'
   /** 边色转 danger。说明文字由调用方画在下面 —— 输入框只表达「这里错了」。 */
   invalid?: boolean
   /** 左槽:图标。给了就占位,不给一个像素都不占。 */
@@ -79,6 +82,8 @@ export function Input({
   onValueChange,
   size = 'md',
   variant = 'field',
+  wrap = false,
+  atRest = 'hint',
   invalid,
   prefix,
   suffix,
@@ -102,6 +107,8 @@ export function Input({
     <div
       className={cls}
       data-focus-ring="text"
+      data-rest={variant === 'inline' ? atRest : undefined}
+      onMouseDown={variant === 'inline' ? focusField : undefined}
       /* 填错了:让配方把边线那一格换成 --danger(不然落焦时红边会被 accent 边盖掉)。 */
       data-focus-ring-tone={invalid ? 'danger' : variant === 'line' ? 'line' : undefined}
     >
@@ -110,14 +117,26 @@ export function Input({
           {prefix}
         </span>
       )}
-      <input
-        className={s.input}
-        value={value}
-        disabled={disabled}
-        aria-invalid={invalid || undefined}
-        onChange={(e) => onValueChange(e.target.value)}
-        {...rest}
-      />
+      {wrap ? (
+        <textarea
+          rows={1}
+          value={value}
+          disabled={disabled}
+          aria-invalid={invalid || undefined}
+          {...(rest as unknown as TextareaHTMLAttributes<HTMLTextAreaElement>)}
+          className={`${s.input} ${s.wrap}`}
+          onChange={(e) => onValueChange(e.target.value.replace(/[\r\n]+/g, ''))}
+        />
+      ) : (
+        <input
+          className={s.input}
+          value={value}
+          disabled={disabled}
+          aria-invalid={invalid || undefined}
+          onChange={(e) => onValueChange(e.target.value)}
+          {...rest}
+        />
+      )}
       {suffix && (
         <span className={s.slot} aria-hidden="true">
           {suffix}
@@ -127,4 +146,10 @@ export function Input({
       {action && <span className={s.action}>{action}</span>}
     </div>
   )
+}
+
+function focusField(event: MouseEvent<HTMLDivElement>) {
+  if (!(event.target instanceof Element) || event.target.closest('input, textarea, button')) return
+  event.preventDefault()
+  focusElement(event.currentTarget.querySelector<HTMLElement>('input, textarea'))
 }

@@ -60,6 +60,12 @@ export function quotaResetText(t: TFn, resetsAt: number, now: number = Date.now(
   return `${two(at.getMonth() + 1)}-${two(at.getDate())} ${clock}`
 }
 
+export function quotaResetShort(t: TFn, resetsAt: number, now: number = Date.now()): string {
+  const text = quotaResetText(t, resetsAt, now)
+  const clockAt = text.lastIndexOf(' ')
+  return clockAt < 0 ? text : text.slice(0, clockAt)
+}
+
 /** 「62%」—— 小数压成整数;略超 100 照写(服务商允许透支一点,那是真话)。 */
 export function quotaPercentText(window: ProviderQuotaWindow): string {
   return String(Math.round(window.usedPercent))

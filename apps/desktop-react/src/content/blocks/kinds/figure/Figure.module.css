@@ -28,6 +28,6 @@
 
 .failureReason {
   font-family: var(--font-mono);
-  color: var(--text-4);
+  color: var(--text-3);
   overflow-wrap: anywhere;
 }

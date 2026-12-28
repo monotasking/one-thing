@@ -5,7 +5,7 @@ import { StepfunProvider } from './stepfun-provider.js'
 export const STEPFUN_API_KEY_ENV = ['STEPFUN_API_KEY', 'STEP_API_KEY'] as const
 
 export const stepfunSettingsSchema = z.object({
-  endpoint: z.enum(['cn', 'global']).default('cn').describe('中国站和国际站的钥匙互不通用。').meta({ title: '钥匙是在哪开的', options: { cn: '中国站', global: '国际站' } }),
+  endpoint: z.enum(['cn', 'global']).default('cn').describe('中国站和国际站的钥匙互不通用。').meta({ title: '钥匙来源', options: { cn: '中国站', global: '国际站' } }),
 })
 
 type StepfunSettings = z.infer<typeof stepfunSettingsSchema>

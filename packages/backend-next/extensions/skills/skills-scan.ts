@@ -30,6 +30,7 @@ export type ScanWatch = (target: string, kind: WatchKind) => void
 export interface SkillCatalog {
   readonly own: readonly Skill[]
   readonly user: readonly Skill[]
+  readonly builtin: readonly Skill[]
   readonly project: readonly Skill[]
   readonly switchable: readonly Skill[]
   readonly ownScanned: readonly Skill[]
@@ -81,18 +82,20 @@ export async function scanScope(files: FileAccess, scope: SkillScope, roots: rea
   return { skills, problems, watched }
 }
 
-export function catalogOf(own: ScopeScan, user: ScopeScan, project: ScopeScan | null): SkillCatalog {
+export function catalogOf(own: ScopeScan, user: ScopeScan, builtin: ScopeScan, project: ScopeScan | null): SkillCatalog {
   const projectSkills = project?.skills ?? []
   const ownLayer = coveredBy(projectSkills, own.skills)
   const userLayer = coveredBy([...projectSkills, ...ownLayer.shown], user.skills)
+  const builtinLayer = coveredBy([...projectSkills, ...ownLayer.shown, ...userLayer.shown], builtin.skills)
   return {
     own: ownLayer.shown,
     user: userLayer.shown,
+    builtin: builtinLayer.shown,
     project: projectSkills,
-    switchable: [...own.skills, ...user.skills],
+    switchable: [...own.skills, ...user.skills, ...builtin.skills],
     ownScanned: own.skills,
-    shadowed: new Set([...ownLayer.covered, ...userLayer.covered]),
-    problems: [...own.problems, ...user.problems, ...(project?.problems ?? []), ...ownLayer.problems, ...userLayer.problems],
+    shadowed: new Set([...ownLayer.covered, ...userLayer.covered, ...builtinLayer.covered]),
+    problems: [...own.problems, ...user.problems, ...builtin.problems, ...(project?.problems ?? []), ...ownLayer.problems, ...userLayer.problems],
   }
 }
 

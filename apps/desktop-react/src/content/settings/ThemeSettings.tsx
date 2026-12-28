@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useRoving } from '../../ui/a11y/roving'
 import { Button } from '../../ui/Button'
 import { ButtonBase } from '../../ui/ButtonBase'
+import { Monitor, Moon, Palette, Sun, SunMoon, type LucideIcon } from '../../components/icons'
 import { Row, RowGroup } from '../../ui/RowGroup'
 import { Segmented } from '../../ui/Segmented'
 import { Tooltip } from '../../ui/Tooltip'
@@ -21,10 +22,10 @@ import type { MessageKey } from '../../i18n'
 import { SettingsBlock } from './SettingsPage'
 import s from './AppearancePage.module.css'
 
-const MODE_OPTIONS: Array<{ value: ThemeMode; labelKey: MessageKey }> = [
-  { value: 'system', labelKey: 'settings.themeModeSystem' },
-  { value: 'light', labelKey: 'settings.themeModeLight' },
-  { value: 'dark', labelKey: 'settings.themeModeDark' },
+const MODE_OPTIONS: Array<{ value: ThemeMode; labelKey: MessageKey; icon: LucideIcon }> = [
+  { value: 'system', labelKey: 'settings.themeModeSystem', icon: Monitor },
+  { value: 'light', labelKey: 'settings.themeModeLight', icon: Sun },
+  { value: 'dark', labelKey: 'settings.themeModeDark', icon: Moon },
 ]
 
 const ACCENT_LABELS: Readonly<Record<string, MessageKey>> = {
@@ -56,6 +57,7 @@ export function ThemeSettings() {
       <SettingsBlock>
         <RowGroup>
           <Row
+            icon={SunMoon}
             label={t('settings.themeMode')}
             note={error ? `${t('settings.themeLoadFailed')} · ${error}` : null}
             noteTone="danger"
@@ -63,7 +65,7 @@ export function ThemeSettings() {
             data-testid="theme-mode-row"
           >
             <Segmented
-              options={MODE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              options={MODE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey), icon: o.icon }))}
               value={mode}
               disabled={!data}
               onChange={(next) => void setThemeModeMutation.run(next)}
@@ -112,7 +114,7 @@ function AccentRow({ accent }: { accent: NonNullable<ThemeSettingsView['accent']
     })),
   ]
   return (
-    <Row label={t('settings.themeAccent')} wrap data-testid="theme-accent-row">
+    <Row icon={Palette} label={t('settings.themeAccent')} wrap data-testid="theme-accent-row">
       <div ref={ref} className={s.accents} role="radiogroup" aria-label={t('settings.themeAccent')}>
         {dots.map((dot) => (
           <Tooltip key={dot.id} content={dot.name}>

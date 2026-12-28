@@ -19,16 +19,13 @@ import './list-reorder.css'
  * 它不认识歌、不认识文件、不认识会话 —— 进来的是一串 id 和一条回调,
  * 出去的是三组 props(整条列表一组、每一行一组、每一个把手一组)。
  *
- * ── 三件事它**不**做,各有判词 ──────────────────────────────────────────
- *  · **不从整行起拖**。只认把手:一行里通常还有点击、右键菜单、行内的钮,
+ * ── 两件事它**不**做,各有判词 ──────────────────────────────────────────
+ *  · **缺省不从整行起拖**。只认把手(没有行内点选冲突的面可以用 `pressProps`):一行里通常还有点击、右键菜单、行内的钮,
  *    整行可拖就要靠「按下之后手指动没动」去和它们抢,而抢输的那一次是用户看
  *    得见的(菜单开不出来 / 点击变成了拖)。把手是一格**没有第二种意思**的地方。
  *  · **不自己改那串 id**。落定只发一次 `onMove(id, toIndex)`,列表长什么样仍旧
  *    由消费方那份数据说了算(乐观补丁 / 回滚 / 失败留在原地,全是它的事)。
  *    这一件连一格 `useState` 都没有。
- *  · **不自动滚**。拖到列表边缘不会把列表卷起来 —— 那是另一件事(它要一条
- *    自己的速度曲线与一条结束路径),等真有人要再立。今天跟手被**夹在列表
- *    可见矩形之内**(`clampLead`),所以「它跑了但什么都没发生」不会出现。
  *
  * ── 每帧直接写 DOM,不经过 React(与 `ui/tab-reorder` 同一条判词)──────────
  * 一次换序里指针每一帧都在动,让它经过 `setState` 就是「拖一行重渲一整棵树
@@ -115,6 +112,11 @@ export interface ListReorderHandleProps {
   onKeyDown(event: ReactKeyboardEvent<HTMLElement>): void
 }
 
+export interface ListReorderPressProps {
+  'data-list-reorder-press': string
+  onPointerDown(event: ReactPointerEvent<HTMLElement>): void
+}
+
 export interface ListReorder {
   /**
    * 摊到那条 `<ol>` / `<ul>` 上。
@@ -133,9 +135,28 @@ export interface ListReorder {
   itemProps(id: string): { 'data-list-reorder-item': string }
   /** 摊到那一行的把手(一颗 `ui/IconButton`)上。 */
   handleProps(id: string, index: number): ListReorderHandleProps
+  pressProps(id: string): ListReorderPressProps
 }
 
 const ITEM_ATTR = 'data-list-reorder-item'
+const EDGE_SCROLL_PX = 32
+const EDGE_SCROLL_STEP_PX = 10
+
+function scrollerOf(list: HTMLElement): HTMLElement | null {
+  for (let el: HTMLElement | null = list; el; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el
+  }
+  return null
+}
+
+function swallowNextClick(): void {
+  const swallow = (event: Event) => {
+    event.stopPropagation()
+    event.preventDefault()
+  }
+  window.addEventListener('click', swallow, { capture: true, once: true })
+  setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0)
+}
 
 /** 那一行此刻在这一列里的位置(视口坐标)+ 它的 id。 */
 interface ItemBox {
@@ -154,6 +175,9 @@ interface LiftedState {
   grabDy: number
   /** 这一列自己的上下缘(抬起那一刻量的)。夹紧读它,不每帧问 DOM。 */
   bounds: { top: number; bottom: number }
+  scroller: HTMLElement | null
+  scrollStart: number
+  scrollSeen: number
 }
 
 export interface ListReorderChoreo {
@@ -161,6 +185,7 @@ export interface ListReorderChoreo {
   lift(id: string, grabY: number): void
   /** 换序的一帧:抬起那行跟手、邻居让位,答**最终位置**下标。没抬起过答 null。 */
   track(y: number): number | null
+  scrollAtEdge(y: number): boolean
   /** 此刻抬起的是哪一行,没抬起过答 null。 */
   lifted(): string | null
   /** 那一行此刻的上缘(收笔那一程的起点)。摘不到答 null。 */
@@ -212,7 +237,9 @@ export function listReorderChoreo(list: HTMLElement): ListReorderChoreo {
         const r = el.getBoundingClientRect()
         return { el, id: el.getAttribute(ITEM_ATTR) ?? '', top: r.top, height: r.height }
       })
-      const rect = list.getBoundingClientRect()
+      const last = boxes[boxes.length - 1]
+      const scroller = scrollerOf(list)
+      const scrollStart = scroller?.scrollTop ?? 0
       held = {
         el: items[index],
         index,
@@ -222,7 +249,10 @@ export function listReorderChoreo(list: HTMLElement): ListReorderChoreo {
          * 而「手指按在这一行的哪儿」是这次手势里唯一不变的那个数。
          */
         grabDy: grabY - boxes[index].top,
-        bounds: { top: rect.top, bottom: rect.bottom },
+        bounds: { top: boxes[0].top, bottom: last.top + last.height },
+        scroller,
+        scrollStart,
+        scrollSeen: scrollStart,
       }
       held.el.dataset.lift = ''
       list.dataset.reordering = ''
@@ -234,7 +264,7 @@ export function listReorderChoreo(list: HTMLElement): ListReorderChoreo {
       const self = boxes[index]
       // 夹在这一列的上下缘之内,两端读**抬起那一刻量的**那一份
       // (每帧问 DOM 会在紧跟着一串 transform 写入之后逼出一次强制排版)。
-      const top = clampLead(y - held.grabDy, held.bounds.top, held.bounds.bottom - self.height)
+      const top = clampLead(y + (held.scroller?.scrollTop ?? 0) - held.scrollStart - held.grabDy, held.bounds.top, held.bounds.bottom - self.height)
       held.el.style.transform = `translateY(${top - self.top}px)`
 
       const frame = reorderFrame(
@@ -260,6 +290,19 @@ export function listReorderChoreo(list: HTMLElement): ListReorderChoreo {
        * 那个数。`insertIndex` 那一格是 `workbench` 的坐标系,这一族用不着。
        */
       return frame.settleIndex
+    },
+
+    scrollAtEdge(y) {
+      const scroller = held?.scroller
+      if (!held || !scroller) return false
+      const view = scroller.getBoundingClientRect()
+      const above = view.top + EDGE_SCROLL_PX - y
+      const below = y - (view.bottom - EDGE_SCROLL_PX)
+      const past = above > 0 ? -above : Math.max(0, below)
+      if (past !== 0) scroller.scrollTop += Math.max(-1, Math.min(1, past / EDGE_SCROLL_PX)) * EDGE_SCROLL_STEP_PX
+      if (scroller.scrollTop === held.scrollSeen) return false
+      held.scrollSeen = scroller.scrollTop
+      return true
     },
 
     lifted: () => (held ? held.boxes[held.index].id : null),
@@ -321,6 +364,8 @@ interface Gesture {
   track: PointerTrack
   startY: number
   choreo: ListReorderChoreo | null
+  y: number
+  frame: number
   /** 每帧由 `track()` 交回来的落点(最终位置)。没起拖就是 null。 */
   at: number | null
 }
@@ -363,6 +408,7 @@ export function useListReorder(options: ListReorderOptions): ListReorder {
   const endGesture = useCallback((reason: 'drop' | 'cancel') => {
     const own = gesture.current
     gesture.current = null
+    if (own) cancelAnimationFrame(own.frame)
     const choreo = own?.choreo
     if (!choreo) return
     const lifted = choreo.lifted()
@@ -394,6 +440,8 @@ export function useListReorder(options: ListReorderOptions): ListReorder {
         id,
         startY,
         choreo: null,
+        y: startY,
+        frame: 0,
         at: null,
         track: PointerTrack.open(event.currentTarget, event.pointerId, {
           move(ev) {
@@ -405,7 +453,14 @@ export function useListReorder(options: ListReorderOptions): ListReorder {
               if (!passedReorderThreshold(ev.clientY - live.startY, DRAG_START_PX)) return
               live.choreo = listReorderChoreo(list)
               live.choreo.lift(live.id, live.startY)
+              const follow = () => {
+                if (gesture.current !== live || !live.choreo) return
+                if (live.choreo.scrollAtEdge(live.y)) live.at = live.choreo.track(live.y)
+                live.frame = requestAnimationFrame(follow)
+              }
+              live.frame = requestAnimationFrame(follow)
             }
+            live.y = ev.clientY
             live.at = live.choreo.track(ev.clientY)
           },
           end() {
@@ -415,6 +470,7 @@ export function useListReorder(options: ListReorderOptions): ListReorder {
               endGesture('drop')
               return
             }
+            swallowNextClick()
             const to = live.at
             const from = latest.current.ids.indexOf(live.id)
             /*
@@ -422,13 +478,16 @@ export function useListReorder(options: ListReorderOptions): ListReorder {
              * `onMove` 一改数据 React 就把那一行挪走了。所以先量,再发,再交给
              * 编舞去 FLIP(它自己等一帧,判词在 `settle` 上)。
              */
-            const liveTop = live.choreo.topOf(live.id)
+            const tops = latest.current.ids.map((id) => [id, live.choreo?.topOf(id) ?? null] as const)
             if (to !== null && from >= 0 && to !== from) commit(live.id, from, to)
             const choreo = live.choreo
             endGesture('drop')
-            if (liveTop !== null) choreo.settle(live.id, liveTop)
+            for (const [id, top] of tops) if (top !== null) choreo.settle(id, top)
           },
-          cancel() {
+          cancel(reason) {
+            if (reason === 'escape' && gesture.current?.choreo) {
+              window.addEventListener('pointerup', swallowNextClick, { capture: true, once: true })
+            }
             endGesture('cancel')
           },
         }),
@@ -476,6 +535,7 @@ export function useListReorder(options: ListReorderOptions): ListReorder {
   useEffect(
     () => () => {
       gesture.current?.track.dispose()
+      if (gesture.current) cancelAnimationFrame(gesture.current.frame)
       gesture.current = null
     },
     [],
@@ -500,6 +560,13 @@ export function useListReorder(options: ListReorderOptions): ListReorder {
         onKeyDown: (event) => onKeyDown(id, event),
       }),
       [onKeyDown, onPointerDown],
+    ),
+    pressProps: useCallback(
+      (id: string): ListReorderPressProps => ({
+        'data-list-reorder-press': '',
+        onPointerDown: (event) => onPointerDown(id, event),
+      }),
+      [onPointerDown],
     ),
   }
 }

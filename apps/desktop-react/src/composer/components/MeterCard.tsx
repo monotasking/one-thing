@@ -29,9 +29,9 @@ import { useAcpSessionState } from '../../data/acp-session-state-source'
 import type { AcpSessionState } from '@shared/contracts/acp'
 import s from './Composer.module.css'
 
-const RING_BOX = 18
-const RING_R = 7
-const RING_W = 2.6
+const RING_BOX = 16
+const RING_R = 6
+const RING_W = 2.4
 
 function useCompacting(sessionId: string): CompactingReadout {
   return useChatSourceOf(sessionId, useShallow(selectCompactingReadout))

@@ -8,7 +8,7 @@ import { listedModelSchema } from './model-list-shapes.js'
 export const MODELS_DEV_ENV = 'ONETHING_NEXT_MODELS_DEV'
 export const MODELS_DEV_URL = 'https://models.dev/api.json'
 export const MODELS_DEV_FILE = 'models-dev.json'
-export const MODELS_DEV_FILE_VERSION = 3
+export const MODELS_DEV_FILE_VERSION = 4
 export const MODELS_DEV_MAX_AGE_MS = 24 * 60 * 60 * 1000
 export const MODELS_DEV_RETRY_GAP_MS = 10 * 60 * 1000
 export const MODELS_DEV_TIMEOUT_MS = 60_000
@@ -136,6 +136,8 @@ function referenceModelOf(raw: Readonly<Record<string, unknown>>, id: string): L
     ...(price === undefined ? {} : { pricePerMillionTokens: price }),
     ...(thinking === undefined ? {} : { thinking }),
     ...(inputs === undefined ? {} : { inputs }),
+    ...(typeof raw.tool_call === 'boolean' ? { tools: raw.tool_call } : {}),
+    ...(Array.isArray(modalities?.output) ? { imageOutput: modalities.output.includes('image') } : {}),
   }
 }
 

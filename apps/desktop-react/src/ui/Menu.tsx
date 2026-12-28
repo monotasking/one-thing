@@ -105,7 +105,7 @@ interface MenuProps {
    * **`right-start` = 开在锚的旁边**(09-24,文件面板的行菜单):贴锚的右缘、顶对齐,
    * 右边放不下翻到左缘之外 —— 锚是一块**不许被盖住**的东西时用它(判词在 ui/float)。
    */
-  anchorPlace?: 'below-start' | 'below-end' | 'right-start'
+  anchorPlace?: 'below-start' | 'below-end' | 'above-start' | 'right-start'
   /**
    * **头部槽**(A6):画在面里、菜单体外的一格。不进 roving、不跟着滚、不在
    * `role="menu"` 里面(三条判词见文件头)。今天唯一的消费者是会话侧栏的范围
