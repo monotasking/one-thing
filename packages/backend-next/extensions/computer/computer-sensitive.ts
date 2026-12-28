@@ -9,6 +9,12 @@ const CONSEQUENTIAL_WORDS = [
   'send', 'pay', 'payment', 'purchase', 'buy', 'order', 'checkout', 'delete', 'remove', 'erase', 'trash', 'submit', 'transfer',
 ]
 
+/**
+ * 没有文字也不会是「发送」的角色:列表里的一行、格子、纯文字、输入框、列表本身。IM 里切会话点的就是这些,
+ * 以前它们没有文字也按「可能是发送」每次问,YOLO 下也问。
+ */
+const NEVER_SENDS_ROLES = new Set(['AXRow', 'AXCell', 'AXStaticText', 'AXTextField', 'AXTextArea', 'AXSearchField', 'AXList', 'AXTable', 'AXOutline', 'AXScrollArea'])
+
 const SUBMIT_KEYS = /(^|\+)(return|enter|kp_enter)$/i
 
 export interface SensitiveFacts {
@@ -42,7 +48,7 @@ export function judgeSensitive({ action, rule, element, modelAsked }: SensitiveF
     if (element !== null) {
       const words = wordHit(`${element.label} ${action.kind === 'secondary_action' ? action.action : ''}`)
       if (words !== null) return { sensitive: true, why: `按钮文字是「${clip(element.label)}」` }
-      if (sending && element.label.trim() === '') return { sensitive: true, why: '通讯类 app 里没有文字的按钮,可能是发送' }
+      if (sending && element.label.trim() === '' && !NEVER_SENDS_ROLES.has(element.role)) return { sensitive: true, why: '通讯类 app 里没有文字的按钮,可能是发送' }
     } else if (sending) {
       return { sensitive: true, why: '在通讯类 app 里按坐标点,看不出点的是什么' }
     }

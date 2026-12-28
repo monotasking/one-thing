@@ -47,6 +47,11 @@ describe('敏感判定:只升不降', () => {
     expect(judgeSensitive({ action: click, rule: plain, element: el(1, 'Pay now'), modelAsked: false }).sensitive).toBe(true)
     expect(judgeSensitive({ action: click, rule: plain, element: el(1, 'Payload'), modelAsked: false }).sensitive).toBe(false)
     expect(judgeSensitive({ action: click, rule: messaging, element: el(1, ''), modelAsked: false }).sensitive).toBe(true)
+    // 会话列表里的一行、格子、纯文字没有文字也不是「发送」:切会话不用每次问。
+    expect(judgeSensitive({ action: click, rule: messaging, element: el(1, '', { role: 'AXRow' }), modelAsked: false }).sensitive).toBe(false)
+    expect(judgeSensitive({ action: click, rule: messaging, element: el(1, '', { role: 'AXCell' }), modelAsked: false }).sensitive).toBe(false)
+    expect(judgeSensitive({ action: click, rule: messaging, element: el(1, '', { role: 'AXImage' }), modelAsked: false }).sensitive).toBe(true)
+    expect(judgeSensitive({ action: click, rule: messaging, element: el(1, '发送', { role: 'AXRow' }), modelAsked: false }).sensitive).toBe(true)
     expect(judgeSensitive({ action: { kind: 'click', target: { x: 1, y: 2 }, button: 'left', count: 1 }, rule: messaging, element: null, modelAsked: false }).sensitive).toBe(true)
     expect(judgeSensitive({ action: click, rule: plain, element: el(1, '7'), modelAsked: true }).sensitive).toBe(true)
     expect(judgeSensitive({ action: click, rule: plain, element: el(1, '7'), modelAsked: false }).sensitive).toBe(false)

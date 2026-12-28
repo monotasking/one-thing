@@ -68,7 +68,9 @@ public func treeFingerprint(windowIds: [UInt32], elements: [[String: Any]]) -> S
         }
         let depth = (row["depth"] as? NSNumber)?.intValue ?? 0
         let enabled = (row["enabled"] as? Bool) == false ? "!" : ""
-        lines.append("\(depth)|\(role)|\(label)|\(frame)\(enabled)")
+        // 选中了哪一行也算界面的样子:IM 里切会话,左边那一行变成选中,右边可能被截断看不到。
+        let selected = (row["selected"] as? Bool) == true ? "*" : ""
+        lines.append("\(depth)|\(role)|\(label)|\(frame)\(enabled)\(selected)")
     }
     return lines.joined(separator: "\n")
 }

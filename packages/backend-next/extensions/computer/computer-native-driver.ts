@@ -250,12 +250,14 @@ export function nativeStateOf(answer: Record<string, unknown>, onScreenshotProbl
       secure: row.secure === true || stringOf(row.role) === null,
       depth: typeof row.depth === 'number' ? row.depth : 0,
       ...(frame === null ? {} : { frame }),
+      ...(row.selected === true ? { selected: true } : {}),
     }
   }).filter((element) => element.index > 0)
   const screenshot = isObject(answer.screenshot) ? screenshotOf(answer.screenshot) : null
   const problem = isObject(answer.screenshotError) ? stringOf(answer.screenshotError.message) : null
   if (problem !== null) onScreenshotProblem(problem)
   const truncated = typeof answer.truncated === 'number' ? answer.truncated : 0
+  const offscreen = typeof answer.offscreen === 'number' ? answer.offscreen : 0
   const afterProblem = isObject(answer.afterError) ? stringOf(answer.afterError.message) : null
   const effect = isObject(answer.effect) ? effectOf(answer.effect) : null
   const covered = answer.electron === true && answer.covered === true
@@ -267,7 +269,7 @@ export function nativeStateOf(answer: Record<string, unknown>, onScreenshotProbl
   return {
     elements,
     ...(elements.length === 0 ? { text: notes.join('\n') } : {}),
-    ...(covered ? { notice: NATIVE_ELECTRON_COVERED } : {}),
+    ...(noticeOf({ covered, truncated: elements.length > 0 ? truncated : 0, offscreen: elements.length > 0 ? offscreen : 0 })),
     ...(screenshot === null ? {} : { screenshot }),
     ...(effect === null ? {} : { effect }),
   }
@@ -292,7 +294,29 @@ function screenshotOf(raw: Record<string, unknown>): ComputerScreenshot | null {
     height,
     pointsPerPixel: typeof raw.pointsPerPixel === 'number' && raw.pointsPerPixel > 0 ? raw.pointsPerPixel : 1,
     origin: { x: typeof origin.x === 'number' ? origin.x : 0, y: typeof origin.y === 'number' ? origin.y : 0 },
+    covers: rowsOf(raw.covers).map(frameOf).filter((box): box is NonNullable<ReturnType<typeof frameOf>> => box !== null),
   }
+}
+
+/**
+ * 元素表之外要模型知道的几句:Electron 被挡住、树太大被截断(先序读,截掉的是排在后面的,常常是右边的聊天区、输入框)、
+ * 长列表里滚出可见区没读的行。以前截断只在「一个元素都没有」时才说,模型看到半张界面不知道后面还有。
+ */
+export function noticeOf(facts: { readonly covered: boolean; readonly truncated: number; readonly offscreen: number }): { notice?: string } {
+  const lines = [
+    ...(facts.covered ? [NATIVE_ELECTRON_COVERED] : []),
+    ...(facts.truncated > 0 ? [nativeTruncatedNote(facts.truncated)] : []),
+    ...(facts.offscreen > 0 ? [nativeOffscreenNote(facts.offscreen)] : []),
+  ]
+  return lines.length === 0 ? {} : { notice: lines.join('\n') }
+}
+
+export function nativeTruncatedNote(count: number): string {
+  return `界面太大,读到上限后还有 ${count} 个元素没列出(排在后面的,常是窗口右边或下面的部分)。要的东西不在表里:带 --screenshot 再看一次按坐标操作,或 zoom 那一块`
+}
+
+export function nativeOffscreenNote(count: number): string {
+  return `还有 ${count} 个元素滚出了窗口的可见区域,没列出;要找的那一项不在表里就先 scroll 再看`
 }
 
 function frameOf(raw: Record<string, unknown>): ComputerElement['frame'] | null {

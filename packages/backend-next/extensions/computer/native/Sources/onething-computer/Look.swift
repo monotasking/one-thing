@@ -92,7 +92,16 @@ enum Capture {
             "height": image.height,
             "pointsPerPixel": geometry.pointsPerPixel,
             "origin": ["x": geometry.originX, "y": geometry.originY],
+            "covers": covers(of: row).map { $0.asJSON },
         ]
+    }
+
+    /// 截这一帧时,这扇窗口上面压着别的窗口的那几块(屏幕点)。截图本身照样是整扇窗口(单窗口过滤器不受遮挡影响),
+    /// 这几块只给桌面判断「真屏幕上的 onething 鼠标」画上去会不会落在别的 app 上。
+    static func covers(of row: WindowRow) -> [ScreenBox] {
+        let rows = Apps.allWindows()
+        guard let at = rows.firstIndex(where: { $0.row.id == row.id }) else { return [] }
+        return coversOn(row, above: rows.prefix(at).map { $0.row })
     }
 
     static func encodeJPEG(_ image: CGImage) -> Data? {

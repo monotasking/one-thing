@@ -41,6 +41,11 @@ export interface ScreenPointerFeedDeps {
  * 真屏幕上那只鼠标的数据(设置 computer.screenCursor 开着、有会话占着电脑时才开):跟着信号 computer.activity,
  * 每一步算一次画在哪,交给主进程;晚到的旧信号丢掉。关掉(没人占着了、设置关了)时说一声收起。
  */
+/** 这一点(屏幕点)是不是落在挡着被操控窗口的别的窗口上:那时窗口在后面,画出来就落在别的 app 上了。 */
+export function pointCovered(activity: Pick<ComputerActivity, 'covers'>, point: Point): boolean {
+  return activity.covers.some((box) => point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height)
+}
+
 export class ScreenPointerFeed {
   #off: (() => void) | null = null
   #seq = 0
@@ -62,7 +67,8 @@ export class ScreenPointerFeed {
     const pointer = screenPointerOf(activity, this.#last)
     if (pointer === null) return
     this.#last = { app: activity.app, point: { x: pointer.x, y: pointer.y } }
-    this.deps.send(pointer)
+    // 被操控的窗口在别的窗口后面、作用点被挡着:收起,不把鼠标画到挡着它的那个 app 上(12-28 用户实测)。
+    this.deps.send(pointCovered(activity, pointer) ? null : pointer)
   }
 
   close(): void {

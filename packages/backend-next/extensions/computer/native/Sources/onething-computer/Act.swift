@@ -148,6 +148,7 @@ enum Act {
                     return Done(method: "ax", verdict: ActVerdict(.changed, "焦点已经在这个输入框上"))
                 }
                 if names.contains("AXPress"), let done = try? axPerform(element, "AXPress") { return done }
+                if let row = selectableRow(element), let done = selectRow(row) { return done }
             }
             if count == 1, button == .right, names.contains("AXShowMenu"), let done = try? axPerform(element, "AXShowMenu") { return done }
         }
@@ -220,6 +221,27 @@ enum Act {
     }
 
     // MARK: 小工具
+
+    /// 列表里的一行(IM 的会话列表、联系人):点它就是要选中它。自己或往上三层里有 AXRow、它的 AXSelected 能写时,
+    /// 直接设成选中,不按坐标发鼠标事件(后台窗口的第一下点击常被当成「把窗口叫到前面」吞掉)。
+    private static func selectableRow(_ element: AXUIElement) -> AXUIElement? {
+        var current = element
+        for _ in 0..<4 {
+            if (AXTreeReader.attribute(current, kAXRoleAttribute) as? String) == "AXRow", isSettable(current, kAXSelectedAttribute) { return current }
+            guard let raw = AXTreeReader.attribute(current, kAXParentAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+            current = raw as! AXUIElement
+        }
+        return nil
+    }
+
+    /// 设成选中并读回来;本来就选中、写不进去、读回来不是选中时答 nil,照旧按坐标点。
+    private static func selectRow(_ row: AXUIElement) -> Done? {
+        if (AXTreeReader.attribute(row, kAXSelectedAttribute) as? Bool) == true { return nil }
+        guard AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue) == .success else { return nil }
+        usleep(80_000)
+        guard (AXTreeReader.attribute(row, kAXSelectedAttribute) as? Bool) == true else { return nil }
+        return Done(method: "ax", verdict: ActVerdict(.changed, rowSelectedNote))
+    }
 
     /// 这扇窗口自己的关闭钮(AXCloseButton);按它等于点窗口左上角的红点,在后台也作用在这扇窗口上。
     private static func closeButton(_ context: Context) -> AXUIElement? {

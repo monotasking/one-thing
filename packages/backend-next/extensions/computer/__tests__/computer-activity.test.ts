@@ -47,6 +47,13 @@ describe('ComputerActivityFeed', () => {
     expect(feed.lastActivity()?.seq).toBe(4)
   })
 
+  it('截图带着挡住窗口的那几块时,这一步原样带上(屏幕点);没有就是空表', () => {
+    const feed = new ComputerActivityFeed({ clock: createManualClock(5), emit: () => undefined })
+    const covered = feed.step({ sessionId: 's', app: 'Calc', phase: 'look', text: '', action: null, element: null, shot: { ...shot(1), covers: [{ x: 300, y: 200, width: 50, height: 60 }] } })
+    expect(covered.covers).toEqual([{ x: 300, y: 200, width: 50, height: 60 }])
+    expect(feed.step({ sessionId: 's', app: 'Other', phase: 'look', text: '', action: null, element: null, shot: shot(2) }).covers).toEqual([])
+  })
+
   it('这个 app 还没截过图:frame、size、point 都是 null;别的会话看同一个 app 不借这一帧', () => {
     const feed = new ComputerActivityFeed({ clock: createManualClock(0), emit: () => undefined })
     expect(feed.step({ sessionId: 's', app: 'Calc', phase: 'asking', text: '查看 Calc', action: null, element: null })).toMatchObject({ frame: null, size: null, point: null })

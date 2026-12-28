@@ -84,6 +84,11 @@ export const computerActivitySchema = z.object({
   size: z.object({ width: z.number(), height: z.number() }).nullable(),
   /** 那一帧在屏幕上的位置(第四期);桌面在实时帧上、在真屏幕上画鼠标时据此换算。旧后端不交,读时缺了当 null。 */
   geometry: computerFrameGeometrySchema.nullable().default(null),
+  /**
+   * 这一帧截下时,窗口上面压着别的窗口的那几块(屏幕点,不是帧上的像素)。作用点落在里面时,
+   * 「真屏幕上的 onething 鼠标」不画:画出来会落在挡着它的那个 app 上。
+   */
+  covers: z.array(z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })).default([]),
   /** 鼠标停在哪(按坐标或按元素的动作);输入、按键这类没有作用点的为 null,桌面让鼠标留在上一个位置。 */
   point: pixelPointSchema.nullable(),
   /** 按元素操作时那个元素的框。 */

@@ -43,6 +43,7 @@ final class Workspace {
             "window": window.asJSON,
             "elements": read.elements,
             "truncated": read.truncated,
+            "offscreen": read.offscreen,
             "snapshot": snapshot.id,
         ]
         // Electron 的窗口被整个挡住时界面可能停在挡住之前;照实告诉后端,结果里说一句。
