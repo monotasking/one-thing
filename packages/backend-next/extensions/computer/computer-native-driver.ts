@@ -2,7 +2,7 @@ import { release } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionApi } from '@onething/backend-next/extension'
-import type { ComputerAction, ComputerAppInfo, ComputerAppState, ComputerCallFacts, ComputerDriver, ComputerDriverAvailability, ComputerDriverProvider, ComputerEffect, ComputerElement, ComputerLookOptions, ComputerPermissions, ComputerScreenshot } from './computer-driver.js'
+import type { ComputerAction, ComputerActOptions, ComputerAppInfo, ComputerAppState, ComputerCallFacts, ComputerDriver, ComputerDriverAvailability, ComputerDriverProvider, ComputerEffect, ComputerElement, ComputerFrame, ComputerLookOptions, ComputerPermissions, ComputerScreenshot, ComputerWindowInfo } from './computer-driver.js'
 import { NATIVE_PROTOCOL_VERSION, NativeHelperError, NativeLink } from './computer-native-link.js'
 
 export const NATIVE_DRIVER_ID = 'onething'
@@ -101,19 +101,49 @@ export class NativeComputerDriver implements ComputerDriver {
     return rowsOf(answer.apps).map((row) => ({ name: stringOf(row.name) ?? '?', bundleId: stringOf(row.bundleId), running: row.running === true }))
   }
 
+  /** 小程序第四期起能在前台做一步;协议版本已经挡住了更旧的小程序。 */
+  readonly canForeground = true
+
   async look(call: ComputerCallFacts, options: ComputerLookOptions): Promise<ComputerAppState> {
-    const answer = await this.call('look', { app: call.app, screenshot: options.screenshot, maxLongEdge: options.maxLongEdge }, call.signal)
+    const answer = await this.call('look', { app: call.app, screenshot: options.screenshot, maxLongEdge: options.maxLongEdge, ...(options.window === undefined ? {} : { window: options.window }) }, call.signal)
     this.rememberSnapshot(call, answer)
     return nativeStateOf(answer, (problem) => { this.deps.log.info('computer native screenshot skipped', { app: call.app, problem }) })
+  }
+
+  /** 在后台打开 app(不激活),等它开出窗口,答它的界面;已经开着、有窗口的直接看。等窗口那几秒在小程序里。 */
+  async open(call: ComputerCallFacts, options: ComputerLookOptions): Promise<ComputerAppState> {
+    const answer = await this.call('open', { app: call.app, screenshot: options.screenshot, maxLongEdge: options.maxLongEdge }, call.signal, false)
+    this.rememberSnapshot(call, answer)
+    return nativeStateOf(answer, (problem) => { this.deps.log.info('computer native screenshot skipped', { app: call.app, problem }) })
+  }
+
+  async windows(call: ComputerCallFacts): Promise<readonly ComputerWindowInfo[]> {
+    const answer = await this.call('windows', { app: call.app }, call.signal)
+    return rowsOf(answer.windows).flatMap((row) => {
+      const frame = isObject(row.frame) ? frameOf(row.frame) : null
+      if (typeof row.id !== 'number' || frame === null || frame === undefined) return []
+      return [{ id: row.id, title: typeof row.title === 'string' ? row.title : '', frame, onScreen: row.onScreen === true }]
+    })
+  }
+
+  /** 放大看一块:截的是这个会话最近看过的那扇窗口(和实时画面同一条规矩)。 */
+  async zoom(call: ComputerCallFacts, region: ComputerFrame, options: { readonly maxLongEdge: number }): Promise<ComputerScreenshot> {
+    const remembered = this.snapshots.get(snapshotKey(call))
+    const params: Record<string, unknown> = { app: call.app, region, maxLongEdge: options.maxLongEdge }
+    if (remembered?.window !== null && remembered?.window !== undefined) params.window = remembered.window
+    const answer = await this.call('zoom', params, call.signal)
+    const shot = isObject(answer.screenshot) ? screenshotOf(answer.screenshot) : null
+    if (shot === null) throw new Error(`${call.app} 这一块截不出来`)
+    return shot
   }
 
   /**
    * 动作不重试:小程序半路退了,这一步可能已经做了一半(点下去没松开、字打了几个),重来一次会做两遍。
    * 答回来的是动作之后的新界面,带核对结果。
    */
-  async act(call: ComputerCallFacts, action: ComputerAction, options: ComputerLookOptions): Promise<ComputerAppState | null> {
+  async act(call: ComputerCallFacts, action: ComputerAction, options: ComputerActOptions): Promise<ComputerAppState | null> {
     const remembered = this.snapshots.get(snapshotKey(call))
-    const params: Record<string, unknown> = { app: call.app, action, screenshot: options.screenshot, maxLongEdge: options.maxLongEdge }
+    const params: Record<string, unknown> = { app: call.app, action, screenshot: options.screenshot, maxLongEdge: options.maxLongEdge, ...(options.foreground === true ? { foreground: true } : {}) }
     if (remembered !== undefined) {
       params.snapshot = remembered.snapshot
       if (remembered.window !== null) params.window = remembered.window
@@ -178,6 +208,9 @@ export class NativeComputerDriver implements ComputerDriver {
   }
 }
 
+/** Electron 的窗口被别的窗口整个盖住时结果里多的那一句:界面可能停在挡住之前。 */
+export const NATIVE_ELECTRON_COVERED = '这是 Electron 做的 app,它的窗口此刻被别的窗口整个挡住了:界面信息与截图可能停在挡住之前。要最新的样子,隔一会儿再看(computer wait),或请用户把它露出来一下'
+
 /** 动作做到一半小程序退了:不知道做没做,不重来,让模型先看一眼。 */
 export const NATIVE_ACT_INTERRUPTED = '做这一步时电脑操控驱动意外退出了,这一步可能做了也可能没做;先 look 看一眼再决定要不要重做'
 
@@ -225,6 +258,7 @@ export function nativeStateOf(answer: Record<string, unknown>, onScreenshotProbl
   const truncated = typeof answer.truncated === 'number' ? answer.truncated : 0
   const afterProblem = isObject(answer.afterError) ? stringOf(answer.afterError.message) : null
   const effect = isObject(answer.effect) ? effectOf(answer.effect) : null
+  const covered = answer.electron === true && answer.covered === true
   const notes = [
     ...(afterProblem !== null ? [`(动作之后读不到界面:${afterProblem})`] : elements.length === 0 ? ['(这扇窗口没有交出无障碍信息)'] : []),
     ...(truncated > 0 ? [`(界面太大,还有 ${truncated} 个元素没列出)`] : []),
@@ -233,6 +267,7 @@ export function nativeStateOf(answer: Record<string, unknown>, onScreenshotProbl
   return {
     elements,
     ...(elements.length === 0 ? { text: notes.join('\n') } : {}),
+    ...(covered ? { notice: NATIVE_ELECTRON_COVERED } : {}),
     ...(screenshot === null ? {} : { screenshot }),
     ...(effect === null ? {} : { effect }),
   }
@@ -290,6 +325,9 @@ export function humanError(err: unknown, app: string): Error {
     case 'screen_locked': return new Error('Mac 已锁屏,这一步没做;onething 不会去解锁,请用户解锁后再试')
     case 'app_busy': return new Error(`${who} 1 秒内没有回答(可能卡住了,或弹出了对话框);先 look 看一眼再继续`)
     case 'not_supported': return new Error(`onething 自带驱动做不了这个动作:${err.message}`)
+    case 'user_active': return new Error(`用户正在用键盘或鼠标,没有把 ${who} 切到前台(或做到一半用户接手了,停在那里);这一步可能没做完,先 look 看一眼,等用户停下再试`)
+    case 'foreground_failed': return new Error(`没能把 ${who} 切到前台,这一步没做;请用户自己把它切到前台再试`)
+    case 'open_failed': return new Error(`打不开 ${who}:${err.message}`)
     default: return new Error(`onething 自带驱动出错:${err.message}`)
   }
 }

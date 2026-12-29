@@ -64,6 +64,8 @@ final class RequestHandler {
         case "windows": return try Apps.windowList(request.params)
         case "look": return try await Look.run(request.params, workspace: workspace)
         case "frame": return try await Look.frame(request.params, workspace: workspace)
+        case "zoom": return try await Look.zoom(request.params, workspace: workspace)
+        case "open": return try await Open.run(request.params, workspace: workspace)
         case "probe": return probe()
         case "act": return try await Act.run(request.params, workspace: workspace)
         default: throw ComputerError("unknown_method", "不认识的方法:\(request.method)")
@@ -78,6 +80,7 @@ final class RequestHandler {
         facts["macos"] = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
         facts["skyLight"] = Events.availability()
         facts["actions"] = true
+        facts["foreground"] = true
         return facts
     }
 

@@ -92,14 +92,19 @@ enum Apps {
 
     /// 这个进程的全部窗口,前面的在上层。标题要有屏幕录制权限才读得到,没有时是空字符串。
     static func windows(pid: pid_t) -> [WindowRow] {
+        allWindows().filter { $0.pid == pid }.map { $0.row }
+    }
+
+    /// 屏上全部 app 的窗口,前面的在上层;判断一扇窗口有没有被别的窗口盖住时要它。
+    static func allWindows() -> [(pid: pid_t, row: WindowRow)] {
         guard let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
-        return info.compactMap { row -> WindowRow? in
-            guard (row[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+        return info.compactMap { row -> (pid: pid_t, row: WindowRow)? in
+            guard let owner = (row[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
                   let number = (row[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
                   let boundsDict = row[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary)
             else { return nil }
-            return WindowRow(
+            let window = WindowRow(
                 id: number,
                 title: row[kCGWindowName as String] as? String ?? "",
                 x: Double(bounds.origin.x),
@@ -109,7 +114,30 @@ enum Apps {
                 onScreen: (row[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue ?? false,
                 layer: (row[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
             )
+            return (owner, window)
         }
+    }
+
+    /// 这扇窗口此刻是不是被别的 app 的窗口整个盖住(近似,见 windowIsCovered)。
+    static func covered(_ window: WindowRow) -> Bool {
+        let rows = allWindows()
+        guard let at = rows.firstIndex(where: { $0.row.id == window.id }) else { return false }
+        return windowIsCovered(window, above: rows.prefix(at).map { $0.row })
+    }
+
+    private static let electronLock = NSLock()
+    private static var electronByPid: [pid_t: Bool] = [:]
+
+    /// 这个进程是不是 Electron 做的 app(看它 .app 里有没有 Electron Framework);按进程号记住,不每次扫目录。
+    static func isElectron(pid: pid_t) -> Bool {
+        electronLock.lock()
+        defer { electronLock.unlock() }
+        if let known = electronByPid[pid] { return known }
+        let frameworks = NSRunningApplication(processIdentifier: pid)?.bundleURL?.appendingPathComponent("Contents/Frameworks").path
+        let names = frameworks.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0) } ?? []
+        let answer = looksLikeElectron(frameworkNames: names)
+        electronByPid[pid] = answer
+        return answer
     }
 
     static func windowList(_ params: [String: Any]) throws -> [String: Any] {

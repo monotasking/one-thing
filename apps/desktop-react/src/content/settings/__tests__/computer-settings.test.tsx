@@ -33,7 +33,7 @@ function setup(permissions: ComputerPermissions | null, patch: Partial<ComputerS
   let current: ComputerStatus = { ...STATUS, ...patch }
   let requested = 0
   const computer = {
-    queries: { status: async () => ({ status: current }), permissions: async () => ({ permissions: requested > 0 && permissions ? { ...permissions, accessibility: true, screenRecording: true } : permissions }) },
+    queries: { status: async () => ({ status: current }), apps: async () => ({ apps: [{ name: 'WeChat', bundleId: 'com.tencent.xinWeChat', running: true }] }), permissions: async () => ({ permissions: requested > 0 && permissions ? { ...permissions, accessibility: true, screenRecording: true } : permissions }) },
     commands: {
       requestPermissions: async () => {
         requested += 1
@@ -98,6 +98,22 @@ describe('设置页 · 电脑操控', () => {
     expect(revoked).toEqual(['notes'])
     await act(async () => void fireEvent.click(screen.getByRole('switch', { name: t('computerSettings.allowSystemSettings') })))
     await waitFor(() => expect(store.sections.computer!.value.allowSystemSettings).toBe(true))
+  })
+
+  it('「不许操控」名单:输入回车加一个、重复的不加、按叉删掉,都写回 computer 那一节', async () => {
+    const { store } = setup(null)
+    await act(async () => void render(<ComputerSettings />))
+    expect(await screen.findByTestId('computer-never-empty')).toBeTruthy()
+    const input = screen.getByTestId('computer-never-input')
+    await act(async () => void fireEvent.change(input, { target: { value: ' 微信 ' } }))
+    await act(async () => void fireEvent.keyDown(input, { key: 'Enter' }))
+    await waitFor(() => expect(store.sections.computer!.value.neverApps).toEqual(['微信']))
+    expect(document.querySelector('[data-testid="computer-never-app"][data-app="微信"]')).toBeTruthy()
+    await act(async () => void fireEvent.change(input, { target: { value: '微信' } }))
+    expect((screen.getByTestId('computer-never-add') as HTMLButtonElement).disabled).toBe(true)
+    await waitFor(() => expect(document.querySelector('datalist option[value="WeChat"]')).toBeTruthy())
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: t('computerSettings.never.remove', { app: '微信' }) })))
+    await waitFor(() => expect(store.sections.computer!.value.neverApps).toEqual([]))
   })
 
   it('没有可用的驱动:不画权限', async () => {

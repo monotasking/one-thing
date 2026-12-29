@@ -46,6 +46,8 @@ export interface ComputerAppState {
   readonly screenshot?: ComputerScreenshot
   /** 只有动作之后才有;见 ComputerEffect。 */
   readonly effect?: ComputerEffect
+  /** 驱动要模型知道的一句(比如 Electron 的窗口被挡住,界面可能停在挡住之前);没有就不给。 */
+  readonly notice?: string
 }
 
 export interface ComputerAppInfo {
@@ -71,6 +73,24 @@ export type ComputerActionKind = ComputerAction['kind']
 export interface ComputerLookOptions {
   readonly screenshot: boolean
   readonly maxLongEdge: number
+  /** 看哪一扇窗口(computer windows 列出的编号);不给就是最上层那扇。 */
+  readonly window?: number
+}
+
+export interface ComputerActOptions extends ComputerLookOptions {
+  /**
+   * 这一步在前台做(用户在卡上答应过这个会话里可以把这个 app 切到前台):驱动先确认用户没在用键鼠,把 app 切到前台,
+   * 键鼠动作走真输入,做完把真鼠标与用户原来的前台 app 还回去;途中用户动了键鼠就停,答「用户接手了」。只对点、滚、拖、输入、按键有效。
+   */
+  readonly foreground?: boolean
+}
+
+/** 一扇窗口(computer windows 列出来的):编号给 look --window 用,框是屏幕点。 */
+export interface ComputerWindowInfo {
+  readonly id: number
+  readonly title: string
+  readonly frame: ComputerFrame
+  readonly onScreen: boolean
 }
 
 /** 驱动这一次调用的坐标:哪个会话、是否已在 onething 的卡上获准。驱动替别家回答询问时只看它。 */
@@ -102,7 +122,18 @@ export interface ComputerDriver {
   listApps(call: ComputerCallFacts): Promise<readonly ComputerAppInfo[]>
   look(call: ComputerCallFacts, options: ComputerLookOptions): Promise<ComputerAppState>
   /** 动作后的新状态;驱动做不到时答 null,由扩展补一次 look。 */
-  act(call: ComputerCallFacts, action: ComputerAction, options: ComputerLookOptions): Promise<ComputerAppState | null>
+  act(call: ComputerCallFacts, action: ComputerAction, options: ComputerActOptions): Promise<ComputerAppState | null>
+  /** 能不能在前台做一步(见 ComputerActOptions.foreground);缺省当作不能,扩展就不出那张卡。 */
+  readonly canForeground?: boolean
+  /** 在后台打开一个 app(不激活、不抬窗口),等它开出窗口,答它的界面。驱动做不到时不实现,模型就用不了 computer open。 */
+  open?(call: ComputerCallFacts, options: ComputerLookOptions): Promise<ComputerAppState>
+  /** 列这个 app 的窗口,前面的在上层。驱动做不到时不实现。 */
+  windows?(call: ComputerCallFacts): Promise<readonly ComputerWindowInfo[]>
+  /**
+   * 把这个 app 窗口里的一块(屏幕点)按原始分辨率截出来,长边不超过 maxLongEdge;截图的原点与每像素点数按那一块算。
+   * 截的是这个会话最近看过的那扇窗口。驱动做不到时不实现。
+   */
+  zoom?(call: ComputerCallFacts, region: ComputerFrame, options: { readonly maxLongEdge: number }): Promise<ComputerScreenshot>
   /**
    * 只截一帧那扇窗口(不读无障碍树、不存快照),给操控画面的实时画面用(第四期,每秒约 5 次)。截的是这个会话最近看过的
    * 那扇窗口;驱动做不到时不实现,操控画面就照旧每一步一帧。截不到(窗口没了、没权限)答 null。不交给模型。

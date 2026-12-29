@@ -23,6 +23,7 @@ const EFFECT_KEYS: Record<string, MessageKey> = {
   computer_view: 'permission.effect.computer_view',
   computer_act: 'permission.effect.computer_act',
   computer_consequential: 'permission.effect.computer_consequential',
+  computer_foreground: 'permission.effect.computer_foreground',
 }
 
 export function effectLabel(t: TFn, type: string): string {

@@ -43,13 +43,17 @@ enum Act {
         }
 
         let context = Context(pid: pid, window: window, elements: snapshot?.payload ?? [])
-        let done = try await perform(action, context)
-        let verdict: ActVerdict
+        // 带 foreground 来的(你在卡上答应过这个 app 可以切前台):键鼠动作在前台用真输入做,见 Foreground。
+        let foreground = params.bool("foreground", default: false) && usesForeground(action)
+        let done = foreground ? try await Foreground.perform(action, context) : try await perform(action, context)
+        let electron = Apps.isElectron(pid: pid)
+        var verdict: ActVerdict
         if let direct = done.verdict {
             verdict = direct
         } else {
-            verdict = await waitForChange(workspace: workspace, pid: pid, window: window, before: before, unanswered: done.unanswered)
+            verdict = await waitForChange(workspace: workspace, pid: pid, window: window, before: before, unanswered: done.unanswered, settle: electron ? electronSettleSeconds : settleSeconds)
         }
+        if electron, !foreground { verdict = electronVerdict(verdict, occluded: Apps.covered(window)) }
 
         let verdictShown = explainVerdict(verdict, for: action, method: done.method)
 
@@ -65,7 +69,7 @@ enum Act {
         }
         result["effect"] = verdictShown.asJSON
         result["method"] = done.method
-        result["delivery"] = done.method == "events" ? Events.delivery as Any : NSNull() as Any
+        result["delivery"] = done.method == "events" ? Events.delivery as Any : done.method == "foreground" ? "hid" as Any : NSNull() as Any
         return result
     }
 
@@ -249,7 +253,7 @@ enum Act {
     }
 
     /// 点、滚、拖落在哪一点:元素取它此刻框的中心;坐标要落在这扇窗口里,免得点到窗口外面去。
-    private static func pointOf(_ target: ActTarget, _ context: Context, mustBeInside: Bool) throws -> CGPoint {
+    static func pointOf(_ target: ActTarget, _ context: Context, mustBeInside: Bool) throws -> CGPoint {
         switch target {
         case .element(let index):
             let element = try context.element(index)
@@ -276,8 +280,8 @@ enum Act {
     static let keyWindowSettleMicros: useconds_t = 60_000
 
     /// 动作之后等界面变:隔一会儿读一次树,变了就停;超时还没变就按「没变化」或「无法核对」答。
-    private static func waitForChange(workspace: Workspace, pid: pid_t, window: WindowRow, before: (mark: String, count: Int), unanswered: Bool) async -> ActVerdict {
-        let deadline = Date().addingTimeInterval(settleSeconds)
+    private static func waitForChange(workspace: Workspace, pid: pid_t, window: WindowRow, before: (mark: String, count: Int), unanswered: Bool, settle: Double) async -> ActVerdict {
+        let deadline = Date().addingTimeInterval(settle)
         var last: (mark: String, count: Int)? = nil
         repeat {
             try? await Task.sleep(nanoseconds: pollInterval)

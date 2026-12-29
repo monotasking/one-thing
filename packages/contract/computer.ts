@@ -157,6 +157,11 @@ export const computerContract = defineContract('computer', '电脑操控(扩展 
       input: z.object({}),
       output: z.object({ activity: computerActivitySchema.nullable() }),
     },
+    apps: {
+      description: '此刻会用的那家驱动列得出的 app(正在运行的与装在应用目录里的):设置页往「不许操控」名单里加 app 时给候选用。会拉起驱动;没有可用的驱动答 null',
+      input: z.object({}),
+      output: z.object({ apps: z.array(z.object({ name: z.string(), bundleId: z.string().nullable(), running: z.boolean() })).nullable() }),
+    },
     permissions: {
       description: '此刻会用的那家驱动(按设置挑,与 computer 命令挑的是同一家)要的两项系统权限:辅助功能与屏幕录制给没给、记在系统设置列表里的哪一项名下。只读,不弹系统的授权框;会拉起驱动。没有可用的驱动答 null;驱动自己管权限时 grantee 与两项都是 null;问不出来时 problem 说为什么',
       input: z.object({}),

@@ -20,6 +20,10 @@
  *   ⑧ 关掉 stdin 后 2 秒内退出
  * 没给辅助功能权限时 ④ ⑦ 判不了:打出要去系统设置里勾哪一项,退出码 2。不是 macOS 时 skipped,退出码 0。
  * 只碰门自己起的测试 app;对你在用的 app 只读(不点、不输入),不改任何设置。跑的时候别碰鼠标和键盘。
+ *   ⑦ 第四期后半(都不换前台):windows 列得出测试 app 的窗口、look --window 按编号读那一扇、open 对开着的 app 只看不激活、
+ *      zoom 截得出画板那一块且一像素的点数比整窗截图小(更清楚)、zoom 一块在窗口外答 outside_window
+ *   ⑨ 只在带 --foreground 时跑(会把测试 app 切到前台、用真鼠标点一下,跑的时候别碰键鼠):画板收到那一下,
+ *      之后你原来的前台 app 回来、真鼠标回到原处;你一直在动键鼠时它答 user_active
  * --no-act 只跑第一期那几条;--helper=<路径> 用别处编好的小程序(这时要 --testbed=<路径> 才跑 ⑦)。
  */
 import { spawn } from 'node:child_process'
@@ -35,6 +39,7 @@ const appFlag = process.argv.find((arg) => arg.startsWith('--app='))?.slice('--a
 const helperFlag = process.argv.find((arg) => arg.startsWith('--helper='))?.slice('--helper='.length)
 const testbedFlag = process.argv.find((arg) => arg.startsWith('--testbed='))?.slice('--testbed='.length)
 const skipActs = process.argv.includes('--no-act')
+const tryForeground = process.argv.includes('--foreground')
 
 if (process.platform !== 'darwin') {
   console.log('[gate:computer-native] skipped:只在 macOS 上跑')
@@ -89,8 +94,8 @@ function ask(method, params = {}, timeoutMs = 15_000) {
 let exitCode = 0
 try {
   const hello = await ask('hello')
-  check('① hello 协议版本是 3', hello.result?.protocol === 3, `macOS ${hello.result?.macos ?? '?'}`)
-  check('① hello 说能动手', hello.result?.actions === true)
+  check('① hello 协议版本是 4', hello.result?.protocol === 4, `macOS ${hello.result?.macos ?? '?'}`)
+  check('① hello 说能动手、能在前台做一步', hello.result?.actions === true && hello.result?.foreground === true)
   note(`后台投递:${hello.result?.skyLight?.delivery === 'skylight' ? '系统私有接口 SLEventPostToPid' : '降级为公开接口 CGEvent.postToPid'};让窗口在后台成为 key:${hello.result?.skyLight?.postEventRecord ? '有' : '没有(键盘事件可能收不到)'};点击盖窗口内坐标:${hello.result?.skyLight?.windowLocation ? '有' : '没有(被挡着的窗口可能收不到点击)'};自然滚动:${hello.result?.skyLight?.naturalScrolling ? '开' : '关'}`)
 
   const permissions = (await ask('permissions')).result ?? {}
@@ -190,6 +195,7 @@ async function actOnTestbed(testbedPath) {
     // 坑 1:刚起来的 app 立刻 look,不先跑 apps。
     const early = await ask('look', { app: name, screenshot: false })
     check('⑦ 刚起来的 app 不先 apps 也看得到', early.error === undefined, early.error === undefined ? `${early.result?.elements?.length ?? 0} 个元素` : `${early.error.code}:${early.error.message}`)
+    await sleepAndCheckWindows(name)
     await sleep(300)
     console.log('  开始对测试 app 动手,大约 10 秒;这段时间别碰鼠标和键盘,也别切换窗口')
     await sleep(1500)
@@ -323,6 +329,7 @@ async function actOnTestbed(testbedPath) {
     const totalActivations = (await events()).filter((row) => row.event === 'activated').length
     check('⑦ 测试 app 除了弹表单那一下都没被激活', totalActivations - sheetActivationsSeen <= 0, `一共 ${totalActivations} 次,弹表单那一步 ${sheetActivationsSeen} 次`)
     cursorCheck('⑦ 真鼠标没被挪到动作的位置上', before.cursor, after.cursor, targets)
+    if (tryForeground) await foregroundOnTestbed(name)
   } finally {
     app.kill('SIGTERM')
   }
@@ -331,3 +338,50 @@ async function actOnTestbed(testbedPath) {
 const failed = results.filter((one) => !one.ok)
 console.log(`\n[gate:computer-native] ${results.length - failed.length}/${results.length} 通过${exitCode === 2 ? ',缺权限没判完' : ''}`)
 process.exit(failed.length > 0 ? 1 : exitCode)
+
+/** ⑦ 第四期后半那几条:windows、look --window、open(开着的 app 只看)、zoom。都不换前台。 */
+async function sleepAndCheckWindows(name) {
+  const frontBefore = (await ask('probe')).result?.frontmost
+  const windows = (await ask('windows', { app: name })).result?.windows ?? []
+  check('⑦ windows 列得出测试 app 的窗口', windows.length > 0 && typeof windows[0].id === 'number', `${windows.length} 扇`)
+  if (windows.length === 0) return
+  const picked = await ask('look', { app: name, window: windows[0].id, screenshot: true, maxLongEdge: 1568 })
+  check('⑦ look --window 读的是那一扇', picked.result?.window?.id === windows[0].id, picked.error === undefined ? '' : `${picked.error.code}:${picked.error.message}`)
+  const opened = await ask('open', { app: name, screenshot: false })
+  check('⑦ open 对开着的 app 只看:元素表非空、没说新启动', (opened.result?.elements?.length ?? 0) > 0 && opened.result?.launched === false, opened.error === undefined ? '' : `${opened.error.code}:${opened.error.message}`)
+  const pad = (picked.result?.elements ?? []).find((row) => row.role === 'AXGroup' && row.label.startsWith('画板'))
+  const full = picked.result?.screenshot
+  if (pad?.frame !== undefined && full !== undefined) {
+    const zoom = await ask('zoom', { app: name, window: windows[0].id, region: { x: pad.frame.x, y: pad.frame.y, width: 120, height: 60 }, maxLongEdge: 1568 })
+    const shot = zoom.result?.screenshot
+    check('⑦ zoom 截得出画板那一块,而且比整窗截图清楚', shot !== undefined && shot.width > 0 && shot.pointsPerPixel <= full.pointsPerPixel && Math.abs(shot.origin.x - pad.frame.x) < 1, shot === undefined ? JSON.stringify(zoom.error ?? {}) : `${shot.width}×${shot.height},一像素 ${shot.pointsPerPixel.toFixed(3)} 点(整窗 ${full.pointsPerPixel.toFixed(3)})`)
+    if (shot !== undefined) await writeFile(path.join(work, 'zoom.jpg'), Buffer.from(shot.data, 'base64'))
+    const outside = await ask('zoom', { app: name, window: windows[0].id, region: { x: -5000, y: -5000, width: 50, height: 50 } })
+    check('⑦ zoom 一块在窗口外答 outside_window', outside.error?.code === 'outside_window')
+  } else {
+    note('⑦ zoom 跳过:没有屏幕录制权限,或元素表里没有画板')
+  }
+  const frontAfter = (await ask('probe')).result?.frontmost
+  check('⑦ windows / open / zoom 之后前台 app 没换', frontAfter === frontBefore, `${frontBefore} → ${frontAfter}`)
+}
+
+/** ⑨ 带 --foreground 才跑:前台点一下画板,之后前台 app 与真鼠标都还回来。 */
+async function foregroundOnTestbed(name) {
+  console.log('  ⑨ 要把测试 app 切到前台点一下画板;2 秒内别碰鼠标和键盘')
+  await sleep(2000)
+  const look = (await ask('look', { app: name, screenshot: false })).result
+  const pad = (look?.elements ?? []).find((row) => row.role === 'AXGroup' && row.label.startsWith('画板'))
+  if (look === undefined || pad === undefined) { check('⑨ 看得到画板', false); return }
+  const before = (await ask('probe')).result ?? {}
+  const log = path.join(work, 'testbed.jsonl')
+  const count = (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).length
+  const answer = await ask('act', { app: name, snapshot: look.snapshot, action: { kind: 'click', target: { element: pad.index }, button: 'left', count: 1 }, screenshot: false, foreground: true })
+  await sleep(400)
+  const rows = (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).slice(count).map((line) => JSON.parse(line))
+  if (answer.error?.code === 'user_active') { note('⑨ 驱动说你在动键鼠,没有切前台;别碰键鼠再跑一次'); return }
+  check('⑨ 前台点一下:画板收到了、走的是真输入', answer.error === undefined && answer.result?.method === 'foreground' && rows.some((row) => row.event === 'mouse-down'), answer.error === undefined ? `走 ${answer.result?.method}/${answer.result?.delivery}` : `${answer.error.code}:${answer.error.message}`)
+  const after = (await ask('probe')).result ?? {}
+  check('⑨ 你原来的前台 app 回来了', after.frontmost === before.frontmost, `${before.frontmost} → ${after.frontmost}`)
+  const moved = Math.hypot((after.cursor?.x ?? 0) - (before.cursor?.x ?? 0), (after.cursor?.y ?? 0) - (before.cursor?.y ?? 0))
+  check('⑨ 真鼠标回到原处', moved <= 3, `差 ${moved.toFixed(1)} 点`)
+}

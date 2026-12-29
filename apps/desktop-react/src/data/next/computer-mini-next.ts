@@ -43,7 +43,7 @@ export interface MiniState {
 export const EMPTY_MINI_STATE: MiniState = { holder: null, title: null, activity: null, frame: null, cursor: null, ask: null, busy: null }
 
 /** 电脑操控的三档授权卡;小窗口只替这三种卡出「允许 / 拒绝」。 */
-const COMPUTER_EFFECTS = new Set(['computer_view', 'computer_act', 'computer_consequential'])
+const COMPUTER_EFFECTS = new Set(['computer_view', 'computer_act', 'computer_consequential', 'computer_foreground'])
 
 export interface MiniSourceDeps {
   readonly computer: () => Promise<ContractClient<ComputerContract>>

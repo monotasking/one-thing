@@ -190,8 +190,10 @@ enum Events {
     ///
     /// perCharacter 为假时一次事件塞一段字(文字框整段插进去,快)。为真时一个字一次按键,能对上 ANSI 键位的字还填上
     /// 真键码与 shift:计算器这类自绘键盘只读每次按键的第一个字、有的只看键码,整段塞进去只进得了第一个字(实测「123+456」只剩「1」)。
-    static func type(pid: pid_t, _ text: String, perCharacter: Bool) throws {
+    /// between 在每一段字之前调一次(前台操作用它看你有没有接手),抛错就停在那里。
+    static func type(pid: pid_t, _ text: String, perCharacter: Bool, between: (() throws -> Void)? = nil) throws {
         for piece in typingPieces(text, chunkLength: perCharacter ? 1 : typingChunkLength) {
+            try between?()
             switch piece {
             case .newline:
                 try key(pid: pid, KeyCombo(keyCode: KeyCodes.returnKey))

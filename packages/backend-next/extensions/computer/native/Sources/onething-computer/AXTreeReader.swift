@@ -3,7 +3,7 @@ import ComputerCore
 import Foundation
 
 /// 读一扇窗口的无障碍树(AX)。先序遍历,限深度与元素个数;每个元素一次批量取属性,少走几趟跨进程调用。
-/// Electron 与 Chromium 平时不建树,第一次碰这个进程时设一次 AXManualAccessibility 让它建出来。
+/// Electron 与 Chromium 平时不建树,设 AXManualAccessibility 让它建出来(Electron 每次读都设,见 wake)。
 final class AXTreeReader {
     static let elementLimit = 400
     static let depthLimit = 40
@@ -38,13 +38,16 @@ final class AXTreeReader {
         axWindow(app: AXUIElementCreateApplication(pid), matching: row)
     }
 
-    /// 只设一次;别的 app 不认这个属性,报错也无妨。答这次是不是第一次。
+    /// 别的 app 只设一次(它们不认这个属性,报错也无妨);Electron 每次读都再设一次:它在后台、被挡住一阵子之后会把树收掉,
+    /// 再说一次「要建树」它才接着更新。答这次是不是第一次碰这个进程。
     private func wake(_ app: AXUIElement, pid: pid_t) -> Bool {
         lock.lock()
-        defer { lock.unlock() }
-        guard awakened.insert(pid).inserted else { return false }
-        _ = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        return true
+        let first = awakened.insert(pid).inserted
+        lock.unlock()
+        if first || Apps.isElectron(pid: pid) {
+            _ = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        }
+        return first
     }
 
     private func walk(_ root: AXUIElement) -> Tree {

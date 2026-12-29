@@ -1,7 +1,7 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import { computerContract, type ComputerContract, type ComputerStatus } from '@onething/contract/computer'
 import { settingsContract, type SettingsContract } from '@onething/contract/settings'
-import type { ComputerPermissionsView, ComputerSettingsBackend, ComputerSettingsView } from '../computer-settings-backend'
+import type { ComputerAppChoice, ComputerPermissionsView, ComputerSettingsBackend, ComputerSettingsView } from '../computer-settings-backend'
 import { createMutation, createQuery, type Mutation, type Query } from '../kernel'
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
@@ -34,6 +34,7 @@ export function computerSettingsViewOf(status: ComputerStatus, value: Readonly<R
     miniWindow: value.miniWindow !== false,
     liveView: value.liveView !== false,
     screenCursor: value.screenCursor === true,
+    neverApps: Array.isArray(value.neverApps) ? value.neverApps.filter((one): one is string => typeof one === 'string') : [],
     granted: apps.map((app) => ({ app, act: act.has(app) })),
     conflicts: status.conflicts,
   }
@@ -48,6 +49,7 @@ export class NextComputerSettings implements ComputerSettingsBackend {
   readonly #deps: NextComputerSettingsDeps
   readonly #status: Query<ComputerSettingsView>
   readonly #permissions: Query<ComputerPermissionsView | null>
+  readonly #apps: Query<readonly ComputerAppChoice[] | null>
   readonly setEnabled: Mutation<boolean, void>
   readonly setDriver: Mutation<string, void>
   readonly setAllowSystemSettings: Mutation<boolean, void>
@@ -55,6 +57,7 @@ export class NextComputerSettings implements ComputerSettingsBackend {
   readonly setLiveView: Mutation<boolean, void>
   readonly setScreenCursor: Mutation<boolean, void>
   readonly revoke: Mutation<string, void>
+  readonly setNeverApps: Mutation<readonly string[], void>
   readonly requestPermissions: Mutation<void, void>
   #offs: Array<() => void> | undefined
 
@@ -69,6 +72,7 @@ export class NextComputerSettings implements ComputerSettingsBackend {
       this.#listen()
       return (await (await deps.computer()).queries.permissions({})).permissions
     })
+    this.#apps = createQuery<readonly ComputerAppChoice[] | null>('computer.next.apps', async () => (await (await deps.computer()).queries.apps({})).apps)
     const patch = async (value: Record<string, unknown>) => {
       await (await deps.settings()).commands.patch({ id: COMPUTER_SETTINGS_SECTION, patch: value })
     }
@@ -83,6 +87,7 @@ export class NextComputerSettings implements ComputerSettingsBackend {
       settle: () => {
         this.#status.invalidate()
         this.#permissions.invalidate()
+        this.#apps.invalidate()
       },
     })
     this.setAllowSystemSettings = createMutation('computer.next.setAllowSystemSettings', {
@@ -113,6 +118,11 @@ export class NextComputerSettings implements ComputerSettingsBackend {
       },
       settle: () => this.#status.invalidate(),
     })
+    this.setNeverApps = createMutation('computer.next.setNeverApps', {
+      optimistic: (neverApps) => this.#status.patch((prev) => prev && { ...prev, neverApps }),
+      run: (neverApps) => patch({ neverApps: [...neverApps] }),
+      settle: () => this.#status.invalidate(),
+    })
     this.requestPermissions = createMutation('computer.next.requestPermissions', {
       run: async () => {
         await (await deps.computer()).commands.requestPermissions({})
@@ -127,6 +137,10 @@ export class NextComputerSettings implements ComputerSettingsBackend {
 
   permissions(): Query<ComputerPermissionsView | null> {
     return this.#permissions
+  }
+
+  apps(): Query<readonly ComputerAppChoice[] | null> {
+    return this.#apps
   }
 
   #listen(): void {
@@ -148,6 +162,7 @@ export class NextComputerSettings implements ComputerSettingsBackend {
     this.#offs = undefined
     this.#status.reset()
     this.#permissions.reset()
-    for (const mutation of [this.setEnabled, this.setDriver, this.setAllowSystemSettings, this.setMiniWindow, this.setLiveView, this.setScreenCursor, this.revoke, this.requestPermissions]) mutation.reset()
+    this.#apps.reset()
+    for (const mutation of [this.setEnabled, this.setDriver, this.setAllowSystemSettings, this.setMiniWindow, this.setLiveView, this.setScreenCursor, this.revoke, this.setNeverApps, this.requestPermissions]) mutation.reset()
   }
 }
