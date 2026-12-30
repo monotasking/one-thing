@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
+import { useOverlaySurface } from '../../ui/overlay-layer'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, Folder } from '../../components/icons'
 import { COPY_FEEDBACK_MS } from '../../components/motion'
@@ -170,6 +171,8 @@ function PreviewCard({ card, presence, time, onEnter, onLeave, anchor, closing }
   const folder = useSessionFolder(card.id, true)
   const home = useHomeDir()
   const status = useChatSourceOf(card.id, statusOf)
+  // 浮层层:预览画进叠在网页之上的透明视图,网页不用让位(`ui/overlay-layer.ts`)。
+  const overlay = useOverlaySurface({ follow: true })
   const you = useChatSourceOf(card.id, lastUserExcerpt)
   const reply = useChatSourceOf(card.id, lastReplyExcerpt)
 
@@ -260,7 +263,7 @@ function PreviewCard({ card, presence, time, onEnter, onLeave, anchor, closing }
         )}
       </div>
     </>,
-    document.body,
+    overlay?.root ?? document.body,
   )
 }
 

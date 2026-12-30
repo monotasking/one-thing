@@ -47,6 +47,11 @@ export interface OverlaySurface {
    * 视图会多铺一圈 `--overlay-bleed` 给阴影留地方。
    */
   place(rect: OverlayRect | null): void
+  /**
+   * 跟着里面的内容走:每帧量一次 root 里全部墨水的外接矩形,变了才报主进程(内容为空就藏)。
+   * 给 toast、下拉框、悬停预览这类内容会变、会动画的浮层用。返回停表。
+   */
+  follow(): () => void
   /** 还回池子:视图藏起来、零大小。 */
   release(): void
 }
@@ -172,26 +177,52 @@ export function acquireOverlaySurface(): OverlaySurface | null {
   if (!slot) return null
   slot.busy = true
   let released = false
+  const room = bleed()
+  // 上一次报给主进程的那一帧;一样就不再报(跟随档每帧都量)。
+  let last = ''
+  let following = 0
+  const report = (bounds: { x: number; y: number; width: number; height: number }, visible: boolean): void => {
+    const key = visible ? `${bounds.x},${bounds.y},${bounds.width},${bounds.height}` : 'hidden'
+    if (key === last) return
+    last = key
+    if (visible) slot.root.style.transform = `translate(${-bounds.x}px, ${-bounds.y}px)`
+    send(slot, bounds, visible)
+  }
+  const place = (rect: OverlayRect | null): void => {
+    if (released) return
+    if (!rect) {
+      report({ x: 0, y: 0, width: 0, height: 0 }, false)
+      return
+    }
+    const x = Math.max(0, Math.floor(rect.left - room))
+    const y = Math.max(0, Math.floor(rect.top - room))
+    const right = Math.min(window.innerWidth, Math.ceil(rect.right + room))
+    const bottom = Math.min(window.innerHeight, Math.ceil(rect.bottom + room))
+    report({ x, y, width: Math.max(0, right - x), height: Math.max(0, bottom - y) }, true)
+  }
+  const stopFollow = (): void => {
+    if (following) cancelAnimationFrame(following)
+    following = 0
+  }
   return {
     root: slot.root,
-    place(rect) {
-      if (released) return
-      if (!rect) {
-        send(slot, { x: 0, y: 0, width: 0, height: 0 }, false)
-        return
+    place,
+    follow() {
+      stopFollow()
+      const tick = (): void => {
+        if (released) return
+        place(overlayContentRect(slot.root))
+        following = requestAnimationFrame(tick)
       }
-      const room = bleed()
-      const x = Math.max(0, Math.floor(rect.left - room))
-      const y = Math.max(0, Math.floor(rect.top - room))
-      const right = Math.min(window.innerWidth, Math.ceil(rect.right + room))
-      const bottom = Math.min(window.innerHeight, Math.ceil(rect.bottom + room))
-      slot.root.style.transform = `translate(${-x}px, ${-y}px)`
-      send(slot, { x, y, width: Math.max(0, right - x), height: Math.max(0, bottom - y) }, true)
+      tick()
+      return stopFollow
     },
     release() {
       if (released) return
       released = true
+      stopFollow()
       slot.busy = false
+      last = ''
       send(slot, { x: 0, y: 0, width: 0, height: 0 }, false)
     },
   }
@@ -201,27 +232,42 @@ export function acquireOverlaySurface(): OverlaySurface | null {
  * 挂载期间借一片浮层视图,卸载时还。第一帧答 `null`(借是副作用,不能在 render 里做:StrictMode 会
  * 把 render 跑两遍,多借的那片就永远还不回来),调用方那一帧照旧画进 body,下一帧换进视图。
  */
-export function useOverlaySurface(): OverlaySurface | null {
+export function useOverlaySurface(options: { follow?: boolean; active?: boolean } = {}): OverlaySurface | null {
   const [surface, setSurface] = useState<OverlaySurface | null>(null)
+  const follow = options.follow === true
+  // `active: false` = 先不借(下拉框这类常驻组件,只在列表开着时才要一片视图)。
+  const active = options.active !== false
   useLayoutEffect(() => {
+    if (!active) return
     const got = acquireOverlaySurface()
     setSurface(got)
+    const stop = follow ? got?.follow() : undefined
     return () => {
+      stop?.()
       got?.release()
       setSurface(null)
     }
-  }, [])
+  }, [follow, active])
   return surface
 }
 
 /** 一块浮层画出来的全部墨水在壳坐标里的外接矩形(SVG 画出界的部分也算)。 */
 export function overlayInkRect(el: Element, root: HTMLElement): OverlayRect | null {
+  return inkRectOf([el, ...el.querySelectorAll('*')], root)
+}
+
+/** root 里**全部**内容的墨水外接矩形(root 自己那块与壳窗口一样大,不算)。空 = `null`。 */
+export function overlayContentRect(root: HTMLElement): OverlayRect | null {
+  return inkRectOf(root.querySelectorAll('*'), root)
+}
+
+function inkRectOf(nodes: Iterable<Element>, root: HTMLElement): OverlayRect | null {
   const shift = root.getBoundingClientRect()
   let left = Infinity
   let top = Infinity
   let right = -Infinity
   let bottom = -Infinity
-  for (const node of [el, ...el.querySelectorAll('*')]) {
+  for (const node of nodes) {
     const box = node.getBoundingClientRect()
     if (box.width <= 0 && box.height <= 0) continue
     left = Math.min(left, box.left)

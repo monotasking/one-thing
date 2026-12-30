@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { useOverlaySurface } from '../../ui/overlay-layer'
 import { createPortal } from 'react-dom'
 import { Clock, Folder, GitBranch } from '../../components/icons'
 import { statusQuery, useChangesLive, type GitStatusView } from '../../data/changes-source'
@@ -82,6 +83,8 @@ function BranchLine({ dir }: { dir: string }) {
 function DirPreviewCard({ dir, recent, anchor, closing, onEnter, onLeave }: DirPreviewFacts & { anchor: DOMRect; closing: boolean }) {
   const home = useHomeDir()
   const ref = useRef<HTMLDivElement>(null)
+  // 浮层层:预览画进叠在网页之上的透明视图,网页不用让位(`ui/overlay-layer.ts`)。
+  const overlay = useOverlaySurface({ follow: true })
   const pos = useFloatPosition(ref, { kind: 'rect', get: () => spacedAround(anchor), place: 'right-start' })
   const bridge = closing ? null : bridgeOf(anchor, pos)
   const name = dirHeadOf(dir).name
@@ -134,7 +137,7 @@ function DirPreviewCard({ dir, recent, anchor, closing, onEnter, onLeave }: DirP
         )}
       </div>
     </>,
-    document.body,
+    overlay?.root ?? document.body,
   )
 }
 

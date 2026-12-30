@@ -376,6 +376,7 @@ function createWindow(): BrowserWindow {
   const overlays = new OverlayLayer(
     window.contentView as unknown as OverlayHost,
     options => new WebContentsView(options as never) as unknown as OverlayView,
+    () => { if (!window.isDestroyed() && !window.webContents.isFocused()) window.webContents.focus() },
   )
   windowOverlays.set(window, overlays)
   window.webContents.setWindowOpenHandler(details => (overlays.decide(details) as never) ?? { action: 'allow' })
