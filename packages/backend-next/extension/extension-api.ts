@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type { ExtensionStorageKind } from '@onething/contract/extension-manifest'
+import type { ExtensionSettingsSpec, ExtensionStorageKind } from '@onething/contract/extension-manifest'
 import type { SessionCard, SessionContract, SessionStatus } from '@onething/contract/session'
 import {
   NOTICE_ATTACHMENT_MAX_BYTES,
@@ -217,6 +217,7 @@ export interface SessionFacts {
   history(sessionId: string, branchId?: string): Promise<SessionHistory>
   compact(sessionId: string, compaction: SessionCompaction & { readonly branchId: string; readonly by: `ext:${string}` }): Promise<void>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
+  stop(sessionId: string, by: `ext:${string}`): Promise<boolean>
   create(input: SessionCreateInput & { readonly fork?: SessionForkPoint; readonly channel?: SessionChannel; readonly origin?: SessionOrigin }): Promise<{ readonly id: string }>
   textOf(sessionId: string, content: Inline): Promise<string>
   send(sessionId: string, input: { readonly text: string; readonly clipAs?: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}` | `session:${string}`; readonly origin?: SessionOrigin }): Promise<SessionSendResult>
@@ -308,6 +309,7 @@ export interface ExtensionSessionsApi {
   history(sessionId: string, branchId?: string): Promise<SessionHistory>
   compact(sessionId: string, compaction: SessionCompaction & { readonly branchId?: string }): Promise<void>
   rename(sessionId: string, title: string): Promise<void>
+  stop(sessionId: string): Promise<boolean>
   create(input: ExtensionSessionCreateInput): Promise<{ readonly id: string }>
   textOf(sessionId: string, content: Inline): Promise<string>
   send(sessionId: string, text: string, options?: { readonly attachments?: SessionSendAttachments; readonly from?: string; readonly clipAs?: string }): Promise<SessionSendResult>
@@ -323,6 +325,7 @@ export interface ExtensionSessionsApi {
 }
 
 export interface SettingsSections {
+  register(id: string, spec: ExtensionSettingsSpec): () => void
   scopeOf(id: string): SettingsScope
   get<T extends Record<string, unknown>>(id: string, spaceId?: string): T
   patch(id: string, patch: Record<string, unknown>, spaceId?: string): Promise<unknown>
@@ -468,7 +471,7 @@ export interface ExtensionApi {
   readonly jobs: ExtensionJobsApi
   readonly pick: ExtensionPickApi
   readonly permissions: ExtensionPermissionsApi
-  readonly extensions: { has(id: string): boolean; use<T extends ExtensionExports>(id: string): T; launch(input: LaunchRequest): Promise<LaunchedExtension> }
+  readonly extensions: { has(id: string): boolean; use<T extends ExtensionExports>(id: string): T; launch(input: LaunchRequest): Promise<LaunchedExtension>; secretsOf(id: string): ExtensionSecretsApi }
   onDispose(fn: () => void | Promise<void>): void
 }
 
@@ -681,12 +684,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     credentials: {
       in: credentialsIn,
     },
-    secrets: {
-      get: (name) => wiring.collections().credentials.secret(`ext:${wiring.id}`, name),
-      set: async (name, value) => { await wiring.collections().credentials.setSecret(`ext:${wiring.id}`, name, value) },
-      delete: (name) => wiring.collections().credentials.deleteSecret(`ext:${wiring.id}`, name),
-      status: () => wiring.collections().credentials.secretsStatus(),
-    },
+    secrets: secretsFor(wiring, wiring.id),
     http: {
       mount: (routes, contracts) => wiring.collections().http.mount(wiring.guardRoutes(routes), contracts),
     },
@@ -753,6 +751,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         await sessions.compact(sessionId, { ...compaction, branchId: branchId ?? (await sessions.fold(sessionId)).currentBranchId, by: `ext:${wiring.id}` })
       },
       rename: (sessionId, title) => wiring.collections().sessions.rename(sessionId, title, `ext:${wiring.id}`),
+      stop: (sessionId) => wiring.collections().sessions.stop(sessionId, `ext:${wiring.id}`),
       create: async ({ channel, ...input }) => {
         const call = currentToolCall()
         const created = { ...input, ...(channel === undefined ? {} : { channel: declaredChannel(wiring, channel) }), ...(call === null ? {} : { origin: call.origin }) }
@@ -978,6 +977,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     extensions: {
       has: wiring.isActive,
       launch: wiring.launch,
+      secretsOf: (id) => secretsFor(wiring, id),
       use: <T extends ExtensionExports>(id: string) => wiring.exportsOf(id) as T,
     },
     onDispose: wiring.onDispose,
@@ -1062,6 +1062,16 @@ function registerOrUndo<T>(register: () => T, undo: () => void): T {
 function requireProviderOwner(extensionId: string, providers: ProviderCollection, spaceId: string, providerId: string): void {
   const origin = providers.originOf(spaceId, providerId)
   if (origin !== `ext:${extensionId}`) throw new ExtensionApiError(`扩展 ${extensionId} 在空间 ${spaceId} 里没有登记服务商 ${providerId}(登记者:${origin ?? '没有'}),不能读它的凭证`)
+}
+
+function secretsFor(wiring: ExtensionApiWiring, id: string): ExtensionSecretsApi {
+  const owner = `ext:${id}` as const
+  return {
+    get: (name) => wiring.collections().credentials.secret(owner, name),
+    set: async (name, value) => { await wiring.collections().credentials.setSecret(owner, name, value) },
+    delete: (name) => wiring.collections().credentials.deleteSecret(owner, name),
+    status: () => wiring.collections().credentials.secretsStatus(),
+  }
 }
 
 function settingsApiOf(wiring: ExtensionApiWiring): ExtensionSettingsApi {

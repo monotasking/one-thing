@@ -3,15 +3,20 @@ import { costUsageTotalsSchema, type CostUsage, type CostUsageGrouping } from '@
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 import { COST_REPRICED_RECORD, COST_REQUEST_RECORD, type CostRepriced, type CostRequest } from './cost-request.js'
-import { addRepriced, addRequest, localDayOf, usageOf, usageRangeOf, type CostUsageDays } from './cost-usage-days.js'
+import { addRepriced, addRequest, daysTogether, localDayOf, usageOf, usageRangeOf, type CostUsageDays } from './cost-usage-days.js'
 
 export const COST_USAGE_FILE = 'usage.json'
+export const COST_WITHOUT_SESSION_FILE = 'without-session.json'
 
 const COST_USAGE_VERSION = 2
 
+const daysSchema = z.record(z.string(), z.record(z.string(), z.record(z.string(), costUsageTotalsSchema)))
+
+const withoutSessionSchema = z.object({ version: z.literal(1), days: daysSchema })
+
 const usageFileSchema = z.object({
   version: z.literal(COST_USAGE_VERSION),
-  days: z.record(z.string(), z.record(z.string(), z.record(z.string(), costUsageTotalsSchema))),
+  days: daysSchema,
   throughSessions: z.record(z.string(), z.number().int().nonnegative()),
 })
 
@@ -42,18 +47,28 @@ export class CostUsageBook {
   private cursorsUnsaved = false
   private listedCaughtUp = false
 
-  private constructor(private readonly api: ExtensionApi, private readonly days: CostUsageDays, private readonly throughSessions: Record<string, number>, private fileStale: boolean) {}
+  private constructor(private readonly api: ExtensionApi, private readonly days: CostUsageDays, private readonly throughSessions: Record<string, number>, private readonly withoutSession: CostUsageDays, private fileStale: boolean) {}
 
   static async open(api: ExtensionApi): Promise<CostUsageBook> {
-    const read = await readUsageFile(api)
-    if (read.kind === 'ok') return new CostUsageBook(api, read.file.days, read.file.throughSessions, false)
+    const [read, kept] = await Promise.all([readUsageFile(api), api.storage.readJson<unknown>('truth', COST_WITHOUT_SESSION_FILE)])
+    const parsed = withoutSessionSchema.nullable().safeParse(kept)
+    if (!parsed.success) api.log.warn('costs outside sessions are malformed, counting from zero', { file: COST_WITHOUT_SESSION_FILE })
+    const withoutSession = parsed.data?.days ?? {}
+    if (read.kind === 'ok') return new CostUsageBook(api, read.file.days, read.file.throughSessions, withoutSession, false)
     api.log.warn('cost usage rebuilding from every session ledger', { reason: read.reason, file: COST_USAGE_FILE })
-    return new CostUsageBook(api, {}, {}, true)
+    return new CostUsageBook(api, {}, {}, withoutSession, true)
   }
 
   observe(sessionId: string, record: SealedSessionRecord): Promise<void> {
     if (this.closed) return Promise.resolve()
     return this.enqueue(() => this.follow(sessionId, record))
+  }
+
+  addWithoutSession(spaceId: string, time: number, request: CostRequest): Promise<void> {
+    return this.enqueue(async () => {
+      addRequest(this.withoutSession, localDayOf(time), spaceId, request)
+      await this.api.storage.writeJson('truth', COST_WITHOUT_SESSION_FILE, { version: 1, days: this.withoutSession })
+    })
   }
 
   async usage(input: { readonly from?: string; readonly to?: string; readonly by: CostUsageGrouping; readonly spaceId?: string }): Promise<CostUsage> {
@@ -64,7 +79,7 @@ export class CostUsageBook {
       })
     }
     await this.queue
-    return usageOf(this.days, usageRangeOf(input, localDayOf(this.api.clock.now())), input.by, input.spaceId)
+    return usageOf(daysTogether(this.days, this.withoutSession), usageRangeOf(input, localDayOf(this.api.clock.now())), input.by, input.spaceId)
   }
 
   countedSessions(): readonly string[] {

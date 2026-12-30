@@ -247,4 +247,21 @@ describe('扩展借模型', () => {
     })()).rejects.toMatchObject({ status: 500 })
     expect(got).toEqual([{ type: 'text', text: '半句' }])
   })
+
+  it('扩展停会话:正在跑的那一轮停下、记成是它停的;没在跑的答 false;没有的会话报错', async () => {
+    const { world, api } = await open()
+    await register(world, api, { id: 'slow', name: 'Slow', needsKey: false, models: [{ id: 'slow-1' }], async *stream({ signal }) {
+      yield { type: 'text', text: '开头' }
+      await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }) })
+    } })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.configure({ set: { model: { providerId: 'slow', modelId: 'slow-1' } } })
+    expect(await api.sessions.stop(session.id)).toBe(false)
+    await session.send({ text: '说' })
+    await until(() => (session.inFlight()?.parts[0]?.text ?? '') !== '', '说起来')
+    expect(await api.sessions.stop(session.id)).toBe(true)
+    await session.idle()
+    expect((await session.records()).find((record) => record.type === 'run/end')?.data).toMatchObject({ outcome: 'aborted', by: 'ext:outside' })
+    await expect(api.sessions.stop('ghost')).rejects.toThrow('没有这个会话')
+  })
 })

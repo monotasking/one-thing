@@ -2,7 +2,7 @@
 name: extension-creator
 description: Make onething do something by itself, or change how it works. Use when the user wants something to happen automatically, such as after every turn, before a tool runs or when a conversation starts, including only the first time each day, wants some actions blocked, wants a model provider added or other programs to use the models or conversations of onething, or wants one of their onething extensions changed. Something that happens at a clock time is an automation instead.
 ---
-An extension is a folder in `{{dir}}` holding an `extension.ts`. It keeps running in the background and is called at fixed moments of a conversation. For something the user asks for by name, make a tool instead (tool-creator).
+An extension is a folder in `{{dir}}` holding an `extension.ts`. It keeps running in the background and is called at fixed moments of a conversation. For something the user asks for by name, make a tool instead (tool-creator). When it needs both, put both in this one folder: see Both in one folder.
 
 ## Example
 
@@ -45,7 +45,7 @@ api.stages.observe('settle', async ({ outcome, lastAssistantText }, { sessionId 
 | `turnSetup` | a message starts a turn | `userMessage.content`, `userMessage.source` (`user` when the user wrote it), `isFirstInSession`, `task.settings.workdir` | `promptEphemeral: [{ key, text }]` adds text for this turn; `reject: { by, reason }` refuses the turn |
 | `view` | before the model sees the history | `messages` | `hide`, `replace`, `compact` |
 | `toolCall.before` | a tool is about to run | `toolId`, `args` | `veto: { by, reason }` |
-| `toolCall.after` | a tool has finished | `toolId`, `args`, `result`, `ok` | `result`, `ok` |
+| `toolCall.after` | a tool has finished | `toolId`, `args`, `result`, `ok` | `result`, `ok`, `notes: [text]` adds text after the result |
 | `request.after` | the model has answered | `modelId`, `usage`, `error` | |
 | `part.chunk` | a piece of the answer has arrived | `kind`, `text` | |
 | `settle` | the turn is over | `outcome`: completed, failed, aborted or rejected; `lastAssistantText`, null when there is none | |
@@ -69,13 +69,46 @@ Long text comes as `{ ref }` instead of a string: `await api.sessions.textOf(ses
 ## api
 
 - `api.process.run(command, args, { cwd, env, timeoutMs })` gives `{ exitCode, stdout, stderr }`.
-- `api.sessions`: `get(id)`, `list()`, `messagesOnBranch(id)`, `create({ workdir })` gives `{ id }`, `send(id, text)`, `rename(id, title)`, `invalidate(id)` asks `contribute` again, `notify(id, { text })` shows a notice in the conversation.
+- `api.sessions`: `get(id)`, `list()`, `messagesOnBranch(id)`, `create({ workdir })` gives `{ id }`, `send(id, text)`, `rename(id, title)`, `stop(id)` ends the turn that is running, `invalidate(id)` asks `contribute` again, `notify(id, { text })` shows a notice in the conversation.
 - `api.models` and `api.providers`: see Models below.
 - `api.models.complete({ sessionId, purpose, system, messages: [{ id: '1', role: 'user', content: [{ kind: 'text', text }] }] })` gives `{ text }`, using the model of that conversation. It costs the user money.
 - `api.commands.register({ name, run: async ({ args, stdin }, ctx) => ({ stdout, stderr, exitCode }) })` adds a command to bash. `await ctx.ask({ kind, title })` asks the user and gives true or false.
 - `api.storage.readJson('truth', name)` and `writeJson('truth', name, value)` keep data; `readJson` gives null when nothing was written yet. Declare `storage: { kinds: ['truth'] }` in the manifest. Not in the folder: a change there restarts the extension.
+- `api.settings` and `api.secrets`: see Settings and keys below.
 - `api.log.info(message, fields)` and `console.log` go to `extension log <id>`.
 - `api.onDispose(fn)` runs when it stops. Timers and child processes stop by themselves.
+
+## Settings and keys
+
+What the user may want to change goes in `settings`, and keys go in `secrets`. The user fills in both in Settings, Extensions, My extensions.
+
+```ts
+import { defineExtension, z } from '@onething/extension-sdk'
+
+export default defineExtension({
+  manifest: {
+    id: 'rain', name: 'Rain', version: '1.0.0', description: 'Says at the start of a conversation whether it will rain',
+    settings: { version: 1, schema: z.object({ city: z.string().default('Beijing').meta({ title: 'City' }), remind: z.boolean().default(true).meta({ title: 'Remind me' }) }) },
+    secrets: [{ name: 'RAIN_KEY', title: 'Weather key', description: 'From the account page of the weather service' }],
+  },
+  activate(api) {
+    api.stages.transform('turnSetup', async ({ isFirstInSession }) => {
+      const { city, remind } = api.settings.get()
+      const key = await api.secrets.get('RAIN_KEY')
+      if (!isFirstInSession || !remind) return
+      return { promptEphemeral: [{ key: 'rain', text: key === null ? 'The weather key is missing.' : `City: ${city}` }] }
+    })
+  },
+})
+```
+
+- Every setting needs `.default(...)`. Few settings, only what the user would really change. Titles in the language of the user.
+- `api.secrets.get(name)` gives null until the user has filled it in. Filling it in reloads the extension. Never print a key.
+- `api.settings.onChange(settings => ...)` runs when the user changes one; `api.settings.get()` always gives the latest.
+
+## Both in one folder
+
+Put a `SKILL.md` next to `extension.ts` when the user also asks for things by name, such as adding an expense while the extension reports the total each evening. The extension registers the command with `api.commands.register` and keeps the data; `SKILL.md` has `name` (the same as the folder), `description` (when to use it) and a few commands to copy. The command works while the extension is enabled.
 
 ## Models
 
@@ -96,9 +129,9 @@ for await (const event of events) {
 - A message is `{ id, role, content }`, role `user` or `assistant`. Content parts: `{ kind: 'text', text }`, `{ kind: 'image', mime, name, data }` with base64 data, `{ kind: 'tool_use', id, name, input }` and `{ kind: 'tool_result', toolUseId, content, isError }`. A call and its result both go in an `assistant` message.
 - `finish` is `stop`, `tool_calls`, `length` or `error`. `params`: `{ maxTokens, temperature, thinking }`.
 - Leaving the loop or aborting `signal` stops the request. A failure throws, with `status` when the provider gave one.
-- It costs the user money, and requests without a `sessionId` are not shown in their costs. Say so.
+- It costs the user money, also without a `sessionId`. Say so.
 
-To let other programs use onething, open a server with `node:http` in `activate`, close it in `api.onDispose`, listen on 127.0.0.1 only, and refuse requests without a key that the extension makes itself. For a whole conversation instead of only a model, use `api.sessions.create` and `send`; the answer comes piece by piece in `api.stages.observe('part.chunk', ({ kind, text }, { sessionId }) => ...)`, kind `text` or `reasoning`, and is over at `settle`. What needs permission still asks the user in onething.
+To let other programs use onething, open a server with `node:http` in `activate`, close it in `api.onDispose`, listen on 127.0.0.1 only, and refuse requests without a key that the extension makes itself. For a whole conversation instead of only a model, use `api.sessions.create` and `send`; the answer comes piece by piece in `api.stages.observe('part.chunk', ({ kind, text }, { sessionId }) => ...)`, kind `text` or `reasoning`, and is over at `settle`. When the other program goes away, end it with `api.sessions.stop(id)`. What needs permission still asks the user in onething.
 
 ## Model providers
 
@@ -132,14 +165,14 @@ api.providers.register({
 
 It yields the events of `api.models.stream`: `text`, `thinking`, `toolCall` with `args` as an object, and `end` with the real token counts. Throw with `status` so a bad key or an empty balance is recognised.
 
-There is nothing else yet: no settings page, no model tools, no web pages inside onething. Say so when the user asks for one of these.
+There is nothing else yet: no model tools, no web pages inside onething. Say so when the user asks for one of these.
 
 ## Steps
 
 1. Write the files.
 2. `extension enable <id>`. The user sees a card and has to allow it, so say what the extension will do before running it. If they refuse, stop.
 3. Make the moment happen and check that it worked, such as running a command that should be blocked. Commands run for real while you check, and a mistake lets through what should be blocked, so check in a temporary folder or repository made for it, not on the user's files, repositories or accounts. What only happens after this turn cannot be seen now: say so, and check it in the next turn with `extension log <id>`.
-4. Tell the user what now happens by itself, and that `extension disable <id>` stops it.
+4. Tell the user what now happens by itself, and that they can turn it off in Settings, Extensions, My extensions. If it needs a key, ask them to fill it in there and stop until they say it is done.
 
 To change one, edit its files. The result of that call says whether the new version is running or what is wrong with it. No enabling again.
 

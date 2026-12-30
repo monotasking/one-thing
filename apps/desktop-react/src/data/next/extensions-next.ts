@@ -160,6 +160,10 @@ export class NextExtensionsBackend implements ExtensionsBackend {
     const stream = this.#deps.stream()
     this.#offs = [
       stream.onSignal('extension.health', () => this.#rows.invalidate()),
+      stream.onSignal('external.changed', () => {
+        this.#rows.invalidate()
+        this.#sections.invalidate()
+      }),
       stream.onSignal('settings.changed', (payload) => {
         const id = (payload as { id?: unknown } | null)?.id
         this.#rows.invalidate()

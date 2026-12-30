@@ -1,6 +1,6 @@
 import path from 'node:path'
 import type { ExtensionApi, LaunchedExtension } from '@onething/backend-next/extension'
-import { EnabledBook } from './external-enabled.js'
+import { EnabledBook, type Face } from './external-enabled.js'
 import { EXTENSION_FILE, ExternalLibrary, PACKAGES_DIR } from './external-library.js'
 
 export const CRASH_WINDOW_MS = 60_000
@@ -36,7 +36,7 @@ export class ExternalFleet {
   private work: Promise<unknown> = Promise.resolve()
   private closed = false
 
-  constructor(private readonly api: ExtensionApi, private readonly onChange: () => void, private readonly onStopped: (id: string, problem: string) => void) {
+  constructor(private readonly api: ExtensionApi, private readonly onChange: () => void, private readonly onStopped: (id: string, problem: string) => void, private readonly onSettled: () => void) {
     this.enabled = new EnabledBook(api)
     this.library = new ExternalLibrary(api, () => {
       this.refresh().then(onChange).catch((err: unknown) => { api.log.warn('extensions could not be refreshed', { err }) })
@@ -53,6 +53,10 @@ export class ExternalFleet {
 
   refresh(): Promise<void> {
     return this.inOrder(() => this.refreshNow())
+  }
+
+  faceOf(id: string): Face | null {
+    return this.enabled.faceOf(id)
   }
 
   isEnabled(id: string): boolean {
@@ -106,15 +110,17 @@ export class ExternalFleet {
 
   private inOrder<T>(work: () => Promise<T>): Promise<T> {
     const done = this.work.then(work)
-    this.work = done.catch(() => undefined)
+    this.work = done.catch(() => undefined).then(() => { if (!this.closed) this.onSettled() })
     return done
   }
 
   private async refreshNow(): Promise<void> {
     if (this.closed) return
-    await Promise.all(this.enabled.ids().map(async (id) => {
-      if (await this.library.has(id)) await this.bringUp(id)
-      else await this.forget(id)
+    await Promise.all(this.enabled.known().map(async (id) => {
+      if (!await this.library.has(id)) {
+        await this.forget(id)
+        await this.enabled.erase(id)
+      } else if (this.enabled.has(id)) await this.bringUp(id)
     }))
     await this.library.watch()
   }
@@ -149,6 +155,8 @@ export class ExternalFleet {
   private async replace(id: string, member: Member, version: string): Promise<string | null> {
     const next = await this.launch(id, version)
     if (typeof next === 'string') return next
+    const { name, description, secrets = [] } = next.manifest
+    await this.enabled.meet(id, { name, description, secrets: [...secrets] })
     const previous = member.running
     member.running = null
     await previous?.launched.stop()

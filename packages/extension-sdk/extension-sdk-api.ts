@@ -62,6 +62,7 @@ export interface ExtensionSessions {
   create(input: CommandInput<SessionContract, 'create'>): Promise<{ readonly id: string }>
   send(sessionId: string, text: string, options?: { readonly clipAs?: string }): Promise<CommandOutput<SessionContract, 'send'> | { readonly messageId: string; readonly held: true }>
   rename(sessionId: string, title: string): Promise<void>
+  stop(sessionId: string): Promise<boolean>
   notify(sessionId: string, notice: { readonly text: string; readonly attachments?: readonly { readonly path: string; readonly name?: string; readonly mime?: string }[] }): Promise<void>
   observe(listener: (seen: SessionRecordSeen) => void | Promise<void>): () => void
 }
@@ -127,6 +128,7 @@ export interface ExtensionApi {
     append(sessionId: string, record: ExtRecord): Promise<number>
   }
   readonly settings: ExtensionSettings
+  readonly secrets: { get(name: string): Promise<string | null> }
   readonly texts: ExtensionTexts
   readonly process: { run(command: string, args: readonly string[], options?: { readonly cwd?: string; readonly env?: Readonly<Record<string, string>>; readonly timeoutMs?: number }): Promise<ProcessOutcomeOnWire> }
   readonly extensions: ExtensionCalls

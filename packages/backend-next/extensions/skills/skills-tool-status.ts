@@ -35,14 +35,15 @@ export function toolStatusesOf(source: ToolStatusSource): ToolStatuses {
 
 export class ToolStatusNews {
   private readonly told = new Map<string, ToolStatuses>()
-  private readonly mark: string
+  private readonly marks: readonly string[]
 
-  constructor(ownDir: string) {
-    this.mark = path.join(path.basename(path.dirname(ownDir)), path.basename(ownDir))
+  constructor(ownDirs: readonly string[]) {
+    this.marks = ownDirs.map((dir) => path.join(path.basename(path.dirname(dir)), path.basename(dir)))
   }
 
   concerns(args: unknown): boolean {
-    return (JSON.stringify(args) ?? '').includes(this.mark)
+    const said = JSON.stringify(args) ?? ''
+    return this.marks.some((mark) => said.includes(mark))
   }
 
   begin(sessionId: string, now: ToolStatuses): void {

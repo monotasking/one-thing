@@ -6,6 +6,10 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineExtension as defineOutside } from '@onething/extension-sdk'
 import { systemClock } from '@onething/backend-next/clock'
+import { externalContract, type ExternalListing } from '@onething/contract/external'
+import { settingsContract } from '@onething/contract/settings'
+import { Client, Transport } from '@onething/client-next/client-next'
+import { skillsExtension } from '../../skills/skills-extension.js'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { externalExtension } from '../external-extension.js'
 
@@ -117,6 +121,11 @@ describe('外部扩展', () => {
     await put(world, 'answers', { 'extension.ts': source('answers', /```ts\n(api\.[^]*?)```/.exec(skill)![1]) })
     await bash(world, 'extension enable answers', 'allow')
     await until(async () => /answered[^]*好/.test((await bash(world, 'extension log answers')).text), '第二个示例拿到回答')
+
+    await put(world, 'rain', { 'extension.ts': /```ts\n(import \{ defineExtension, z \}[^]*?)```/.exec(skill)![1] })
+    await bash(world, 'extension enable rain', 'allow')
+    await bash(world, 'true')
+    expect(JSON.stringify(world.fake.requests.at(-1)!.messages)).toContain('The weather key is missing.')
 
     const moments = [...skill.matchAll(/^\| `([\w.]+)` \|/gm)].map(([, name]) => name)
     expect(moments).toEqual(['contribute', 'turnSetup', 'view', 'toolCall.before', 'toolCall.after', 'request.after', 'part.chunk', 'settle'])
@@ -314,4 +323,100 @@ api.commands.register({ name: 'lender', run: async () => ({ stdout: JSON.stringi
     await until(async () => (await list(world)).includes('Extension spin is running'), '死循环结束后重起')
     expect((await bash(world, 'echo alive')).text).toContain('alive')
   }, 60_000)
+
+  const openPanel = async (from?: World) => {
+    const world = await (from?.reopen() ?? buildWorld({ extensions: [externalExtension, skillsExtension], clock: systemClock as never, http: true }))
+    if (from !== undefined) worlds.splice(worlds.indexOf(from), 1)
+    worlds.push(world)
+    const client = new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token }))
+    return { world, panel: client.of(externalContract), settings: client.of(settingsContract) }
+  }
+  const WEATHER = `import { defineExtension, z } from '@onething/extension-sdk'
+export default defineExtension({
+  manifest: {
+    id: 'weather', name: '天气', version: '1', description: '报天气',
+    settings: { version: 1, schema: z.object({ city: z.string().default('北京').meta({ title: '城市', description: '查哪里' }), days: z.number().int().min(1).max(7).default(3).meta({ title: '天数' }), unit: z.enum(['c', 'f']).default('c') }) },
+    secrets: [{ name: 'WEATHER_KEY', title: '天气密钥' }],
+  },
+  async activate(api) {
+    const key = await api.secrets.get('WEATHER_KEY')
+    const undeclared = await api.secrets.get('OTHER').catch((err: Error) => err.message)
+    api.commands.register({ name: 'weather', run: async () => ({ stdout: JSON.stringify({ key, undeclared, ...api.settings.get() }), stderr: '', exitCode: 0 }) })
+  },
+})
+`
+
+  it('设置页那一面:开关、名字、设置、密钥、报错、重新加载都在;停掉和重开以后名字与密钥还在;变了才喊', async () => {
+    const { world, panel, settings } = await openPanel()
+    const heard: unknown[] = []
+    world.signals.on('external.changed', () => heard.push(1))
+    const only = ({ extensions }: ExternalListing) => extensions[0]
+    await put(world, 'weather', { 'extension.ts': WEATHER })
+    expect(only(await panel.queries.list({}))).toMatchObject({ id: 'weather', name: null, state: 'not-enabled', files: ['extension.ts'], fileCount: 1, secrets: [] })
+    await expect(panel.commands.setEnabled({ id: 'ghost', enabled: true })).rejects.toMatchObject({ code: 'EXTERNAL_NOT_FOUND' })
+    await expect(panel.commands.reload({ id: 'weather' })).rejects.toMatchObject({ code: 'EXTERNAL_NOT_ENABLED' })
+
+    const secret = { name: 'WEATHER_KEY', title: '天气密钥', description: null, filled: false }
+    expect(only(await panel.commands.setEnabled({ id: 'weather', enabled: true }))).toMatchObject({ name: '天气', description: '报天气', state: 'running', problem: null, secrets: [secret] })
+    const section = await settings.queries.get({ id: 'weather', spaceId: 'default' })
+    expect(section.value).toEqual({ city: '北京', days: 3, unit: 'c' })
+    expect(section.schema).toMatchObject({ properties: { city: { type: 'string', title: '城市', description: '查哪里' }, days: { type: 'integer', minimum: 1, maximum: 7 }, unit: { enum: ['c', 'f'] } } })
+    await expect(settings.commands.patch({ id: 'weather', patch: { days: 99 } })).rejects.toMatchObject({ code: 'SETTINGS_INVALID' })
+    await settings.commands.patch({ id: 'weather', patch: { city: '上海' } })
+
+    await expect(panel.commands.setSecret({ id: 'weather', name: 'OTHER', value: 'x' })).rejects.toMatchObject({ code: 'EXTERNAL_SECRET_UNKNOWN' })
+    const filled = await panel.commands.setSecret({ id: 'weather', name: 'WEATHER_KEY', value: 'sesame' })
+    expect(only(filled)).toMatchObject({ state: 'running', secrets: [{ ...secret, filled: true }] })
+    expect(JSON.stringify(filled)).not.toContain('sesame')
+    const said = (await bash(world, 'weather')).text
+    for (const piece of ['sesame', '上海', 'secrets 里没有 OTHER']) expect(said).toContain(piece)
+
+    await put(world, 'weather', { 'extension.ts': 'export default 1 +' })
+    await until(async () => only(await panel.queries.list({})).state === 'kept-old', '改坏了')
+    expect(only(await panel.queries.list({})).problem).toContain('extension.ts')
+    await put(world, 'weather', { 'extension.ts': WEATHER })
+    await until(async () => only(await panel.queries.list({})).state === 'running', '修好了')
+
+    expect(only(await panel.commands.setEnabled({ id: 'weather', enabled: false }))).toMatchObject({ name: '天气', state: 'not-enabled', secrets: [{ ...secret, filled: true }] })
+    expect((await settings.queries.list({})).map(({ id }) => id)).not.toContain('weather')
+    expect(processesOf('weather')).toBe(0)
+    await until(() => heard.length >= 4, '喊过')
+
+    const again = await openPanel(world)
+    expect(only(await again.panel.queries.list({}))).toMatchObject({ name: '天气', state: 'not-enabled', secrets: [{ filled: true }] })
+    await again.panel.commands.setEnabled({ id: 'weather', enabled: true })
+    expect((await again.settings.queries.get({ id: 'weather', spaceId: 'default' })).value).toMatchObject({ city: '上海' })
+    expect(only(await again.panel.commands.clearSecret({ id: 'weather', name: 'WEATHER_KEY' }))).toMatchObject({ state: 'running', secrets: [{ filled: false }] })
+    await again.world.host.settled()
+    const quiet: unknown[] = []
+    again.world.signals.on('external.changed', () => quiet.push(1))
+    await again.panel.commands.reload({ id: 'weather' })
+    expect(quiet).toEqual([])
+    await fs.rm(folder(again.world, 'weather'), { recursive: true })
+    await bash(again.world, 'echo extensions')
+    await until(async () => (await again.panel.queries.list({})).extensions.length === 0 && processesOf('weather') === 0, '删掉了')
+  }, 60_000)
+
+  it('设置写得不对说得清:有一格没有缺省值、按空间分', async () => {
+    const { world, panel } = await openPanel()
+    const problemOf = async (settings: string): Promise<string | null> => {
+      await put(world, 'odd', { 'extension.ts': WEATHER.replace("id: 'weather'", "id: 'odd'").replace(/settings: .*/, `settings: ${settings},`) })
+      return (await panel.commands.setEnabled({ id: 'odd', enabled: true })).extensions[0].problem
+    }
+    expect(await problemOf('{ version: 1, schema: z.object({ city: z.string() }) }')).toContain('.default')
+    expect(await problemOf("{ version: 1, scope: 'space', schema: z.object({}) }")).toContain('scope')
+  }, 30_000)
+
+  it('一个文件夹装齐:扩展的文件夹里放一份 SKILL.md,带程序的就又是动态工具;写完当场告诉模型', async () => {
+    const { world } = await openPanel()
+    await put(world, 'combo', { 'extension.ts': guard('不许').replaceAll('guard', 'combo'), 'run.sh': '#!/bin/sh\necho from-combo\n' })
+    const file = path.join(folder(world, 'combo'), 'SKILL.md')
+    const text = '---\nname: combo\ndescription: says from-combo\nmetadata:\n  onething-command: run.sh\n---\nRun it.\n'
+    const wrote = await bash(world, `printf '%s' ${JSON.stringify(text).replaceAll('\\n', '\n')} > ${file}`, 'allow')
+    expect(wrote.text).toContain('Extension combo is not enabled')
+    expect(wrote.text).toContain('combo is now a command in bash')
+    const ran = await bash(world, 'combo', 'allow')
+    expect(ran.text).toContain('from-combo')
+    expect((await bash(world, 'extension list')).text).toContain('combo is not enabled')
+  }, 30_000)
 })

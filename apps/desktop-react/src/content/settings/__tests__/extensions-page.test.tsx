@@ -2,7 +2,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeFeed, fakeSettings } from '../../../data/next/__fixtures__/settings-fakes'
 import { NextExtensionsBackend, type conditionOf, type NextExtensionsDeps } from '../../../data/next/extensions-next'
+import { NextExternalBackend, type ExternalCard, type NextExternalDeps } from '../../../data/next/external-next'
 import { t } from '../../../i18n'
+import { ConfirmHost } from '../../../ui/Dialog'
 import { ExtensionsPage } from '../ExtensionsPage'
 
 
@@ -14,8 +16,10 @@ const row = (id: string, patch: Partial<Row> = {}): Row => ({ id, name: id, prov
 
 const holder = vi.hoisted(() => ({ backend: undefined as unknown }))
 vi.mock('../../../data/extensions-source', () => ({ extensionsBackend: () => holder.backend }))
+const outside = vi.hoisted(() => ({ backend: undefined as unknown }))
+vi.mock('../../../data/external-source', () => ({ externalBackend: () => outside.backend }))
 
-function setup() {
+function setup(cards: ExternalCard[] = []) {
   const store = fakeSettings({
     'auto-title': {
       value: { enabled: true, maxChars: 24 },
@@ -37,12 +41,24 @@ function setup() {
   const extensions = { queries: { list: async () => rows }, commands: { enable: async () => rows[1] } } as unknown as ExtensionsClient
   const feed = fakeFeed()
   holder.backend = new NextExtensionsBackend({ extensions: async () => extensions, settings: async () => store.settings, stream: () => feed.feed })
-  return { store }
+  const calls: unknown[] = []
+  const listing = () => ({ dir: '/store/extensions', switchedOff: false, extensions: cards.map((card) => ({ ...card })) })
+  const change = (id: string, patch: Partial<ExternalCard>) => { cards.splice(cards.findIndex((card) => card.id === id), 1, { ...cards.find((card) => card.id === id)!, ...patch }) }
+  const external = {
+    queries: { list: async () => listing() },
+    commands: {
+      setEnabled: async (input: { id: string; enabled: boolean }) => { calls.push(input); change(input.id, { state: input.enabled ? 'running' : 'not-enabled' }); return listing() },
+      reload: async (input: { id: string }) => { calls.push(input); return listing() },
+      setSecret: async (input: { id: string; name: string; value: string }) => { calls.push(input); change(input.id, { secrets: [{ name: input.name, title: '天气密钥', description: null, filled: true }] }); return listing() },
+    },
+  } as unknown as Awaited<ReturnType<NextExternalDeps['external']>>
+  outside.backend = new NextExternalBackend({ external: async () => external, stream: () => feed.feed })
+  return { store, calls }
 }
 
 async function mount() {
   await act(async () => {
-    render(<ExtensionsPage />)
+    render(<><ExtensionsPage /><ConfirmHost /></>)
   })
   await waitFor(() => expect(screen.getAllByTestId('extension-row').length).toBeGreaterThan(0))
 }
@@ -55,6 +71,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   ;(holder.backend as NextExtensionsBackend | undefined)?.close()
+  ;(outside.backend as NextExternalBackend | undefined)?.close()
 })
 
 const openRow = async (id: string) => void (await act(async () => void fireEvent.click(rowOf(id))))
@@ -132,5 +149,48 @@ describe('ExtensionsPage', () => {
     await mount()
     await openRow('code-stats')
     await waitFor(() => expect(detail().textContent).toContain(t('extensions.nothingToSet')))
+  })
+
+  const outsideCard = (patch: Partial<ExternalCard> = {}): ExternalCard => ({ id: 'code-stats', name: '代码统计', description: '数代码', state: 'running', version: '1', problem: null, folder: '/store/extensions/code-stats', files: ['extension.ts'], fileCount: 1, secrets: [], ...patch })
+
+  it('我的扩展:启用先问一遍,取消就不启用;关掉不问', async () => {
+    const { calls } = setup([outsideCard({ state: 'not-enabled', name: null })])
+    await mount()
+    await openRow('code-stats')
+    const toggle = () => screen.getByRole('switch', { name: t('extensions.toggleOf', { name: 'code-stats' }) })
+    const press = async (name: string) => void (await act(async () => void fireEvent.click(screen.getByRole('button', { name }))))
+    await act(async () => void fireEvent.click(toggle()))
+    expect(screen.getByRole('alertdialog').textContent).toContain('extension.ts')
+    await press(t('common.cancel'))
+    expect(calls).toEqual([])
+    await act(async () => void fireEvent.click(toggle()))
+    await press(t('external.enable'))
+    await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('true'))
+    await act(async () => void fireEvent.click(toggle()))
+    expect(calls).toEqual([{ id: 'code-stats', enabled: true }, { id: 'code-stats', enabled: false }])
+  })
+
+  it('我的扩展:没跑的写出原因,能重新加载;同一只不列两遍', async () => {
+    const { calls } = setup([outsideCard({ state: 'stopped', problem: 'file:///store/extensions/code-stats/extension.ts:3\n少了一个括号' })])
+    await mount()
+    expect(screen.getAllByTestId('extension-row').filter((el) => el.getAttribute('data-extension-id') === 'code-stats')).toHaveLength(1)
+    expect(rowOf('code-stats').textContent).toContain(t('extensions.notRunning'))
+    await openRow('code-stats')
+    expect(screen.getByTestId('external-problem').textContent).toContain('extension.ts:3\n少了一个括号')
+    expect(screen.getByTestId('external-problem').textContent).not.toContain('/store')
+    await act(async () => void fireEvent.click(screen.getByTestId('external-reload')))
+    expect(calls).toEqual([{ id: 'code-stats' }])
+  })
+
+  it('我的扩展:缺密钥在列表里就看得到,填完就没了', async () => {
+    const { calls } = setup([outsideCard({ secrets: [{ name: 'KEY', title: '天气密钥', description: null, filled: false }] })])
+    await mount()
+    expect(rowOf('code-stats').textContent).toContain(t('external.briefMissingSecret'))
+    await openRow('code-stats')
+    await act(async () => void fireEvent.change(screen.getByLabelText('天气密钥'), { target: { value: 'sesame' } }))
+    await act(async () => void fireEvent.click(screen.getByTestId('secret-save')))
+    expect(calls).toEqual([{ id: 'code-stats', name: 'KEY', value: 'sesame' }])
+    await waitFor(() => expect(rowOf('code-stats').textContent).not.toContain(t('external.briefMissingSecret')))
+    expect(detail().textContent).toContain(t('skills.secretFilled'))
   })
 })

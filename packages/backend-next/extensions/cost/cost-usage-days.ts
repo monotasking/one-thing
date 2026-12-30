@@ -89,6 +89,21 @@ export function addRequest(days: CostUsageDays, day: string, spaceId: string, re
   else totals.usd = sumUsd(totals.usd, request.usd)
 }
 
+export function daysTogether(...books: readonly CostUsageDays[]): CostUsageDays {
+  const all: CostUsageDays = {}
+  for (const book of books) {
+    for (const [day, spaces] of Object.entries(book)) {
+      for (const [spaceId, models] of Object.entries(spaces)) {
+        for (const [modelKey, totals] of Object.entries(models)) {
+          const slash = modelKey.indexOf('/')
+          addTotals(totalsAt(all, day, spaceId, { providerId: modelKey.slice(0, slash), modelId: modelKey.slice(slash + 1) }), totals)
+        }
+      }
+    }
+  }
+  return all
+}
+
 function rowKeyOf(by: CostUsageGrouping, day: string, spaceId: string, modelKey: string): string {
   if (by === 'day') return day
   if (by === 'space') return spaceId

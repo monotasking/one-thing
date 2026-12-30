@@ -32,7 +32,8 @@ describe('扩展的进程', () => {
       ["import './nowhere.js'\n", /nowhere/],
       ['export const a = 1\n', /export default/],
       [definition().replace("id: 'probe'", "id: 'other'"), /应该是 probe/],
-      [definition(', settings: { version: 1 }'), /settings 还不能用/],
+      [definition(', memory: {}'), /memory 还不能用/],
+      [definition(', settings: { version: 1 }'), /settings 要写成/],
       ['process.exit(3)\n', /退出码 3/],
       ["throw new Error('一上来就错')\n", /一上来就错/],
     ]

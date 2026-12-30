@@ -1,4 +1,4 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 import type { SettingsScope } from './settings.js'
 import type { Stage } from './stages.js'
 
@@ -20,6 +20,10 @@ export interface ExtensionSettingsSpec {
   readonly migrate?: (value: Record<string, unknown>, fromVersion: number) => Record<string, unknown>
 }
 
+export const extensionSecretSchema = z.strictObject({ name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, '密钥名只能用字母、数字和下划线,不以数字开头'), title: z.string().optional(), description: z.string().optional() })
+
+export type ExtensionSecretSpec = z.infer<typeof extensionSecretSchema>
+
 export interface ExtensionManifest {
   readonly id: string
   readonly name: string
@@ -32,6 +36,7 @@ export interface ExtensionManifest {
   readonly requires?: readonly string[]
   readonly storage?: ExtensionStorageSpec
   readonly settings?: ExtensionSettingsSpec
+  readonly secrets?: readonly ExtensionSecretSpec[]
   readonly channels?: readonly string[]
   readonly texts?: readonly string[]
   readonly memory?: { readonly system?: Readonly<Record<string, string>>; readonly turn?: Readonly<Record<string, string>> }

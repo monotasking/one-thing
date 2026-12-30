@@ -319,6 +319,7 @@ export interface ToolCallAfter {
   readonly decision: PermissionDecision
   result: ToolResultData
   ok: boolean
+  notes: Appendable<string>
 }
 
 export interface Settle {
@@ -389,7 +390,7 @@ export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<Stage
   'part.chunk': [],
   'part.end': ['content', 'annotations'],
   'toolCall.before': ['veto'],
-  'toolCall.after': ['result', 'ok'],
+  'toolCall.after': ['result', 'ok', 'notes'],
   settle: [],
 }
 
@@ -399,6 +400,7 @@ export const APPENDABLE_FIELDS: Readonly<Partial<Record<Stage, readonly string[]
   contribute: ['system', 'turn'],
   turnSetup: ['promptEphemeral'],
   view: ['hide'],
+  'toolCall.after': ['notes'],
 }
 
 export const RECORD_FIELDS: Readonly<Partial<Record<Stage, readonly string[]>>> = {

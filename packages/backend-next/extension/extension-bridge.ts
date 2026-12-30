@@ -209,6 +209,7 @@ class ExtensionBridge {
     answer(FROM_EXTENSION.sessionCreate, (input) => api.sessions.create(input))
     answer(FROM_EXTENSION.sessionSend, ({ sessionId, text, clipAs }) => api.sessions.send(sessionId, text, clipAs === undefined ? {} : { clipAs }))
     answer(FROM_EXTENSION.sessionRename, ({ sessionId, title }) => done(api.sessions.rename(sessionId, title)))
+    answer(FROM_EXTENSION.sessionStop, async ({ sessionId }) => ({ stopped: await api.sessions.stop(sessionId) }))
     answer(FROM_EXTENSION.sessionNotify, ({ sessionId, text, attachments }) => done(api.sessions.notify(sessionId, { text, ...(attachments === undefined ? {} : { attachments }) })))
 
     answer(FROM_EXTENSION.modelComplete, ({ stream, tools, ...input }, signal) => api.models.complete({
@@ -226,6 +227,11 @@ class ExtensionBridge {
 
     answer(FROM_EXTENSION.ledgerRead, ({ sessionId, after }) => api.ledger.read(sessionId, after === undefined ? {} : { after }))
     answer(FROM_EXTENSION.ledgerAppend, ({ sessionId, record }) => api.ledger.append(sessionId, record))
+
+    answer(FROM_EXTENSION.secretGet, async ({ name }) => {
+      if (!(this.manifest.secrets ?? []).some((secret) => secret.name === name)) throw new Error(`清单的 secrets 里没有 ${name}`)
+      return { value: await api.secrets.get(name) }
+    })
 
     answer(FROM_EXTENSION.settingsPatch, ({ patch }) => done(api.settings.patch(patch)))
 

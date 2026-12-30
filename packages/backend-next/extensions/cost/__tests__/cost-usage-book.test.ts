@@ -87,6 +87,28 @@ async function readings(opened: Opened): Promise<Record<CostUsageGrouping, CostU
 const costRecordsOf = (records: readonly SealedSessionRecord[]): SealedSessionRecord[] => records.filter((r) => r.type === 'ext/cost/request')
 
 describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
+  it('不在会话里的请求也算进 cost.usage,按空间、模型、天各归各的;重开以后还在,删了 usage.json 重建不受影响;会话的读数不变', async () => {
+    const w = await open()
+    const session = await w.backend.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
+    w.fake.script([answer('会话里'), answer('标题'), answer('借的一'), answer('借的二')])
+    await say(w, session, '你好')
+    const inSessions = await w.usage({ by: 'day' })
+    const borrow = (): Promise<unknown> => w.backend.models.complete(
+      { providerId: 'fake', modelId: 'fake-counted', system: '', messages: [{ id: 'm', role: 'user', content: [{ kind: 'text', text: '借一下' }] }], purpose: 'ext:lender' },
+      { sessionId: '', spaceId: 'default', runId: null, signal: new AbortController().signal, log: w.backend.log },
+    )
+    await Promise.all([borrow(), borrow()])
+    await w.backend.host.settled()
+    const all = sixUsdTimes(inSessions.total.requests + 2)
+    expect((await readings(w)).day).toEqual({ rows: [{ key: localDayOf(START), ...all }], total: all })
+    expect((await readings(w)).model.total).toEqual(all)
+    expect((await w.usage({ by: 'space', spaceId: 'default' })).total).toEqual(all)
+    expect(costRecordsOf(await session.records())).toHaveLength(inSessions.total.requests)
+    await close(w)
+    await fs.rm(usageFile())
+    expect((await (await open()).usage({ by: 'provider' })).total).toEqual(all)
+  })
+
   it('两个会话同时各聊两轮(fake-counted 有单价),连同两次自动标题共六条 ext/cost/request:by model / provider / day 各一行,数字是六条之和(含缓存与推理 token);usage.json 是 version 2、一天一格先按空间再按 providerId/modelId 分、游标指到各会话的最后一笔之后', async () => {
     const w = await open()
     const sessions = [await w.backend.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } }), await w.backend.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })]

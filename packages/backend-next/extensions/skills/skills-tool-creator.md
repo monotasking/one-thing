@@ -2,7 +2,7 @@
 name: tool-creator
 description: Create a new tool, or change one, for the user. Use when the user asks for a tool or a command, wants something they do again and again turned into one, or wants one of their onething tools changed.
 ---
-A tool is a folder in `{{dir}}` holding a SKILL.md and a program. Saving the SKILL.md makes its name a command in bash, right away and in every later session.
+A tool is a folder in `{{dir}}` holding a SKILL.md and a program. Saving the SKILL.md makes its name a command in bash, right away and in every later session. It runs only when called. For something that should happen by itself, make an extension instead (extension-creator).
 
 ## Files
 

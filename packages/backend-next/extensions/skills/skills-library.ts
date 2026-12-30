@@ -4,7 +4,7 @@ import { EMPTY_SCAN, catalogOf, scanScope, skillRootsUnder, type ScopeScan, type
 
 export interface SkillLibraryDeps {
   readonly files: FileAccess
-  readonly ownDir: string
+  readonly ownDirs: readonly string[]
   readonly builtinDir: string
   readonly home: string
   readonly log: ExtensionApi['log']
@@ -84,7 +84,7 @@ export class SkillLibrary {
   }
 
   private rootsOf(key: ScanKey): readonly string[] {
-    if (key === OWN_SCOPE) return [this.deps.ownDir]
+    if (key === OWN_SCOPE) return this.deps.ownDirs
     if (key === BUILTIN_SCOPE) return [this.deps.builtinDir]
     return skillRootsUnder(typeof key === 'string' ? key : this.deps.home)
   }

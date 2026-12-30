@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { ContractError } from '@onething/contract/contract-define'
 import { EXTENSION_ID_PATTERN, type ExtensionManifest } from '@onething/contract/extension-manifest'
+import { manifestFrom } from './extension-manifest-in.js'
 import { contributedChange, type ContributedChange, type ContributeQuestion } from '@onething/contract/contribution'
 import { STAGES, appendable, type Patch, type Stage, type StageData, type TransformStage } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
@@ -230,7 +231,7 @@ export class ExtensionHost {
   async launch({ id, file, seat }: LaunchRequest): Promise<LaunchedExtension> {
     const child = this.childOf(id, file, false)
     const landed = this.expectArrival(id)
-    const manifest: ExtensionManifest = await child.manifest().catch((err: unknown) => {
+    const manifest = await child.manifest().then(manifestFrom).catch((err: unknown) => {
       landed()
       throw err
     })
@@ -270,6 +271,7 @@ export class ExtensionHost {
     const unmet = this.unmetReason(extension)
     try {
       if (unmet !== null) throw new ExtensionLoadError(unmet)
+      if (definition.manifest.settings !== undefined) extension.disposers.push(this.requireCollections().settings.register(id, definition.manifest.settings))
       await this.activate(id)
     } catch (err) {
       await this.uninstall(id)

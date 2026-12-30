@@ -1,14 +1,19 @@
 import { z } from 'zod'
+import { extensionSecretSchema } from '@onething/contract/extension-manifest'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 
 const BOOK_FILE = 'enabled.json'
 
 const stoppedSchema = z.object({ fingerprint: z.string().nullable(), reason: z.string() })
-const bookSchema = z.object({ version: z.literal(1), enabled: z.record(z.string(), z.object({ stopped: stoppedSchema.nullable() })) })
+const faceSchema = z.object({ name: z.string(), description: z.string(), secrets: z.array(extensionSecretSchema) })
+const bookSchema = z.object({ version: z.literal(1), enabled: z.record(z.string(), z.object({ stopped: stoppedSchema.nullable() })), faces: z.record(z.string(), faceSchema).default({}) })
 
 export type Stopped = z.infer<typeof stoppedSchema>
 
+export type Face = z.infer<typeof faceSchema>
+
 export class EnabledBook {
+  private readonly faces = new Map<string, Face>()
   private readonly records = new Map<string, { stopped: Stopped | null }>()
   private readonly seats = new Map<string, number>()
   private lastSeat = 0
@@ -22,6 +27,24 @@ export class EnabledBook {
       return
     }
     for (const [id, record] of Object.entries(parsed.data?.enabled ?? {})) this.keep(id, record)
+    for (const [id, face] of Object.entries(parsed.data?.faces ?? {})) this.faces.set(id, face)
+  }
+
+  known(): string[] {
+    return [...new Set([...this.records.keys(), ...this.faces.keys()])]
+  }
+
+  faceOf(id: string): Face | null {
+    return this.faces.get(id) ?? null
+  }
+
+  async meet(id: string, face: Face): Promise<void> {
+    this.faces.set(id, face)
+    await this.write()
+  }
+
+  async erase(id: string): Promise<void> {
+    if (this.faces.delete(id)) await this.write()
   }
 
   ids(): string[] {
@@ -56,6 +79,6 @@ export class EnabledBook {
   }
 
   private async write(): Promise<void> {
-    await this.api.storage.writeJson('truth', BOOK_FILE, { version: 1, enabled: Object.fromEntries(this.records) })
+    await this.api.storage.writeJson('truth', BOOK_FILE, { version: 1, enabled: Object.fromEntries(this.records), faces: Object.fromEntries(this.faces) })
   }
 }

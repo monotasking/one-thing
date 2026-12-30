@@ -50,7 +50,7 @@ export class Settings {
     return settings
   }
 
-  register(id: string, spec: ExtensionSettingsSpec): void {
+  register(id: string, spec: ExtensionSettingsSpec): () => void {
     if (this.sections.has(id)) throw new Error(`设置节重复登记:${id}`)
     const defaults = spec.schema.safeParse({})
     if (!defaults.success || !isRecord(defaults.data)) throw new Error(`扩展 ${id} 的设置 schema 必须对空对象 {} 给出缺省值(每个字段带 default 或 optional)`)
@@ -58,9 +58,10 @@ export class Settings {
     this.sections.set(id, section)
     if (section.scope === 'global') {
       this.adopt(id, section, null)
-      return
+    } else {
+      for (const spaceId of [DEFAULT_SPACE_ID, ...this.spaceDocuments.keys()]) this.adopt(id, section, spaceId)
     }
-    for (const spaceId of [DEFAULT_SPACE_ID, ...this.spaceDocuments.keys()]) this.adopt(id, section, spaceId)
+    return () => { if (this.sections.get(id) === section) this.sections.delete(id) }
   }
 
   isSpaceOpen(spaceId: string): boolean {

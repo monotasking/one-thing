@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { CommandInput, CommandOutput } from './contract-define.js'
 import { modelEventSchema, offeredProviderSchema, type ModelRequestOnWire, type OfferedTool, type UsableModelOnWire } from './extension-models.js'
-import { EXTENSION_ID_PATTERN, type ExtensionManifest } from './extension-manifest.js'
+import { EXTENSION_ID_PATTERN, extensionSecretSchema, type ExtensionManifest } from './extension-manifest.js'
 import type { FoldedMessage, FoldedSession } from './session-fold.js'
 import type { ExtRecord, NoticeAttachment, SealedSessionRecord, Usage } from './session-records.js'
 import type { SessionCard, SessionContract, SessionStatus } from './session.js'
@@ -29,6 +29,7 @@ export const REMOTE_STAGES: readonly Stage[] = STAGE_NAMES.filter((stage) => !ST
 
 const stageSchema = z.enum(STAGE_NAMES as readonly [Stage, ...Stage[]])
 const nothing = z.object({})
+const jsonSchema = z.record(z.string(), z.unknown())
 const valuesSchema = z.record(z.string(), z.unknown())
 const textsSchema = z.record(z.string(), z.string())
 const storageKindSchema = z.enum(['truth', 'derived', 'placed'])
@@ -45,11 +46,13 @@ export const manifestOnWireSchema = z.object({
   storage: z.object({ kinds: z.array(storageKindSchema) }).optional(),
   stages: z.partialRecord(stageSchema, z.object({ before: z.array(z.string()).optional(), after: z.array(z.string()).optional() })).optional(),
   texts: z.array(z.string()).optional(),
+  settings: z.object({ version: z.number().int(), schema: jsonSchema }).optional(),
+  secrets: z.array(extensionSecretSchema).optional(),
 })
 
 export type ManifestOnWire = z.infer<typeof manifestOnWireSchema>
 
-export const MANIFEST_FIELDS_NOT_REMOTE_YET = ['settings', 'channels', 'provider', 'memory', 'texts'] as const satisfies readonly (keyof ExtensionManifest)[]
+export const MANIFEST_FIELDS_NOT_REMOTE_YET = ['channels', 'provider', 'memory', 'texts'] as const satisfies readonly (keyof ExtensionManifest)[]
 
 const stageContextSchema = z.object({ sessionId: z.string(), spaceId: z.string(), runId: z.string().nullable() })
 
@@ -136,6 +139,7 @@ export const FROM_EXTENSION = {
   sessionCreate: request<{ readonly id: string }>()('sessions/create', z.custom<CommandInput<SessionContract, 'create'>>((value) => typeof value === 'object' && value !== null)),
   sessionSend: request<SendResult>()('sessions/send', sessionSchema.extend({ text: z.string(), clipAs: z.string().optional() })),
   sessionRename: request<object>()('sessions/rename', sessionSchema.extend({ title: z.string() })),
+  sessionStop: request<{ readonly stopped: boolean }>()('sessions/stop', sessionSchema),
   sessionNotify: request<object>()('sessions/notify', sessionSchema.extend({ text: z.string(), attachments: z.array(z.custom<Pick<NoticeAttachment, 'path'> & Partial<NoticeAttachment>>()).optional() })),
 
   modelComplete: request<CompletionOnWire>()('models/complete', z.object({
@@ -148,6 +152,8 @@ export const FROM_EXTENSION = {
 
   ledgerRead: request<readonly SealedSessionRecord[]>()('ledger/read', sessionSchema.extend({ after: z.number().optional() })),
   ledgerAppend: request<number>()('ledger/append', sessionSchema.extend({ record: z.custom<ExtRecord>((value) => typeof value === 'object' && value !== null) })),
+
+  secretGet: request<{ readonly value: string | null }>()('secrets/get', z.object({ name: z.string() })),
 
   settingsPatch: request<object>()('settings/patch', z.object({ patch: valuesSchema })),
 

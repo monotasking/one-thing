@@ -188,6 +188,10 @@ export class Sessions implements NoticeBoard {
     await (await this.require(id)).rename(title, by)
   }
 
+  async stop(id: string, by: `ext:${string}`): Promise<boolean> {
+    return (await this.require(id)).abort(by)
+  }
+
   async delete(id: string): Promise<{ deleted: true; aborted: boolean }> {
     const session = await this.require(id)
     const aborted = await this.inLineage(() => session.stopForDeletion())

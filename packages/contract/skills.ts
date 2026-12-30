@@ -50,7 +50,7 @@ const toolSecretInput = { skill: z.string().min(1), name: z.string().min(1) }
 
 const workdirInput = z.object({ workdir: z.string().min(1).optional() })
 
-export const skillsContract = defineContract('skills', 'skill(扩展 skills 的,格式以 Agent Skills 开放规范 agentskills.io 为准):onething 层扫 <store>/skills,用户层扫 ~/.agents/skills 与 ~/.claude/skills,项目层扫 <工作目录>/.agents/skills 与 <工作目录>/.claude/skills,每个目录下直接含 SKILL.md 的子目录是一只 skill;另有随 onething 自带的一层(builtin)。', {
+export const skillsContract = defineContract('skills', 'skill(扩展 skills 的,格式以 Agent Skills 开放规范 agentskills.io 为准):onething 层扫 <store>/skills 与 <store>/extensions,用户层扫 ~/.agents/skills 与 ~/.claude/skills,项目层扫 <工作目录>/.agents/skills 与 <工作目录>/.claude/skills,每个目录下直接含 SKILL.md 的子目录是一只 skill;另有随 onething 自带的一层(builtin)。', {
   commands: {
     refresh: {
       description: '重扫一遍:onething 层、用户层、已经打开过的每个工作目录,加上入参里的 workdir;有变化的让会话的内存重算。答 workdir 那一份清单,形状同 list',

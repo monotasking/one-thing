@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { EventEmitter, on } from 'node:events'
+import { z } from 'zod'
 import { modelEventSchema, type ModelEvent, type ModelRequestOnWire } from '@onething/contract/extension-models'
 import { EXTENSION_PROTOCOL_VERSION, FROM_EXTENSION, MANIFEST_FIELDS_NOT_REMOTE_YET, REMOTE_STAGES, TO_EXTENSION, type CommandAnswerOnWire, type ManifestOnWire, type Registration, type StageContextOnWire } from '@onething/contract/extension-protocol'
 import { textsOver } from '@onething/contract/extension-texts'
@@ -212,6 +213,7 @@ class Guest {
         create: (input) => peer.request(FROM_EXTENSION.sessionCreate, input),
         send: (sessionId, text, options = {}) => peer.request(FROM_EXTENSION.sessionSend, { sessionId, text, ...options }),
         rename: async (sessionId, title) => { await peer.request(FROM_EXTENSION.sessionRename, { sessionId, title }) },
+        stop: async (sessionId) => (await peer.request(FROM_EXTENSION.sessionStop, { sessionId })).stopped,
         notify: async (sessionId, { text, attachments }) => { await peer.request(FROM_EXTENSION.sessionNotify, { sessionId, text, ...(attachments === undefined ? {} : { attachments: [...attachments] }) }) },
         observe: (listener) => this.register({ kind: 'sessionRecords' }, (id) => { this.recordListeners.set(id, listener) }, (id) => { this.recordListeners.delete(id) }),
       },
@@ -245,6 +247,7 @@ class Guest {
           return () => { this.settingsListeners.delete(listener) }
         },
       },
+      secrets: { get: async (name) => (await peer.request(FROM_EXTENSION.secretGet, { name })).value },
       texts: textsOver((name) => {
         if (!Object.hasOwn(this.texts, name)) throw new Error(`清单的 texts 里没有 ${name}`)
         return this.texts[name]
@@ -272,11 +275,15 @@ function withClearRefusals(api: ExtensionApi): ExtensionApi {
 function requireRemoteManifest(manifest: ExtensionManifest): void {
   const early = MANIFEST_FIELDS_NOT_REMOTE_YET.filter((field) => manifest[field] !== undefined)
   if (early.length > 0) throw new Error(`清单里的 ${early.join('、')} 还不能用`)
+  if (manifest.settings !== undefined && typeof manifest.settings.schema?.safeParse !== 'function') throw new Error('settings 要写成 { version: 1, schema: z.object({ … }) },z 从 @onething/extension-sdk 引')
+  if (manifest.settings !== undefined && !manifest.settings.schema.safeParse({}).success) throw new Error('settings.schema 的每一格都要有 .default(…) 或 .optional()')
+  if (manifest.settings?.scope === 'space') throw new Error('settings 只能是全局一份,不能写 scope: space')
 }
 
 function onWire(manifest: ExtensionManifest): ManifestOnWire {
-  const { id, name, version, description, dependencies, requires, storage, stages, texts } = manifest
-  return JSON.parse(JSON.stringify({ id, name, version, description, dependencies, requires, storage, stages, texts })) as ManifestOnWire
+  const { id, name, version, description, dependencies, requires, storage, stages, texts, secrets } = manifest
+  const settings = manifest.settings === undefined ? undefined : { version: manifest.settings.version, schema: z.toJSONSchema(manifest.settings.schema, { io: 'input' }) }
+  return JSON.parse(JSON.stringify({ id, name, version, description, dependencies, requires, storage, stages, texts, secrets, settings })) as ManifestOnWire
 }
 
 function remoteLog(peer: ProtocolPeer): ExtensionLog {

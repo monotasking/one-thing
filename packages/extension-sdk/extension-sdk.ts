@@ -1,3 +1,4 @@
+export { z } from 'zod'
 export { defineExtension } from './extension-sdk-api.js'
 export type {
   Command, CommandContext, CommandRequest, CompletionInput, ExtensionApi, ExtensionDefinition, ExtensionLog, ExtensionModels, ExtensionSessions, ExtensionSettings, ExtensionStages, ExtensionStorage,

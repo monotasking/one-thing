@@ -1,6 +1,6 @@
 import type { ToolCatalogItem } from '@onething/contract/session'
 import type { PermissionDecision, SessionOrigin, ToolMedia } from '@onething/contract/session-records'
-import type { AskPolicy, ToolCallAfter, ToolCallBefore, ToolResultData, ToolSpec } from '@onething/contract/stages'
+import { appendable, type AskPolicy, type ToolCallAfter, type ToolCallBefore, type ToolResultData, type ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { HandleAccess } from '@onething/backend-next/handle'
 import type { ExtensionHost, ExtensionTexts, StageContext, TextValues } from '@onething/backend-next/extension'
@@ -234,9 +234,9 @@ export class Toolkit {
       await this.finish(context, recorder, call, result, ok, decision)
       return
     }
-    const after: ToolCallAfter = { runId: context.runId, id: call.id, toolId: call.toolId, args: call.args, effects: gate.passed(), decision, result, ok }
+    const after: ToolCallAfter = { runId: context.runId, id: call.id, toolId: call.toolId, args: call.args, effects: gate.passed(), decision, result, ok, notes: appendable() }
     const final = await this.options.stages.transform('toolCall.after', after, context.stageContext)
-    await this.finish(context, recorder, call, final.result, final.ok, decision)
+    await this.finish(context, recorder, call, withNotes(final.result, final.notes), final.ok, decision)
   }
 
   private async runTool(item: PreparedCall, context: ToolRunContext, gate: ToolGate, life: CallLife): Promise<RanTool> {
@@ -328,6 +328,11 @@ export class Toolkit {
 function withAttached(result: ToolResultData, media: readonly ToolMedia[]): ToolResultData {
   if (media.length === 0 || !('text' in result)) return result
   return { ...result, media: [...(result.media ?? []), ...media] }
+}
+
+function withNotes(result: ToolResultData, notes: readonly string[]): ToolResultData {
+  if (notes.length === 0 || !('text' in result) || typeof result.text !== 'string') return result
+  return { ...result, text: [result.text, ...notes].join('\n\n') }
 }
 
 function resultText(result: ToolResultData): string {

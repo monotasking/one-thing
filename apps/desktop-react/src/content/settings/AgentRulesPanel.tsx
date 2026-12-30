@@ -3,15 +3,15 @@ import { AGENT_RULE_KINDS, ruleUsableFor, type AgentRuleCard, type AgentRuleKind
 import { agentRulesBackend } from '../../data/agent-rules-source'
 import { useHomeDir } from '../../data/home-dir'
 import { useAsyncPending, useMutation, useQuery } from '../../data/kernel'
-import { useT, type TFn } from '../../i18n'
+import { useT } from '../../i18n'
 import { canRunClientActions, openLocalPath, revealLocalPath } from '../../platform/host'
-import { notify } from '../../services/notify'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
 import { PathText } from '../../ui/PathText'
 import { Row, RowEmpty, RowGroup } from '../../ui/RowGroup'
 import { Select } from '../../ui/Select'
 import { useCurrentSpaceId } from '../../workspace/current'
+import { reportPath } from './report-path'
 import { openFileAt } from '../viewer/open-target'
 import { LoadFailed } from './LoadFailed'
 import { SettingsBlock } from './SettingsPage'
@@ -59,7 +59,7 @@ function RulesBody({ backend, spaceId }: { backend: AgentRulesBackend; spaceId: 
               {t('agentRules.reload')}
             </AsyncButton>
             {desktop ? (
-              <Button variant="ghost" data-testid="agent-rules-reveal" onClick={() => void reportPath(revealLocalPath(data.dir), t)}>
+              <Button variant="ghost" data-testid="agent-rules-reveal" onClick={() => void reportPath(revealLocalPath(data.dir), 'settings.agentRules', t)}>
                 {t('agentRules.openFolder')}
               </Button>
             ) : null}
@@ -115,14 +115,8 @@ function RuleRow({ rule, desktop }: { rule: AgentRuleCard; desktop: boolean }) {
       note={problems.length > 0 ? problems.map((problem) => <div key={problem} className={s.warn} data-testid="agent-rule-problem">{problem}</div>) : null}
     >
       <span className={s.value}>{[kinds, rule.modelId].filter(Boolean).join(separator)}</span>
-      {file && desktop ? <Button data-testid="agent-rule-edit" onClick={() => void reportPath(openLocalPath(file), t)}>{t('agentRules.edit')}</Button> : null}
+      {file && desktop ? <Button data-testid="agent-rule-edit" onClick={() => void reportPath(openLocalPath(file), 'settings.agentRules', t)}>{t('agentRules.edit')}</Button> : null}
       {file && !desktop ? <Button data-testid="agent-rule-view" onClick={() => openFileAt(file)}>{t('agentRules.view')}</Button> : null}
     </Row>
   )
-}
-
-async function reportPath(outcome: ReturnType<typeof openLocalPath>, t: TFn): Promise<void> {
-  const done = await outcome
-  if (done.ok || done.reason === 'unsupported') return
-  notify({ level: 'error', source: 'settings.agentRules', title: t('agentRules.openFailed'), detail: done.error })
 }

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { extensionDisplayName } from '../../data/extension-name'
-import { settingKey, ENABLED_SETTING_KEY, type ExtensionCondition, type ExtensionRowFacts, type ExtensionsBackend } from '../../data/extensions-backend'
+import type { ExtensionCondition, ExtensionRowFacts, ExtensionsBackend } from '../../data/extensions-backend'
 import { extensionsBackend } from '../../data/extensions-source'
+import { externalBackend } from '../../data/external-source'
+import type { NextExternalBackend } from '../../data/next/external-next'
 import { useAsyncPending, useQuery } from '../../data/kernel'
 import { resolveLang, useT, type TFn } from '../../i18n'
 import { useStageStore } from '../../stage/store'
@@ -11,18 +13,18 @@ import { Switch } from '../../ui/Switch'
 import { useCurrentSpaceId } from '../../workspace/current'
 import { takeExtensionLink, useExtensionLink } from './extension-link'
 import { EXTENSION_GROUPS, extensionFaceOf } from './extension-panels'
-import { useExtensionSection } from './extension-section'
-import { extensionSummary, fieldWordsOf } from './extension-words'
+import { ExtensionSectionForm, NothingToSet } from './ExtensionSectionForm'
+import { extensionSummary } from './extension-words'
+import { ExternalDetail, externalItemOf } from './ExternalDetail'
 import { LoadFailed } from './LoadFailed'
 import { DetailHead, Roster, type RosterItem, type RosterTone } from './Roster'
-import { SettingsSchemaForm } from './SettingsSchemaForm'
-import { settingsFieldsOf } from './settings-schema-fields'
 import { useSettingsNav } from './store'
 import s from './SettingsLayout.module.css'
 
 export function ExtensionsPage() {
   const backend = extensionsBackend()
-  return backend ? <Extensions backend={backend} /> : null
+  const external = externalBackend()
+  return backend && external ? <Extensions backend={backend} external={external} /> : null
 }
 
 function worthListing(row: ExtensionRowFacts): boolean {
@@ -79,17 +81,19 @@ function rosterItemOf(t: TFn, row: ExtensionRowFacts): RosterItem {
   }
 }
 
-function Extensions({ backend }: { backend: ExtensionsBackend }) {
+function Extensions({ backend, external }: { backend: ExtensionsBackend; external: NextExternalBackend }) {
   const t = useT()
   const spaceId = useCurrentSpaceId()
   const rowsQuery = backend.rows(spaceId)
   const { data, phase, error, inflight } = useQuery(rowsQuery)
+  const outside = useQuery(external.listing).data
   const setView = useSettingsNav((st) => st.setView)
   const linked = useExtensionLink((st) => st.extension)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   useEffect(() => {
     void rowsQuery.ensure()
-  }, [rowsQuery])
+    void external.listing.ensure()
+  }, [rowsQuery, external])
   useEffect(() => {
     if (linked === null) return
     const id = takeExtensionLink()
@@ -98,30 +102,39 @@ function Extensions({ backend }: { backend: ExtensionsBackend }) {
     setView('detail')
   }, [linked, setView])
 
-  const listed = (data ?? []).filter((row) => worthListing(row) || row.id === selectedId)
+  const cards = outside?.extensions ?? []
+  const isOutside = (row: ExtensionRowFacts) => cards.some((card) => card.id === row.id)
+  const listed = (data ?? []).filter((row) => !isOutside(row) && (worthListing(row) || row.id === selectedId))
   const sections = EXTENSION_GROUPS.map((group) => ({
     id: group.id,
     label: t(group.labelKey),
-    rows: listed.filter((row) => extensionFaceOf(row).group === group.id),
-  })).filter((section) => section.rows.length > 0)
-  const current = listed.find((row) => row.id === selectedId) ?? sections[0]?.rows[0] ?? null
+    items: [
+      ...listed.filter((row) => extensionFaceOf(row).group === group.id).map((row) => rosterItemOf(t, row)),
+      ...(group.id === 'installed' ? cards.map((card) => externalItemOf(t, card)) : []),
+    ],
+  })).filter((section) => section.items.length > 0)
+  const ids = sections.flatMap((section) => section.items.map((item) => item.id))
+  const currentId = ids.find((id) => id === selectedId) ?? ids[0] ?? null
+  const current = listed.find((row) => row.id === currentId)
+  const currentCard = cards.find((card) => card.id === currentId)
 
   return (
     <Roster
       testId="extensions-list"
       title={t('settings.pageExtensions')}
-      sections={sections.map(({ rows, ...section }) => ({ ...section, items: rows.map((row) => rosterItemOf(t, row)) }))}
-      selectedId={current?.id ?? null}
+      sections={sections}
+      selectedId={currentId}
       onSelect={setSelectedId}
       empty={
         <>
           {phase === 'initial' && !error ? <p className={s.blank} role="status">{t('extensions.loading')}</p> : null}
           {error ? <LoadFailed title={t('extensions.loadFailed')} error={error} retryLabel={t('extensions.retry')} busy={inflight} onRetry={() => void rowsQuery.refetch()} /> : null}
-          {data && listed.length === 0 ? <p className={s.blank}>{t('extensions.empty')}</p> : null}
+          {data && ids.length === 0 ? <p className={s.blank}>{t('extensions.empty')}</p> : null}
         </>
       }
     >
       {current ? <ExtensionDetail backend={backend} row={current} spaceId={spaceId} /> : null}
+      {currentCard ? <ExternalDetail external={external} extensions={backend} card={currentCard} row={data?.find((row) => row.id === currentCard.id)} switchedOff={outside?.switchedOff ?? false} /> : null}
     </Roster>
   )
 }
@@ -169,21 +182,7 @@ function ExtensionDetail({ backend, row, spaceId }: { backend: ExtensionsBackend
           </Row>
         </RowGroup>
       )}
-      {face.render ? face.render(row) : row.settings ? <SectionForm backend={backend} id={row.id} /> : <NothingToSet />}
+      {face.render ? face.render(row) : row.settings ? <ExtensionSectionForm backend={backend} id={row.id} /> : <NothingToSet />}
     </div>
   )
-}
-
-function NothingToSet() {
-  const t = useT()
-  return <p className={s.quiet}>{t('extensions.nothingToSet')}</p>
-}
-
-function SectionForm({ backend, id }: { backend: ExtensionsBackend; id: string }) {
-  const t = useT()
-  const { data, error, commit } = useExtensionSection(backend, id)
-  const fields = useMemo(() => (data ? settingsFieldsOf(data.schema, fieldWordsOf(t, id), [ENABLED_SETTING_KEY]) : []), [data, t, id])
-  if (!data) return error ? <p className={`${s.quiet} ${s.danger}`} role="alert">{`${t('extensions.settingsLoadFailed')} · ${error}`}</p> : null
-  if (fields.length === 0) return <NothingToSet />
-  return <SettingsSchemaForm fields={fields} value={data.value} source={backend.patchSetting} pendingKeyOf={(key) => settingKey(id, key)} commit={commit} />
 }

@@ -491,6 +491,16 @@
   color: var(--text-3);
 }
 
+.problem {
+  margin: var(--sp-1) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .blank {
   flex: 1;
   min-width: 0;

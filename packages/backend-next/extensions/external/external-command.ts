@@ -1,10 +1,9 @@
 import { ToolDeniedError, type AnsweringCommand, type ExtensionTexts, type ShellCommandContext, type ShellCommandRequest, type ShellCommandResult } from '@onething/backend-next/extension'
 import type { ExternalFleet, FleetRow } from './external-fleet.js'
+import { FILES_SHOWN } from './external-panel.js'
 
 export const EXTERNAL_TEXT = 'external-status.md'
 export const EXTENSION_ENABLE_ACTION = 'extension_enable'
-
-const FILES_SHOWN = 12
 
 export interface ExternalCommandDeps {
   readonly fleet: ExternalFleet

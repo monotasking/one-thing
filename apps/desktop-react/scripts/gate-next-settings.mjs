@@ -388,9 +388,9 @@ async function main() {
     await openExtension(page, 'skills')
     const toolRows = await waitFor('skill 列出来', async () => {
       const found = await page.evaluate(() => [...document.querySelectorAll('[data-testid="skill-row"]')].map((el) => [el.getAttribute('data-skill-name'), Boolean(el.querySelector('[data-testid="skill-tool-open"]')), Boolean(el.querySelector('[data-testid="skill-problem"]')), Boolean(el.querySelector('[data-testid="skill-missing"]'))]))
-      return found.length === 4 ? found : undefined
+      return found.length === 5 ? found : undefined
     }, 10_000)
-    check(JSON.stringify(toolRows) === JSON.stringify([['git', true, true, false], ['plain', false, false, false], ['weather', true, false, true], ['tool-creator', false, false, false]]), 'Skill 页:撞名的写出原因、缺密钥的写在行上、普通 skill 没有工具设置、自带的排在最后', JSON.stringify(toolRows))
+    check(JSON.stringify(toolRows) === JSON.stringify([['git', true, true, false], ['plain', false, false, false], ['weather', true, false, true], ['extension-creator', false, false, false], ['tool-creator', false, false, false]]), 'Skill 页:撞名的写出原因、缺密钥的写在行上、普通 skill 没有工具设置、自带的排在最后', JSON.stringify(toolRows))
     check(await page.evaluate(() => document.querySelector('[data-testid="skills-unreadable"]')?.textContent?.includes('broken') === true), '读不了的文件夹单独列出来')
     await shot(page, '02b-skills')
     await axeSettings(page, 'Skill')
@@ -399,7 +399,7 @@ async function main() {
     await waitFor('工具设置开出来', () => page.evaluate((sel) => Boolean(document.querySelector(sel)), secretInput), 5_000, 20)
     await shot(page, '02c-skill-tool-empty')
     await fillAndBlur(page, secretInput, 'gate-key')
-    await clickIn(page, '[data-testid="skill-secret-save"]:not([disabled])', '保存密钥')
+    await clickIn(page, '[data-testid="secret-save"]:not([disabled])', '保存密钥')
     await waitFor('密钥填上了', async () => (await weather()).tool.secrets[0].filled, 10_000)
     await waitFor('输入框收起来', () => page.evaluate((sel) => !document.querySelector(sel), secretInput), 5_000, 20)
     await clickIn(page, '[data-testid="skill-tool"] [role="switch"]', '自动运行')
@@ -411,6 +411,47 @@ async function main() {
     check(true, '工具设置里填密钥、打开再关掉自动运行,后端跟着变')
     await page.keyboard.press('Escape')
     await waitFor('工具设置关掉,设置还开着', () => page.evaluate(() => !document.querySelector('[data-testid="skill-tool"]') && Boolean(document.querySelector('[data-testid="settings-panel"]'))), 5_000, 20)
+
+    process.stdout.write('\n[6b/9] ③b 我的扩展:先问再启用、设置、密钥、改坏、改好、关掉\n')
+    const extensionFile = path.join(nextStore, 'extensions', 'forecast', 'extension.ts')
+    const forecast = `import { defineExtension, z } from '@onething/extension-sdk'
+export default defineExtension({
+  manifest: { id: 'forecast', name: '天气预报', version: '1', description: '每天报一次天气', settings: { version: 1, schema: z.object({ city: z.string().default('北京').meta({ title: '城市' }), days: z.number().int().min(1).max(7).default(3).meta({ title: '天数' }), alert: z.boolean().default(true).meta({ title: '下雨提醒' }) }) }, secrets: [{ name: 'FORECAST_KEY', title: '天气密钥' }] },
+  activate() {},
+})
+`
+    mkdirSync(path.dirname(extensionFile), { recursive: true })
+    writeFileSync(extensionFile, forecast)
+    const forecastCard = async () => (await call('external', 'list', {})).extensions.find((one) => one.id === 'forecast')
+    const shownState = () => page.evaluate(() => document.querySelector('[data-extension-id="forecast"][data-testid="extension-row"]')?.getAttribute('data-external-state') ?? null)
+    await waitFor('放进文件夹就列出来,没启用', async () => (await shownState()) === 'not-enabled', 15_000)
+    await openExtension(page, 'forecast')
+    const forecastSwitch = '[data-testid="extension-detail"][data-extension-id="forecast"] [role="switch"][aria-label*="forecast"]:not([disabled]), [data-testid="extension-detail"][data-extension-id="forecast"] [role="switch"][aria-label*="天气预报"]:not([disabled])'
+    await clickIn(page, forecastSwitch, '启用')
+    await waitFor('先问一遍', () => page.evaluate(() => document.querySelector('[role="alertdialog"]')?.textContent?.includes('extension.ts') === true), 5_000, 20)
+    await shot(page, '02e-external-ask')
+    check((await forecastCard()).state === 'not-enabled', '没点头之前没启用')
+    await page.evaluate((labels) => { [...document.querySelectorAll('[role="alertdialog"] button')].find((el) => labels.includes(el.textContent.trim())).click() }, msg('external.enable'))
+    await waitFor('跑起来、表单画出来', async () => (await shownState()) === 'running' && await page.evaluate(() => document.querySelectorAll('[data-testid="extension-detail"] [data-testid="settings-field"]').length === 3), 15_000)
+    await shot(page, '02f-external-running')
+    await axeSettings(page, '我的扩展')
+    await fillAndBlur(page, '[data-testid="settings-field"][data-setting-key="city"] input', '上海')
+    await waitFor('城市存进去', async () => (await call('settings', 'get', { id: 'forecast' })).value.city === '上海', 10_000)
+    await fillAndBlur(page, '[data-secret-name="FORECAST_KEY"] input', 'gate-key')
+    await clickIn(page, '[data-secret-name="FORECAST_KEY"] [data-testid="secret-save"]:not([disabled])', '保存密钥')
+    await waitFor('密钥填上了', async () => (await forecastCard()).secrets[0].filled, 10_000)
+    writeFileSync(extensionFile, 'export default 1 +')
+    await waitFor('改坏了,写出原因,旧的还在跑', async () => (await shownState()) === 'kept-old' && await page.evaluate(() => document.querySelector('[data-testid="external-problem"]')?.textContent?.includes('extension.ts') === true), 15_000)
+    await shot(page, '02g-external-broken')
+    await axeSettings(page, '我的扩展(出错)')
+    writeFileSync(extensionFile, forecast)
+    await waitFor('改好就换', async () => (await shownState()) === 'running', 15_000)
+    await clickIn(page, '[data-testid="external-reload"]:not([disabled])', '重新加载')
+    await waitFor('重新加载完', () => page.evaluate((sel) => Boolean(document.querySelector(sel)), forecastSwitch), 15_000, 20)
+    await clickIn(page, forecastSwitch, '关掉')
+    await waitFor('关掉不问', async () => (await shownState()) === 'not-enabled' && (await forecastCard()).state === 'not-enabled', 15_000)
+    await shot(page, '02h-external-off')
+    check(true, '我的扩展:启用先问、设置与密钥写得进、改坏说原因、改好就换、关掉')
 
     process.stdout.write('\n[7/9] ④ 连接器加一台、「调用工具前」能换\n')
     await openSettingsPage(page, 'connectors')
