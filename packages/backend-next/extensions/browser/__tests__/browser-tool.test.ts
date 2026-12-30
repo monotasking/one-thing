@@ -93,7 +93,7 @@ describe('browser 工具', () => {
   it('截图存成附图交给模型', async () => {
     const { call, attachMedia } = rig([{ ...EMPTY, tab, image: 'data:image/png;base64,iVBORw0KGgo=' }])
     await call({ action: 'screenshot', tab: 't1' })
-    expect(attachMedia).toHaveBeenCalledWith({ name: 'media screenshot', ref: { id: 'media-1' } })
+    expect(attachMedia).toHaveBeenCalledWith({ name: 'result media-screenshot', ref: { id: 'media-1' } })
   })
 
   it('参数不全时直接拒', () => {

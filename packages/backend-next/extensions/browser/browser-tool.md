@@ -19,11 +19,11 @@ For read: which part of a long page to return, counting from 1
 # param text
 For find: the words to look for
 
-# ask open-unseen
+# result ask-open-unseen
 
 打开 {{url}}(这个网址没在对话里出现过)
 
-# media screenshot
+# result media-screenshot
 
 agent 浏览器截图
 

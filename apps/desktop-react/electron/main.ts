@@ -75,7 +75,7 @@ import { createCoreClientGetter, createSettingsFeed } from './core-client.js'
 import { readLegacySafeStorageForHandOver, type LegacyHandOverEntry } from './legacy-credentials.js'
 import { MainShellResources } from './shell-resources.js'
 import { AgentBrowserBridge } from './browser/agent-bridge.js'
-import { Transport } from '@onething/client-next/client-next-transport'
+import { AgentLink } from './browser/agent-link.js'
 import { randomUUID } from 'node:crypto'
 import { createDesktopShutdownRequest } from './shutdown.js'
 // 「连接」是开窗之前就存在的承诺(整段判词在那只文件的文件头)。
@@ -455,15 +455,8 @@ function startWindowServices(window: BrowserWindow): () => Promise<void> {
     if (backendNext) {
       void connection.promise.then(result => {
         if (stopped || !result.ok || result.backend !== 'next') return
-        const transportNow = (): Transport => {
-          const current = backendProcess.connection ?? { baseUrl: result.baseUrl, token: result.token }
-          return new Transport({ baseUrl: current.baseUrl, token: current.token ?? '' })
-        }
         agentBridge = new AgentBrowserBridge({
-          link: {
-            call: (contractId, name, input) => transportNow().call(contractId, name, input),
-            stream: options => transportNow().stream(options),
-          },
+          link: new AgentLink(() => backendProcess.connection ?? { baseUrl: result.baseUrl, ...(result.token !== undefined ? { token: result.token } : {}) }),
           ops: agentOps,
           clientId: randomUUID(),
           name: 'onething desktop',

@@ -123,7 +123,7 @@ export class BrowserTool extends Tool<BrowserArgs> {
   private async permitAddress(url: string, ctx: ToolContext): Promise<void> {
     const seen = seenTextOf(await this.deps.messages(ctx.sessionId))
     if (urlSeenIn(seen, url)) return
-    await ctx.sys.ask({ kind: BROWSER_NAVIGATE_ACTION, title: ctx.text('ask open-unseen', { url }) })
+    await ctx.sys.ask({ kind: BROWSER_NAVIGATE_ACTION, title: ctx.text('result ask-open-unseen', { url }) })
   }
 
   private async answer(args: BrowserArgs, reply: BrowserReply, ctx: ToolContext): Promise<ToolResultData> {
@@ -145,7 +145,7 @@ export class BrowserTool extends Tool<BrowserArgs> {
     if (reply.image === null) return ctx.text('result no-image', { tab: tabId })
     const base64 = reply.image.replace(/^data:image\/\w+;base64,/, '')
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
-    ctx.attachMedia({ name: ctx.text('media screenshot'), ref: await ctx.keepMedia(bytes, 'image/png') })
+    ctx.attachMedia({ name: ctx.text('result media-screenshot'), ref: await ctx.keepMedia(bytes, 'image/png') })
     return ctx.text('result screenshot', { tab: tabId })
   }
 

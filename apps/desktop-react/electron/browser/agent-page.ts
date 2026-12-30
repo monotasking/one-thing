@@ -1,12 +1,20 @@
 /**
- * agent 浏览器读页面的那段页内脚本,以及把它的返回值收成契约形状(`@onething/contract/browser` 的 `BrowserPage`)。
+ * agent 浏览器读页面的那段页内脚本,以及把它的返回值收成契约形状(`BrowserPage`)。
  *
  * 第一期只读:正文按 `innerText` 分行(与 `readText` 同一条判据,看得见的才算,输入框里的值不读),
  * 链接与可操作元素各带一个编号(`data-onething-ref`,同一页上重读编号不变,第二期按编号点击)。
  * 零 electron import:脚本是字符串,收形是纯函数,单测量得到。
  */
 
-import type { BrowserPage } from '@onething/contract/browser'
+/** 逐格对着 `packages/contract/browser.ts` 的 `browserPageSchema`(旧世界不引新世界,所以抄一份)。 */
+export interface BrowserPage {
+  readonly url: string
+  readonly title: string
+  readonly lines: string[]
+  readonly links: { readonly ref: string; readonly text: string; readonly href: string }[]
+  readonly controls: { readonly ref: string; readonly role: string; readonly name: string }[]
+  readonly atEnd: boolean
+}
 
 export const AGENT_PAGE_MAX_CHARS = 400_000
 export const AGENT_LIST_MAX = 300

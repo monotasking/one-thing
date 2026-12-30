@@ -6,12 +6,40 @@
  * 只认 agent 身份的标签页:用户自己那几格,agent 既看不到也碰不到。
  *
  * 零 electron import:标签页的操作经 `AgentTabOps` 注入(真实现在 `index.ts`),后端经 `AgentBridgeLink` 注入
- * (真实现是 `@onething/client-next` 的 `Transport`),所以收发与判词在 vitest 里量得到。
+ * (真实现是 `./agent-link.ts`),所以收发与判词在 vitest 里量得到。
  */
 
-import { BROWSER_AGENT_PROFILE, type BrowserReply, type BrowserRequest, type BrowserTab } from '@onething/contract/browser'
-import type { StreamFrame } from '@onething/contract/contract-define'
-import { AGENT_SCROLL_SETTLE_MS, READ_PAGE_SCRIPT, pageFrom, scrollScript } from './agent-page.js'
+import { AGENT_SCROLL_SETTLE_MS, READ_PAGE_SCRIPT, pageFrom, scrollScript, type BrowserPage } from './agent-page.js'
+import type { AgentStreamFrame } from './agent-link.js'
+
+/** agent 身份的名字。正本是 `packages/contract/browser.ts` 的 `BROWSER_AGENT_PROFILE`(旧世界不引新世界,所以抄一份)。 */
+export const BROWSER_AGENT_PROFILE = 'agent'
+
+/** 下面三个形状逐格对着 `packages/contract/browser.ts`(`browserTabSchema` / `browserRequestSchema` / `browserReplySchema`)。 */
+export interface BrowserTab {
+  readonly id: string
+  readonly url: string
+  readonly title: string
+  readonly loading: boolean
+}
+
+export interface BrowserRequest {
+  readonly requestId: string
+  readonly clientId: string
+  readonly sessionId: string
+  readonly op: 'tabs' | 'open' | 'navigate' | 'back' | 'read' | 'scroll' | 'screenshot' | 'handoff' | 'close'
+  readonly tabId: string | null
+  readonly url: string | null
+  readonly direction: 'down' | 'up' | null
+}
+
+export interface BrowserReply {
+  readonly tab: BrowserTab | null
+  readonly tabs: BrowserTab[] | null
+  readonly page: BrowserPage | null
+  readonly image: string | null
+  readonly problem: string | null
+}
 
 export const AGENT_LOAD_WAIT_MS = 20_000
 export const AGENT_LOAD_POLL_MS = 200
@@ -42,7 +70,7 @@ export interface AgentTabOps {
 
 export interface AgentBridgeLink {
   call(contractId: string, name: string, input: unknown): Promise<unknown>
-  stream(options: { signal?: AbortSignal }): AsyncGenerator<StreamFrame>
+  stream(options: { signal?: AbortSignal }): AsyncGenerator<AgentStreamFrame>
 }
 
 export interface AgentBridgeLog {

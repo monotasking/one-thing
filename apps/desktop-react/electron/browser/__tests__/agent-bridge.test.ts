@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BrowserRequest } from '@onething/contract/browser'
-import { AgentBrowserBridge, type AgentTabFacts, type AgentTabOps } from '../agent-bridge.js'
+import { AgentBrowserBridge, type AgentTabFacts, type AgentTabOps, type BrowserRequest } from '../agent-bridge.js'
 import { pageFrom } from '../agent-page.js'
 
 const PAGE = { url: 'https://example.com/', title: 'Example', lines: ['你好'], links: [], controls: [], atEnd: true }
