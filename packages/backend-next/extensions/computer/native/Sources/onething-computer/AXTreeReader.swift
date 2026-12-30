@@ -8,7 +8,7 @@ final class AXTreeReader {
     static let elementLimit = 400
     static let depthLimit = 40
 
-    private static let attributes = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXHelp", "AXIdentifier", "AXValue", "AXPosition", "AXSize", "AXChildren", "AXEnabled"]
+    private static let attributes = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXHelp", "AXIdentifier", "AXValue", "AXPosition", "AXSize", "AXChildren", "AXEnabled", "AXSelected"]
 
     private let lock = NSLock()
     private var awakened = Set<pid_t>()
@@ -18,17 +18,19 @@ final class AXTreeReader {
         /// 和 elements 一一对应(第 n 个元素的序号是 n + 1);动作按序号从这里取元素。
         let refs: [AXUIElement]
         let truncated: Int
+        /// 整个落在窗口外面、没读进来的元素(长列表滚出可见区的行,连同它们里面的东西);不占 elementLimit。
+        let offscreen: Int
     }
 
     func read(pid: pid_t, window row: WindowRow) throws -> Tree {
         let app = AXUIElementCreateApplication(pid)
         let firstTime = wake(app, pid: pid)
         guard let window = axWindow(app: app, matching: row) else { throw ComputerError("no_ax_window", "无障碍接口里找不到这扇窗口") }
-        var tree = walk(window)
+        var tree = walk(window, inside: row)
         if firstTime && tree.elements.count < 5 {
             // 刚叫醒的 Electron 要一会儿才把树建出来。
             Thread.sleep(forTimeInterval: 0.4)
-            tree = walk(window)
+            tree = walk(window, inside: row)
         }
         return tree
     }
@@ -50,10 +52,13 @@ final class AXTreeReader {
         return first
     }
 
-    private func walk(_ root: AXUIElement) -> Tree {
+    /// 先序遍历。整个落在窗口外面的元素连同子树跳过:IM 的会话列表、聊天记录这类长列表会交出几百行看不见的,
+    /// 先序遍历时它们把 elementLimit 用光,排在后面的(右边的聊天区、输入框)就读不到了;看不见的行也点不着。
+    private func walk(_ root: AXUIElement, inside row: WindowRow) -> Tree {
         var elements: [[String: Any]] = []
         var refs: [AXUIElement] = []
         var truncated = 0
+        var offscreen = 0
         var stack: [(element: AXUIElement, depth: Int)] = [(root, 0)]
         while let next = stack.popLast() {
             let element = next.element
@@ -63,12 +68,17 @@ final class AXTreeReader {
                 continue
             }
             let values = Self.values(of: element)
+            if depth > 0, let origin = Self.point(values["AXPosition"]), let size = Self.size(values["AXSize"]),
+               frameIsOutside(x: Double(origin.x), y: Double(origin.y), width: Double(size.width), height: Double(size.height), window: row) {
+                offscreen += 1
+                continue
+            }
             elements.append(Self.describe(values, index: elements.count + 1, depth: depth))
             refs.append(element)
             guard depth < Self.depthLimit, let children = values["AXChildren"] as? [AXUIElement] else { continue }
             for child in children.reversed() { stack.append((child, depth + 1)) }
         }
-        return Tree(elements: elements, refs: refs, truncated: truncated)
+        return Tree(elements: elements, refs: refs, truncated: truncated, offscreen: offscreen)
     }
 
     private static func describe(_ values: [String: AnyObject], index: Int, depth: Int) -> [String: Any] {
@@ -86,6 +96,7 @@ final class AXTreeReader {
         var row: [String: Any] = ["index": index, "role": role ?? "", "label": label, "secure": secure, "depth": depth]
         if let subrole { row["subrole"] = subrole }
         if let enabled = values["AXEnabled"] as? Bool, !enabled { row["enabled"] = false }
+        if let selected = values["AXSelected"] as? Bool, selected { row["selected"] = true }
         if let origin = point(values["AXPosition"]), let size = size(values["AXSize"]) {
             row["frame"] = ["x": Double(origin.x), "y": Double(origin.y), "width": Double(size.width), "height": Double(size.height)]
         }

@@ -78,6 +78,7 @@ export class ComputerActivityFeed {
       frame: frame === undefined ? null : frame.id,
       size: shot === null ? null : { width: shot.width, height: shot.height },
       geometry: shot === null ? null : { origin: { x: shot.origin.x, y: shot.origin.y }, pointsPerPixel: shot.pointsPerPixel },
+      covers: shot?.covers?.map((box) => ({ x: box.x, y: box.y, width: box.width, height: box.height })) ?? [],
       point: shot === null || geometry.point === null ? null : toPixels(shot, geometry.point),
       box: shot === null || step.element?.frame === undefined ? null : boxOf(shot, step.element.frame),
       to: shot === null || geometry.to === null ? null : toPixels(shot, geometry.to),

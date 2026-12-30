@@ -48,10 +48,30 @@ enum Apps {
     /// 先按 bundle id 问,再按 .app 的路径对每个进程的可执行文件。
     static func runningApp(_ wanted: String) throws -> AppRow {
         let known = findApp(all(), wanted: wanted)
-        if let known, known.pid != nil { return known }
+        if let known, let pid = known.pid { return withWindows(known, pid: pid) }
         if let fresh = justStarted(wanted: wanted, known: known) { return fresh }
         guard let known else { throw ComputerError("app_not_found", "找不到 app「\(wanted)」") }
         throw ComputerError("app_not_running", "\(known.name) 没在运行")
+    }
+
+    /// 同一个 app 有两个进程(同一个 bundle id)时,运行中列表按 bundle id 去重只留一个,留下的可能是没有窗口的那个。
+    /// 12-28 用户实测 Discord:先开出「Discord Updater」,之后系统窗口表里已经有主窗口「Friends - Discord」,look 仍一直答
+    /// 「没有能操作的窗口」(按进程号筛窗口表筛不到)。最可能是拿到的进程不是开主窗口的那个(推断,真机上还没证实)。
+    /// 这个进程一扇能操作的窗口都没有时,换成同一个 bundle id、或可执行文件在同一只 .app 里、有窗口的那个进程。
+    static func withWindows(_ row: AppRow, pid: pid_t) -> AppRow {
+        let rows = allWindows()
+        func hasWindow(_ owner: pid_t) -> Bool { !usableWindows(rows.filter { $0.pid == owner }.map { $0.row }).isEmpty }
+        guard !hasWindow(pid) else { return row }
+        var others: [pid_t] = []
+        if let bundleId = row.bundleId {
+            others += NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).filter { !$0.isTerminated }.map(\.processIdentifier)
+        }
+        // 运行中列表也可能还没跟上新进程(见 runningApp 的说明):再按 .app 路径扫一遍进程。
+        if let bundlePath = NSRunningApplication(processIdentifier: pid)?.bundleURL?.path ?? row.path {
+            others += pidsRunning(inside: bundlePath)
+        }
+        guard let other = others.first(where: { $0 != pid && hasWindow($0) }) else { return row }
+        return row.withPid(other, name: NSRunningApplication(processIdentifier: other)?.localizedName)
     }
 
     /// 运行中列表还没跟上的那个 app:按 bundle id 问 NSRunningApplication,再按路径扫进程。都没有就是真没在运行。
@@ -69,17 +89,23 @@ enum Apps {
 
     /// 可执行文件在这只 .app 里面的第一个进程。
     static func pidRunning(inside bundlePath: String) -> pid_t? {
+        pidsRunning(inside: bundlePath).first
+    }
+
+    /// 可执行文件在这只 .app 里面的全部进程(Electron 的 Helper 也在里面,它们没有窗口,挑的人自己按窗口筛)。
+    static func pidsRunning(inside bundlePath: String) -> [pid_t] {
         let count = proc_listallpids(nil, 0)
-        guard count > 0 else { return nil }
+        guard count > 0 else { return [] }
         var pids = [pid_t](repeating: 0, count: Int(count) + 32)
         let filled = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
-        guard filled > 0 else { return nil }
+        guard filled > 0 else { return [] }
         var buffer = [CChar](repeating: 0, count: 4 * 1024)
+        var found: [pid_t] = []
         for pid in pids.prefix(Int(filled)) where pid > 0 {
             guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { continue }
-            if isInsideBundle(executable: String(cString: buffer), bundlePath: bundlePath) { return pid }
+            if isInsideBundle(executable: String(cString: buffer), bundlePath: bundlePath) { found.append(pid) }
         }
-        return nil
+        return found
     }
 
     /// 这个进程是不是刚启动(10 秒内,或还没启动完):它可能还没开出第一扇窗口,look 值得等一会儿。

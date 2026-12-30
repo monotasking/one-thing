@@ -17,6 +17,8 @@ export interface ComputerElement {
   readonly secure: boolean
   readonly depth: number
   readonly frame?: ComputerFrame
+  /** 列表里选中的那一行(AXSelected);IM 里切会话后看它就知道切到了哪一个。 */
+  readonly selected?: boolean
 }
 
 export interface ComputerScreenshot {
@@ -27,6 +29,8 @@ export interface ComputerScreenshot {
   /** 一个截图像素对应多少屏幕点。 */
   readonly pointsPerPixel: number
   readonly origin: { readonly x: number; readonly y: number }
+  /** 截这一帧时窗口上面压着别的窗口的那几块(屏幕点);桌面据此不把「真屏幕上的 onething 鼠标」画到别的 app 上。 */
+  readonly covers?: readonly ComputerFrame[]
 }
 
 /**

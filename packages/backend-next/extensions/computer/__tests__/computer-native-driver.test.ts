@@ -226,6 +226,21 @@ describe('onething 自带驱动', () => {
     expect(nativeStateOf({ elements: [], effect: { kind: 'unverifiable', note: '看不出' } }).effect).toEqual({ kind: 'unverifiable', note: '看不出' })
   })
 
+  it('树被截断、长列表滚出可见区时告诉模型;选中的行带上;截图带着挡住它的那几块', () => {
+    const state = nativeStateOf({
+      elements: [{ index: 1, role: 'AXRow', label: '张三', secure: false, depth: 2, selected: true }, { index: 2, role: 'AXRow', label: '李四', secure: false, depth: 2 }],
+      truncated: 12,
+      offscreen: 30,
+      screenshot: { data: Buffer.from([1]).toString('base64'), width: 10, height: 10, pointsPerPixel: 1, origin: { x: 0, y: 0 }, covers: [{ x: 1, y: 2, width: 3, height: 4 }, { x: 'bad' }] },
+    })
+    expect(state.elements[0]?.selected).toBe(true)
+    expect(state.elements[1]?.selected).toBeUndefined()
+    expect(state.notice).toContain('12 个元素没列出')
+    expect(state.notice).toContain('30 个元素滚出了窗口')
+    expect(state.screenshot?.covers).toEqual([{ x: 1, y: 2, width: 3, height: 4 }])
+    expect(nativeStateOf({ elements: [{ index: 1, role: 'AXButton', label: 'x', secure: false, depth: 0 }], truncated: 0 }).notice).toBeUndefined()
+  })
+
   it('没有元素时给一句说明;截图没拿到写进说明', () => {
     const problems: string[] = []
     const state = nativeStateOf({ elements: [], screenshotError: { code: 'no_screen_recording', message: '还没有屏幕录制权限' } }, (problem) => problems.push(problem))

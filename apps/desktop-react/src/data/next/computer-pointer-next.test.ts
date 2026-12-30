@@ -2,7 +2,7 @@ import type { ComputerScreenPointer } from '@shared/contracts/client-action'
 import { describe, expect, it } from 'vitest'
 import { step } from '../../computer-mini/__tests__/activity-fixture'
 import { fakeFeed } from './__fixtures__/settings-fakes'
-import { ScreenPointerFeed, screenPointerOf } from './computer-pointer-next'
+import { pointCovered, ScreenPointerFeed, screenPointerOf } from './computer-pointer-next'
 
 const geometry = { origin: { x: 100, y: 200 }, pointsPerPixel: 0.5 }
 
@@ -34,5 +34,19 @@ describe('真屏幕上那只鼠标画在哪', () => {
     expect(sent).toEqual([expect.objectContaining({ x: 120, y: 215 }), expect.objectContaining({ x: 120, y: 215, text: 'hi' })])
     pointer.close()
     expect(sent.at(-1)).toBeNull()
+  })
+
+  it('被操控的窗口在别的窗口后面、作用点被挡着时收起,不画到挡着它的 app 上;露出来再画', () => {
+    const covers = [{ x: 110, y: 205, width: 50, height: 50 }]
+    expect(pointCovered({ covers }, { x: 120, y: 215 })).toBe(true)
+    expect(pointCovered({ covers }, { x: 300, y: 215 })).toBe(false)
+    expect(pointCovered({ covers: [] }, { x: 120, y: 215 })).toBe(false)
+    const feed = fakeFeed()
+    const sent: Array<ComputerScreenPointer | null> = []
+    const pointer = new ScreenPointerFeed({ stream: () => feed.feed, send: (one) => sent.push(one) })
+    pointer.start()
+    feed.signal('computer.activity', step({ seq: 1, geometry, covers }))
+    feed.signal('computer.activity', step({ seq: 2, geometry }))
+    expect(sent).toEqual([null, expect.objectContaining({ x: 120, y: 215 })])
   })
 })

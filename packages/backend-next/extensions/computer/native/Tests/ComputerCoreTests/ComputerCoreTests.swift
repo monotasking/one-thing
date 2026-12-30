@@ -278,5 +278,28 @@ final class ComputerCoreTests: XCTestCase {
         XCTAssertFalse(windowIsCovered(target, above: [small]))
         XCTAssertFalse(windowIsCovered(target, above: []))
     }
+
+    func testOffscreenFramesAndCovers() {
+        let window = WindowRow(id: 2, title: "", x: 100, y: 100, width: 400, height: 300, onScreen: true, layer: 0)
+        // 滚出可见区的行在窗口下面、上面;贴边、跨边的照旧读;不报大小的容器不跳。
+        XCTAssertTrue(frameIsOutside(x: 100, y: 450, width: 200, height: 40, window: window))
+        XCTAssertTrue(frameIsOutside(x: 100, y: 20, width: 200, height: 40, window: window))
+        XCTAssertFalse(frameIsOutside(x: 100, y: 380, width: 200, height: 40, window: window))
+        XCTAssertFalse(frameIsOutside(x: 120, y: 120, width: 50, height: 20, window: window))
+        XCTAssertFalse(frameIsOutside(x: 900, y: 900, width: 0, height: 0, window: window))
+        let half = WindowRow(id: 3, title: "", x: 300, y: 0, width: 800, height: 900, onScreen: true, layer: 0)
+        let floating = WindowRow(id: 4, title: "", x: 0, y: 0, width: 2000, height: 2000, onScreen: true, layer: 25)
+        let hidden = WindowRow(id: 5, title: "", x: 0, y: 0, width: 2000, height: 2000, onScreen: false, layer: 0)
+        let away = WindowRow(id: 6, title: "", x: 900, y: 900, width: 100, height: 100, onScreen: true, layer: 0)
+        XCTAssertEqual(coversOn(window, above: [half, floating, hidden, away, window]), [ScreenBox(x: 300, y: 100, width: 200, height: 300)])
+        XCTAssertEqual(coversOn(window, above: []), [])
+    }
+
+    func testSelectedRowsChangeTheFingerprint() {
+        let row: [String: Any] = ["role": "AXRow", "label": "", "depth": 3]
+        var selected = row
+        selected["selected"] = true
+        XCTAssertNotEqual(treeFingerprint(windowIds: [1], elements: [row]), treeFingerprint(windowIds: [1], elements: [selected]))
+    }
 }
 

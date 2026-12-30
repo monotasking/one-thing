@@ -51,7 +51,7 @@ export class ElementMemory {
 export function renderElements(elements: readonly ComputerElement[], limit = COMPUTER_ELEMENT_LIMIT): string {
   const shown = elements.slice(0, limit).map((element) => {
     const label = element.label.trim() === '' ? '' : ` "${element.label.replace(/\s+/g, ' ').slice(0, 200)}"`
-    return `${'  '.repeat(Math.min(element.depth, 12))}[${element.index}] ${element.role || '?'}${label}${element.secure ? ' (密码框)' : ''}`
+    return `${'  '.repeat(Math.min(element.depth, 12))}[${element.index}] ${element.role || '?'}${label}${element.secure ? ' (密码框)' : ''}${element.selected === true ? ' (选中)' : ''}`
   })
   const rest = elements.length - shown.length
   return [...shown, ...(rest > 0 ? [`…还有 ${rest} 个元素未列出`] : [])].join('\n')
