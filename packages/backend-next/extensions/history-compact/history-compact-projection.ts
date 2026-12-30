@@ -1,4 +1,4 @@
-import { charsPerTokenFallback, countRequestTokens } from '@onething/contract/token-count'
+import { CHARS_PER_TOKEN, countRequestTokens, type TextCounter } from '@onething/contract/token-count'
 import type { ModelMessage, RequestAfter, RequestBefore, ToolSpec } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 
@@ -33,11 +33,11 @@ export class ContextProjection {
   constructor(private readonly api: ExtensionApi) {}
 
   before(sessionId: string, spaceId: string, request: RequestBefore): void {
-    const count = this.counter(spaceId, request.providerId, request.modelId)
+    const counter = this.counterOf(spaceId, request.providerId, request.modelId)
     this.pending.set(sessionId, {
       modelKey: `${request.providerId}/${request.modelId}`,
-      rawTotal: countRequestTokens({ system: request.system, messages: request.messages, tools: request.tools, count }),
-      rawMessages: countRequestTokens({ system: '', messages: request.messages, tools: [], count }),
+      rawTotal: countRequestTokens({ system: request.system, messages: request.messages, tools: request.tools, counter }),
+      rawMessages: countRequestTokens({ system: '', messages: request.messages, tools: [], counter }),
     })
   }
 
@@ -48,18 +48,17 @@ export class ContextProjection {
   }
 
   project(input: ProjectionInput): number {
-    const count = this.counter(input.spaceId, input.providerId, input.modelId)
-    const total = countRequestTokens({ system: input.system ?? '', messages: input.messages, tools: input.tools ?? [], count })
+    const counter = this.counterOf(input.spaceId, input.providerId, input.modelId)
+    const total = countRequestTokens({ system: input.system ?? '', messages: input.messages, tools: input.tools ?? [], counter })
     const last = this.last.get(input.sessionId)
     if (last === undefined || last.modelKey !== `${input.providerId}/${input.modelId}` || last.rawTotal <= 0) return total
     const ratio = Math.min(5, Math.max(0.2, last.realInputTokens / last.rawTotal))
-    const messages = countRequestTokens({ system: '', messages: input.messages, tools: [], count })
+    const messages = countRequestTokens({ system: '', messages: input.messages, tools: [], counter })
     return Math.max(0, Math.round(last.realInputTokens + (messages - last.rawMessages) * ratio))
   }
 
-  private counter(spaceId: string, providerId: string, modelId: string): (text: string) => number {
+  private counterOf(spaceId: string, providerId: string, modelId: string): TextCounter {
     const provider = this.api.providers.inSpace(spaceId).find((one) => one.provider.id === providerId)?.provider
-    const tokenizer = provider?.tokenizer(modelId) ?? null
-    return tokenizer === null ? charsPerTokenFallback : (text) => tokenizer.count(text)
+    return provider?.tokenizer(modelId) ?? CHARS_PER_TOKEN
   }
 }

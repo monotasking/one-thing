@@ -93,3 +93,18 @@ export function base64Head(data: string, maxBytes: number): Uint8Array {
   }
   return Uint8Array.from(out)
 }
+
+export interface ImageSize {
+  readonly width: number
+  readonly height: number
+}
+
+const SIZE_HEAD_BYTES = [1024, 64 * 1024] as const
+
+export function base64ImageSize(data: string): ImageSize | null {
+  for (const bytes of SIZE_HEAD_BYTES) {
+    const facts = imageFactsOf(base64Head(data, bytes))
+    if (facts !== null && facts.width > 0 && facts.height > 0) return { width: facts.width, height: facts.height }
+  }
+  return null
+}

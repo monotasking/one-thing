@@ -1,6 +1,6 @@
 import type { BudgetSegment, RequestBudget, Usage } from '@onething/contract/session-records'
 import type { ModelMessage, PartKind, RequestAfter, RequestAttribution, RequestBefore, RequestParams, ToolSpec } from '@onething/contract/stages'
-import { charsPerTokenFallback, countRequestTokens, mediaIn, mediaTokensOf, messageText } from '@onething/contract/token-count'
+import { CHARS_PER_TOKEN, countRequestTokens, mediaIn, mediaTokensOf, messageText } from '@onething/contract/token-count'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -220,9 +220,9 @@ function hasStatus(err: unknown): err is Error & { status: number } {
 }
 
 function buildBudget(request: RequestBefore, attribution: RequestAttribution | undefined, tokenizer: Tokenizer | null, calibration: number): { budget: RequestBudget; rawTokens: number } {
-  const count = tokenizer === null ? charsPerTokenFallback : (text: string): number => tokenizer.count(text)
+  const counter = tokenizer ?? CHARS_PER_TOKEN
   const segment = (group: BudgetSegment['group'], name: string, text: string, origin?: string): BudgetSegment => {
-    return { group, name, chars: text.length, tokens: Math.ceil(count(text) * calibration), ...(origin === undefined ? {} : { origin }) }
+    return { group, name, chars: text.length, tokens: Math.ceil(counter.count(text) * calibration), ...(origin === undefined ? {} : { origin }) }
   }
   const systemParts = attribution !== undefined && attribution.system.map((s) => s.text).join('\n\n') === request.system
     ? attribution.system
@@ -243,7 +243,7 @@ function buildBudget(request: RequestBefore, attribution: RequestAttribution | u
   for (const [role, texts] of history) segments.push(segment('history', role, texts.join('\n')))
   segments.push(...attachments)
   return {
-    rawTokens: countRequestTokens({ system: request.system, systemParts: systemParts.map((part) => part.text), messages: request.messages, tools: request.tools, count }),
+    rawTokens: countRequestTokens({ system: request.system, systemParts: systemParts.map((part) => part.text), messages: request.messages, tools: request.tools, counter }),
     budget: {
       method: tokenizer?.method ?? FALLBACK_METHOD,
       segments,

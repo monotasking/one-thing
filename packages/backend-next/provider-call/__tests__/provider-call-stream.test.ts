@@ -10,7 +10,7 @@ import { buildWorld, type World } from '../../session/__tests__/session-world.js
 import { ProviderHttpError } from '@onething/backend-next/provider'
 import { PART_CHUNK_SIGNAL, isModelGone, type PartChunkSignal } from '../provider-call-stream.js'
 import type { ModelContentPart } from '@onething/contract/stages'
-import { IMAGE_TOKENS_EACH, charsPerTokenFallback, countRequestTokens, documentTokensOf } from '@onething/contract/token-count'
+import { CHARS_PER_TOKEN, IMAGE_TOKENS_EACH, countRequestTokens, documentTokensOf } from '@onething/contract/token-count'
 
 let world: World | null = null
 afterEach(async () => {
@@ -209,7 +209,7 @@ describe('上下文计数', () => {
     await session.send({ text: '第一句' })
     await session.idle()
     const last = world.fake.requests.at(-1)!
-    const count = { system: '', tools: [], count: charsPerTokenFallback }
+    const count = { system: '', tools: [], counter: CHARS_PER_TOKEN }
     const without = countRequestTokens({ ...count, messages: last.messages })
     const withReasoning = countRequestTokens({
       ...count,
@@ -220,7 +220,7 @@ describe('上下文计数', () => {
 
   it('工具结果里的图片按张、PDF 按大小折算,base64 不当文字数', () => {
     const result = { kind: 'tool_result' as const, toolUseId: 'c', content: '图片', isError: false }
-    const tokens = (part: ModelContentPart): number => countRequestTokens({ system: '', tools: [], count: charsPerTokenFallback, messages: [{ id: 'a', role: 'assistant', content: [part] }] })
+    const tokens = (part: ModelContentPart): number => countRequestTokens({ system: '', tools: [], counter: CHARS_PER_TOKEN, messages: [{ id: 'a', role: 'assistant', content: [part] }] })
     expect(tokens({ ...result, media: [{ kind: 'image', mime: 'image/png', name: 'a.png', data: 'A'.repeat(1_000_000) }] }) - tokens(result)).toBe(IMAGE_TOKENS_EACH)
     const pdf = 'A'.repeat(400 * 1024)
     expect(tokens({ ...result, media: [{ kind: 'document', mime: 'application/pdf', name: 'a.pdf', data: pdf }] }) - tokens(result)).toBe(documentTokensOf(pdf))

@@ -1,4 +1,4 @@
-import { base64Head, imageFactsOf } from '@onething/contract/image-size'
+import { base64ImageSize } from '@onething/contract/image-size'
 import type { ToolMedia } from '@onething/contract/session-records'
 import type { ModelMedia } from '@onething/contract/stages'
 import { imageTokensOf } from '@onething/contract/token-count'
@@ -6,7 +6,6 @@ import { imageTokensOf } from '@onething/contract/token-count'
 const REQUEST_IMAGES_LIMIT = 100
 const REQUEST_IMAGES_LIMIT_WITH_LARGE = 20
 const LARGE_IMAGE_SIDE = 3_000
-const IMAGE_HEAD_SCAN_BYTES = 64 * 1024
 const ANSWERED_DROPPED_TOGETHER = 5
 const TOOL_IMAGES_WINDOW_SHARE = 0.5
 export const TOOL_IMAGES_LIMIT_MB = 20
@@ -63,8 +62,8 @@ function measure(media: ToolMedia, image: ModelMedia): MeasuredImage {
 }
 
 function isLarge(data: string): boolean {
-  const facts = imageFactsOf(base64Head(data, IMAGE_HEAD_SCAN_BYTES))
-  return facts === null || facts.width <= 0 || facts.height <= 0 || Math.max(facts.width, facts.height) > LARGE_IMAGE_SIDE
+  const size = base64ImageSize(data)
+  return size === null || Math.max(size.width, size.height) > LARGE_IMAGE_SIDE
 }
 
 function sum<T>(items: readonly T[], of: (item: T) => number): number {
