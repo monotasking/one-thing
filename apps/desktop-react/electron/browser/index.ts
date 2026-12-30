@@ -367,6 +367,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     },
     occlude: viewId => { void layout.occlude(viewId) },
     unocclude: viewId => { layout.unocclude(viewId) },
+    snapshotShown: viewId => { layout.snapshotShown(viewId) },
     focus: (viewId, revision) => { nativeFocus.request(viewId, revision) },
     focusShell: revision => { nativeFocus.request(null, revision) },
     popup: request => {

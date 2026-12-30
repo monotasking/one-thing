@@ -24,7 +24,7 @@ import {
   decideWindowOpen,
   isAllowedNavigation,
 } from '../session-policy.js'
-import { NativeViewLayout, OCCLUDED_RESNAP_MS, roundBoundsToDip } from '../layout.js'
+import { NativeViewLayout, OCCLUDED_RESNAP_MS, SNAPSHOT_HANDOFF_MS, roundBoundsToDip } from '../layout.js'
 import { KeymapBridge, chordOf } from '../keymap-bridge.js'
 import { applyCdpFlag, argvHasCdpFlag, getCdpFlagPath, readCdpLaunchFlag, writeCdpLaunchFlag } from '../cdp-flag.js'
 import { browserResourceSpec } from '../resource-spec.js'
@@ -235,13 +235,64 @@ describe('NativeViewLayout', () => {
   })
 
   it('occlude 是**先拍后藏**(顺序本身就是判据)', async () => {
-    const layout = new NativeViewLayout(fakeHost() as never, () => {})
+    const layout: NativeViewLayout = new NativeViewLayout(fakeHost() as never, message => {
+      if (message.kind === 'snapshot') queueMicrotask(() => layout.snapshotShown(message.viewId))
+    })
     const view = fakeView()
     layout.register('v', view as never)
     layout.applyFrame({ viewId: 'v', bounds: { x: 0, y: 0, width: 2, height: 2 }, visible: true, z: 0 })
     view.calls.length = 0
     await layout.occlude('v')
     expect(view.calls).toEqual(['capturePage', 'setVisible:false'])
+  })
+
+  it('推了图先不藏,等占位格回 snapshot-shown 才藏(12-30:换图不许露底)', async () => {
+    vi.useFakeTimers()
+    const pushed: unknown[] = []
+    const layout = new NativeViewLayout(fakeHost() as never, message => { pushed.push(message) })
+    const view = fakeView()
+    layout.register('v', view as never)
+    layout.applyFrame({ viewId: 'v', bounds: { x: 0, y: 0, width: 2, height: 2 }, visible: true, z: 0 })
+    view.calls.length = 0
+    const occluding = layout.occlude('v')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(pushed).toHaveLength(1)
+    expect(view.calls).toEqual(['capturePage'])
+    layout.snapshotShown('v')
+    await occluding
+    expect(view.calls).toEqual(['capturePage', 'setVisible:false'])
+  })
+
+  it('回声不来就按兜底时长藏 —— 浮层不能一直被网页压着', async () => {
+    vi.useFakeTimers()
+    const layout = new NativeViewLayout(fakeHost() as never, () => {})
+    const view = fakeView()
+    layout.register('v', view as never)
+    layout.applyFrame({ viewId: 'v', bounds: { x: 0, y: 0, width: 2, height: 2 }, visible: true, z: 0 })
+    view.calls.length = 0
+    const occluding = layout.occlude('v')
+    await vi.advanceTimersByTimeAsync(SNAPSHOT_HANDOFF_MS - 1)
+    expect(view.calls).toEqual(['capturePage'])
+    await vi.advanceTimersByTimeAsync(1)
+    await occluding
+    expect(view.calls).toEqual(['capturePage', 'setVisible:false'])
+  })
+
+  it('等回声期间 unocclude 到了 → 不藏、不开表', async () => {
+    vi.useFakeTimers()
+    const pushed: unknown[] = []
+    const layout = new NativeViewLayout(fakeHost() as never, message => { pushed.push(message) })
+    const view = fakeView()
+    layout.register('v', view as never)
+    layout.applyFrame({ viewId: 'v', bounds: { x: 0, y: 0, width: 2, height: 2 }, visible: true, z: 0 })
+    view.calls.length = 0
+    const occluding = layout.occlude('v')
+    await vi.advanceTimersByTimeAsync(0)
+    layout.unocclude('v')
+    await occluding
+    expect(view.calls).not.toContain('setVisible:false')
+    await vi.advanceTimersByTimeAsync(OCCLUDED_RESNAP_MS * 2)
+    expect(pushed).toHaveLength(1)
   })
 
   it('遮挡期间按 1Hz 重拍;unocclude 停表(B0-②:隐藏视图还活着,只是被节流到 1Hz)', async () => {
@@ -251,7 +302,10 @@ describe('NativeViewLayout', () => {
     const view = fakeView()
     layout.register('v', view as never)
     layout.applyFrame({ viewId: 'v', bounds: { x: 0, y: 0, width: 2, height: 2 }, visible: true, z: 0 })
-    await layout.occlude('v')
+    const occluding = layout.occlude('v')
+    await vi.advanceTimersByTimeAsync(0)
+    layout.snapshotShown('v')
+    await occluding
     expect(pushed).toHaveLength(1)
 
     await vi.advanceTimersByTimeAsync(OCCLUDED_RESNAP_MS)
@@ -719,6 +773,8 @@ describe('parseNativeViewRequest —— 载荷是不可信的', () => {
       verb: 'frame', viewId: 'v', bounds: { x: 1, y: 2, width: 3, height: 4 }, visible: true,
     })).toEqual({ verb: 'frame', viewId: 'v', bounds: { x: 1, y: 2, width: 3, height: 4 }, visible: true, z: 0 })
     expect(parseNativeViewRequest({ verb: 'unocclude', viewId: 'v' })).toEqual({ verb: 'unocclude', viewId: 'v' })
+    expect(parseNativeViewRequest({ verb: 'snapshot-shown', viewId: 'v' })).toEqual({ verb: 'snapshot-shown', viewId: 'v' })
+    expect(parseNativeViewRequest({ verb: 'snapshot-shown' })).toBeUndefined()
     expect(parseNativeViewRequest({ verb: 'focus', viewId: 'v' })).toEqual({ verb: 'focus', viewId: 'v' })
     expect(parseNativeViewRequest({ verb: 'keymap', chords: ['cmd+k', 7] }))
       .toEqual({ verb: 'keymap', chords: ['cmd+k'] })
