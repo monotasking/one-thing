@@ -9,7 +9,12 @@
  * (真实现是 `./agent-link.ts`),所以收发与判词在 vitest 里量得到。
  */
 
-import { AGENT_SCROLL_SETTLE_MS, READ_PAGE_SCRIPT, pageFrom, scrollScript, type BrowserPage } from './agent-page.js'
+import {
+  AGENT_SCROLL_SETTLE_MS, CLICK_LANDED_SCRIPT, READ_PAGE_SCRIPT,
+  focusScript, inspectScript, inspectedFrom, pageFrom, prepareClickScript, scriptClickScript, scriptTypeScript, scrollScript, selectScript, valueScript,
+  type BrowserElement, type BrowserPage,
+} from './agent-page.js'
+import { chordOf, type KeyChord } from './agent-keys.js'
 import type { AgentStreamFrame } from './agent-link.js'
 
 /** agent 身份的名字。正本是 `packages/contract/browser.ts` 的 `BROWSER_AGENT_PROFILE`(旧世界不引新世界,所以抄一份)。 */
@@ -27,14 +32,20 @@ export interface BrowserRequest {
   readonly requestId: string
   readonly clientId: string
   readonly sessionId: string
-  readonly op: 'tabs' | 'open' | 'navigate' | 'back' | 'read' | 'scroll' | 'screenshot' | 'handoff' | 'close'
+  readonly op: 'tabs' | 'open' | 'navigate' | 'back' | 'read' | 'scroll' | 'screenshot' | 'handoff' | 'close' | 'inspect' | 'click' | 'type' | 'select' | 'key'
   readonly tabId: string | null
   readonly url: string | null
   readonly direction: 'down' | 'up' | null
+  readonly ref: string | null
+  readonly text: string | null
+  readonly replace: boolean | null
+  readonly submit: boolean | null
+  readonly keys: string | null
 }
 
 export interface BrowserReply {
   readonly tab: BrowserTab | null
+  readonly element: BrowserElement | null
   readonly tabs: BrowserTab[] | null
   readonly page: BrowserPage | null
   readonly image: string | null
@@ -45,6 +56,12 @@ export const AGENT_LOAD_WAIT_MS = 20_000
 export const AGENT_LOAD_POLL_MS = 200
 export const AGENT_LOAD_GRACE_MS = 300
 export const AGENT_RECONNECT_MS: readonly number[] = [500, 1_000, 2_000, 4_000, 8_000]
+/** 点击 / 输入之后等页面反应的时长,再看它是不是开始加载新页。 */
+export const AGENT_ACT_SETTLE_MS = 800
+/** 真鼠标事件发出去之后,隔这么久再问页面「点到了没有」。 */
+export const AGENT_CLICK_PROBE_MS = 150
+/** 用户在 agent 的标签页里动过鼠标键盘之后,这么久之内 agent 不点击、不输入(设计方案「你一动就暂停」)。 */
+export const AGENT_USER_QUIET_MS = 10_000
 
 export interface AgentTabFacts {
   readonly id: string
@@ -66,6 +83,14 @@ export interface AgentTabOps {
   materialize(tabId: string): void
   evaluate(tabId: string, code: string): Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false }>
   capture(tabId: string): Promise<string | undefined>
+  /** 在页面 CSS 像素坐标上点一下(主进程按缩放比换算,发可信的鼠标事件)。 */
+  click(tabId: string, x: number, y: number): void
+  /** 往焦点处插入文字(`webContents.insertText`)。 */
+  insertText(tabId: string, text: string): Promise<void>
+  /** 按一次键(keyDown、需要时 char、keyUp)。 */
+  key(tabId: string, chord: KeyChord): void
+  /** 用户最后一次在这个标签页里按鼠标 / 键盘 / 滚轮的时刻(agent 自己发的不算);没有为 undefined。 */
+  lastUserInputAt(tabId: string): number | undefined
 }
 
 export interface AgentBridgeLink {
@@ -88,7 +113,7 @@ export interface AgentBridgeDeps {
   readonly now?: () => number
 }
 
-type Problem = 'no-tab' | 'blocked' | 'load-failed' | 'timeout' | 'no-view'
+type Problem = 'no-tab' | 'blocked' | 'load-failed' | 'timeout' | 'no-view' | 'stale-ref' | 'covered' | 'user-active' | 'no-option' | 'no-effect' | 'bad-key' | 'payment'
 
 class AgentProblem extends Error {
   constructor(readonly problem: Problem) {
@@ -96,7 +121,7 @@ class AgentProblem extends Error {
   }
 }
 
-const EMPTY_REPLY: BrowserReply = { tab: null, tabs: null, page: null, image: null, problem: null }
+const EMPTY_REPLY: BrowserReply = { tab: null, element: null, tabs: null, page: null, image: null, problem: null }
 
 const realSleep = (ms: number): Promise<void> => new Promise(resolve => { setTimeout(resolve, ms) })
 
@@ -214,7 +239,120 @@ export class AgentBrowserBridge {
         ops.close(tab.id)
         return { ...EMPTY_REPLY, tab: tabOf(tab) }
       }
+      case 'inspect': {
+        const tab = this.#actable(request.tabId)
+        const read = await ops.evaluate(tab.id, inspectScript(request.ref))
+        if (!read.ok) throw new AgentProblem('no-view')
+        const inspected = inspectedFrom(read.value)
+        if (inspected === null) throw new AgentProblem('no-view')
+        if (inspected.missing) throw new AgentProblem('stale-ref')
+        if (inspected.element === null && inspected.paymentPage) throw new AgentProblem('payment')
+        return { ...EMPTY_REPLY, tab: tabOf(tab), element: inspected.element }
+      }
+      case 'click': {
+        const tab = this.#actable(request.tabId)
+        await this.#click(tab, this.#ref(request))
+        return this.#afterAct(tab.id)
+      }
+      case 'type': {
+        const tab = this.#actable(request.tabId)
+        await this.#type(tab, this.#ref(request), request.text ?? '', request.replace !== false)
+        if (request.submit === true) this.#press(tab.id, 'Enter')
+        return this.#afterAct(tab.id)
+      }
+      case 'select': {
+        const tab = this.#actable(request.tabId)
+        const chosen = await this.#run(tab.id, selectScript(this.#ref(request), request.text ?? ''))
+        if (chosen.noOption === true) throw new AgentProblem('no-option')
+        if (chosen.notSelect === true) throw new AgentProblem('no-effect')
+        return this.#afterAct(tab.id)
+      }
+      case 'key': {
+        const tab = this.#actable(request.tabId)
+        if (chordOf(request.keys ?? '') === null) throw new AgentProblem('bad-key')
+        if (request.ref !== null) {
+          const focused = await this.#run(tab.id, focusScript(request.ref, false))
+          if (focused.unfocused === true) throw new AgentProblem('no-effect')
+        }
+        this.#press(tab.id, request.keys ?? '')
+        return this.#afterAct(tab.id)
+      }
     }
+  }
+
+  /** 会改页面的动作的门:必须是 agent 的标签页,而且用户这会儿没在里面动手。 */
+  #actable(tabId: string | null): AgentTabFacts {
+    const tab = this.#agentTab(tabId)
+    const touched = this.#deps.ops.lastUserInputAt(tab.id)
+    if (touched !== undefined && this.#now() - touched < AGENT_USER_QUIET_MS) throw new AgentProblem('user-active')
+    return tab
+  }
+
+  #ref(request: BrowserRequest): string {
+    if (request.ref === null) throw new AgentProblem('stale-ref')
+    return request.ref
+  }
+
+  /** 跑一段第二期的页内脚本;页面上下文没了答 no-view,按编号找不到答 stale-ref。 */
+  async #run(tabId: string, code: string): Promise<Record<string, unknown>> {
+    const read = await this.#deps.ops.evaluate(tabId, code)
+    if (!read.ok) throw new AgentProblem('no-view')
+    if (typeof read.value !== 'object' || read.value === null) throw new AgentProblem('no-view')
+    const value = read.value as Record<string, unknown>
+    if (value.missing === true) throw new AgentProblem('stale-ref')
+    return value
+  }
+
+  /**
+   * 先发真鼠标事件(网站看到的是可信点击);页面里挂的探针说没点到、而且页面也没开始换页,才退回页内 `el.click()`。
+   * 真鼠标事件要窗口有焦点才发得进去(Electron 的说明),用户切到别的 app 时多半走的是兜底那条路。
+   */
+  async #click(tab: AgentTabFacts, ref: string): Promise<void> {
+    const prepared = await this.#run(tab.id, prepareClickScript(ref))
+    if (prepared.covered === true) throw new AgentProblem('covered')
+    if (prepared.hidden === true) throw new AgentProblem('no-effect')
+    const x = typeof prepared.x === 'number' ? prepared.x : NaN
+    const y = typeof prepared.y === 'number' ? prepared.y : NaN
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new AgentProblem('no-view')
+    this.#deps.ops.click(tab.id, x, y)
+    await this.#sleep(AGENT_CLICK_PROBE_MS)
+    const now = this.#deps.ops.get(tab.id)
+    if (!now || now.loading || now.url !== tab.url) return
+    const landed = await this.#deps.ops.evaluate(tab.id, CLICK_LANDED_SCRIPT)
+    if (!landed.ok || landed.value === true) return
+    this.#deps.log.info('agent browser click fell back to script', { tabId: tab.id })
+    await this.#run(tab.id, scriptClickScript(ref))
+  }
+
+  /** 先聚焦(replace 时全选原有内容),再 `insertText`;值一点没变才退回页内脚本写值。 */
+  async #type(tab: AgentTabFacts, ref: string, text: string, replace: boolean): Promise<void> {
+    const focused = await this.#run(tab.id, focusScript(ref, replace))
+    if (focused.unfocused === true) throw new AgentProblem('no-effect')
+    const before = typeof focused.value === 'string' ? focused.value : ''
+    if (text === '') {
+      if (replace && before !== '') this.#press(tab.id, 'Backspace')
+      return
+    }
+    await this.#deps.ops.insertText(tab.id, text)
+    const after = await this.#run(tab.id, valueScript(ref))
+    const value = typeof after.value === 'string' ? after.value : ''
+    if (value !== before) return
+    this.#deps.log.info('agent browser typing fell back to script', { tabId: tab.id })
+    await this.#run(tab.id, scriptTypeScript(ref, text, replace))
+  }
+
+  #press(tabId: string, keys: string): void {
+    const chord = chordOf(keys)
+    if (chord === null) throw new AgentProblem('bad-key')
+    this.#deps.ops.key(tabId, chord)
+  }
+
+  /** 动作之后:等一会儿;开始换页就照 open 那样等加载完;然后读页面交回。 */
+  async #afterAct(tabId: string): Promise<BrowserReply> {
+    await this.#sleep(AGENT_ACT_SETTLE_MS)
+    const tab = this.#agentTab(tabId)
+    if (tab.loading) return this.#loaded(tabId)
+    return { ...EMPTY_REPLY, tab: tabOf(tab), page: await this.#page(tabId) }
   }
 
   #agentTab(tabId: string | null): AgentTabFacts {

@@ -348,6 +348,10 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     materialize: tabId => { service.materialize(tabId) },
     evaluate: (tabId, code) => service.get(tabId)?.evaluate(code) ?? Promise.resolve({ ok: false }),
     capture: tabId => service.get(tabId)?.capture() ?? Promise.resolve(undefined),
+    click: (tabId, x, y) => { service.get(tabId)?.agentClick(x, y) },
+    insertText: (tabId, text) => service.get(tabId)?.agentInsertText(text) ?? Promise.resolve(),
+    key: (tabId, chord) => { service.get(tabId)?.agentKey(chord.keyCode, chord.modifiers, chord.char) },
+    lastUserInputAt: tabId => service.get(tabId)?.lastUserInputAt,
   }
 
   const created = new BrowserResourceProvider(ops)

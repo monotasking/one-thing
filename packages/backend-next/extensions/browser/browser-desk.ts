@@ -40,6 +40,11 @@ export interface BrowserAsk {
   readonly tabId?: string
   readonly url?: string
   readonly direction?: 'down' | 'up'
+  readonly ref?: string
+  readonly text?: string
+  readonly replace?: boolean
+  readonly submit?: boolean
+  readonly keys?: string
 }
 
 export interface BrowserClientRow {
@@ -88,7 +93,7 @@ export class BrowserDesk {
     }
     this.pending.delete(input.requestId)
     pending.cancel()
-    pending.settle({ kind: 'reply', reply: { tab: input.tab, tabs: input.tabs, page: input.page, image: input.image, problem: input.problem } })
+    pending.settle({ kind: 'reply', reply: { tab: input.tab, element: input.element, tabs: input.tabs, page: input.page, image: input.image, problem: input.problem } })
     return { accepted: true }
   }
 
@@ -113,6 +118,11 @@ export class BrowserDesk {
         tabId: request.tabId ?? null,
         url: request.url ?? null,
         direction: request.direction ?? null,
+        ref: request.ref ?? null,
+        text: request.text ?? null,
+        replace: request.replace ?? null,
+        submit: request.submit ?? null,
+        keys: request.keys ?? null,
       })
     })
     if (settled.kind === 'timeout') throw new ContractError('BROWSER_TIMEOUT', `desktop ${clientId} did not report within ${this.timeoutMs}ms`)

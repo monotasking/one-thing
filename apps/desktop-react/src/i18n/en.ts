@@ -1368,6 +1368,7 @@ export const en: Record<MessageKey, string> = {
   'permission.effect.external-agent': 'Call an external agent',
   'permission.effect.ui_change': 'Change the interface',
   'permission.effect.browser_navigate': 'Send the built-in browser somewhere',
+  'permission.effect.browser_speak': 'Act for you on a website (post, comment, message, like, follow, submit)',
   'permission.effect.mcp_consent': 'MCP server asks for consent',
   'permission.effect.computer_view': 'Look at an app on this Mac',
   'permission.effect.computer_act': 'Operate an app on this Mac',

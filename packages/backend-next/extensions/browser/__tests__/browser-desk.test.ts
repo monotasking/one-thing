@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BrowserReply } from '@onething/contract/browser'
 import { BrowserDesk } from '../browser-desk.js'
 
-const EMPTY: BrowserReply = { tab: null, tabs: null, page: null, image: null, problem: null }
+const EMPTY: BrowserReply = { tab: null, element: null, tabs: null, page: null, image: null, problem: null }
 
 function rig() {
   const timers: Array<{ fire: () => void; cancelled: boolean }> = []
