@@ -64,9 +64,22 @@ const pinsLegacyBackend = devSelf || mode === 'web'
  * 第二个 server。web 泳道单独跑时才需要
  * 一个 core:先读发现文件,活着就直接连,否则自己拉 `server:start`。
  */
+// 这条泳道里服务 store 的是不是新后端:桌面缺省拉起新后端(`ONETHING_BACKEND_NEXT` 不是 `0`),
+// 而 web 单跑与 dev-self 钉旧后端(`pinsLegacyBackend`)。浏览器壳的 dev 代理认的是同一条判据
+// (`apps/desktop-react/vite/dev-api-proxy.ts`),这里等发现文件也得看同一份 store,不然永远等不到。
+function laneUsesBackendNext() {
+  return !pinsLegacyBackend && process.env.ONETHING_BACKEND_NEXT !== '0'
+}
+
 function laneStorePath() {
   if (devSelf) return devSelfStorePath()
+  if (laneUsesBackendNext()) return process.env.ONETHING_NEXT_STORE_PATH || join(os.homedir(), '.onething-next')
   return process.env.ONETHING_STORE_PATH || join(os.homedir(), '.onething')
+}
+
+/** 证明后端真在服务的那一条 GET:旧后端是 `/api/capabilities`,新后端是从契约生成的 `/api/openapi.json`。 */
+function laneHealthPath() {
+  return laneUsesBackendNext() ? '/api/openapi.json' : '/api/capabilities'
 }
 
 function readLaneHttpDiscovery() {
@@ -90,7 +103,7 @@ async function waitForLaneHttpDiscovery(timeoutMs = 60000) {
     const record = readLaneHttpDiscovery()
     if (record) {
       try {
-        const response = await fetch(`http://${record.host}:${record.port}/api/capabilities`, {
+        const response = await fetch(`http://${record.host}:${record.port}${laneHealthPath()}`, {
           headers: record.token ? { authorization: `Bearer ${record.token}` } : {},
         })
         if (response.ok) return record
@@ -524,10 +537,10 @@ async function startBackendLane() {
 }
 
 async function startWebLane() {
-  log('dev', `starting web frontend (${webShell} shell: ${webViteConfig})`)
+  log('dev', `starting web frontend (react shell: ${webViteConfig})`)
   spawnManaged('web', localBin('vite'), [
     '--config', webViteConfig,
-    ...(webShell === 'react' ? ['--mode', 'web'] : []),
+    '--mode', 'web',
     '--host', '127.0.0.1',
     '--port', String(ports.web),
   ])
