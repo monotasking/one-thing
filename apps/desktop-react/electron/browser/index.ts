@@ -246,6 +246,9 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     sessionPolicy,
     createView: preferences =>
       new WebContentsView({ webPreferences: preferences as never }) as unknown as NativeView,
+    // 登录弹窗要 opener:Chromium 建好的子窗口原样收进一片视图(判词在 `decideWindowOpen` 上)。
+    adoptView: contents =>
+      new WebContentsView({ webContents: contents as never }) as unknown as NativeView,
     ...(options.storePath ? { tabsPath: getBrowserTabsPath(options.storePath) } : {}),
     defaultProfile: () => profiles.defaultProfile,
     observer: {

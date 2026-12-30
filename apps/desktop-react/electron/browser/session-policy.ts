@@ -282,17 +282,36 @@ export function isAllowedNavigation(url: string): boolean {
  * 开新 tab(前台还是后台由 disposition 说),其余 `deny` 并且**不外开**(理由同
  * `isAllowedNavigation`)。
  *
- * 返回给 Electron 的永远是 `{ action: 'deny' }`:tab 由我们自己建,`allow` 会让
- * Chromium 另开一扇我们管不着的窗。opener / postMessage 因此丢掉 —— OAuth 弹窗
- * 要它,那是 B3 的 `createWindow` 覆盖,本单不做。
+ * ## `keepOpener`:前台开的那一格接住 Chromium 自己建的那份 webContents(12-30)
+ *
+ * 从前一律 `deny` 再由我们 `loadURL` 一格新的 —— 新那一格与开它的页面**没有任何
+ * 关系**:`window.opener` 是 `null`,`postMessage` 无处可投。第三方登录弹窗
+ * (Google 的「用谷歌登录」、Apple、GitHub……)全靠这条线把结果交回原页面,
+ * 于是 12-30 真机:x.com 点「用谷歌登录」→ 弹窗里选完账号白屏,x.com 什么都没收到。
+ *
+ * 所以前台那两种开法(`window.open` 的 `new-window` / `foreground-tab`、普通
+ * `target=_blank`)改答 `allow` + `createWindow`:Chromium 建好的子窗口 webContents
+ * 原样收进一格 tab(`BrowserTab.adopt`),opener 关系、表单 POST 体、同一个 session
+ * (身份)全是 Chromium 自己带过去的,我们一样都不重建。
+ *
+ * **后台开(⌘-click)照旧 deny + 惰性 tab**:那一格按设计不建视图(2026-09-12 的
+ * 报障:后台十几格 YouTube 在烧进程),而接住子窗口就必须当场建视图;⌘-click 的
+ * 链接也从来不要 opener。
+ *
+ * `about:blank` 只在 `keepOpener` 那一支放行:`window.open('')` 再由开它的页面
+ * 改 `location`,是不少登录库的开法 —— 没有 opener 的空白页毫无用处,所以后台那支照拒。
  */
 export type WindowOpenDecision =
-  | { readonly kind: 'tab'; readonly url: string; readonly background: boolean }
+  | { readonly kind: 'tab'; readonly url: string; readonly background: boolean; readonly keepOpener: boolean }
   | { readonly kind: 'deny'; readonly url: string }
 
 export function decideWindowOpen(url: string, disposition?: string): WindowOpenDecision {
+  const background = disposition === 'background-tab'
   if (/^https?:\/\//i.test(url)) {
-    return { kind: 'tab', url, background: disposition === 'background-tab' }
+    return { kind: 'tab', url, background, keepOpener: !background }
+  }
+  if ((url === 'about:blank' || url === '') && !background) {
+    return { kind: 'tab', url: 'about:blank', background: false, keepOpener: true }
   }
   return { kind: 'deny', url }
 }

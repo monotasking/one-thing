@@ -50,7 +50,7 @@ export interface NativeImageLike {
 /** `WebContents` 上这只文件用到的那一片。 */
 export interface NativeWebContents {
   on(event: string, listener: (...args: never[]) => void): unknown
-  setWindowOpenHandler(handler: (details: { url: string; disposition?: string }) => { action: 'deny' }): void
+  setWindowOpenHandler(handler: (details: { url: string; disposition?: string }) => WindowOpenResponse): void
   loadURL(url: string): Promise<void>
   reload(): void
   stop(): void
@@ -79,6 +79,23 @@ export interface NativeWebContents {
   readonly navigationHistory: NativeNavigationHistory
 }
 
+/**
+ * `setWindowOpenHandler` 答回去的两种。`allow` 那一支一定带 `createWindow`:
+ * Chromium 建好的子窗口 webContents 由我们收进一格 tab,而不是让 Electron 另开一扇
+ * 我们管不着的 `BrowserWindow`。`outlivesOpener: true` —— 关掉开它的那一格不连带
+ * 关掉它(tab 之间没有父子,关一格只关一格)。
+ */
+export type WindowOpenResponse =
+  | { readonly action: 'deny' }
+  | {
+    readonly action: 'allow'
+    readonly outlivesOpener: true
+    readonly createWindow: (options: { readonly webContents?: unknown }) => unknown
+  }
+
+/** 等 Chromium 交子窗口的那一份 webContents 最多等多久;过了就按普通 tab 自己建视图加载。 */
+export const GUEST_WAIT_MS = 2_000
+
 /** `sendInputEvent` 收的那几种(Electron 的 MouseInputEvent / KeyboardInputEvent 的子集)。 */
 export type AgentInputEvent =
   | { readonly type: 'mouseMove' | 'mouseDown' | 'mouseUp'; readonly x: number; readonly y: number; readonly button?: 'left'; readonly clickCount?: number }
@@ -99,6 +116,9 @@ export interface NativeView {
 
 export type BrowserViewFactory = (preferences: BrowserViewPreferences) => NativeView
 
+/** 把 Chromium 已经建好的那份 webContents 收进一片视图。真实现是 `new WebContentsView({ webContents })`。 */
+export type BrowserViewAdopter = (webContents: unknown) => NativeView
+
 /** 一格 tab 向外说的话。service 收着,转手给 provider 发成资源事件。 */
 export interface BrowserTabObserver {
   /** 状态折过一次,而且**真的变了**(reducer 答的身份不等)。 */
@@ -108,8 +128,16 @@ export interface BrowserTabObserver {
    * 但不应再次发送「已打开」事件。
    */
   onOpened(tab: BrowserTab, info?: { reopened: boolean }): void
-  /** 页面要开一扇新窗。service 把它折成一格新 tab(或者拒掉)。 */
-  onWindowOpen(tab: BrowserTab, decision: WindowOpenDecision): void
+  /**
+   * 页面要开一扇新窗。service 把它折成一格新 tab(或者拒掉)。
+   *
+   * 答回来的那一格 = **它在等 Chromium 交子窗口的 webContents**(`keepOpener` 那一支):
+   * 这一格接着由 `adopt` 把那份 webContents 收下,opener 关系因此不断。
+   * 答 `undefined` = 拒了,或者是后台那种不要 opener 的惰性 tab。
+   */
+  onWindowOpen(tab: BrowserTab, decision: WindowOpenDecision): BrowserTab | undefined
+  /** 页面自己 `window.close()` 了(登录弹窗交完结果常这么做)。service 关掉这一格。 */
+  onClosedByPage(tab: BrowserTab): void
   /**
    * 一次页内查找的读数(B3-a)。
    *
@@ -148,6 +176,8 @@ export interface BrowserTabInit {
 
 export interface BrowserTabDeps {
   readonly createView: BrowserViewFactory
+  /** 缺席 = 这台宿主收不了子窗口,`adopt` 退回自己建视图(opener 照旧会断)。 */
+  readonly adoptView?: BrowserViewAdopter
   readonly preferencesFor: (profile: string) => BrowserViewPreferences
   readonly observer: BrowserTabObserver
   /**
@@ -189,6 +219,15 @@ export class BrowserTab {
   private openedOnce = false
   /** 被释放的次数,用于内存报告。 */
   private hibernations = 0
+  /**
+   * 这一格在等 Chromium 交子窗口(`expectGuest` 起,`adopt` 或超时止)。等的时候
+   * `materialize` 不自己建视图 —— 否则壳报「可见」那一拍抢先建了一片,子窗口那份
+   * 就无处可放。超时 = 子窗口没来(Chromium 自己拦下了),按普通 tab 补建。
+   */
+  private guestTimer: ReturnType<typeof setTimeout> | undefined
+  private materializeAfterGuest = false
+  /** 这一格的视图是收下来的子窗口(有 opener)。 */
+  private adopted = false
 
   constructor(init: BrowserTabInit, deps: BrowserTabDeps) {
     this.current = createTabState(init)
@@ -212,6 +251,10 @@ export class BrowserTab {
    */
   materialize(): void {
     if (this.disposed || this.view) return
+    if (this.guestTimer) {
+      this.materializeAfterGuest = true
+      return
+    }
     const view = this.deps.createView(this.deps.preferencesFor(this.current.profile))
     this.view = view
     this.wire(view.webContents)
@@ -221,6 +264,48 @@ export class BrowserTab {
     const pending = this.pendingUrl
     this.pendingUrl = undefined
     if (pending) void this.load(pending)
+  }
+
+  /** 开始等子窗口(见 `guestTimer`)。只在 service 答 `keepOpener` 那一支时调。 */
+  expectGuest(): void {
+    if (this.disposed || this.view || this.guestTimer) return
+    this.guestTimer = setTimeout(() => {
+      this.guestTimer = undefined
+      if (this.materializeAfterGuest) this.materialize()
+    }, GUEST_WAIT_MS)
+  }
+
+  /**
+   * 收下 Chromium 替页面建好的子窗口 webContents(`createWindow` 那一拍)。
+   *
+   * **答回去的必须就是交进来的那一份**:Electron 见到别的 webContents 会直接抛。
+   * 子窗口自己在导航(它的第一个地址、POST 体都在 Chromium 手上),所以这里**不**
+   * `loadURL` —— 那一发会把 opener 交给它的第一页冲掉。
+   *
+   * 没有子窗口(Chromium 没给)或这台宿主收不了 → 退回普通建法,答新视图的那份。
+   */
+  adopt(guest: unknown): unknown {
+    if (this.guestTimer) clearTimeout(this.guestTimer)
+    this.guestTimer = undefined
+    this.materializeAfterGuest = false
+    if (guest && this.disposed) {
+      // 这一格在等的那几拍里被关了:子窗口无处可放,当场关掉,免得留一个看不见的页面。
+      try { (guest as NativeWebContents).close() } catch { /* 已经没了 */ }
+      return guest
+    }
+    if (!guest || !this.deps.adoptView || this.view) {
+      this.materialize()
+      return this.view?.webContents ?? guest
+    }
+    const view = this.deps.adoptView(guest)
+    this.view = view
+    this.adopted = true
+    this.pendingUrl = undefined
+    this.wire(view.webContents)
+    const reopened = this.openedOnce
+    this.openedOnce = true
+    this.deps.observer.onOpened(this, { reopened })
+    return view.webContents
   }
 
   /**
@@ -413,6 +498,8 @@ export class BrowserTab {
   /** 摘掉视图。幂等。状态留着 —— 关不关这一格是 service 的事。 */
   dispose(): void {
     this.disposed = true
+    if (this.guestTimer) clearTimeout(this.guestTimer)
+    this.guestTimer = undefined
     this.releaseView()
   }
 
@@ -432,6 +519,7 @@ export class BrowserTab {
    */
   hibernate(): boolean {
     if (this.disposed || !this.view) return false
+    this.adopted = false
     const url = this.current.url
     this.pendingUrl = url && isAllowedNavigation(url) ? url : undefined
     this.releaseView()
@@ -492,9 +580,11 @@ export class BrowserTab {
 
   private wire(wc: NativeWebContents): void {
     wc.setWindowOpenHandler(details => {
-      this.deps.observer.onWindowOpen(this, decideWindowOpen(details.url, details.disposition))
-      // 永远 deny:tab 由 service 自己建,`allow` 会开一扇我们管不着的窗。
-      return { action: 'deny' }
+      const target = this.deps.observer.onWindowOpen(this, decideWindowOpen(details.url, details.disposition))
+      // 拒了、或者后台那种惰性 tab:deny,tab 由 service 自己建。
+      if (!target) return { action: 'deny' }
+      // 前台那一格:allow,但子窗口收进那一格 tab(判词在 `decideWindowOpen` 上)。
+      return { action: 'allow', outlivesOpener: true, createWindow: options => target.adopt(options.webContents) }
     })
 
     // 只处理当前视图的事件:释放后,旧 webContents 在关闭过程中仍可能发出事件。
@@ -547,6 +637,16 @@ export class BrowserTab {
       if (Date.now() <= this.agentInputUntil) return
       this.userInputAt = Date.now()
     }) as never)
+    /*
+     * 页面自己 `window.close()`:Chromium 把 webContents 销毁了。我们自己摘视图时
+     * `releaseView` 先把 `this.view` 清掉,所以那一路走不到这里(`on` 只认当前视图)。
+     *
+     * **只认收下来的子窗口**:登录弹窗交完结果就关自己,那一格该跟着没;普通 tab 的
+     * webContents 在关窗、退出时也会被销毁,那时把它们从账本里删掉 = 重启后 tab 全丢。
+     */
+    on('destroyed', () => {
+      if (this.adopted && !this.disposed) this.deps.observer.onClosedByPage(this)
+    })
     on('render-process-gone', () => {
       this.patch({ loading: false, error: 'The page crashed' })
     })

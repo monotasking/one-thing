@@ -167,9 +167,17 @@ describe('BrowserSessionPolicy', () => {
   })
 
   it('window.open:http(s) 开新 tab,其余 deny 且不外开', () => {
-    expect(decideWindowOpen('https://x.test')).toEqual({ kind: 'tab', url: 'https://x.test', background: false })
-    expect(decideWindowOpen('https://x.test', 'background-tab')).toMatchObject({ background: true })
+    expect(decideWindowOpen('https://x.test')).toEqual({ kind: 'tab', url: 'https://x.test', background: false, keepOpener: true })
+    expect(decideWindowOpen('https://x.test', 'background-tab')).toMatchObject({ background: true, keepOpener: false })
     expect(decideWindowOpen('mailto:a@b.c')).toEqual({ kind: 'deny', url: 'mailto:a@b.c' })
+  })
+
+  it('登录弹窗那种开法(前台、new-window)要 opener;空白弹窗只在前台放行', () => {
+    expect(decideWindowOpen('https://accounts.google.test/select', 'new-window')).toMatchObject({ kind: 'tab', keepOpener: true })
+    expect(decideWindowOpen('https://x.test', 'foreground-tab')).toMatchObject({ kind: 'tab', keepOpener: true })
+    expect(decideWindowOpen('about:blank', 'new-window')).toEqual({ kind: 'tab', url: 'about:blank', background: false, keepOpener: true })
+    expect(decideWindowOpen('', 'new-window')).toMatchObject({ kind: 'tab', url: 'about:blank' })
+    expect(decideWindowOpen('about:blank', 'background-tab')).toEqual({ kind: 'deny', url: 'about:blank' })
   })
 })
 

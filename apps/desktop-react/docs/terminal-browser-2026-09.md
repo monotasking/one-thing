@@ -129,7 +129,7 @@ CDP 口一开,**壳自己的渲染页也是一个 page 目标**(chrome-mcp 能�
    session / profiles / pick-script 从 git 挖回来做底):`BrowserService`(tab 表、生死、活动 tab)、
    `BrowserTab`(一格 = 一个 `WebContentsView` + 状态投影:url / title / favicon / loading / canGoBack /
    canGoForward / error)、`BrowserSessionPolicy`(分区 `persist:browser-<profile>`、UA 最小洗、权限缺省全拒、
-   下载、`setWindowOpenHandler`:http(s) 新 tab、其余 deny)、`UserAgentPolicy`(只删 ` Electron/\S+`,
+   下载、`setWindowOpenHandler`:http(s) 新 tab、其余 deny;12-30 起前台开的那一格答 allow + `createWindow`,把 Chromium 的子窗口收进 tab,登录弹窗的 opener 不断,⌘-click 后台开照旧 deny)、`UserAgentPolicy`(只删 ` Electron/\S+`,
    app token 与完整构建号留着 —— 07-26 那条反直觉根因)、`NativeViewLayout`(收 `host:native-view` 帧,
    `setBounds` / `setVisible`,遮挡快照)。`--disable-features=FedCm` 在 app ready 前。
 3. **`browser:` 是 in-process 资源,不是壳侧 mount**:主进程**就是** core 进程,`home: 'shell'` 的寿命 =
