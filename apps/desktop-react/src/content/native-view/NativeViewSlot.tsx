@@ -16,6 +16,7 @@ import {
   releaseViewClaim,
   viewClaimOf,
 } from './view-claim'
+import { nativeCoverOver, nativeCoversAround } from '../../ui/native-cover'
 import s from './NativeViewSlot.module.css'
 import type { MutableRefObject } from 'react'
 import type { FocusScopeId } from '../../focus/types'
@@ -160,9 +161,13 @@ export function NativeViewSlot({ viewId, scope, elementRef, className }: NativeV
           }
         }
       }
+      watchCovers()
       const occluded =
         visible &&
-        (coveredByFloat || overlayCovers(rect) || useWorkbenchStore.getState().dragging)
+        (coveredByFloat ||
+          overlayCovers(rect) ||
+          nativeCoverOver(host, rect) ||
+          useWorkbenchStore.getState().dragging)
       if (occluded !== lastOccluded) {
         lastOccluded = occluded
         claim.occluded = occluded
@@ -184,6 +189,30 @@ export function NativeViewSlot({ viewId, scope, elementRef, className }: NativeV
 
     const observer = new ResizeObserver(schedule)
     observer.observe(host)
+
+    /*
+     * 报了名的浮层(`native-cover.ts`)多半经 portal 直接挂在 body 下:它们出现 / 消失
+     * 不改任何 store,所以盯 body 的直接孩子。舞台层与全屏层跟着 store 变,上面那几条
+     * 订阅已经会叫我。浮层自己变大变小(toast 少了一条、列表筛短了)由同一只
+     * ResizeObserver 盯着 —— 量的时候把眼下这几块挂上去,走了的摘掉。
+     */
+    const watched = new Set<HTMLElement>()
+    const slotEl: HTMLElement = host
+    function watchCovers(): void {
+      const now = new Set(nativeCoversAround(slotEl))
+      for (const el of watched) {
+        if (now.has(el)) continue
+        observer.unobserve(el)
+        watched.delete(el)
+      }
+      for (const el of now) {
+        if (watched.has(el)) continue
+        observer.observe(el)
+        watched.add(el)
+      }
+    }
+    const bodyWatch = new MutationObserver(schedule)
+    bodyWatch.observe(document.body, { childList: true })
 
     let chasing = 0
     const chase = (): void => {
@@ -218,6 +247,7 @@ export function NativeViewSlot({ viewId, scope, elementRef, className }: NativeV
       if (clearing) cancelAnimationFrame(clearing)
       if (chasing) cancelAnimationFrame(chasing)
       observer.disconnect()
+      bodyWatch.disconnect()
       window.removeEventListener('resize', schedule)
       window.removeEventListener('scroll', schedule, true)
       window.removeEventListener('pointerdown', onPointerDown, true)
@@ -291,6 +321,16 @@ export function NativeViewSlot({ viewId, scope, elementRef, className }: NativeV
       if (raf) cancelAnimationFrame(raf)
     }
   }, [snapshot, snapshotShown])
+
+  /*
+   * 图真的铺上了 → 告诉主进程可以藏真视图了(12-30「换图不许露底」,判词在
+   * `electron/browser/layout.ts` 的 `SNAPSHOT_HANDOFF_MS`)。effect 跑在这一帧提交之后,
+   * 那时图已经在 DOM 里显着;每张新图(1Hz 重拍)都说一次,主进程没在等就当没听见。
+   */
+  useEffect(() => {
+    if (!snapshotShown || snapshot === null) return
+    nativeViewBridge()?.send({ verb: 'snapshot-shown', viewId })
+  }, [snapshotShown, snapshot, viewId])
 
   return (
     <div

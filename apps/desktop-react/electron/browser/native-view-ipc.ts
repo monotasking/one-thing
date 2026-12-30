@@ -44,6 +44,8 @@ export interface NativeViewHandlers {
   frame(request: Extract<NativeViewRequest, { verb: 'frame' }>): void
   occlude(viewId: string): void
   unocclude(viewId: string): void
+  /** 占位格铺好了快照。装配方不填 = 不等,主进程照旧按兜底时长藏。 */
+  snapshotShown?(viewId: string): void
   focus(viewId: string, revision?: number): void
   focusShell?(revision: number): void
   popup?(request: Extract<NativeViewRequest, { verb: 'popup' }>): void
@@ -121,6 +123,7 @@ export function parseNativeViewRequest(raw: unknown): NativeViewRequest | undefi
     }
     case 'occlude':
     case 'unocclude':
+    case 'snapshot-shown':
     case 'findStop': {
       const viewId = viewIdOf(raw)
       return viewId ? { verb: raw.verb, viewId } : undefined
@@ -225,6 +228,7 @@ export function installNativeViewIpc(
       case 'frame': handlers.frame(request); return
       case 'occlude': handlers.occlude(request.viewId); return
       case 'unocclude': handlers.unocclude(request.viewId); return
+      case 'snapshot-shown': handlers.snapshotShown?.(request.viewId); return
       case 'focus':
         if (request.revision === undefined) handlers.focus(request.viewId)
         else handlers.focus(request.viewId, request.revision)

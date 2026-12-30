@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { DEFAULT_PANEL_VISIBILITY } from '../content/visibility'
+import { nativeCoverProps } from '../ui/native-cover'
 import { FocusScope } from '../focus/FocusScope'
 import { useT } from '../i18n'
 import { itemIdOfRef } from '../stage/entries'
@@ -63,6 +64,7 @@ export function StageOverlay() {
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
+      {...nativeCoverProps}
       className={leaving ? `${s.scrim} ${s.scrimLeaving}` : s.scrim}
       data-clear={dialog || undefined}
       onMouseDown={(e) => {
