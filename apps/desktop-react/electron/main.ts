@@ -74,6 +74,9 @@ import { createWindowBackgroundMemory } from './window-background.js'
 import { createCoreClientGetter, createSettingsFeed } from './core-client.js'
 import { readLegacySafeStorageForHandOver, type LegacyHandOverEntry } from './legacy-credentials.js'
 import { MainShellResources } from './shell-resources.js'
+import { AgentBrowserBridge } from './browser/agent-bridge.js'
+import { Transport } from '@onething/client-next/client-next-transport'
+import { randomUUID } from 'node:crypto'
 import { createDesktopShutdownRequest } from './shutdown.js'
 // 「连接」是开窗之前就存在的承诺(整段判词在那只文件的文件头)。
 import { HostConnectionGate, type HostConnectionResult } from './host-connection.js'
@@ -445,8 +448,33 @@ function startWindowServices(window: BrowserWindow): () => Promise<void> {
   const log = getLogger('shell.boot')
   let browserHost: ReturnType<typeof installBrowserHost> | undefined
   let shellResources: MainShellResources | undefined
+  let agentBridge: AgentBrowserBridge | undefined
   try {
     browserHost = installBrowserHost({ window, storePath: storeRoot, settings: settingsFeed })
+    const agentOps = browserHost.agent
+    if (backendNext) {
+      void connection.promise.then(result => {
+        if (stopped || !result.ok || result.backend !== 'next') return
+        const transportNow = (): Transport => {
+          const current = backendProcess.connection ?? { baseUrl: result.baseUrl, token: result.token }
+          return new Transport({ baseUrl: current.baseUrl, token: current.token ?? '' })
+        }
+        agentBridge = new AgentBrowserBridge({
+          link: {
+            call: (contractId, name, input) => transportNow().call(contractId, name, input),
+            stream: options => transportNow().stream(options),
+          },
+          ops: agentOps,
+          clientId: randomUUID(),
+          name: 'onething desktop',
+          log: {
+            info: (msg, fields) => log.info(msg, fields),
+            warn: (msg, fields, error) => log.warn(msg, fields, error),
+          },
+        })
+        agentBridge.start()
+      })
+    }
     const provider = browserHost.provider
     const resources = new MainShellResources([{
       scheme: provider.spec.scheme,
@@ -474,6 +502,7 @@ function startWindowServices(window: BrowserWindow): () => Promise<void> {
     if (stopped) return
     stopped = true
     await shellResources?.stop().catch(() => undefined)
+    await agentBridge?.stop().catch(() => undefined)
     await browserHost?.dispose().catch((error: unknown) => { log.warn('browser host dispose failed', undefined, error) })
   }
 }

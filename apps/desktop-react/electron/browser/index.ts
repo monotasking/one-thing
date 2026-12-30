@@ -55,6 +55,7 @@ import { BrowserSessionPolicy, type BrowserSessionLike } from './session-policy.
 import { BrowserService, getBrowserTabsPath } from './service.js'
 import type { BrowserTab, NativeView } from './tab.js'
 import { WebPermissionBroker } from './permission.js'
+import type { AgentTabFacts, AgentTabOps } from './agent-bridge.js'
 import { installBrowserDownloads, resolveDownloadDirectory } from './download.js'
 
 const log = getLogger('shell.browser')
@@ -71,6 +72,8 @@ export interface InstallBrowserHostOptions {
 export interface BrowserHost {
   /** `browser:` 的实现:`main.ts` 把它登记进主进程那一扇壳(`../shell-resources.ts`),再 `attach` 事件出口。 */
   readonly provider: BrowserResourceProvider
+  /** agent 浏览器(新后端的 `browser` 扩展)在主进程这一侧要的标签页操作,`./agent-bridge.ts` 读它。 */
+  readonly agent: AgentTabOps
   /**
    * 把一条 tab 事实推给渲染层(`host:native-view` 的 `view-event`)。
    * 新后端下没有旧 RPC 客户端的壳侧资源,人用的那一半读的是这一条。
@@ -319,6 +322,34 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     respondPermission: (requestId, allow) => permissions.respond(requestId, allow),
   }
 
+  const factsOf = (tab: BrowserTab): AgentTabFacts => {
+    const { state } = tab
+    return { id: state.id, url: state.url, title: state.title, loading: state.loading, profile: state.profile, ...(state.error !== undefined ? { error: state.error } : {}) }
+  }
+  const agent: AgentTabOps = {
+    list: () => service.list().flatMap(state => {
+      const tab = service.get(state.id)
+      return tab ? [factsOf(tab)] : []
+    }),
+    get: tabId => {
+      const tab = service.get(tabId)
+      return tab ? factsOf(tab) : undefined
+    },
+    open: (url, profile) => {
+      const state = service.open({ url, profile })
+      const tab = service.get(state.id)
+      if (!tab) throw new Error(`browser tab ${state.id} vanished right after open`)
+      return factsOf(tab)
+    },
+    navigate: (tabId, url) => { service.get(tabId)?.navigate(url) },
+    back: tabId => { service.get(tabId)?.back() },
+    close: tabId => { service.close(tabId) },
+    activate: tabId => { service.activate(tabId) },
+    materialize: tabId => { service.materialize(tabId) },
+    evaluate: (tabId, code) => service.get(tabId)?.evaluate(code) ?? Promise.resolve({ ok: false }),
+    capture: tabId => service.get(tabId)?.capture() ?? Promise.resolve(undefined),
+  }
+
   const created = new BrowserResourceProvider(ops)
   provider = created
 
@@ -429,6 +460,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
   let disposed = false
   return {
     provider: created,
+    agent,
     emitViewEvent(viewId, name, payload) {
       push({ kind: 'view-event', viewId, name, payload })
     },

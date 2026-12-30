@@ -313,6 +313,17 @@ export class BrowserTab {
    * 可读性抽取(去导航栏 / 去广告)住在 runtime,壳不该 import runtime —— 留账,
    * B3 走 core 侧 `web_open` 同一个函数。
    */
+  /** agent 浏览器读页面用:没有视图答 `{ ok: false }`,与 `readText` 同一条「读不建视图」的判据。 */
+  async evaluate(code: string): Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false }> {
+    const wc = this.alive()
+    if (!wc) return { ok: false }
+    try {
+      return { ok: true, value: await wc.executeJavaScript(code, false) }
+    } catch {
+      return { ok: false }
+    }
+  }
+
   async readText(maxChars = PAGE_TEXT_MAX_CHARS): Promise<string> {
     const wc = this.alive()
     if (!wc) return ''
