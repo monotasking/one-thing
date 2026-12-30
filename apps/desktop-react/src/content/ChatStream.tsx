@@ -328,9 +328,10 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
   if (ledgerIndex < ledgerNotices.length) flushLedgerNotices(undefined)
 
   const overlayRowElements: ReactElement[] = []
+  const nextSendStartsTurn = activeMessageId === undefined
   rowBooks.overlay.begin()
   for (const entry of overlay) {
-    const rows = rowBooks.overlay.take(entry.id, [entry, t, sessionId], () => [
+    const rows = rowBooks.overlay.take(entry.id, [entry, t, sessionId, nextSendStartsTurn], () => [
       entry.kind === 'notice'
         ? <NoticeRow key={entry.id} t={t} />
         : (
@@ -348,6 +349,7 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
               attachmentCount={entry.attachments}
               error={entry.error}
               entryId={entry.id}
+              startsTurn={nextSendStartsTurn}
             />
           ),
     ])
@@ -357,9 +359,9 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
 
   const activeAssistantReady =
     activeMessageId !== undefined && messages.some((message) => message.id === activeMessageId && message.isStreaming === true)
-  const awaitingAssistant =
-    !activeAssistantReady &&
-    overlay.some((entry) => entry.kind === 'pending' && entry.status === 'sending')
+  const sending = overlay.findLast((entry) => entry.kind === 'pending' && entry.status === 'sending')
+  const bridging = useLandedSendBridge(sending?.kind === 'pending' ? sending.messageId : undefined, tailMessage?.id)
+  const awaitingAssistant = !activeAssistantReady && (sending !== undefined || bridging)
   useEffect(() => {
     wasAwaitingRef.current = awaitingAssistant
   }, [awaitingAssistant])
@@ -437,6 +439,21 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
     </FocusScope>
     </ReferenceHost>
   )
+}
+
+const REPLY_ROW_GRACE_MS = 2000
+
+function useLandedSendBridge(sendingId: string | undefined, tailId: string | undefined): boolean {
+  const sentRef = useRef<string | undefined>(undefined)
+  if (sendingId !== undefined) sentRef.current = sendingId
+  const landedId = sendingId === undefined && tailId !== undefined && tailId === sentRef.current ? tailId : undefined
+  const [expiredId, setExpiredId] = useState<string | undefined>(undefined)
+  useEffect(() => {
+    if (landedId === undefined) return
+    const timer = window.setTimeout(() => setExpiredId(landedId), REPLY_ROW_GRACE_MS)
+    return () => window.clearTimeout(timer)
+  }, [landedId])
+  return landedId !== undefined && landedId !== expiredId
 }
 
 const CHAT_NEAR_TOP_SCREENS = 2
@@ -694,6 +711,7 @@ const UserBubble = memo(function UserBubble({
   compare,
   runAt,
   repeated = false,
+  startsTurn = false,
 }: {
   t: TFn
   sessionId: string
@@ -714,6 +732,7 @@ const UserBubble = memo(function UserBubble({
   compare?: ProjectedCompare
   runAt?: number
   repeated?: boolean
+  startsTurn?: boolean
 }) {
   const intrinsicStyle = useIntrinsicStyle(intrinsicHeight)
   const [editing, setEditing] = useState(false)
@@ -724,7 +743,10 @@ const UserBubble = memo(function UserBubble({
   const canRepeat = runAt === undefined && Boolean(text?.trim()) && canRepeatTurnIn(sessionId)
   const landed = status === 'landed'
   const failed = status === 'failed'
-  const actionable = landed && turnStart === true && messageId !== undefined && !repeated && (canEdit || canCompare || canRepeat)
+  const hasActions = canEdit || canCompare || canRepeat
+  const actionable = landed && turnStart === true && messageId !== undefined && !repeated && hasActions
+  const footReserved = useRef(false)
+  if (status === 'pending') footReserved.current = startsTurn && hasActions
   const images = attachments?.filter(isImageAttachment) ?? []
   const files = attachments?.filter((a) => !isImageAttachment(a)) ?? []
   const hasBody = Boolean(segments?.length || parts?.length || text?.trim())
@@ -784,8 +806,8 @@ const UserBubble = memo(function UserBubble({
         !repeated && bubble
       )}
       
-      {landed && !editing && (actionable || branches) ? (
-        <div className={turn.foot} data-slot="chrome">
+      {!failed && !editing && (actionable || branches || footReserved.current) ? (
+        <div className={`${turn.foot} ${actionable ? '' : turn.footReserved}`} data-slot="chrome">
           {actionable && messageId !== undefined ? (
             <UserTurnActions sessionId={sessionId} messageId={messageId} text={text ?? ''} canEdit={canEdit} canCompare={canCompare} canRepeat={canRepeat} onEdit={() => setEditing(true)} />
           ) : null}

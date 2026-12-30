@@ -589,12 +589,14 @@ describe('收起到一半被打断', () => {
     expect(follows).toEqual([])
   })
 
-  it('中途发送:吸收的那一半当场归零(排一帧写)', () => {
+  it('发送:新行先长进空白里,只收掉多出来的那一截', () => {
     const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
     anchor.reportUserToggle({ open: false, durationMs: 180, block: block(120, 40, [40]) })
     expect(port.padHeights).toEqual([120])
+    port.geometry.scrollHeight = 1050
     anchor.landOnSendLine()
-    expect(anchor.pad.absorbed).toBe(0)
+    expect(anchor.pad.absorbed).toBe(70)
+    expect(port.top).toBe(700)
   })
 
   it('中途人滚动:折叠窗里一格不收,窗口过了才按「此刻还需要多少」往下收', () => {
@@ -742,6 +744,85 @@ describe('点回到底', () => {
     anchor.jumpToBottom()
     anchor.onResize(grew(3000), 's1')
     expect(port.gapNow()).toBe(0)
+    expect(anchor.follow.mode).toBe('pinned')
+  })
+})
+
+describe('开合之后没有后续尺寸变化也要收尾', () => {
+  function pinnedAt(port: FakeScrollPort, top: number, scrollTop: number): AnchoredElement {
+    return { alive: () => true, top: () => top + scrollTop - port.top }
+  }
+  const atBottom = { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 }
+
+  it('收起时按上限垫,窗口一过就收掉多垫的,人仍算在底部', () => {
+    const { port, anchor, state, timers } = setup({ geometry: atBottom })
+    anchor.reportUserToggle({ open: false, durationMs: 180, block: { height: 250, top: 40, anchor: pinnedAt(port, 40, 700) } })
+    expect(anchor.pad.absorbed).toBe(250)
+    port.geometry.scrollHeight = 1000 + 250 - 100
+    state.now += 221
+    timers.advance(221)
+    expect(anchor.pad.absorbed).toBe(100)
+    expect(port.padHeights?.at(-1)).toBe(100)
+  })
+
+  it('开合之后滚回底,再长出来的内容继续跟', () => {
+    const { port, anchor, state, timers } = setup({ geometry: atBottom })
+    anchor.beginObserving()
+    anchor.reportUserToggle({ open: true, durationMs: 180, block: { height: 100, top: 40, anchor: pinnedAt(port, 40, 700) } })
+    port.geometry.scrollHeight = 1100
+    anchor.onResize(grew(1100), 's1')
+    state.now += 500
+    timers.advance(500)
+    expect(anchor.follow.mode).toBe('browsing')
+    port.scrollTo(800)
+    anchor.onScroll('s1', true)
+    expect(anchor.follow.mode).toBe('pinned')
+    port.geometry.scrollHeight = 1130
+    anchor.onResize(grew(1130), 's1')
+    expect(anchor.follow.mode).toBe('pinned')
+    expect(port.top).toBe(830)
+  })
+
+  it('窗口过期后定时器还没跑,滚到底也当场重判,不留到下一次长高', () => {
+    const { port, anchor, state } = setup({ geometry: atBottom })
+    anchor.beginObserving()
+    anchor.reportUserToggle({ open: true, durationMs: 180, block: { height: 100, top: 40, anchor: pinnedAt(port, 40, 700) } })
+    state.now += 500
+    port.geometry.scrollHeight = 1100
+    port.scrollTo(800)
+    anchor.onScroll('s1', true)
+    port.geometry.scrollHeight = 1130
+    anchor.onResize(grew(1130), 's1')
+    expect(anchor.follow.mode).toBe('pinned')
+  })
+
+  it('窗口里人自己滚了,下一次尺寸变化不把他拽回去', () => {
+    const { port, anchor } = setup({ geometry: atBottom })
+    anchor.reportUserToggle({ open: true, durationMs: 180, block: { height: 100, top: 40, anchor: pinnedAt(port, 40, 700) } })
+    port.scrollTo(600)
+    anchor.onScroll('s1', true)
+    port.geometry.scrollHeight = 1100
+    anchor.onResize(grew(1100), 's1')
+    expect(port.top).toBe(600)
+  })
+
+  it('流式一直在长,收起窗口照样按时过期', () => {
+    const { port, anchor, state } = setup({ geometry: atBottom })
+    anchor.beginObserving()
+    let height = 1000
+    anchor.reportUserToggle({ open: false, durationMs: 180, block: { height: 20, top: 40, anchor: pinnedAt(port, 40, 700) } })
+    for (let i = 0; i < 5; i += 1) {
+      state.now += 50
+      height += 20
+      port.geometry.columnHeight = height
+      port.geometry.scrollHeight = height
+      anchor.onResize(grew(height), 's1')
+    }
+    port.foldAnchor = undefined
+    port.scrollTo(height - 300)
+    anchor.onScroll('s1', true)
+    port.geometry.scrollHeight = height + 30
+    anchor.onResize(grew(height + 30), 's1')
     expect(anchor.follow.mode).toBe('pinned')
   })
 })

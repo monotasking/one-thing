@@ -8,23 +8,25 @@ export class IntentWindow {
   open(
     now: number,
     ms: number,
-    pinned?: { anchor?: AnchoredElement; top?: number; rejudge?: boolean },
+    pinned?: { anchor?: AnchoredElement; top?: number; rejudge?: boolean; growing?: boolean },
   ): void {
     this.#hold = {
       until: now + ms,
       anchor: pinned?.anchor,
       top: pinned?.top,
       rejudge: pinned?.rejudge ?? false,
+      growing: pinned?.growing ?? false,
     }
   }
 
   clear(): void {
     this.#hold = undefined
+    this.#justExpired = undefined
   }
 
   extend(now: number, ms: number): void {
     const hold = this.#hold
-    if (!hold) return
+    if (!hold?.growing) return
     const until = now + ms
     if (until > hold.until) this.#hold = { ...hold, until }
   }
@@ -61,4 +63,5 @@ export interface Hold {
   anchor?: AnchoredElement
   top?: number
   readonly rejudge?: boolean
+  readonly growing?: boolean
 }

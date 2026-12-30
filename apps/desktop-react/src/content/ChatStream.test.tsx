@@ -422,6 +422,28 @@ describe('overlay 车道', () => {
     expect(document.querySelector('[data-working-group]')).toBeNull()
   })
 
+  it('落账到回复出现之间,「等待响应」是同一行,按钮的位置一开始就留好', async () => {
+    const { container } = await mount([created(1)])
+    sessionSource().setState({ editMessage: async () => ({ ok: true }) } as never)
+    await act(async () => void sessionSource().getState().send('刚发的一条'))
+    const foot = container.querySelector('article[data-role="user"] > [data-slot="chrome"]')
+    expect(foot).toBeTruthy()
+    const line = container.querySelector('[data-pending-turn]')
+    const entry = sessionSource().getState().overlay[0]
+    const id = entry.kind === 'pending' ? entry.messageId : undefined
+    const user = { id, role: 'user', content: '刚发的一条', timestamp: T0 }
+    await act(async () => void sessionSource().setState({ messages: [user] as never, overlay: [] }))
+    expect(container.querySelector('[data-pending-turn]')).toBe(line)
+    expect(container.querySelector('article[data-role="user"] > [data-slot="chrome"]')).toBe(foot)
+    await act(async () => void sessionSource().setState({
+      messages: [{ ...user, turnStart: true }, { id: 'reply', role: 'assistant', content: '', timestamp: T0, isStreaming: true }] as never,
+      activeMessageId: 'reply',
+    }))
+    expect(container.querySelector('[data-pending-turn]')).toBeNull()
+    expect(container.querySelector('article[data-role="user"] > [data-slot="chrome"]')).toBe(foot)
+    expect(container.querySelectorAll('[data-tool-status-head]').length).toBeLessThanOrEqual(1)
+  })
+
   it('发不出去 = 摆出后端说的理由,给一个重试和一个不发了', async () => {
     sendResult = async () => ({ success: false, error: '引擎没接住' })
     await mount([created(1)])

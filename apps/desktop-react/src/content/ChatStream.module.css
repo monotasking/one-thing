@@ -66,7 +66,8 @@
   overflow-clip-margin: var(--sp-2);
   contain-intrinsic-block-size: auto var(--msg-intrinsic-h);
 }
-.column > .row:last-of-type {
+.column > .row[data-pending],
+.column > .row:nth-last-of-type(-n + 2) {
   content-visibility: visible;
 }
 .rowLate {
@@ -240,6 +241,7 @@
   text-box: trim-both text;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  transition: opacity var(--dur-enter) var(--ease);
 }
 
 .errorCard {
@@ -266,6 +268,13 @@
 }
 .pending {
   opacity: 0.72;
+  transition: opacity var(--dur-hover-fade) var(--ease) var(--dur-hover-fade);
+}
+
+@starting-style {
+  .pending {
+    opacity: 1;
+  }
 }
 
 .pendingFailed {

@@ -189,17 +189,6 @@ describe('吸收回缩:两个量,一个写口', () => {
     expect(pad.absorbed).toBe(90)
   })
 
-  it('下一次发送归零(排一帧写,不当场写)', () => {
-    const { port, pad } = atBottom()
-    pad.requestAbsorb(120)
-    expect(port.padHeights).toEqual([120])
-    pad.releaseAbsorbed()
-    expect(pad.absorbed).toBe(0)
-    expect(port.padHeights).toEqual([120])
-    pad.flushNow()
-    expect(port.padHeights).toEqual([120, 0])
-  })
-
   it('座位在场:申请照样按同一条式子算(座位下一帧才长回来,钳位在这一帧)', () => {
     const port = new FakeScrollPort({ scrollHeight: 1000, clientHeight: 300, scrollTop: 700 })
     port.seat = GEOMETRY

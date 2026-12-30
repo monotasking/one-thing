@@ -12,11 +12,11 @@ import {
   type FollowEvent,
   type FollowState,
 } from '../follow'
-import { AnchorRecorder } from './anchor-recorder'
+import { AnchorRecorder, hostTimers, type TimerPort } from './anchor-recorder'
 import { EntryRestore } from './entry-restore'
 import type { GeometryLedger } from './geometry-ledger'
 import { FOLLOW_ROOM_LINES, Glide } from './glide'
-import { IntentWindow } from './intent-window'
+import { IntentWindow, type Hold } from './intent-window'
 import { Slide } from './slide'
 import { TailPad } from './tail-pad'
 import type { AnchoredElement, ResizeBatch, ScrollPort } from './scroll-port'
@@ -35,6 +35,9 @@ export class ViewportAnchor {
   readonly #now: () => number
   readonly #foldSlackMs: number
   readonly #expandHoldMs: number
+  readonly #timers: TimerPort
+
+  #toggleTimer: number | undefined = undefined
 
   #follow: FollowState = FOLLOW_PINNED
 
@@ -54,6 +57,7 @@ export class ViewportAnchor {
     this.#now = options.now ?? (() => performance.now())
     this.#foldSlackMs = options.foldSlackMs
     this.#expandHoldMs = options.expandHoldMs
+    this.#timers = options.timers ?? hostTimers
     this.#pad = new TailPad(port)
     this.#intents = new IntentWindow()
     this.#restore = new EntryRestore()
@@ -204,6 +208,7 @@ export class ViewportAnchor {
   }
 
   dispose(): void {
+    this.#cancelToggleSettle()
     this.#slide.cancel()
     this.#glide.stop()
     this.#recorder.cancel()
@@ -211,16 +216,55 @@ export class ViewportAnchor {
   }
 
 
+  #cancelToggleSettle(): void {
+    if (this.#toggleTimer !== undefined) this.#timers.clear(this.#toggleTimer)
+    this.#toggleTimer = undefined
+  }
+
+  #settleToggleAfter(ms: number): void {
+    this.#cancelToggleSettle()
+    this.#toggleTimer = this.#timers.set(() => {
+      this.#toggleTimer = undefined
+      const now = this.#now()
+      if (this.#intents.current(now)) this.#settleToggleAfter(this.#intents.holdUntil - now + 1)
+      else this.#settleToggle()
+    }, ms)
+  }
+
+  #settleToggle(): void {
+    const expired = this.#intents.takeExpired()
+    if (!expired || !this.#port.hasLayout()) return
+    this.#pad.relax(this.#port.gapNow())
+    this.#pad.flushNow()
+    const gap = this.#port.gapNow()
+    this.#lastGap = gap
+    if (expired.rejudge) this.#noteScrolled(gap)
+  }
+
+  #holdMsOf(change: UserToggleReport): number {
+    return change.open ? this.#expandHoldMs : change.durationMs + this.#foldSlackMs
+  }
+
+  #adoptUserScroll(hold: Hold, previousTop: number | undefined, top: number, gap: number): void {
+    if (!hold.anchor || hold.top === undefined) return
+    if (previousTop !== undefined && Math.abs(top - previousTop) <= 1) return
+    const at = hold.anchor.top()
+    if (Math.abs(at - hold.top) <= 1) return
+    if (hold.growing && gap <= AT_BOTTOM_EPS) this.#intents.clear()
+    else hold.top = at
+  }
+
   reportUserToggle(change: UserToggleReport): void {
     const now = this.#now()
     const block = change.block
     this.#glide.stop()
     this.#intents.clear()
+    this.#settleToggleAfter(this.#holdMsOf(change) + 1)
     if (!block) {
       this.#intents.open(
         now,
-        change.open ? this.#expandHoldMs : change.durationMs + this.#foldSlackMs,
-        change.open ? { rejudge: true } : undefined,
+        this.#holdMsOf(change),
+        change.open ? { rejudge: true, growing: true } : undefined,
       )
       return
     }
@@ -237,8 +281,8 @@ export class ViewportAnchor {
     if (targetTop !== undefined) this.#port.setTop(targetTop, 'user-toggle')
     this.#intents.open(
       now,
-      change.open ? this.#expandHoldMs : change.durationMs + this.#foldSlackMs,
-      { anchor: block.anchor, top: landing, rejudge: true },
+      this.#holdMsOf(change),
+      { anchor: block.anchor, top: landing, rejudge: true, growing: change.open },
     )
   }
 
@@ -261,10 +305,13 @@ export class ViewportAnchor {
     if (hasElement) {
       const gap = this.#port.gapNow()
       this.#lastGap = gap
-      if (!this.#intents.current(this.#now())) this.#pad.relax(gap)
+      const hold = this.#intents.current(this.#now())
       const { previousTop, top } = this.#port.noteScrolled()
+      if (hold) this.#adoptUserScroll(hold, previousTop, top, gap)
+      else this.#pad.relax(gap)
+      const rejudge = this.#intents.takeExpired()?.rejudge ?? false
       const wentUp = previousTop === undefined || top < previousTop
-      if (wentUp || !followShouldStick(this.#follow)) this.#noteScrolled(gap)
+      if (wentUp || rejudge || !followShouldStick(this.#follow)) this.#noteScrolled(gap)
     }
     this.#recorder.schedule(sessionId)
   }
@@ -375,9 +422,10 @@ export class ViewportAnchor {
   landOnSendLine(): void {
     this.#glide.stop()
     this.#pad.landed = false
-    this.#pad.releaseAbsorbed()
     if (!this.#port.hasLayout()) return
+    this.#pad.relax(this.#port.gapNow())
     if (!followShouldStick(this.#follow)) return
+    this.#intents.clear()
     this.#pad.landed = true
     this.#slide.cancel()
     this.#pad.measure()

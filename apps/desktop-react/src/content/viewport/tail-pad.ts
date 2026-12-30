@@ -68,12 +68,6 @@ export class TailPad {
     this.#coalescer.schedule()
   }
 
-  releaseAbsorbed(): void {
-    if (this.#absorbed === 0) return
-    this.#absorbed = 0
-    this.#coalescer.schedule()
-  }
-
   measure(): number {
     const geometry = this.#active && this.#landed ? this.#port.measureSeat() : undefined
     const next = geometry ? seatHeight(geometry) : 0

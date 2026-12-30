@@ -5,6 +5,10 @@
   gap: var(--sp-2);
 }
 
+.footReserved {
+  min-block-size: var(--icon-btn-sm);
+}
+
 .actions {
   justify-content: flex-end;
 }

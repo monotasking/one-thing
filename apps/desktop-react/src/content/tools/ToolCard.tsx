@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { CARD_FLIP_MS, currentMotionTier } from '../../components/motion'
 import { useLiveClock } from '../../components/useLiveClock'
 import { resolveIcon } from '../../components/icons'
@@ -75,10 +75,12 @@ export const ToolCard = memo(function ToolCard({
     setOpen(report.toggle({ el: cardRef.current, open: !openRef.current, durationMs: toggleDurMs() }))
   }, [report])
   const toggleKey = useCallback(
-    (key: string) => {
+    (key: string, pressed: HTMLElement) => {
+      const opening = !openKeysRef.current.has(key)
       const next = report.toggle({
-        el: cardRef.current,
-        open: !openKeysRef.current.has(key),
+        el: pressed,
+        height: opening ? undefined : cardRef.current?.getBoundingClientRect().height,
+        open: opening,
         durationMs: toggleDurMs(),
       })
       setOpenKeys((current) => {
@@ -216,10 +218,10 @@ function ToolCardEntryRows({
   aggregated: boolean
   showAggregate: boolean
   aggregateOpen: boolean
-  onToggleAggregate: (key: string) => void
+  onToggleAggregate: (key: string, pressed: HTMLElement) => void
   visible: ReadonlySet<string>
   openKeys: ReadonlySet<string>
-  onToggleDrawer: (key: string) => void
+  onToggleDrawer: (key: string, pressed: HTMLElement) => void
   now: number
 }) {
   const key = aggregateKey(entry)
@@ -231,7 +233,7 @@ function ToolCardEntryRows({
           entry={entry}
           open={aggregateOpen}
           hidden={!aggregated}
-          onToggle={() => onToggleAggregate(key)}
+          onToggle={(pressed) => onToggleAggregate(key, pressed)}
         />
       )}
       {entry.children.map((step) => (
@@ -378,14 +380,24 @@ function runningLine(
   return { id: key, text: t(key) }
 }
 
+function alignShimmerPhase(root: HTMLElement | null) {
+  for (const animation of root?.getAnimations?.({ subtree: true }) ?? []) {
+    if ('animationName' in animation && animation.animationName === 'shimmerSweep') animation.startTime = 0
+  }
+}
+
 function HeadRoll({ id, text, shimmer, enter }: { id: string; text: string; shimmer: boolean; enter: boolean }) {
   const [roll, setRoll] = useState<{ prev?: string; id: string; text: string; turn: number }>(() =>
     enter ? { prev: '', id, text, turn: 0 } : { id, text, turn: 0 },
   )
   if (roll.id !== id) setRoll({ prev: roll.text, id, text, turn: roll.turn + 1 })
   else if (roll.text !== text) setRoll({ ...roll, text })
+  const stackRef = useRef<HTMLSpanElement | null>(null)
+  useLayoutEffect(() => {
+    if (shimmer) alignShimmerPhase(stackRef.current)
+  }, [shimmer, roll.turn])
   return (
-    <span className={s.workingTitle}>
+    <span ref={stackRef} className={s.workingTitle}>
       <span key={roll.turn} className={s.rollStack} data-roll={roll.prev !== undefined || undefined}>
         {roll.prev !== undefined && (
           <span className={s.rollPrev} aria-hidden="true">
@@ -429,7 +441,7 @@ function AggregateRow({
   entry: ToolCardEntry
   open: boolean
   hidden: boolean
-  onToggle: () => void
+  onToggle: (pressed: HTMLElement) => void
 }) {
   const Icon = resolveIcon(entry.row.icon)
   return (
@@ -439,7 +451,7 @@ function AggregateRow({
       data-tool-tone={entry.failed > 0 ? 'bad' : 'ok'}
       aria-expanded={open}
       hidden={hidden}
-      onClick={onToggle}
+      onClick={(event) => onToggle(event.currentTarget)}
     >
       <Icon className={s.toolIcon} strokeWidth={1.75} aria-hidden="true" />
       <span className={s.toolName}>{entry.tool}</span>
@@ -467,7 +479,7 @@ export const ToolStepRow = memo(function ToolStepRow({
   hidden: boolean
   child: boolean
   drawerOpen: boolean
-  onToggleDrawer: (key: string) => void
+  onToggleDrawer: (key: string, pressed: HTMLElement) => void
   now: number
 }) {
   const t = useT()
@@ -488,7 +500,10 @@ export const ToolStepRow = memo(function ToolStepRow({
   const fullCommand = row.command !== undefined && (multiline || clipped) ? row.command : undefined
   const hasResult = !(silent && !progress?.outputTail)
   const expandable = EXPANDABLE_STATUSES.has(row.status) && (hasResult || fullCommand !== undefined)
-  const toggle = useCallback(() => onToggleDrawer(drawerKey(step)), [onToggleDrawer, step])
+  const toggle = useCallback(
+    (event: MouseEvent<HTMLElement>) => onToggleDrawer(drawerKey(step), event.currentTarget),
+    [onToggleDrawer, step],
+  )
 
   const enteredLive = useRef<boolean | null>(null)
   if (!hidden && enteredLive.current === null) enteredLive.current = live

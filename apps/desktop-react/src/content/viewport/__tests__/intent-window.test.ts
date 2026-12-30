@@ -77,11 +77,18 @@ describe('报出来的那一下带锚、带重判;点不出那一块的只带时
 describe('这一段还在长就把窗口往后推(`extend`)', () => {
   it('只往后推,不往前拉', () => {
     const w = new IntentWindow()
-    w.open(1000, 220)
+    w.open(1000, 220, { growing: true })
     w.extend(1100, 220)
     expect(w.holdUntil).toBe(1320)
     w.extend(1000, 10)
     expect(w.holdUntil).toBe(1320)
+  })
+
+  it('收起那一档不往后推:流式一直在长时它也得按时过期', () => {
+    const w = new IntentWindow()
+    w.open(1000, 220)
+    w.extend(1100, 220)
+    expect(w.holdUntil).toBe(1220)
   })
 
   it('没有窗时什么都不做(不会凭空开一格)', () => {

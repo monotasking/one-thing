@@ -196,3 +196,10 @@ describe('座位的写点经 FrameCoalescer,不在观察器回调里', () => {
     expect(measure).not.toMatch(/writePadHeight/)
   })
 })
+
+describe('刚发出的那一行按真实高度排版', () => {
+  it('在途的一行与最后两行不走 content-visibility: auto(首帧占位高度会把发送的落点算错)', () => {
+    const css = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../ChatStream.module.css'), 'utf-8')
+    expect(css).toMatch(/\.row\[data-pending\],\s*\.column > \.row:nth-last-of-type\(-n \+ 2\) \{\s*content-visibility: visible;/)
+  })
+})

@@ -105,16 +105,20 @@ export function ResearchSegment({
 
 const FLIP = { durVar: '--dur-card-flip', durMs: CARD_FLIP_MS } as const
 
-export function useAnchoredToggle(anchorRef: RefObject<HTMLElement | null>) {
+export function useAnchoredToggle(
+  anchorRef: RefObject<HTMLElement | null>,
+  boundsRef: RefObject<HTMLElement | null> = anchorRef,
+) {
   const report = useGeometryReport()
   return useCallback(
     (open: boolean) =>
       report.toggle({
         el: anchorRef.current,
+        height: open ? undefined : boundsRef.current?.getBoundingClientRect().height,
         open,
         durationMs: currentMotionTier() === 'none' ? 0 : CARD_FLIP_MS,
       }),
-    [report, anchorRef],
+    [report, anchorRef, boundsRef],
   )
 }
 
@@ -246,7 +250,7 @@ export function ResearchList({
               <ul className={s.sources}>
                 {group.sources.map((source) => (
                   <li key={source.id} hidden={onlyRead && !isRead(source)}>
-                    <SourceRow t={t} episode={episode} source={source} ctx={ctx} toggle={toggle} />
+                    <SourceRow t={t} episode={episode} source={source} ctx={ctx} />
                   </li>
                 ))}
               </ul>
@@ -267,16 +271,15 @@ function SourceRow({
   episode,
   source,
   ctx,
-  toggle,
 }: {
   t: TFn
   episode: ResearchEpisodeModel
   source: ResearchSource
   ctx: BlockCtx
-  toggle: (open: boolean) => boolean
 }) {
   const [open, setOpen] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
+  const toggle = useAnchoredToggle(boxRef)
   useFlipHeight(boxRef, open ? 'open' : 'closed', FLIP)
   const copy = useCopyFeedback(t)
 
@@ -329,7 +332,7 @@ function SourceRow({
           </Reveal>
         </div>
         <LazyFoldBody open={open}>
-          <SourceDetail t={t} episode={episode} source={source} ctx={ctx} toggle={toggle} />
+          <SourceDetail t={t} episode={episode} source={source} ctx={ctx} boundsRef={boxRef} />
         </LazyFoldBody>
       </Fold>
     </div>
@@ -341,15 +344,17 @@ function SourceDetail({
   episode,
   source,
   ctx,
-  toggle,
+  boundsRef,
 }: {
   t: TFn
   episode: ResearchEpisodeModel
   source: ResearchSource
   ctx: BlockCtx
-  toggle: (open: boolean) => boolean
+  boundsRef: RefObject<HTMLElement | null>
 }) {
   const [raw, setRaw] = useState(false)
+  const rawRef = useRef<HTMLElement>(null)
+  const toggle = useAnchoredToggle(rawRef, boundsRef)
   const step = sourceStep(episode, source)
   const hasRaw = step !== undefined && EXPANDABLE_STATUSES.has(step.row.status)
 
@@ -364,7 +369,7 @@ function SourceDetail({
       {hasRaw && (
         <Fold open={raw} onOpenChange={(next) => setRaw(toggle(next))}>
           
-          <FoldTrigger as="span" className={s.detailAct}>
+          <FoldTrigger as="span" ref={rawRef} className={s.detailAct}>
             <RawIcon className={s.detailActIcon} strokeWidth={2} aria-hidden="true" />
             {t('chat.research.rawCall')}
           </FoldTrigger>

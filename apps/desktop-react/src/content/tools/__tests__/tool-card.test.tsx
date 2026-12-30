@@ -10,6 +10,7 @@ import { presentToolCard } from '../../assemble/present'
 import { ToolCard, ToolStatusHead } from '../ToolCard'
 import { CARD_FLIP_MS } from '../../../components/motion'
 import { cardHeights } from '../card-heights'
+import { GeometryReportContext, type UserToggle } from '../../geometry-report'
 
 
 vi.mock('../../code/highlight', () => ({
@@ -1379,5 +1380,27 @@ describe('大结果:卡上说它有多大,展开那一刻才取正文', () => {
     await open(rowOf(container, 'c1'))
     expect(container.textContent).toContain('整段真的输出')
     expect(container.textContent).not.toContain('KB')
+  })
+})
+
+describe('开合时钉住的是被点的那一行', () => {
+  it('卡头报整张卡,里面的一步报那一行自己', async () => {
+    const heard: UserToggle[] = []
+    const { container } = render(
+      <GeometryReportContext.Provider value={{ toggle: (change) => { heard.push(change); return change.open }, jump: () => undefined }}>
+        <ToolCard card={presentToolCard([call('a', 'bash', { result: 'out-a' }), call('b', 'bash', { result: 'out-b' })])} ctx={ctx} />
+      </GeometryReportContext.Provider>,
+    )
+    await open(headOf(container)!)
+    expect(heard.at(-1)?.el).toBe(container.querySelector('[data-tool-card]'))
+    for (const aggregate of container.querySelectorAll('[data-tool-aggregate]:not([hidden])')) {
+      await open(aggregate)
+      expect(heard.at(-1)?.el).toBe(aggregate)
+    }
+    const row = rowOf(container, 'b')
+    await open(row)
+    await open(row)
+    expect(heard.slice(-2).map(({ el, open }) => ({ el, open }))).toEqual([{ el: row, open: true }, { el: row, open: false }])
+    expect(heard.at(-1)?.height).toBeTypeOf('number')
   })
 })
