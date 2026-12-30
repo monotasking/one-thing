@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { useOverlaySurface } from './overlay-layer'
 import type { InputHTMLAttributes, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, X } from '../components/icons'
@@ -74,6 +75,8 @@ export function Combobox(props: ComboboxProps) {
   const selectedLabel = props.multiple ? '' : (flat.find((option) => option.value === props.value)?.label ?? '')
 
   const [open, setOpen] = useState(false)
+  // 浮层层:列表画进叠在网页之上的透明视图,网页不用让位(`ui/overlay-layer.ts`)。只在开着时借。
+  const overlay = useOverlaySurface({ follow: true, active: open })
   const [text, setText] = useState(selectedLabel)
   const [typed, setTyped] = useState(false)
   const [engaged, setEngaged] = useState(autoHighlight)
@@ -323,7 +326,7 @@ export function Combobox(props: ComboboxProps) {
                     ))}
                   </div>
                 </div>,
-                document.body,
+                overlay?.root ?? document.body,
               )
             : null}
         </div>

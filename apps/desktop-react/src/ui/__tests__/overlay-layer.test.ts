@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { configureBrowserPort } from '../../data/browser-port'
 import type { BrowserPort, NativeViewRequest } from '../../data/browser-port'
-import { acquireOverlaySurface, overlayInkRect, resetOverlaySurfaces } from '../overlay-layer'
+import { acquireOverlaySurface, overlayContentRect, overlayInkRect, resetOverlaySurfaces } from '../overlay-layer'
 
 function installBridge(overlayLayer: boolean): NativeViewRequest[] {
   const sent: NativeViewRequest[] = []
@@ -70,6 +70,37 @@ describe('浮层层:壳这一侧', () => {
     expect(sent.at(-1)).toMatchObject({ verb: 'overlay-frame', visible: false })
     acquireOverlaySurface()!.release()
     expect(opened.length).toBe(1)
+  })
+
+  it('跟随档:内容变了才报、一样就不再报;内容清空就藏;停表后不再量', async () => {
+    const sent = installBridge(true)
+    fakeOpen()
+    const surface = acquireOverlaySurface()!
+    const frames = () => sent.filter((m) => m.verb === 'overlay-frame')
+    const stop = surface.follow()
+    // 空的:藏。
+    expect(frames().at(-1)).toMatchObject({ visible: false })
+    const el = surface.root.ownerDocument.createElement('div')
+    el.getBoundingClientRect = () => ({ left: 10, top: 10, right: 50, bottom: 30, width: 40, height: 20 }) as DOMRect
+    surface.root.appendChild(el)
+    await new Promise((r) => setTimeout(r, 60))
+    const shown = frames().filter((m) => 'visible' in m && m.visible)
+    expect(shown).toHaveLength(1)
+    el.remove()
+    await new Promise((r) => setTimeout(r, 60))
+    expect(frames().at(-1)).toMatchObject({ visible: false })
+    stop()
+    const count = frames().length
+    surface.root.appendChild(el)
+    await new Promise((r) => setTimeout(r, 60))
+    expect(frames().length).toBe(count)
+    surface.release()
+  })
+
+  it('内容矩形不算 root 自己', () => {
+    const root = document.createElement('div')
+    root.getBoundingClientRect = () => ({ left: 0, top: 0, right: 2000, bottom: 2000, width: 2000, height: 2000 }) as DOMRect
+    expect(overlayContentRect(root)).toBeNull()
   })
 
   it('墨水矩形:子文档里量到的加回平移,就是壳坐标', () => {
