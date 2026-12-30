@@ -9,6 +9,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `docs/architecture/backend-structure.md`,逐条决策在 `docs/design/backend-structure-decisions-2026-10.md`(下文的
 「D26」这类编号都指那里)。React 壳自己的施工规范在 `apps/desktop-react/CLAUDE.md`。
 
+## 术语
+
+用户定的叫法,说话、写文档、写界面文字都用它;左边的词不要换成别的说法。
+
+| 术语 | 意思 | 不要叫 |
+| --- | --- | --- |
+| **动态工具** | 新后端里,放一个文件夹就多出来的工具:`<store>/skills/<名字>/` 里一份 `SKILL.md`,`metadata.onething-command` 指到要跑的程序。AI 用到时才读说明,在 `bash` 里按名字叫它,跑完就退出;加、改、删都不用重启。它借用 skill 的格式,但它是工具,比 skill 多一个能跑的程序。没写 `onething-command` 的仍叫 skill。正本 `docs/design/rewrite-2026-10/tool-skill.md` | skill 工具、skill tool、工具 skill |
+
 ## 1. 环境硬约束
 
 - **两份锁文件,各有权威**:`package-lock.json` 是打包的权威 —— package.json 的脚本全走 npm,electron-builder 按锁文件
