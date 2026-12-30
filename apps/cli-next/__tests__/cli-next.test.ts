@@ -35,6 +35,12 @@ describe('onething-next', { timeout: 120_000 }, () => {
     expect(cli('nope', 'x').code).toBe(2)
   })
 
+  it('接到别的程序上时,超过 64KB 的输出也写完才退出', () => {
+    const { stdout } = spawnSync('bun', [bin, 'help'], { encoding: 'utf8' })
+    expect(Buffer.byteLength(stdout)).toBeGreaterThan(64 * 1024)
+    expect(stdout.trimEnd().split('\n').at(-1)).toMatch(/^--space /)
+  })
+
   it('拉起后端、经契约生成的子命令建会话并聊一轮、停掉后端', () => {
     const started = cli('backend', 'start')
     expect(started.code, started.raw).toBe(0)

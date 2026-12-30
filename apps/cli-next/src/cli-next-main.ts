@@ -25,23 +25,27 @@ async function main(argv: readonly string[]): Promise<number> {
   return EXIT_OK
 }
 
+function exitAfterOutput(code: number): void {
+  process.stdout.end(() => { process.exit(code) })
+}
+
 main(process.argv.slice(2)).then(
-  (code) => { process.exit(code) },
+  (code) => { exitAfterOutput(code) },
   (err: unknown) => {
     if (err instanceof CliExit) {
       if (typeof err.payload === 'string') printLine(err.payload)
       else printJson(err.payload)
-      process.exit(err.code)
+      return exitAfterOutput(err.code)
     }
     if (err instanceof ContractError) {
       printJson({ error: { code: err.code, message: err.message, ...(err.details === undefined ? {} : { details: err.details }) } })
-      process.exit(EXIT_CONTRACT_ERROR)
+      return exitAfterOutput(EXIT_CONTRACT_ERROR)
     }
     if (err instanceof TransportError) {
       printJson({ error: { code: 'NO_BACKEND', message: err.message } })
-      process.exit(EXIT_NO_BACKEND)
+      return exitAfterOutput(EXIT_NO_BACKEND)
     }
     printJson({ error: { code: 'INTERNAL', message: err instanceof Error ? err.message : String(err) } })
-    process.exit(EXIT_CONTRACT_ERROR)
+    exitAfterOutput(EXIT_CONTRACT_ERROR)
   },
 )
