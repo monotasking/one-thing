@@ -60,5 +60,14 @@ export function electronMainCommandPrefix(projectRoot, devSelf) {
   // dev-self 泳道(Vue 宿主的 B 实例)随第四步退役;两档都认 React 入口,参数留着不改调用方。
   void devSelf
   const entry = `${projectRoot}/apps/desktop-react/dist-electron/main.cjs`
-  return `${projectRoot}/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron ${entry}`
+  return `${projectRoot}/node_modules/electron/dist/${electronExecutableRelativePath()} ${entry}`
+}
+
+// `node_modules/electron/dist` 里那只可执行文件的相对路径,按平台(与 electron 包自己
+// 写进 path.txt 的那一串同一套命名)。从前这里写死了 macOS 的 Electron.app,Linux 上
+// `bun run dev` 永远等不到 Electron 起来。
+function electronExecutableRelativePath(platform = process.platform) {
+  if (platform === 'darwin') return 'Electron.app/Contents/MacOS/Electron'
+  if (platform === 'win32') return 'electron.exe'
+  return 'electron'
 }
