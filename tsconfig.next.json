@@ -5,7 +5,8 @@
     "packages/backend-next/**/*",
     "packages/contract/**/*",
     "packages/client-next/**/*",
-    "apps/cli-next/**/*"
+    "apps/cli-next/**/*",
+    "packages/extension-sdk/**/*"
   ],
   "compilerOptions": {
     "composite": false,

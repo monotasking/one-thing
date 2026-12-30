@@ -5,24 +5,37 @@ import { STAGES, type Patch, type Stage, type StageData, type TransformStage } f
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Storage } from '@onething/backend-next/storage'
+import type { ProtocolExtension } from '@onething/extension-sdk/host'
 import { createExtensionApi, type ExtensionApi, type ExtensionCollections, type SignalEmitter } from './extension-api.js'
+import { memoryLine, overProtocol, type ExtensionLine } from './extension-bridge.js'
+import { ExtensionChild, type ExtensionEnd } from './extension-child.js'
 import { nodeFileAccess, type FileAccess } from './extension-files.js'
-import { ExtensionHealth, parseHealthBook, type DisabledRecord, type ExtensionHealthRow, type ExtensionSurface, type HealthChange } from './extension-health.js'
+import { ExtensionHealth, parseHealthBook, type DisabledRecord, type ExtensionHealthRow, type ExtensionSurface, type ExtensionTier, type HealthChange } from './extension-health.js'
 import { ExtensionConflictError, mergePatch, type WrittenBy } from './extension-merge.js'
 import { orderByDependencies, orderForStage } from './extension-order.js'
 import { defaultTextsRoot, extensionTextsDir, loadTexts, type LoadedTexts } from './extension-texts.js'
 import { ExtensionTimings, roundMs, slowThresholdMs, type ExtensionTimingRow, type ExtensionTimingSample } from './extension-timings.js'
-import { writesClosedTo, type ExtensionTier, type TierPatch } from './extension-trust.js'
 
 export type ExtensionExports = Readonly<Record<string, unknown>>
 
-export interface ExtensionDefinition<T extends ExtensionTier = 'builtin'> {
+export interface ExtensionDefinition {
   readonly manifest: ExtensionManifest
-  activate(api: ExtensionApi<T>): ExtensionExports | void | Promise<ExtensionExports | void>
+  activate(api: ExtensionApi): ExtensionExports | void | Promise<ExtensionExports | void>
 }
 
-export function defineExtension<T extends ExtensionTier = 'builtin'>(definition: ExtensionDefinition<T>): ExtensionDefinition<T> {
+export function defineExtension(definition: ExtensionDefinition): ExtensionDefinition {
   return definition
+}
+
+export type LoadableExtension = ExtensionDefinition | ProtocolExtension
+
+export interface LaunchedExtension {
+  readonly manifest: ExtensionManifest
+  readonly ended: Promise<ExtensionEnd>
+  output(): string
+  fault(): string | null
+  install(): Promise<void>
+  stop(): Promise<void>
 }
 
 export interface StageContext {
@@ -34,7 +47,7 @@ export interface StageContext {
   readonly recordStageChange?: (change: { readonly stage: Stage; readonly by: string; readonly fields: readonly string[] }) => void
 }
 
-export type TransformFn<S extends Stage, T extends ExtensionTier = 'builtin'> = (data: Readonly<StageData[S]>, ctx: StageContext) => TierPatch<T, S> | undefined | Promise<TierPatch<T, S> | undefined>
+export type TransformFn<S extends Stage> = (data: Readonly<StageData[S]>, ctx: StageContext) => Patch<S> | undefined | Promise<Patch<S> | undefined>
 export type ObserveFn<S extends Stage> = (data: Readonly<StageData[S]>, ctx: StageContext) => void | Promise<void>
 
 export class ExtensionLoadError extends Error {
@@ -81,7 +94,7 @@ export interface ExtensionListRow {
 }
 
 interface LoadedExtension {
-  readonly definition: ExtensionDefinition<ExtensionTier>
+  readonly definition: ExtensionDefinition
   readonly tier: ExtensionTier
   status: ExtensionStatus
   reason: string | null
@@ -107,6 +120,7 @@ export interface ExtensionHostOptions {
   readonly signals?: SignalEmitter
   readonly store?: Storage
   readonly textsRoot?: string
+  readonly ownProcessFile?: (extensionId: string) => string | null
 }
 
 export class ExtensionHost {
@@ -124,6 +138,7 @@ export class ExtensionHost {
   private readonly signals: SignalEmitter | null
   private readonly store: Storage | null
   private readonly textsRoot: string
+  private readonly ownProcessFile: (extensionId: string) => string | null
   private readonly disabledBook = new Map<string, DisabledRecord>()
   private bookRead: Promise<void> | null = null
   private bookWrites: Promise<void> = Promise.resolve()
@@ -138,13 +153,15 @@ export class ExtensionHost {
     this.signals = options.signals ?? null
     this.store = options.store ?? null
     this.textsRoot = options.textsRoot ?? defaultTextsRoot()
+    this.ownProcessFile = options.ownProcessFile ?? (() => null)
   }
 
   bindCollections(collections: ExtensionCollections): void {
     this.collections = collections
   }
 
-  load(definitions: readonly ExtensionDefinition<ExtensionTier>[], tier: ExtensionTier): void {
+  load(loadable: readonly LoadableExtension[], tier: ExtensionTier): void {
+    const definitions = loadable.map((definition) => ('speaks' in definition ? overProtocol(definition.manifest, this.clock, () => this.lineTo(definition)) : definition))
     const manifests = definitions.map((d) => d.manifest)
     const seen = new Set<string>()
     const channelOwners = new Map([...this.extensions.values()].flatMap((e) => (e.definition.manifest.channels ?? []).map((channel) => [channel, e.definition.manifest.id] as const)))
@@ -164,13 +181,79 @@ export class ExtensionHost {
       }
     }
     const all = [...[...this.extensions.values()].map((e) => e.definition.manifest), ...manifests]
-    this.activationOrder = orderByDependencies(all)
-    for (const stage of Object.keys(STAGES) as Stage[]) this.stageOrder.set(stage, orderForStage(all, stage))
+    const activationOrder = orderByDependencies(all)
+    const stageOrders = (Object.keys(STAGES) as Stage[]).map((stage) => [stage, orderForStage(all, stage)] as const)
+    this.activationOrder = activationOrder
+    for (const [stage, order] of stageOrders) this.stageOrder.set(stage, order)
     for (const definition of definitions) {
       this.extensions.set(definition.manifest.id, {
         definition, tier, status: 'loaded', reason: null, exports: {}, transforms: new Map(), observes: new Map(), disposers: [], queue: Promise.resolve(), stopping: Promise.resolve(),
       })
     }
+  }
+
+  private lineTo(definition: ProtocolExtension): ExtensionLine {
+    const { id } = definition.manifest
+    const file = this.ownProcessFile(id)
+    return file === null ? memoryLine(definition) : this.childOf(id, file, true)
+  }
+
+  private childOf(id: string, file: string, manifestInFull: boolean): ExtensionChild {
+    const { processes } = this.requireCollections()
+    return new ExtensionChild({ id, file, manifestInFull, clock: this.clock, log: this.log.child(id), trackGroup: (pgid) => processes.trackGroup(pgid) })
+  }
+
+  async launch({ id, file }: { readonly id: string; readonly file: string }): Promise<LaunchedExtension> {
+    const child = this.childOf(id, file, false)
+    const manifest: ExtensionManifest = await child.manifest()
+    const definition = overProtocol(manifest, this.clock, () => child)
+    const mine = (): LoadedExtension | undefined => {
+      const extension = this.extensions.get(id)
+      return extension?.definition === definition ? extension : undefined
+    }
+    return {
+      manifest,
+      ended: child.ended,
+      output: () => child.output(),
+      fault: () => mine()?.reason ?? null,
+      install: () => this.install(definition),
+      stop: async () => {
+        if (mine() !== undefined) await this.uninstall(id)
+        await child.close()
+      },
+    }
+  }
+
+  private async install(definition: ExtensionDefinition): Promise<void> {
+    const { id } = definition.manifest
+    this.load([definition], 'user')
+    const extension = this.require(id)
+    const unmet = this.unmetReason(extension)
+    try {
+      if (unmet !== null) throw new ExtensionLoadError(unmet)
+      await this.activate(id)
+    } catch (err) {
+      await this.uninstall(id)
+      throw err
+    }
+    this.requireCollections().sessions.invalidate()
+  }
+
+  private async uninstall(id: string): Promise<void> {
+    const extension = this.require(id)
+    await extension.stopping
+    await this.retire(extension)
+    this.extensions.delete(id)
+    this.activationOrder = this.activationOrder.filter((other) => other !== id)
+    for (const [stage, order] of this.stageOrder) this.stageOrder.set(stage, order.filter((other) => other !== id))
+    this.health.clear(id)
+    if (this.disabledBook.delete(id)) await this.writeHealthBook()
+    this.requireCollections().sessions.invalidate()
+  }
+
+  private requireCollections(): ExtensionCollections {
+    if (this.collections === null) throw new ExtensionLoadError('集合还没绑定:装配要在 activateAll 之前调 bindCollections')
+    return this.collections
   }
 
   async activateAll(): Promise<void> {
@@ -218,7 +301,6 @@ export class ExtensionHost {
       id,
       name: extension.definition.manifest.name,
       family: extension.definition.manifest.family,
-      tier: extension.tier,
       log: this.log.child(id),
       clock: this.clock,
       files: this.files,
@@ -228,16 +310,15 @@ export class ExtensionHost {
       channels: extension.definition.manifest.channels ?? [],
       registerTransform: (stage, fn) => this.register(extension.transforms, stage, fn as TransformFn<Stage>),
       registerObserve: (stage, fn) => this.register(extension.observes, stage, fn as ObserveFn<Stage>),
+      isActive: (other) => this.extensions.get(other)?.status === 'active',
       exportsOf: (other) => this.exportsOf(other),
+      launch: (input) => this.launch(input),
       onDispose: (fn) => { extension.disposers.push(fn) },
       guardRoutes: (routes) => this.guardRoutes(extension, routes),
-      collections: () => {
-        if (this.collections === null) throw new ExtensionLoadError('集合还没绑定:装配要在 activateAll 之前调 bindCollections')
-        return this.collections
-      },
+      collections: () => this.requireCollections(),
     })
     const controller = new AbortController()
-    const result = await this.withBudget(() => Promise.resolve(extension.definition.activate(api as never)), this.activateBudgetMs, controller)
+    const result = await this.withBudget(() => Promise.resolve(extension.definition.activate(api)), this.activateBudgetMs, controller)
     extension.exports = result ?? {}
     extension.status = 'active'
     extension.reason = null
@@ -261,6 +342,12 @@ export class ExtensionHost {
     const extension = this.require(id)
     if (extension.status !== 'active') return
     await extension.queue
+    await this.retire(extension)
+  }
+
+  private async retire(extension: LoadedExtension): Promise<void> {
+    extension.status = 'inactive'
+    const { id } = extension.definition.manifest
     for (const dispose of extension.disposers.splice(0).reverse()) {
       try {
         await dispose()
@@ -271,7 +358,6 @@ export class ExtensionHost {
     extension.transforms.clear()
     extension.observes.clear()
     extension.exports = {}
-    extension.status = 'inactive'
   }
 
   async dispose(): Promise<void> {
@@ -379,7 +465,7 @@ export class ExtensionHost {
     const enqueuedAt = this.clock.monotonic()
     for (const { id, fn, extension } of this.handlers(stage, 'observes')) {
       extension.queue = extension.queue.then(async () => {
-        if (this.health.admit(id, surface) !== 'run') return
+        if (extension.status !== 'active' || this.health.admit(id, surface) !== 'run') return
         const controller = linkedController(ctx.signal)
         const started = this.clock.monotonic()
         let overBudget = false
@@ -493,8 +579,8 @@ export class ExtensionHost {
 
   private async stopForHealth(extension: LoadedExtension, reason: string): Promise<void> {
     const id = extension.definition.manifest.id
-    await this.deactivate(id)
     extension.reason = reason
+    await this.deactivate(id)
     if (extension.tier !== 'user') return
     this.disabledBook.set(id, { reason, at: this.clock.now() })
     await this.writeHealthBook()
@@ -531,11 +617,6 @@ export class ExtensionHost {
   private applyPatch<S extends Stage>(stage: S, current: StageData[S], patch: Patch<S> | undefined, writtenBy: WrittenBy, extension: LoadedExtension, ctx: StageContext): StageData[S] {
     if (patch === undefined) return current
     const id = extension.definition.manifest.id
-    const closed = writesClosedTo(extension.tier, stage, patch)
-    if (closed.length > 0) {
-      this.log.warn('extension patch writes fields closed to its tier', { ext: id, stage, tier: extension.tier, fields: closed })
-      return current
-    }
     let merged: { data: StageData[S]; changed: string[] }
     try {
       merged = mergePatch(stage, current, patch, writtenBy, id)

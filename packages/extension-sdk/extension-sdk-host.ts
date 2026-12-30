@@ -1,0 +1,6 @@
+export { PeerGoneError, ProtocolPeer } from './extension-sdk-peer.js'
+export type { MessagePipe } from './extension-sdk-peer.js'
+export { memoryPipes } from './extension-sdk-memory-pipe.js'
+export { serveExtension } from './extension-sdk-guest.js'
+export type { ProtocolExtension } from './extension-sdk-api.js'
+export { StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node'

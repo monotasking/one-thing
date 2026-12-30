@@ -3,7 +3,7 @@ import { backendContract } from '@onething/contract/backend'
 import { CHANNEL_TEXT_FILES, ChannelProgressWatch, Channels, channelHandleSource, channelNames } from '@onething/backend-next/channel'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { CredentialsBalance, CredentialsLogin, CredentialsPools, credentialsRoutes } from '@onething/backend-next/credentials'
-import { ExtensionHost, ExtensionSpaceScopes, createProviderHooks, defaultTextsRoot, extensionRoutes, loadTexts, nodeFileAccess, type ExtensionDefinition } from '@onething/backend-next/extension'
+import { ExtensionHost, ExtensionSpaceScopes, createProviderHooks, defaultTextsRoot, extensionRoutes, loadTexts, nodeFileAccess, type LoadableExtension } from '@onething/backend-next/extension'
 import { createHandleSources } from '@onething/backend-next/handle'
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
@@ -33,7 +33,7 @@ import { backendRoutes } from './backend-routes.js'
 
 export interface AssembleOptions {
   readonly storeRoot: string
-  readonly extensions: readonly ExtensionDefinition[]
+  readonly extensions: readonly LoadableExtension[]
   readonly defaults: { readonly providerId: string; readonly modelId: string }
   readonly profile?: readonly string[]
   readonly clock?: Clock
@@ -42,6 +42,7 @@ export interface AssembleOptions {
   readonly launchedBy?: string
   readonly onShutdownRequested?: () => void
   readonly textsRoot?: string
+  readonly ownProcessFile?: (extensionId: string) => string | null
 }
 
 export class Backend {
@@ -103,7 +104,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const storage = new Storage({ root: options.storeRoot, log, now })
   await storage.ensureLayout()
   const signals = new SignalBus()
-  const host = new ExtensionHost({ clock, log, capabilities: options.profile ?? [], signals, store: storage, textsRoot: options.textsRoot })
+  const host = new ExtensionHost({ clock, log, capabilities: options.profile ?? [], signals, store: storage, textsRoot: options.textsRoot, ownProcessFile: options.ownProcessFile })
   host.load(options.extensions, 'builtin')
   const settings = await Settings.open(storage, { clock, log: log.child('settings'), signals })
   settings.register(PERMISSION_SETTINGS_ID, PERMISSION_SETTINGS)

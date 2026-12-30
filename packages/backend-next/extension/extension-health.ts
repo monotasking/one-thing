@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import type { Stage } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
-import type { ExtensionTier } from './extension-trust.js'
+
+export type ExtensionTier = 'builtin' | 'user' | 'dev'
 
 export type ExtensionSurface = `transform:${Stage}` | `observe:${Stage}` | 'http'
 

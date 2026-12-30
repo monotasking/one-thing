@@ -13,7 +13,7 @@ import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
 import type { ModelMessage, RequestParams, SessionTask } from '@onething/contract/stages'
 import type { Usage } from '@onething/contract/session-records'
 import type { Inline } from '@onething/contract/shapes'
-import { STAGES, type Stage } from '@onething/contract/stages'
+import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
 import type { CredentialFault, CredentialsStatus } from '@onething/contract/credentials'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { SettingsScope } from '@onething/contract/settings'
@@ -31,18 +31,17 @@ import { canRead, type PermissionTable } from '@onething/backend-next/permission
 import type { CommandInput, CommandOutput, Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
-import type { ExtensionTexts } from './extension-texts.js'
-import type { ExtensionExports, ObserveFn, TransformFn } from './extension-host.js'
+import type { ExtensionTexts, WatchedTexts } from './extension-texts.js'
+import type { ExtensionExports, LaunchedExtension, ObserveFn, TransformFn } from './extension-host.js'
 import type { OneShotInput, OneShotResult } from './extension-oneshot.js'
 import type { SessionSetting } from './extension-setting.js'
 import type { ProviderHooks, ProviderOptions, ProviderWatcher } from './extension-provider-hooks.js'
 import { KeyFailoverProvider, type KeyAttempt, type KeyFailoverSource } from './extension-key-failover.js'
 import type { SpaceSubscription, SpaceVisit } from './extension-spaces.js'
-import { stageOpenTo, type ExtensionTier, type OpenToView, type TierStage, type TierTransformStage } from './extension-trust.js'
 
-export interface ExtensionStagesApi<T extends ExtensionTier = 'builtin'> {
-  transform<S extends TierTransformStage<T>>(stage: S, fn: TransformFn<S, T>): () => void
-  observe<S extends TierStage<T>>(stage: S, fn: ObserveFn<S>): () => void
+export interface ExtensionStagesApi {
+  transform<S extends TransformStage>(stage: S, fn: TransformFn<S>): () => void
+  observe<S extends Stage>(stage: S, fn: ObserveFn<S>): () => void
 }
 
 export interface ProviderAddressChoice {
@@ -120,13 +119,6 @@ export interface OAuthLoginCollection {
 
 export interface ExtensionCredentialsApi {
   forProvider(providerId: string): Promise<readonly ApiKeyEntry[]>
-  /**
-   * 能力 provider 按**声明的 providerId** 读模型服务商钥匙（内置扩展才可调用）。
-   *
-   * 普通 `forProvider` 只让登记者读自己的钥匙（`requireProviderOwner`）；能力
-   * 扩展不是模型服务商的登记者，但搜索与抓页要复用同一把 DeepSeek 钥匙。
-   * 所以给内置扩展开这一格只读口；`user` / `dev` 档仍只能走 `forProvider`。
-   */
   forCapability(providerId: string): Promise<readonly ApiKeyEntry[]>
   onChange(providerId: string, listener: () => void | Promise<void>): () => void
   status(): Promise<CredentialsStatus>
@@ -238,6 +230,7 @@ export interface SessionFacts {
 }
 
 export interface ProcessSupervision {
+  trackGroup(pgid: number): () => void
   spawn(owner: string, command: string, args: readonly string[], options?: SpawnOptions): ChildHandle
   worker(owner: string, file: string, data?: unknown): WorkerHandle
   pty(owner: string, file: string, args: readonly string[], options: PtyOptions): Promise<PtyHandle>
@@ -303,14 +296,14 @@ export interface SessionCompaction {
   readonly historySeq: number
 }
 
-export interface ExtensionSessionsApi<T extends ExtensionTier = 'builtin'> {
+export interface ExtensionSessionsApi {
   get(sessionId: string): Promise<FoldedSession>
   invalidate(sessionId?: string): void
   registerSetting<Value>(setting: SessionSetting<Value>): () => void
   messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
   task(sessionId: string): Promise<SessionTask>
-  history<S extends OpenToView<T, string>>(sessionId: S, branchId?: string): Promise<SessionHistory>
-  compact<S extends OpenToView<T, string>>(sessionId: S, compaction: SessionCompaction & { readonly branchId?: string }): Promise<void>
+  history(sessionId: string, branchId?: string): Promise<SessionHistory>
+  compact(sessionId: string, compaction: SessionCompaction & { readonly branchId?: string }): Promise<void>
   rename(sessionId: string, title: string): Promise<void>
   create(input: ExtensionSessionCreateInput): Promise<{ readonly id: string }>
   textOf(sessionId: string, content: Inline): Promise<string>
@@ -400,6 +393,7 @@ export interface SensitiveAreas {
 export interface ExtensionPermissionsApi {
   sensitiveAreas(): Promise<SensitiveAreas>
   openStorageForReading(kind: ExtensionStorageKind): () => void
+  openForReading(dir: string): () => void
 }
 
 export interface PickCollection {
@@ -443,11 +437,11 @@ export interface ExtensionCollections {
   readonly channels: ChannelRegistrations
 }
 
-export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
+export interface ExtensionApi {
   readonly id: string
   readonly log: Logger
   readonly backend: BackendFacts
-  readonly stages: ExtensionStagesApi<T>
+  readonly stages: ExtensionStagesApi
   readonly spaces: { each(visit: (space: ExtensionSpace) => void | Promise<void>): Promise<() => void> }
   readonly providers: ProviderRegistration
   readonly credentials: { in(spaceId: string): ExtensionCredentialsApi }
@@ -455,7 +449,7 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly http: HttpMountPoint
   readonly clock: Clock
   readonly files: FileAccess
-  readonly texts: ExtensionTexts
+  readonly texts: WatchedTexts
   readonly storage: ExtensionStorageApi
   readonly settings: ExtensionSettingsApi
   readonly ledger: LedgerAccess
@@ -464,14 +458,14 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly handles: { registerSource(source: HandleSource): () => void; registerNamer(namer: HandleNamer): () => void }
   readonly channels: { register(channel: Channel): () => void }
   readonly models: ExtensionModelsApi
-  readonly sessions: ExtensionSessionsApi<T>
+  readonly sessions: ExtensionSessionsApi
   readonly signals: SignalEmitter
   readonly process: ExtensionProcessApi
   readonly inbox: ExtensionInboxApi
   readonly jobs: ExtensionJobsApi
   readonly pick: ExtensionPickApi
   readonly permissions: ExtensionPermissionsApi
-  readonly extensions: { use<T extends ExtensionExports>(id: string): T }
+  readonly extensions: { has(id: string): boolean; use<T extends ExtensionExports>(id: string): T; launch(input: { readonly id: string; readonly file: string }): Promise<LaunchedExtension> }
   onDispose(fn: () => void | Promise<void>): void
 }
 
@@ -479,17 +473,18 @@ export interface ExtensionApiWiring {
   readonly id: string
   readonly name: string
   readonly family: string | undefined
-  readonly tier: ExtensionTier
   readonly log: Logger
   readonly clock: Clock
   readonly files: FileAccess
-  readonly texts: ExtensionTexts
+  readonly texts: WatchedTexts
   readonly storageKinds: readonly ExtensionStorageKind[]
   readonly settingsDeclared: boolean
   readonly channels: readonly string[]
   readonly registerTransform: (stage: Stage, fn: TransformFn<Stage>) => () => void
   readonly registerObserve: (stage: Stage, fn: ObserveFn<Stage>) => () => void
+  readonly isActive: (id: string) => boolean
   readonly exportsOf: (id: string) => ExtensionExports
+  readonly launch: (input: { readonly id: string; readonly file: string }) => Promise<LaunchedExtension>
   readonly onDispose: (fn: () => void | Promise<void>) => void
   readonly guardRoutes: (routes: Hono) => Hono
   readonly collections: () => ExtensionCollections
@@ -511,7 +506,6 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       return apiKeyEntriesOf(await collections.credentials.forProvider(spaceId, providerId))
     },
     forCapability: async (providerId) => {
-      if (wiring.tier !== 'builtin') throw new ExtensionApiError(`扩展 ${wiring.id} 不是内置扩展,不能按能力 provider 读服务商凭 证`)
       return apiKeyEntriesOf(await wiring.collections().credentials.forProvider(spaceId, providerId))
     },
     onChange: (providerId, listener) => {
@@ -586,11 +580,9 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     stages: {
       transform: (stage, fn) => {
         if (!STAGES[stage].modes.includes('transform')) throw new ExtensionApiError(`阶段 ${stage} 只能 observe,不能 transform`)
-        requireStageOpen(wiring, stage)
         return wiring.registerTransform(stage, fn as TransformFn<Stage>)
       },
       observe: (stage, fn) => {
-        requireStageOpen(wiring, stage)
         return wiring.registerObserve(stage, fn as ObserveFn<Stage>)
       },
     },
@@ -657,7 +649,6 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         }
       },
       inSpace: (spaceId) => {
-        requireBuiltin(wiring, 'providers.inSpace')
         const providers = wiring.collections().providers
         return providers.list(spaceId, { includeDisabled: true }).map((provider) => {
           const presentation = providers.presentationOf(spaceId, provider.id)
@@ -665,19 +656,16 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         })
       },
       watch: (watcher) => {
-        requireBuiltin(wiring, 'providers.watch')
         const off = wiring.collections().providerHooks.watch(watcher)
         wiring.onDispose(off)
         return off
       },
       useOptions: (options) => {
-        requireBuiltin(wiring, 'providers.useOptions')
         const off = wiring.collections().providerHooks.useOptions(options)
         wiring.onDispose(off)
         return off
       },
       optionsChanged: (spaceId) => {
-        requireBuiltin(wiring, 'providers.optionsChanged')
         wiring.collections().providerHooks.optionsChanged(spaceId)
       },
       onOptionsChange: (listener) => {
@@ -751,11 +739,9 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         return off
       },
       history: async (sessionId, branchId) => {
-        requireStageOpen(wiring, 'view')
         return wiring.collections().sessions.history(sessionId, branchId)
       },
       compact: async (sessionId, { branchId, ...compaction }) => {
-        requireStageOpen(wiring, 'view')
         const { sessions } = wiring.collections()
         await sessions.compact(sessionId, { ...compaction, branchId: branchId ?? (await sessions.fold(sessionId)).currentBranchId, by: `ext:${wiring.id}` })
       },
@@ -976,8 +962,15 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         wiring.onDispose(close)
         return close
       },
+      openForReading: (dir) => {
+        const close = wiring.collections().permissions.openForReading(dir)
+        wiring.onDispose(close)
+        return close
+      },
     },
     extensions: {
+      has: wiring.isActive,
+      launch: wiring.launch,
       use: <T extends ExtensionExports>(id: string) => wiring.exportsOf(id) as T,
     },
     onDispose: wiring.onDispose,
@@ -1104,10 +1097,6 @@ function registerIn(wiring: ExtensionApiWiring, spaceId: string, provider: Provi
   return unregister
 }
 
-function requireBuiltin(wiring: ExtensionApiWiring, what: string): void {
-  if (wiring.tier !== 'builtin') throw new ExtensionApiError(`扩展 ${wiring.id} 是 ${wiring.tier} 档,${what} 只开给内置扩展(它碰得到别家登记的服务商实例)`)
-}
-
 interface SignInState {
   signedIn: boolean
 }
@@ -1187,10 +1176,6 @@ async function registerKeyedProvider(wiring: ExtensionApiWiring, spaceId: string
     offBaseUrl()
     current.unregister()
   }
-}
-
-function requireStageOpen(wiring: ExtensionApiWiring, stage: Stage): void {
-  if (!stageOpenTo(wiring.tier, stage)) throw new ExtensionApiError(`扩展 ${wiring.id} 是 ${wiring.tier} 档,${stage} 阶段只开给内置扩展`)
 }
 
 function completionSpaceOf(extensionId: string, sessionId: string | undefined, requested: string | undefined, sessionSpaceId: string | undefined): string {

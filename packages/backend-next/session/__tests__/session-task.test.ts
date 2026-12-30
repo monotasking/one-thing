@@ -70,7 +70,7 @@ describe('SessionTaskState', () => {
     expect(byAgent.current(inputs({ meta: meta({ settings: own({ model: { providerId: 'anthropic', modelId: 'claude' } }) }) })).settings.thinking).toBeNull()
     expect(byAgent.current(inputs({ meta: meta({ spaceId: 'work', settings: own({ model: { providerId: 'anthropic', modelId: 'claude' } }) }) })).settings.thinking).toBe('low')
     expect(asked).toEqual(['default:deepseek/agent-model', 'default:anthropic/claude', 'work:anthropic/claude'])
-    const pinned = new SessionTaskState({ stages: await hostWith((api) => { api.stages.transform('settings', () => ({ presets: { thinking: { value: 'high', from } } })) }), ...plain, thinking: table })
+    const pinned = new SessionTaskState({ stages: await hostWith((api) => { api.stages.transform('settings', () => ({ presets: { thinking: { value: 'high' as const, from } } })) }), ...plain, thinking: table })
     expect(pinned.current(inputs({ meta: meta({ settings: own({ model: { providerId: 'anthropic', modelId: 'claude' } }) }) })).settings.thinking).toBe('high')
   })
 

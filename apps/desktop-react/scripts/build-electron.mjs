@@ -207,7 +207,34 @@ export function backendNextEsbuildOptions({ outdir, repoRoot: root }) {
   })
 }
 
+export const EXTENSION_RUNTIME_DIR_NAME = 'extension-runtime'
+
+export async function buildExtensionRuntime({ outdir, repoRoot: root }) {
+  const contracts = (await readdir(path.join(root, 'packages/contract'))).filter(name => name.endsWith('.ts') && !name.endsWith('.d.ts')).map(name => name.slice(0, -'.ts'.length))
+  const runtimeDir = path.join(outdir, EXTENSION_RUNTIME_DIR_NAME)
+  await rm(runtimeDir, { recursive: true, force: true })
+  await build({
+    entryPoints: {
+      'extension-sdk-run': path.join(root, 'packages/extension-sdk/extension-sdk-run.ts'),
+      'provided/@onething/extension-sdk': path.join(root, 'packages/extension-sdk/extension-sdk.ts'),
+      'provided/zod': 'zod',
+      ...Object.fromEntries(contracts.map(name => [`provided/@onething/contract/${name}`, path.join(root, `packages/contract/${name}.ts`)])),
+    },
+    outdir: runtimeDir,
+    outExtension: { '.js': '.mjs' },
+    chunkNames: 'chunks/[name]-[hash]',
+    bundle: true,
+    splitting: true,
+    platform: 'node',
+    target: 'node22',
+    format: 'esm',
+    banner: { js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);" },
+    logLevel: 'warning',
+  })
+}
+
 export async function copyBackendNextAssets({ outdir, repoRoot: root }) {
+  await buildExtensionRuntime({ outdir, repoRoot: root })
   const parserModule = path.join(root, BACKEND_NEXT_PARSER_MODULE)
   const { tsImport } = await import('tsx/esm/api')
   const { BASH_PARSER_WASM } = await tsImport(pathToFileURL(parserModule).href, import.meta.url)

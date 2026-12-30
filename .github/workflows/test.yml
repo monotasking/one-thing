@@ -156,6 +156,9 @@ jobs:
       - name: gate:backend-next-process
         run: node scripts/gate-backend-next-process.mjs --build --runtimes=node
 
+      - name: next:external-extension
+        run: node scripts/gate-next-external-extension.mjs --runtimes=node
+
   gates:
     runs-on: ubuntu-latest
 

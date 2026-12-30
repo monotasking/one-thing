@@ -93,7 +93,7 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 
 - `api.sessions.history(sessionId, branchId?)`:这条分支下一轮发给模型的历史,就是一轮里交给 `view` 变换的那一份(`modelHistoryOf` + 附件解析,同一套代码),连同取它时账本到哪一条(`{ messages, seq }`)。
 - `api.sessions.compact(sessionId, { branchId?, throughMessageId, summary, reason, historySeq })`:在一轮之外落一次压缩。核心在落座链上查会话没删、分支在、**没有任何一轮在跑**(`SESSION_RUNNING`),落点用一轮里同样的断言(在这条分支上、比这条链上一次压的晚;没有「本轮」),合法就记 `session/compacted { …, by: ext:<id>, reason }`。`reason` 是新加的可选格,一轮里压的没有,所以界面拿它分辨手动与自动。`historySeq` 是算这次压缩用的那份 history 的 `seq`,只用来分辨落点为什么不合法(见下面「落点过期」)。
-- 这两只读写模型看到的历史,与 `view` 阶段同一道门:只开给 builtin 档(类型上 user / dev 的会话 id 参数是 `never`,运行期抛 `ExtensionApiError`,`trust:gate` 夹具各一条)。
+- 这两只读写模型看到的历史,与 `view` 阶段同一道门:所有扩展都能用(12-30 起扩展不按来源分能力,`extension-protocol.md` §6)。
 
 命令的行为:不看阈值,压法用这个会话本来的那种(设置 `strategy` 按会话种类,缺省 chat / coding 摘要、project 目录),原样保留最近 4 轮、之前的全部压掉(目录压法一次滚到只剩 4 轮,不按低线挑);设置 `enabled` 关着也照样能手动压(它只关自动压)。拒的情形:有轮在跑(开始时查一次,写账前核心再查一次,压到一半有轮起来也拒,什么都不记)、只有 4 轮或更少(`NOTHING_TO_COMPACT`,不请模型)。失败照 §4.5 的规矩:摘要请求网络 / 服务端失败、回空、压完仍不低于阈值、模型不在目录里都答 `COMPACT_FAILED`、什么都不记,会话照旧;停的是这条命令,不是一轮。同一会话的手动压缩在扩展里排队一个一个做,后到的按前一个压完的历史算(多半就答 `NOTHING_TO_COMPACT`);扩展停用时还在飞的摘要请求中止。
 

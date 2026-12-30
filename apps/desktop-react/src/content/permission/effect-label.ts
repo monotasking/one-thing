@@ -21,6 +21,7 @@ const EFFECT_KEYS: Record<string, MessageKey> = {
   browser_navigate: 'permission.effect.browser_navigate',
   browser_speak: 'permission.effect.browser_speak',
   mcp_consent: 'permission.effect.mcp_consent',
+  extension_enable: 'permission.effect.extension_enable',
   computer_view: 'permission.effect.computer_view',
   computer_act: 'permission.effect.computer_act',
   computer_consequential: 'permission.effect.computer_consequential',

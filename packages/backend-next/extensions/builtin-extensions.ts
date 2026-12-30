@@ -1,4 +1,4 @@
-import type { ExtensionDefinition } from '@onething/backend-next/extension'
+import type { LoadableExtension } from '@onething/backend-next/extension'
 import { agentExtension } from './agent/agent-extension.js'
 import { apiSpyExtension } from './api-spy/api-spy-extension.js'
 import { autoTitleExtension } from './auto-title/auto-title-extension.js'
@@ -11,6 +11,7 @@ import { costExtension } from './cost/cost-extension.js'
 import { deepseekExtension } from './deepseek/deepseek-extension.js'
 import { fakeKeyedExtension } from './fake-keyed/fake-keyed-extension.js'
 import { fakeOAuthExtension } from './fake-oauth/fake-oauth-extension.js'
+import { externalExtension } from './external/external-extension.js'
 import { fakeProviderExtension } from './fake-provider/fake-provider-extension.js'
 import { geminiExtension } from './gemini/gemini-extension.js'
 import { gitExtension } from './git/git-extension.js'
@@ -62,13 +63,13 @@ import { huggingfaceExtension } from './huggingface/huggingface-extension.js'
 import { nvidiaExtension } from './nvidia/nvidia-extension.js'
 import { tencentExtension } from './tencent/tencent-extension.js'
 
-export const TEST_EXTENSIONS: readonly ExtensionDefinition[] = [
+export const TEST_EXTENSIONS: readonly LoadableExtension[] = [
   fakeProviderExtension,
   fakeOAuthExtension,
   fakeKeyedExtension,
 ]
 
-export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
+export const BUILTIN_EXTENSIONS: readonly LoadableExtension[] = [
   apiSpyExtension,
   proxyExtension,
   providerOptionsExtension,
@@ -108,6 +109,7 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   gitExtension,
   projectInstructionsExtension,
   skillsExtension,
+  externalExtension,
   costExtension,
   toolCallExtension,
   autoTitleExtension,

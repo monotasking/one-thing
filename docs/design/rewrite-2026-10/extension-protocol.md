@@ -1,6 +1,6 @@
 # 扩展协议:内置和外置走同一条路
 
-状态:12-30 初稿,等用户审,代码没动。用户 12-30 拍定:**现在就按协议的方式做**。用户看得见的那一面(目录、启用、AI 怎么造)在 `external-extension.md`。
+状态:用户 12-30 拍定**现在就按协议的方式做**;第 1 步已做完,实际的消息与做法见 §12。用户看得见的那一面(目录、启用、AI 怎么造)在 `external-extension.md`。
 
 ## 1. 一句话
 
@@ -28,7 +28,7 @@
 - 今天的扩展从 `@onething/backend-next/extension` 引东西,以后从 `@onething/extension-sdk` 引。服务商基类(OpenAI、Anthropic、Gemini 四种协议)跟着搬过去,因为以后是扩展自己去连服务商。
 - **SDK 不许引后端**,由门守。
 - 消息格式用 JSON-RPC 2.0,和 MCP、ACP、编辑器的语言服务一样。收发、取消、配对用现成的 `vscode-jsonrpc`(MIT,没有依赖),不手写(U20)。
-- 外部进程走标准输入输出。扩展里的 `console.log` 由 SDK 改道到日志,不会弄乱消息。
+- 外部进程走一条专用管道(子进程的第 3 号文件描述符)。标准输出和标准错误留给扩展自己和它的子进程随便写,后端收进日志,弄不乱消息。
 
 ## 3. 接口怎么过协议
 
@@ -139,3 +139,32 @@
 
 1. **搬迁期间允许 `extension/` 目录超出核心大小上限**,第 5 步按实际数字重定。
 2. **外部扩展启用后,AI 再改它不用重新点头**(见 `external-extension.md` §3)。
+
+## 12. 第 1 步落地:消息与规矩
+
+消息的名字和形状在 `packages/contract/extension-protocol.ts`,以它为准。
+
+| 方向 | 消息 |
+| --- | --- |
+| 后端 → 扩展 | 请求 `initialize`(互报版本、交清单)、`activate`、`stages/transform`、`stages/observe`、`commands/run`、`ping`、`dispose`;通知 `sessions/record`、`settings/changed`、`texts/changed` |
+| 扩展 → 后端 | 请求 `register`、`unregister`、`sessions/*`、`models/complete`、`ledger/*`、`settings/patch`、`storage/*`、`process/run`、`commands/ask`、`extensions/has`、`extensions/call`;通知 `log` |
+
+八条规矩:
+
+1. 函数不过管道。登记时只传一个号码和说明,后端拿号码来叫。
+2. 两边可以同时互问。扩展处理一个时机的途中照样能问后端。
+3. 同一个方向上,先发的先到。改了设置先推新值,再发别的。
+4. 每个请求都有时限,过了时限才到的回答丢掉。
+5. 能取消。用户点停止,后端发取消;1 秒没反应就问一声还在吗,再过 1 秒就结束进程。
+6. 是谁发的,看管道,不看消息里写了什么。
+7. 管道断了就清场:没答完的请求全部按失败算,它登记的全部撤掉。后端没了,扩展进程自己退出。
+8. 加消息、加字段不升版本,不认识的字段忽略。改了已有的意思才升。
+
+和初稿不同的地方:
+
+- `observe` 也是请求,要等结果。不然它失败了、超时了,熔断都不知道。
+- 第 1 步接通了六类时机(`turnSetup`、`view`、`request.*`、`part.*`、`toolCall.*`、`settle`),比初稿的三个多。没接通的是 `settings`、`memory` 两个同步时机,清单里的 `settings`、`channels`、`provider`、`memory`、`texts` 五格对外部扩展也还不能用。用到时当场报错。
+- 管外部扩展的那只内置扩展在 `extensions/external/`。它复制一份快照再运行,快照的目录名就是内容的指纹,所以跑着的那份不受你正在改的文件影响。
+- `request.before` 的时限只有 50 毫秒,外部扩展不适合用它,没有写进教 AI 的 skill。
+
+以后省时间的三处,等第 2 步做:同一时机的几只扩展一起问、按固定顺序合并;扩展说明自己要哪几个字段,只传那几个;历史只传新增的部分。

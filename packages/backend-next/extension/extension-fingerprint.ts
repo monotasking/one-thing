@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import type { FileAccess } from '@onething/backend-next/extension'
+import type { FileAccess } from './extension-files.js'
 
 export const FINGERPRINT_MAX_FILES = 500
 export const FINGERPRINT_MAX_BYTES = 20 * 1024 * 1024

@@ -21,6 +21,7 @@
 		"packages/backend-next",
 		"packages/contract",
 		"packages/client-next",
+		"packages/extension-sdk",
 		"apps/cli-next"
 	],
 	"scripts": {
@@ -81,7 +82,7 @@
 		"next:gate": "node scripts/next-gate/run-all.mjs",
 		"next:check": "node scripts/next-gate/run-all.mjs --list",
 		"core:size": "node scripts/next-gate/core-size.mjs",
-		"trust:gate": "node scripts/next-gate/trust-gate.mjs",
+		"next:external-extension": "node scripts/gate-next-external-extension.mjs",
 		"next:drill": "node scripts/next-gate/extension-drill.mjs",
 		"next:ledger-smoke": "node --import tsx scripts/next-gate/ledger-smoke.ts",
 		"next:smoke": "node scripts/next-gate/chat-smoke.mjs",

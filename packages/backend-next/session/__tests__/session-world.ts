@@ -1,10 +1,11 @@
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { vi } from 'vitest'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import type { CredentialsPools } from '@onething/backend-next/credentials'
-import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/extension'
+import { ExtensionHost, type LoadableExtension } from '@onething/backend-next/extension'
 import type { HttpServerAddress } from '@onething/backend-next/http-server'
 import type { Inbox } from '@onething/backend-next/inbox'
 import type { JobRunner } from '@onething/backend-next/job'
@@ -46,8 +47,10 @@ export interface World {
   dispose(): Promise<void>
 }
 
+export const OWN_PROCESS_ENV = 'ONETHING_TEST_EXTENSIONS_IN_OWN_PROCESS'
+
 export interface WorldOptions {
-  readonly extensions?: ExtensionDefinition[]
+  readonly extensions?: LoadableExtension[]
   readonly executors?: RunExecutor[]
   readonly root?: string
   readonly clock?: ManualClock
@@ -57,6 +60,10 @@ export interface WorldOptions {
   readonly launchedBy?: string
 }
 
+const EXTENSIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../extensions')
+
+const ownProcessFile = (id: string): string | null => (process.env[OWN_PROCESS_ENV] === '1' ? path.join(EXTENSIONS_DIR, id, `${id}-extension.ts`) : null)
+
 export async function buildWorld(options: WorldOptions = {}): Promise<World> {
   const root = options.root ?? (await fs.mkdtemp(path.join(os.tmpdir(), 'onething-next-world-')))
   const workdir = path.join(root, 'workdir')
@@ -65,7 +72,7 @@ export async function buildWorld(options: WorldOptions = {}): Promise<World> {
   const backend = await assembleBackend({
     storeRoot: path.join(root, 'store'), extensions: [fakeProviderExtension, ...(options.extensions ?? [])],
     defaults: { providerId: 'fake', modelId: 'fake-1' }, clock, http: options.http === true ? {} : false, ...(options.log === undefined ? {} : { log: options.log }),
-    ...(options.textsRoot === undefined ? {} : { textsRoot: options.textsRoot }), launchedBy: options.launchedBy,
+    ...(options.textsRoot === undefined ? {} : { textsRoot: options.textsRoot }), ownProcessFile, launchedBy: options.launchedBy,
   })
   for (const executor of options.executors ?? []) backend.executors.register(executor)
   const fake = backend.host.exportsOf('fake-provider') as FakeProviderExports

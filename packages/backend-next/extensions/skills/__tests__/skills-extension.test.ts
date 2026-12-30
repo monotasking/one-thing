@@ -121,7 +121,7 @@ describe('skills 扩展', () => {
     expect(reminders(0)).toEqual([])
     const seen = (await session.records()).filter((record) => record.type === 'ext/skills/seen')
     expect(seen).toHaveLength(1)
-    expect(Object.keys((seen[0].data as { skills: Record<string, unknown> }).skills).sort()).toEqual(['edit', 'gone', 'keep', 'tool-creator'])
+    expect(Object.keys((seen[0].data as { skills: Record<string, unknown> }).skills).sort()).toEqual(['edit', 'extension-creator', 'gone', 'keep', 'tool-creator'])
     const added = await writeSkill(userAgents, 'fresh', 'name: fresh\ndescription: Fresh.')
     await fs.writeFile(edit, '---\nname: edit\ndescription: Edited.\n---\nNew body.\n')
     await fs.rm(path.dirname(gone), { recursive: true })

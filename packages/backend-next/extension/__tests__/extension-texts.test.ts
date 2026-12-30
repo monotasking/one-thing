@@ -9,7 +9,8 @@ import { Tool, type ToolContext } from '@onething/backend-next/toolkit'
 import { buildWorld, type World } from '../../session/__tests__/session-world.js'
 import { nodeFileAccess } from '../extension-files.js'
 import { defineExtension } from '../extension-host.js'
-import { BUNDLED_TEXTS_DIR, TEXTS_DIR_ENV, defaultTextsRoot, fillText, loadTexts, textSections } from '../extension-texts.js'
+import { fillText, textSections } from '@onething/contract/extension-texts'
+import { BUNDLED_TEXTS_DIR, TEXTS_DIR_ENV, defaultTextsRoot, loadTexts } from '../extension-texts.js'
 
 const greeter = defineExtension({
   manifest: { id: 'greeter', name: 'greeter', version: '0', description: 'greeter', texts: ['greeter-rules.md'] },

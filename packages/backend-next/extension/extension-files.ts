@@ -1,4 +1,4 @@
-import { promises as fs, type Dirent } from 'node:fs'
+import { constants, promises as fs, type Dirent } from 'node:fs'
 import path from 'node:path'
 import { watch, type ChokidarOptions, type FSWatcher } from 'chokidar'
 
@@ -35,6 +35,7 @@ export interface FileAccess {
   watchDir(dir: string, onChange: () => void): () => void
   rename(from: string, to: string): Promise<RenameOutcome>
   makeFreshDir(parent: string, name: string): Promise<string>
+  snapshotDir(from: string, to: string, linked: readonly string[]): Promise<void>
 }
 
 const sameNameIgnoringCase = (a: string, b: string): boolean => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
@@ -238,5 +239,13 @@ export const nodeFileAccess: FileAccess = {
   async makeFreshDir(parent, name) {
     await fs.mkdir(parent, { recursive: true })
     return makeDirNamed(parent, name, 1)
+  },
+  async snapshotDir(from, to, linked) {
+    const skipped = new Set(linked.map((name) => path.join(from, name)))
+    await fs.rm(to, { recursive: true, force: true })
+    await fs.cp(from, to, { recursive: true, mode: constants.COPYFILE_FICLONE, filter: (source) => source === from || !(skipped.has(source) || path.basename(source).startsWith('.')) })
+    for (const source of skipped) {
+      if (await fs.stat(source).catch(() => null) !== null) await fs.symlink(source, path.join(to, path.basename(source)))
+    }
   },
 }

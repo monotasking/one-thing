@@ -301,7 +301,7 @@ describe('skill 登记成命令', () => {
   }, 30_000)
 
   it('自带的 tool-creator 只列给有 bash 的会话,写明目录,不弹卡就能读;放一只同名的就盖掉它,也能在设置里关', async () => {
-    const [builtin] = (await api().queries.list({})).skills
+    const builtin = (await api().queries.list({})).skills.find((skill) => skill.name === 'tool-creator')!
     expect(builtin).toMatchObject({ name: 'tool-creator', scope: 'builtin', command: null, tool: null, disabled: false })
     expect(await fs.readFile(builtin.location, 'utf8')).toContain(`A tool is a folder in \`${ownRoot()}\``)
     const [session, chat] = [await world.sessions.create({ workdir: world.workdir }), await world.sessions.create({ settings: { tools: ['read'] } })]

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const PASSED_ENV = ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy', 'LANG', 'TMPDIR']
+export const KEY_ENV = { deepseek: 'DEEPSEEK_API_KEY', opencode: 'OPENCODE_API_KEY' }
 const LOCAL_HOSTS = '127.0.0.1,localhost'
 const running = new Set()
 
@@ -45,7 +46,7 @@ export async function bootBackend({ dir, code, provider, model }) {
     ONETHING_NEXT_PROVIDER: provider,
     ONETHING_NEXT_MODEL: model,
     ONETHING_NEXT_STORE_PATH: store,
-    ...(provider === 'fake' ? { ONETHING_NEXT_TEST_EXTENSIONS: '1' } : { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY }),
+    ...(provider === 'fake' ? { ONETHING_NEXT_TEST_EXTENSIONS: '1' } : { [KEY_ENV[provider]]: process.env[KEY_ENV[provider]] }),
   }
   const log = fs.openSync(path.join(dir, 'backend.log'), 'a')
   const proc = spawn(process.execPath, ['--use-env-proxy', '--import', import.meta.resolve('tsx'), path.join(code, 'packages/backend-next/backend-standalone-main.ts'), '--store', store], { cwd: code, env, stdio: ['ignore', log, log] })

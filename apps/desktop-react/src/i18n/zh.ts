@@ -1527,6 +1527,7 @@ export const zh = {
   'permission.effect.browser_navigate': '让内置浏览器去一个地址',
   'permission.effect.browser_speak': '替你在网页上出声(发帖、评论、私信、点赞、关注、提交)',
   'permission.effect.mcp_consent': 'MCP 服务器请求许可',
+  'permission.effect.extension_enable': '启用一只扩展',
   'permission.effect.computer_view': '查看电脑上的 app',
   'permission.effect.computer_act': '操作电脑上的 app',
   'permission.effect.computer_consequential': '电脑上的敏感操作',

@@ -1,6 +1,5 @@
 import type { SkillAuto } from '@onething/contract/skills'
-import type { ExtensionApi } from '@onething/backend-next/extension'
-import { fingerprintOf } from './skills-fingerprint.js'
+import { fingerprintOf, type ExtensionApi } from '@onething/backend-next/extension'
 import type { SkillsSettings } from './skills-settings.js'
 
 export class SkillTrust {

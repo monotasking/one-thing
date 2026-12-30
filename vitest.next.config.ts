@@ -1,12 +1,14 @@
 import path from 'node:path'
 import { defineConfig } from 'vitest/config'
 
-const NEXT_ROOTS = ['packages/backend-next', 'packages/contract', 'packages/client-next', 'apps/cli-next']
+const NEXT_ROOTS = ['packages/backend-next', 'packages/contract', 'packages/client-next', 'apps/cli-next', 'packages/extension-sdk']
 
 const REAL_PROCESS_FILES = [
   'apps/cli-next/__tests__/cli-next.test.ts',
   'apps/cli-next/__tests__/cli-next-backend.test.ts',
   'packages/backend-next/__tests__/backend-standalone-main.test.ts',
+  'packages/backend-next/extension/__tests__/extension-child.test.ts',
+  'packages/backend-next/extensions/external/__tests__/external-extension.test.ts',
   'packages/backend-next/extensions/mcp/__tests__/mcp-stdio.test.ts',
   'packages/backend-next/extensions/terminal/__tests__/terminal-extension.test.ts',
   'packages/backend-next/process/__tests__/process-pty.test.ts',

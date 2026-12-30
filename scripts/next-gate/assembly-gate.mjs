@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-import { BACKEND_NEXT, CONTRACT, blankComments, expectHits, isMain, listSourceFiles, readSource, repoRoot, report, withFixture } from './lib/next-structure.mjs'
+import { BACKEND_NEXT, CONTRACT, EXTENSION_SDK, blankComments, expectHits, isMain, listSourceFiles, readSource, repoRoot, report, withFixture } from './lib/next-structure.mjs'
 
 export function check(root = repoRoot) {
   const violations = []
   let scanned = 0
-  for (const pkg of [BACKEND_NEXT, CONTRACT]) {
+  for (const pkg of [BACKEND_NEXT, CONTRACT, EXTENSION_SDK]) {
     const files = listSourceFiles(root, pkg)
     scanned += files.length
     for (const file of files) {

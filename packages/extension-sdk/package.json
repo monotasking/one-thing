@@ -1,0 +1,15 @@
+{
+  "name": "@onething/extension-sdk",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "description": "写扩展用的包:defineExtension 与 api。扩展只经协议(@onething/contract/extension-protocol)和后端说话,内置的走内存通道,外部的每只一个进程。不引 @onething/backend-next(old-import:gate)。设计 docs/design/rewrite-2026-10/extension-protocol.md。",
+  "exports": {
+    ".": "./extension-sdk.ts",
+    "./host": "./extension-sdk-host.ts"
+  },
+  "dependencies": {
+    "vscode-jsonrpc": "^10.0.2",
+    "zod": "^4.2.1"
+  }
+}

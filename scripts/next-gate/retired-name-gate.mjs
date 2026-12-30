@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-import { BACKEND_NEXT, CLIENT_NEXT, CLI_NEXT, CONTRACT, expectHits, isMain, isTestPath, listSourceFiles, readSource, repoRoot, report, withFixture } from './lib/next-structure.mjs'
+import { BACKEND_NEXT, CLIENT_NEXT, CLI_NEXT, CONTRACT, EXTENSION_SDK, expectHits, isMain, isTestPath, listSourceFiles, readSource, repoRoot, report, withFixture } from './lib/next-structure.mjs'
 
-const ROOTS = [BACKEND_NEXT, CONTRACT, CLIENT_NEXT, CLI_NEXT, 'apps/desktop-react/src']
+const ROOTS = [BACKEND_NEXT, CONTRACT, CLIENT_NEXT, CLI_NEXT, EXTENSION_SDK, 'apps/desktop-react/src']
 
 const RETIRED = [
   { pattern: /SessionEnvironment/g, instead: '会话的身份、设置、打开表、内存都在 SessionTask 上(contract/stages.ts)' },
