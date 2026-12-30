@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
+import { nativeCoverProps } from '../../ui/native-cover'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, Folder } from '../../components/icons'
 import { COPY_FEEDBACK_MS } from '../../components/motion'
@@ -215,6 +216,7 @@ function PreviewCard({ card, presence, time, onEnter, onLeave, anchor, closing }
         role="group"
         aria-label={title}
         data-testid="session-preview"
+        {...nativeCoverProps}
         data-closing={closing || undefined}
         onPointerEnter={onEnter}
         onPointerLeave={onLeave}

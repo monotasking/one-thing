@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { nativeCoverProps } from './native-cover'
 import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
@@ -264,7 +265,7 @@ export function ToastHost({ closeLabel, moreText, onMore }: ToastHostProps = {})
   const clearFolded = useToastHub((st) => st.clearFolded)
   if (toasts.length === 0) return null
   return createPortal(
-    <div className={s.stack}>
+    <div className={s.stack} {...nativeCoverProps}>
       {folded > 0 && moreText ? (
         <button
           type="button"

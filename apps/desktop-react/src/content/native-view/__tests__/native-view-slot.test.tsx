@@ -227,6 +227,46 @@ describe('遮挡三判据', () => {
     scrim.remove()
   })
 
+  it('报了名的浮层(`data-native-cover`)挂到 body 上就算遮,不用等任何 store 变;摘掉就撤', async () => {
+    const bridge = installBridge()
+    renderSlot()
+    await flushFrames()
+    const tip = document.createElement('div')
+    tip.setAttribute('data-native-cover', '')
+    tip.dataset.fakeRect = '50,60,80,20'
+    act(() => {
+      document.body.appendChild(tip)
+    })
+    await flushFrames()
+    expect(bridge.sent.filter((m) => m.verb === 'occlude').length).toBe(1)
+    act(() => tip.remove())
+    await flushFrames()
+    expect(bridge.sent.filter((m) => m.verb === 'unocclude').length).toBe(1)
+  })
+
+  it('报了名的浮层不与这片地相交、或者它本身就包着这片地 → 一个字都不发', async () => {
+    const bridge = installBridge()
+    const far = document.createElement('div')
+    far.setAttribute('data-native-cover', '')
+    far.dataset.fakeRect = '900,900,50,50'
+    document.body.appendChild(far)
+    const view = render(
+      <div data-native-cover="" data-fake-rect="0,0,2000,2000">
+        <FocusScope scope="browser">
+          {({ scopeProps }) => (
+            <div {...scopeProps} data-pane-region="center">
+              <NativeViewSlot viewId="v1" scope="browser" />
+            </div>
+          )}
+        </FocusScope>
+      </div>,
+    )
+    await flushFrames()
+    expect(bridge.sent.filter((m) => m.verb === 'occlude').length).toBe(0)
+    view.unmount()
+    far.remove()
+  })
+
   it('压在上面的浮窗相交 → occlude;**自己那扇窗不算**(否则它会把自己永远遮住)', async () => {
     const bridge = installBridge()
     const view = render(

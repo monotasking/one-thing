@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { nativeCoverProps } from '../ui/native-cover'
 import { focusTree } from '../focus/registry'
 import { FocusScope } from '../focus/FocusScope'
 import { useT } from '../i18n'
@@ -44,6 +45,7 @@ export function FullLayer() {
       {({ scopeProps }) => (
         <div
           {...scopeProps}
+          {...nativeCoverProps}
           className={s.full}
           data-testid="full-layer"
           role="region"

@@ -1,4 +1,5 @@
 import { useCallback, useId, useRef, useState } from 'react'
+import { nativeCoverProps } from './native-cover'
 import { createPortal } from 'react-dom'
 import type { ReactNode, RefObject } from 'react'
 import { readInsets, useFloatTracking } from './float'
@@ -79,6 +80,7 @@ export function TooltipTag({ id, anchor, content, prefer, follow = false }: Tool
     <div
       id={id}
       role="tooltip"
+      {...nativeCoverProps}
       className={s.tip}
       style={{ left: `${placement?.left ?? 0}px`, top: `${placement?.top ?? 0}px` }}
       data-side={placement?.side}

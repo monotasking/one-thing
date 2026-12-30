@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { nativeCoverProps } from './native-cover'
 import type { InputHTMLAttributes, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, X } from '../components/icons'
@@ -252,6 +253,7 @@ export function Combobox(props: ComboboxProps) {
             ? createPortal(
                 <div
                   ref={popupRef}
+                  {...nativeCoverProps}
                   className={s.content}
                   data-chips={props.multiple ? '' : undefined}
                   data-flipped={pos.flipped ? '' : undefined}

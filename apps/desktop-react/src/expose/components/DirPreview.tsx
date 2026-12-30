@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { nativeCoverProps } from '../../ui/native-cover'
 import { createPortal } from 'react-dom'
 import { Clock, Folder, GitBranch } from '../../components/icons'
 import { statusQuery, useChangesLive, type GitStatusView } from '../../data/changes-source'
@@ -104,6 +105,7 @@ function DirPreviewCard({ dir, recent, anchor, closing, onEnter, onLeave }: DirP
         role="group"
         aria-label={name}
         data-testid="dir-preview"
+        {...nativeCoverProps}
         data-side={pos.flipped ? 'left' : 'right'}
         data-closing={closing || undefined}
         style={{ left: pos.left, top: pos.top, transformOrigin: `${pos.flipped ? 'right' : 'left'} ${originY}px` }}
