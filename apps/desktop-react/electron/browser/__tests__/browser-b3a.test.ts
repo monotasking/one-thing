@@ -102,7 +102,7 @@ function buildTab(init: { url?: string } = {}) {
     {
       createView: () => ({ webContents, setBounds: () => {}, setVisible: () => {} }) as never,
       preferencesFor: () => ({}) as never,
-      observer: { onState: () => {}, onOpened: () => {}, onWindowOpen: () => {}, onFind },
+      observer: { onState: () => {}, onOpened: () => {}, onWindowOpen: () => undefined, onClosedByPage: () => {}, onFind },
     },
   )
   return { tab, finds, onFind, fake: { calls, listeners } as FakeContents }

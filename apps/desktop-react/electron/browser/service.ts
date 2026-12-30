@@ -32,7 +32,7 @@ import fs from 'node:fs'
 import { resolveStoreRoot } from '../discovery.js'
 import type { BrowserTabPatch, BrowserTabState, PersistedTabTable } from './tab-state.js'
 import { EMPTY_TAB_TABLE, parseTabTable, persistTab } from './tab-state.js'
-import type { BrowserViewFactory } from './tab.js'
+import type { BrowserViewAdopter, BrowserViewFactory } from './tab.js'
 import { BrowserTab } from './tab.js'
 import type { BrowserFindReadout } from './find.js'
 import type { WindowOpenDecision } from './session-policy.js'
@@ -113,6 +113,11 @@ export interface BrowserServiceObserver {
 export interface BrowserServiceOptions {
   readonly sessionPolicy: BrowserSessionPolicy
   readonly createView: BrowserViewFactory
+  /**
+   * 把 Chromium 建好的子窗口 webContents 收进一片视图(12-30,登录弹窗要 opener)。
+   * 缺席 = 前台开的那一格也自己建视图加载,opener 照旧会断(单测与老装配点)。
+   */
+  readonly adoptView?: BrowserViewAdopter
   readonly observer: BrowserServiceObserver
   /** 落盘路径。缺席 = 按当前 store 解析。测试传临时目录。 */
   readonly tabsPath?: string
@@ -141,6 +146,8 @@ export class BrowserService {
    * 顺手删(`close`)。
    */
   private readonly spawnLog = new Map<string, number[]>()
+  /** 收下来的子窗口那一格 → 开它的那一格。只为「弹窗自己关了,活动位回到谁」而存在。 */
+  private readonly openerOf = new Map<string, string>()
   private readonly tabsPath: string
   private disposed = false
 
@@ -232,6 +239,7 @@ export class BrowserService {
     if (!tab) return
     this.tabs.delete(tabId)
     this.spawnLog.delete(tabId)
+    this.openerOf.delete(tabId)
     this.order = this.order.filter(id => id !== tabId)
     if (tab.materialized) this.options.observer.onDematerialized(tabId)
     tab.dispose()
@@ -268,6 +276,7 @@ export class BrowserService {
     }
     this.tabs.clear()
     this.spawnLog.clear()
+    this.openerOf.clear()
     this.order = []
     this.active = null
   }
@@ -275,6 +284,7 @@ export class BrowserService {
   private construct(init: { id: string; profile: string; url?: string; title?: string }): BrowserTab {
     return new BrowserTab(init, {
       createView: this.options.createView,
+      ...(this.options.adoptView ? { adoptView: this.options.adoptView } : {}),
       preferencesFor: profile => this.options.sessionPolicy.webPreferencesFor(profile),
       // 代理回放这一格的门(2026-09-12)。判词在 `BrowserTabDeps.ready` 上。
       ready: profile => this.options.sessionPolicy.ready(profile),
@@ -285,7 +295,8 @@ export class BrowserService {
           // 释放后重建的标签页需要重新注册视图,但不再发送「已打开」事件。
           if (!info?.reopened) this.options.observer.onOpened(tab)
         },
-        onWindowOpen: (tab, decision) => { this.onWindowOpen(tab, decision) },
+        onWindowOpen: (tab, decision) => this.onWindowOpen(tab, decision),
+        onClosedByPage: tab => { this.onClosedByPage(tab) },
         onFind: (tab, readout) => { this.options.observer.onFind(tab, readout) },
       },
     })
@@ -306,11 +317,27 @@ export class BrowserService {
    * 壳只有靠这条事实才知道该为它摆一片叶。不说 = 这一格 tab 在表里活着、在屏幕上
    * 不存在、关不掉 —— 2026-09-12 的报障就是这一格。
    */
-  private onWindowOpen(tab: BrowserTab, decision: WindowOpenDecision): void {
-    if (decision.kind !== 'tab') return
+  private onWindowOpen(tab: BrowserTab, decision: WindowOpenDecision): BrowserTab | undefined {
+    if (decision.kind !== 'tab') return undefined
     if (!this.admitSpawn(tab.id)) {
       this.options.observer.onSpawnBlocked(tab.id, decision.url)
-      return
+      return undefined
+    }
+    /*
+     * 前台开、要 opener 的那一格(判词在 `decideWindowOpen` 上):**先不建视图**,
+     * 等 Chromium 在 `createWindow` 那一拍把子窗口交过来(`BrowserTab.adopt`)。
+     * 这台宿主收不了子窗口时退回老路:当场建视图、自己加载。
+     */
+    if (decision.keepOpener && this.options.adoptView) {
+      const spawned = this.construct({ id: randomUUID(), profile: tab.state.profile, url: decision.url })
+      this.tabs.set(spawned.id, spawned)
+      this.order.push(spawned.id)
+      this.openerOf.set(spawned.id, tab.id)
+      this.active = spawned.id
+      spawned.expectGuest()
+      this.schedulePersist()
+      this.options.observer.onSpawned(spawned.state, tab.id)
+      return spawned
     }
     const spawned = this.open({
       url: decision.url,
@@ -318,6 +345,18 @@ export class BrowserService {
       profile: tab.state.profile,
     })
     this.options.observer.onSpawned(spawned, tab.id)
+    return undefined
+  }
+
+  /**
+   * 收下来的子窗口自己关了(登录弹窗交完结果的常见收尾)。关掉这一格,活动位
+   * 回到开它的那一格 —— 人刚才是从那里点出去的,结果也交到了那里。
+   */
+  private onClosedByPage(tab: BrowserTab): void {
+    if (this.disposed || !this.tabs.has(tab.id)) return
+    const openerId = this.openerOf.get(tab.id)
+    this.close(tab.id)
+    if (openerId && this.tabs.has(openerId)) this.activate(openerId)
   }
 
   /**
