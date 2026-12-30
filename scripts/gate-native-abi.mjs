@@ -136,7 +136,38 @@ function targets() {
 		hint: 'sharp 按平台发子包;这台机器上没装就没有 ABI 可判',
 	})
 
+	/*
+	 * ── `@electron-internal/extract-zip`(Electron 42 起 `electron` 包的依赖):
+	 * `install-electron` 解压下载回来的 Electron zip 用的就是它。它是开发依赖的依赖,
+	 * 不进打包的 app,但它真的装在 `node_modules` 里,而且每次 `bun install` 的
+	 * postinstall(`electron:fetch`)都会在系统 Node 下加载它。一个包里躺着各平台的
+	 * `index.<平台>.node`,只取这台机器会加载的那一块。
+	 */
+	const extractZipDir = join(repoRoot, 'node_modules', '@electron-internal', 'extract-zip')
+	list.push({
+		name: '@electron-internal/extract-zip',
+		kind: 'dlopen',
+		binary: extractZipBinary(extractZipDir),
+		packageDir: extractZipDir,
+		hint: 'electron 包的下载解压件;没装 electron 就没有它',
+	})
+
 	return list
+}
+
+/** `@electron-internal/extract-zip` 里这台机器会加载的那块(napi-rs 的平台命名)。 */
+function extractZipBinary(pkgDir) {
+	if (!existsSync(pkgDir)) return undefined
+	const names = process.platform === 'darwin'
+		? ['index.darwin-universal.node', `index.darwin-${process.arch}.node`]
+		: process.platform === 'win32'
+			? [`index.win32-${process.arch}-msvc.node`]
+			: [`index.linux-${process.arch}-gnu.node`, `index.linux-${process.arch}-musl.node`]
+	for (const name of names) {
+		const file = join(pkgDir, name)
+		if (existsSync(file)) return file
+	}
+	return undefined
 }
 
 /** `sqlite-vec` 自己那套平台包命名(win32 → windows,其余同 process.platform)。 */

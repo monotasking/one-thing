@@ -307,7 +307,7 @@ async function runShellLane(source, oauthCandidates) {
     // 解密在壳的主进程里做 —— 见函数头。
     const decrypted = await app.evaluate(async ({ safeStorage }, blob) => {
       try {
-        return { ok: true, plain: safeStorage.decryptString(Buffer.from(blob, 'base64')) }
+        return { ok: true, plain: (await safeStorage.decryptStringAsync(Buffer.from(blob, 'base64'))).result }
       } catch (error) {
         return { ok: false, error: String(error?.message ?? error) }
       }

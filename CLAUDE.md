@@ -24,9 +24,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **bun 必须用提升式布局**:`bunfig.toml` 钉 `linker = "hoisted"`,别删。bun 1.3 对带 workspaces 的仓缺省走隔离式
   (`node_modules/.bun`),根目录就没有 `@onething/*`;`apps/desktop-react` 不是 workspace 成员、靠向上解析,隔离式下
   esbuild 直接报 `Could not resolve @onething/backend/...`。
-- **Node 版本**:`.nvmrc` = `24`(Electron 41 内嵌的就是 Node 24 / ABI 145,开发机与桌面运行时同一个大版本);
+- **Node 版本**:`.nvmrc` = `24`(Electron 45 内嵌的是 Node 24.24 / ABI 150,开发机与桌面运行时同一个大版本);
   `engines.node` = `>=22.22 <26`,22.22 是新后端文件监听库 chokidar 6 要求的最低版本(22.13 起 `node:sqlite` 已不用 `--experimental` 标志)。
-  `postinstall` 只做 `fix:node-pty-perms`,`test` 直接 `vitest run`(所有原生模块都是 N-API,不需要重编)。
+  `postinstall` 做 `fix:node-pty-perms` 与 `electron:fetch`(`install-electron`:Electron 42 起 `electron` 包不再在安装时自己下载二进制,
+  而 `bun run dev`、`sign:dev:mac`、各道 Electron 门用的都是 `node_modules/electron/dist`;装时带了
+  `--ignore-scripts` 就手跑一次 `bun run electron:fetch`),`test` 直接 `vitest run`(所有原生模块都是 N-API,不需要重编)。
 - **钥匙串:凭证主密钥归后端,`security` 带 3 秒硬超时**(第④步批 0)。凭证池用后端自己的主密钥加密
   (`packages/backend/credentials/credentials-master-key.ts`),档位看 `ONETHING_CREDENTIALS_KEYRING`:不设时 macOS 是
   `keychain`(登录钥匙串里 service `onething-credentials`、account `store-<store 路径哈希>` 一条,经 `/usr/bin/security`)、

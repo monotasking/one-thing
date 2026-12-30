@@ -71,6 +71,7 @@ import { runClientAction } from './client-action.js'
 import { ComputerScreenPointerHost, SCREEN_POINTER_PAGE } from './computer-screen-pointer.js'
 import { ComputerStopHotkey } from './computer-stop-hotkey.js'
 import { createWindowBackgroundMemory } from './window-background.js'
+import { createDialogDirectoryMemory } from './dialog-directory.js'
 import { createCoreClientGetter, createSettingsFeed } from './core-client.js'
 import { readLegacySafeStorageForHandOver, type LegacyHandOverEntry } from './legacy-credentials.js'
 import { MainShellResources } from './shell-resources.js'
@@ -115,6 +116,8 @@ const shellUserData = app.getPath('userData')
 app.setName('onething')
 app.setPath('userData', shellUserData)
 const windowBackground = createWindowBackgroundMemory(path.join(shellUserData, 'window-background.json'))
+/** 打开对话框从哪个目录开始(Electron 43 起系统不再替 app 记,判词在 `./dialog-directory.ts`)。 */
+const dialogDirectory = createDialogDirectoryMemory(path.join(shellUserData, 'dialog-directory.json'))
 
 /*
  * **内嵌浏览器的两句启动旗**(`electron/browser/index.ts` 文件头逐字照做)。
@@ -362,6 +365,13 @@ function createWindow(): BrowserWindow {
     ...FRAMELESS_ON_MAC,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
+      /*
+       * 写明 `sandbox: true`(Electron 20 起本来就是缺省)。浮层层靠「同站子窗口与壳同一个渲染进程」:
+       * Electron 45 起,没沙箱的窗口 `window.open` 出来的子窗口会被放进另一个带沙箱的进程,
+       * `window.open()` 直接答 `null`,浮层层就整片没了。壳的 preload 只用 `contextBridge` / `ipcRenderer`,
+       * 在沙箱里够用。
+       */
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
       // Keep streaming UI updates running while the app is covered or in the background.
@@ -608,14 +618,16 @@ const computerScreenPointer = new ComputerScreenPointerHost({
  */
 ipcMain.handle(CLIENT_ACTION_CHANNEL, (event, action: unknown) => runClientAction(action, {
   async showOpenDialog(request) {
+    const defaultPath = dialogDirectory.defaultPathFor(request.defaultPath)
     const options = {
       properties: request.properties ?? ['openFile' as const],
       ...(request.title !== undefined ? { title: request.title } : {}),
-      ...(request.defaultPath !== undefined ? { defaultPath: request.defaultPath } : {}),
+      ...(defaultPath !== undefined ? { defaultPath } : {}),
       ...(request.filters !== undefined ? { filters: request.filters } : {}),
     }
     const parent = BrowserWindow.fromWebContents(event.sender)
     const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
+    dialogDirectory.remember(result)
     return { canceled: result.canceled, filePaths: result.filePaths }
   },
   openExternal: url => shell.openExternal(url),
@@ -704,7 +716,7 @@ void app.whenReady().then(async () => {
   })
 
   // 先读后交的前一半:拉起后端之前读(此刻没有写者)。大多数机器上什么都找不到。新后端不收旧凭证,开关开着就不读。
-  const legacy = backendNext ? undefined : readLegacySafeStorageForHandOver(storeRoot, safeStorage)
+  const legacy = backendNext ? undefined : await readLegacySafeStorageForHandOver(storeRoot, safeStorage)
   if (legacy && legacy.found > 0) log.info('legacy safeStorage credentials found before starting the backend', { found: legacy.found, undecryptable: legacy.undecryptable })
 
   const started = await backendProcess.start()

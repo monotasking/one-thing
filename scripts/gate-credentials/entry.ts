@@ -93,8 +93,8 @@ function freshStore(name: string): string {
 }
 
 /** 扮演 Electron 的那一半:用产品的读法扫这个 store、用假 `safeStorage` 解开,交给后端的旧解密器。 */
-function handOverFromStore(store: string): number {
-  const scan = readLegacySafeStorageForHandOver(store, fakeSafeStorage)
+async function handOverFromStore(store: string): Promise<number> {
+  const scan = await readLegacySafeStorageForHandOver(store, fakeSafeStorage)
   return acceptHandedOverLegacyPlaintexts(scan.entries)
 }
 
@@ -116,11 +116,11 @@ const POOL = {
 
 /** 假的旧 safeStorage:`enc:` 前缀 + 原文(验链路,不验算法)。 */
 const fakeSafeStorage = {
-  isEncryptionAvailable: () => true,
-  decryptString: (buffer: Buffer) => {
+  isAsyncEncryptionAvailable: async () => true,
+  decryptStringAsync: async (buffer: Buffer) => {
     const raw = buffer.toString('utf-8')
     if (!raw.startsWith('enc:')) throw new Error('not our ciphertext')
-    return raw.slice(4)
+    return { result: raw.slice(4) }
   },
 }
 
@@ -149,7 +149,7 @@ function useFakeKeychain(command: string, timeoutMs: number): void {
 async function checkMigration(): Promise<void> {
   const store = freshStore('migrate')
   const before = seedLegacy('default')
-  handOverFromStore(store)
+  await handOverFromStore(store)
   const report = await migrateSafeStorageCredentials()
   resetHandedOverLegacyPlaintextsForTests()
   resetSpaceCredentialsCacheForTests()
@@ -214,7 +214,7 @@ async function checkKeychainTimeoutAndRetry(): Promise<void> {
 async function checkOtherBackendRefusal(): Promise<void> {
   const store = freshStore('other-backend')
   const before = seedLegacy('default')
-  handOverFromStore(store)
+  await handOverFromStore(store)
   // 真起一个「别的后端」:另一个进程占一个回环端口,发现文件指向它。
   const child = spawn(process.execPath, ['-e',
     "const s=require('node:net').createServer(()=>{});s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port)+'\\n')})"],
@@ -269,7 +269,7 @@ async function checkHandOver(): Promise<void> {
     const before = seedLegacy('default')
     const restore = configureHostLocalTrust(null)
     try {
-      const scan = readLegacySafeStorageForHandOver(store, fakeSafeStorage)
+      const scan = await readLegacySafeStorageForHandOver(store, fakeSafeStorage)
       const answer = await handler({ entries: scan.entries }, DESKTOP_RPC_CONTEXT)
       const untouched = fs.readFileSync(spaceCredentialsFilePath('default')).equals(before)
       record('⑨', answer.success === false && answer.code === 'NOT_TRUSTED' && untouched,
@@ -289,7 +289,7 @@ async function checkHandOver(): Promise<void> {
   try {
     // 装配那一步:没人交过 → 待迁、已锁定(与真后端开机时同一个顺序)。
     const atBoot = await prepareCredentialsAtAssembly()
-    const scan = readLegacySafeStorageForHandOver(store, fakeSafeStorage)
+    const scan = await readLegacySafeStorageForHandOver(store, fakeSafeStorage)
     const answer = await handler({ entries: scan.entries }, DESKTOP_RPC_CONTEXT)
     resetSpaceCredentialsCacheForTests()
     const pool = readSpaceCredentials('default') as { providers: Record<string, { entries: Array<{ oauthToken?: { accessToken?: string } }> }> }
