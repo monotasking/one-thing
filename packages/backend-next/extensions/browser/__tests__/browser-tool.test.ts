@@ -3,9 +3,10 @@ import type { BrowserPage, BrowserReply } from '@onething/contract/browser'
 import type { FoldedMessage } from '@onething/contract/session-fold'
 import type { ToolContext } from '@onething/backend-next/extension'
 import type { BrowserAsk } from '../browser-desk.js'
-import { BrowserTool, BROWSER_NAVIGATE_ACTION, type BrowserToolDeps } from '../browser-tool.js'
+import { BrowserTool, BROWSER_NAVIGATE_ACTION, BROWSER_SPEAK_ACTION, type BrowserToolDeps } from '../browser-tool.js'
+import type { BrowserElement } from '@onething/contract/browser'
 
-const EMPTY: BrowserReply = { tab: null, tabs: null, page: null, image: null, problem: null }
+const EMPTY: BrowserReply = { tab: null, element: null, tabs: null, page: null, image: null, problem: null }
 
 const page = (lines: string[], patch: Partial<BrowserPage> = {}): BrowserPage => ({
   url: 'https://example.com/feed', title: '信息流', lines, links: [{ ref: 'e1', text: '第一条', href: 'https://example.com/p/1' }], controls: [{ ref: 'e2', role: 'button', name: '发布' }], atEnd: false, ...patch,
@@ -13,7 +14,12 @@ const page = (lines: string[], patch: Partial<BrowserPage> = {}): BrowserPage =>
 
 const tab = { id: 't1', url: 'https://example.com/feed', title: '信息流', loading: false }
 
-function rig(replies: BrowserReply[], seen = 'https://example.com/feed') {
+const element = (patch: Partial<BrowserElement> = {}): BrowserElement => ({
+  ref: 'e2', tag: 'button', role: 'button', name: '展开全文', inputType: '', href: null, editable: false, secret: false, submits: false,
+  inForm: false, pressed: null, disabled: false, options: [], paymentPage: false, ...patch,
+})
+
+function rig(replies: BrowserReply[], seen = 'https://example.com/feed', lease?: BrowserToolDeps['lease']) {
   const asks: BrowserAsk[] = []
   const activity: string[] = []
   const deps: BrowserToolDeps = {
@@ -26,6 +32,7 @@ function rig(replies: BrowserReply[], seen = 'https://example.com/feed') {
     hasShell: () => true,
     messages: () => Promise.resolve([{ role: 'user', content: seen, deleted: false } as unknown as FoldedMessage]),
     activity: (event) => { activity.push(`${event.op}:${event.phase}`) },
+    ...(lease !== undefined ? { lease } : {}),
   }
   const sysAsk = vi.fn(() => Promise.resolve())
   const attachMedia = vi.fn()
@@ -101,6 +108,125 @@ describe('browser 工具', () => {
     expect(() => tool.parse({ action: 'read' })).toThrow('tab')
     expect(() => tool.parse({ action: 'open' })).toThrow('url')
     expect(() => tool.parse({ action: 'open', url: 'file:///etc/passwd' })).toThrow('http')
-    expect(() => tool.parse({ action: 'click', tab: 't1' })).toThrow('action')
+    expect(() => tool.parse({ action: 'hover', tab: 't1' })).toThrow('action')
+    expect(() => tool.parse({ action: 'click', tab: 't1' })).toThrow('ref')
+    expect(() => tool.parse({ action: 'type', tab: 't1', ref: 'e1' })).toThrow('text')
+    expect(() => tool.parse({ action: 'key', tab: 't1' })).toThrow('keys')
+    expect(() => tool.parse({ action: 'type', tab: 't1', ref: 'e1', text: 'x', submit: 'yes' })).toThrow('submit')
+  })
+})
+
+describe('browser 工具第二期:点击、输入、选择、按键', () => {
+  it('普通的点击不问人:先 inspect,再 click,交回同一页新出现的内容', async () => {
+    const { call, asks, sysAsk, activity } = rig([
+      { ...EMPTY, tab, page: page(['第一段']) },
+      { ...EMPTY, tab, element: element() },
+      { ...EMPTY, tab, page: page(['第一段', '第二段(展开后)']) },
+    ])
+    await call({ action: 'read', tab: 't1' })
+    const text = await call({ action: 'click', tab: 't1', ref: 'e2' })
+    expect(sysAsk).not.toHaveBeenCalled()
+    expect(asks.map((ask) => ask.op)).toEqual(['read', 'inspect', 'click'])
+    expect(asks[1]).toMatchObject({ op: 'inspect', tabId: 't1', ref: 'e2' })
+    expect(text).toContain('第二段(展开后)')
+    expect(text).not.toContain('第一段\n')
+    expect(text).toContain('result did')
+    expect(activity).toEqual(['read:start', 'read:done', 'click:start', 'click:done'])
+  })
+
+  it('按钮文字像「发布」「点赞」「关注」的,每次出卡问人,而且不许免问(YOLO 也问)', async () => {
+    for (const name of ['发布', '赞', 'Follow', '回复评论']) {
+      const { call, sysAsk } = rig([{ ...EMPTY, tab, element: element({ name }) }, { ...EMPTY, tab, page: page(['x']) }])
+      await call({ action: 'click', tab: 't1', ref: 'e2' })
+      expect(sysAsk).toHaveBeenCalledWith({ kind: BROWSER_SPEAK_ACTION, title: expect.stringContaining(name), waivable: false })
+    }
+  })
+
+  it('人拒了就不做,桌面收不到 click', async () => {
+    const { call, asks, sysAsk } = rig([{ ...EMPTY, tab, element: element({ name: '发送' }) }])
+    sysAsk.mockImplementationOnce(() => Promise.reject(new Error('没有放行(user)')))
+    await expect(call({ action: 'click', tab: 't1', ref: 'e2' })).rejects.toThrow('没有放行')
+    expect(asks.map((ask) => ask.op)).toEqual(['inspect'])
+  })
+
+  it('表单的提交按钮、输完按回车、按 Enter 都算替用户出声', async () => {
+    const submitButton = rig([{ ...EMPTY, tab, element: element({ name: '下一步', submits: true, inForm: true }) }, { ...EMPTY, tab, page: page(['x']) }])
+    await submitButton.call({ action: 'click', tab: 't1', ref: 'e2' })
+    expect(submitButton.sysAsk).toHaveBeenCalledTimes(1)
+
+    const field = element({ tag: 'textarea', role: 'textarea', name: '说点什么', editable: true })
+    const typed = rig([{ ...EMPTY, tab, element: field }, { ...EMPTY, tab, page: page(['x']) }])
+    await typed.call({ action: 'type', tab: 't1', ref: 'e2', text: '你好' })
+    expect(typed.sysAsk).not.toHaveBeenCalled()
+    expect(typed.asks[1]).toMatchObject({ op: 'type', text: '你好', replace: true, submit: false })
+
+    const submitted = rig([{ ...EMPTY, tab, element: field }, { ...EMPTY, tab, page: page(['x']) }])
+    await submitted.call({ action: 'type', tab: 't1', ref: 'e2', text: '你好', submit: true })
+    expect(submitted.sysAsk).toHaveBeenCalledWith(expect.objectContaining({ kind: BROWSER_SPEAK_ACTION, waivable: false }))
+
+    const enter = rig([{ ...EMPTY, tab, element: field }, { ...EMPTY, tab, page: page(['x']) }])
+    await enter.call({ action: 'key', tab: 't1', keys: 'Enter' })
+    expect(enter.sysAsk).toHaveBeenCalledTimes(1)
+    expect(enter.asks[0]).toMatchObject({ op: 'inspect' })
+    expect(enter.asks[0]?.ref).toBeUndefined()
+
+    const arrow = rig([{ ...EMPTY, tab, element: null }, { ...EMPTY, tab, page: page(['x']) }])
+    await arrow.call({ action: 'key', tab: 't1', keys: 'PageDown' })
+    expect(arrow.sysAsk).not.toHaveBeenCalled()
+  })
+
+  it('type 的字原样交给桌面(行尾换行不去掉),带换行就问', async () => {
+    const field = element({ tag: 'textarea', role: 'textarea', name: '', editable: true })
+    const { call, asks, sysAsk } = rig([{ ...EMPTY, tab, element: field }, { ...EMPTY, tab, page: page(['x']) }])
+    await call({ action: 'type', tab: 't1', ref: 'e2', text: '第一行\n' })
+    expect(asks[1]?.text).toBe('第一行\n')
+    expect(sysAsk).toHaveBeenCalledTimes(1)
+  })
+
+  it('模型说 consequential 就问;只能升不能降', async () => {
+    const asked = rig([{ ...EMPTY, tab, element: element({ name: '' }) }, { ...EMPTY, tab, page: page(['x']) }])
+    await asked.call({ action: 'click', tab: 't1', ref: 'e2', consequential: true })
+    expect(asked.sysAsk).toHaveBeenCalledTimes(1)
+    const lowered = rig([{ ...EMPTY, tab, element: element({ name: '发布' }) }, { ...EMPTY, tab, page: page(['x']) }])
+    await lowered.call({ action: 'click', tab: 't1', ref: 'e2', consequential: false })
+    expect(lowered.sysAsk).toHaveBeenCalledTimes(1)
+  })
+
+  it('密码框不输、支付页不动、不是输入框不输、找不到编号报要重读', async () => {
+    const secret = rig([{ ...EMPTY, tab, element: element({ tag: 'input', inputType: 'password', editable: true, secret: true }) }])
+    await expect(secret.call({ action: 'type', tab: 't1', ref: 'e2', text: 'hunter2' })).rejects.toThrow('result refused-secret')
+    expect(secret.asks).toHaveLength(1)
+    const pay = rig([{ ...EMPTY, tab, element: element({ name: '继续', paymentPage: true }) }])
+    await expect(pay.call({ action: 'click', tab: 't1', ref: 'e2' })).rejects.toThrow('result refused-payment')
+    const notField = rig([{ ...EMPTY, tab, element: element() }])
+    await expect(notField.call({ action: 'type', tab: 't1', ref: 'e2', text: 'x' })).rejects.toThrow('result refused-not-editable')
+    const stale = rig([{ ...EMPTY, problem: 'stale-ref' }])
+    await expect(stale.call({ action: 'click', tab: 't1', ref: 'e9' })).rejects.toThrow('result problem-stale-ref')
+    for (const r of [secret, pay, notField]) expect(r.sysAsk).not.toHaveBeenCalled()
+  })
+
+  it('用户正在标签页里操作时,桌面答 user-active,工具照实报', async () => {
+    const { call } = rig([{ ...EMPTY, problem: 'user-active' }])
+    await expect(call({ action: 'click', tab: 't1', ref: 'e2' })).rejects.toThrow('result problem-user-active')
+  })
+
+  it('点了以后换了一页:交回新页的第一段', async () => {
+    const moved = { ...tab, url: 'https://example.com/p/1' }
+    const { call } = rig([
+      { ...EMPTY, tab, page: page(['列表']) },
+      { ...EMPTY, tab, element: element({ tag: 'a', role: 'a', name: '第一条', href: 'https://example.com/p/1' }) },
+      { ...EMPTY, tab: moved, page: page(['正文'], { url: 'https://example.com/p/1', title: '第一条' }) },
+    ])
+    await call({ action: 'read', tab: 't1' })
+    const text = await call({ action: 'click', tab: 't1', ref: 'e1' })
+    expect(text).toContain('result moved')
+    expect(text).toContain('# 第一条')
+  })
+
+  it('点击输入要先拿租约:别的会话占着就不做', async () => {
+    const lease = { take: vi.fn(() => { throw new Error('agent 浏览器正被会话 s0 操作着') }) }
+    const { call, asks } = rig([], 'https://example.com/feed', lease)
+    await expect(call({ action: 'click', tab: 't1', ref: 'e2' })).rejects.toThrow('s0')
+    expect(asks).toHaveLength(0)
   })
 })
