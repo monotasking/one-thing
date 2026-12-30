@@ -67,6 +67,8 @@ export interface InstallBrowserHostOptions {
   readonly settings: SettingsFeed
   /** tab 表落在 `<storePath>/browser/tabs.json`。缺席 = 按当前 store 解析。 */
   readonly storePath?: string
+  /** 这扇窗的浮层层(试验,`../overlay-layer.ts`)。它的帧走同一条原生视图通道,所以从这里转。 */
+  readonly overlays?: { frame(id: string, bounds: { x: number; y: number; width: number; height: number }, visible: boolean): void }
 }
 
 export interface BrowserHost {
@@ -372,6 +374,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
       else push({ kind: 'popup-result', requestId: request.requestId })
     },
     popupClose: requestId => { popup.close(requestId) },
+    overlayFrame: request => { options.overlays?.frame(request.overlayId, request.bounds, request.visible) },
     keymap: (chords, menu) => {
       keymap.setBoundChords(chords)
       /*

@@ -48,7 +48,7 @@
  * 自己拉起的那台)。
  * ──────────────────────────────────────────────────────────────────────
  */
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeTheme, safeStorage, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeTheme, safeStorage, screen, shell, WebContentsView } from 'electron'
 import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
@@ -81,6 +81,8 @@ import { createDesktopShutdownRequest } from './shutdown.js'
 // 「连接」是开窗之前就存在的承诺(整段判词在那只文件的文件头)。
 import { HostConnectionGate, type HostConnectionResult } from './host-connection.js'
 import { placeGateWindowOffscreen } from './gate-offscreen.js'
+import { OverlayLayer } from './overlay-layer.js'
+import type { OverlayHost, OverlayView } from './overlay-layer.js'
 // T2:页面重载时把「消费者走了」当场说给终端服务听(判词在那只文件的文件头)。
 import { installTerminalReloadDetach } from './terminal-reload.js'
 /*
@@ -346,6 +348,9 @@ async function loadDevServer(window: BrowserWindow, devServerUrl: string): Promi
  * 内置浏览器那一块(要这扇窗挂视图、要后端连上才认领得了 `browser:`)由 `startWindowServices` 在连上之后装,
  * 窗关掉时一起拆:macOS 上关窗不退出,点 Dock 重开窗会再装一份新的(新窗、新的壳坐标)。
  */
+/** 每扇窗一层浮层层(试验)。`startWindowServices` 把它交给内置浏览器那条原生视图通道。 */
+const windowOverlays = new WeakMap<BrowserWindow, OverlayLayer>()
+
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
@@ -362,6 +367,21 @@ function createWindow(): BrowserWindow {
       // Keep streaming UI updates running while the app is covered or in the background.
       backgroundThrottling: false,
     },
+  })
+  /*
+   * 浮层层(试验,判词在 `./overlay-layer.ts`):壳用 `window.open('about:blank', 'onething-overlay:<id>')`
+   * 开出来的子窗口收进一片透明的 `WebContentsView`,叠在所有网页之上。别的 `window.open` 照旧(这一处
+   * 不改既有行为)。帧由内置浏览器那条原生视图通道转进来(`installBrowserHost` 的 `overlays`)。
+   */
+  const overlays = new OverlayLayer(
+    window.contentView as unknown as OverlayHost,
+    options => new WebContentsView(options as never) as unknown as OverlayView,
+  )
+  windowOverlays.set(window, overlays)
+  window.webContents.setWindowOpenHandler(details => (overlays.decide(details) as never) ?? { action: 'allow' })
+  window.on('closed', () => {
+    windowOverlays.delete(window)
+    overlays.dispose()
   })
   // 离屏档**什么都不做**:窗子本来就是 `show: false` 起的,不接这一发就永远不上屏。
   if (!GATE_HEADLESS) window.once('ready-to-show', () => window.show())
@@ -450,7 +470,7 @@ function startWindowServices(window: BrowserWindow): () => Promise<void> {
   let shellResources: MainShellResources | undefined
   let agentBridge: AgentBrowserBridge | undefined
   try {
-    browserHost = installBrowserHost({ window, storePath: storeRoot, settings: settingsFeed })
+    browserHost = installBrowserHost({ window, storePath: storeRoot, settings: settingsFeed, overlays: windowOverlays.get(window) })
     const agentOps = browserHost.agent
     if (backendNext) {
       void connection.promise.then(result => {
