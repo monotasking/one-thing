@@ -122,6 +122,7 @@ async function productOf(scenario: Scenario): Promise<string> {
       await fs.mkdir(made, { recursive: true })
       return made
     }
+    await w.settings.patch('computer', { enabled: false })
     return pinMachine(await settledPreview(await scenario.create({ w, dir }), scenario.settledWhen), root)
   } finally {
     await w.dispose()
