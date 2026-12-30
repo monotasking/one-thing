@@ -48,6 +48,8 @@ export interface NativeViewHandlers {
   focusShell?(revision: number): void
   popup?(request: Extract<NativeViewRequest, { verb: 'popup' }>): void
   popupClose?(requestId: string): void
+  /** 浮层层(试验)的那片透明视图铺在哪。装配方不填 = 这台宿主没有浮层层。 */
+  overlayFrame?(request: Extract<NativeViewRequest, { verb: 'overlay-frame' }>): void
   /**
    * 键位表 + 菜单表(K4 起是两半)。`menu` 缺席 = 这一帧没说菜单(保留上一份),
    * **不是**「菜单是空的」—— 判词在协议那条动词上。
@@ -132,6 +134,11 @@ export function parseNativeViewRequest(raw: unknown): NativeViewRequest | undefi
       return isRevision(raw.revision) ? { verb: 'focus-shell', revision: raw.revision } : undefined
     case 'popup-close':
       return isPopupId(raw.requestId) ? { verb: 'popup-close', requestId: raw.requestId } : undefined
+    case 'overlay-frame': {
+      const bounds = boundsOf(raw.bounds)
+      if (!isOverlayId(raw.overlayId) || !bounds) return undefined
+      return { verb: 'overlay-frame', overlayId: raw.overlayId, bounds, visible: raw.visible === true }
+    }
     case 'popup': {
       if (!isPopupId(raw.requestId) || typeof raw.x !== 'number' || !Number.isFinite(raw.x)
         || typeof raw.y !== 'number' || !Number.isFinite(raw.y)
@@ -196,6 +203,10 @@ function isRevision(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
+function isOverlayId(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
+}
+
 function isPopupId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 256
 }
@@ -221,6 +232,7 @@ export function installNativeViewIpc(
       case 'focus-shell': handlers.focusShell?.(request.revision); return
       case 'popup': handlers.popup?.(request); return
       case 'popup-close': handlers.popupClose?.(request.requestId); return
+      case 'overlay-frame': handlers.overlayFrame?.(request); return
       case 'keymap': handlers.keymap(request.chords, request.menu); return
       case 'find': handlers.find(request); return
       case 'findStop': handlers.findStop(request.viewId); return

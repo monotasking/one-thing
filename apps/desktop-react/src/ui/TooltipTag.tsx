@@ -1,8 +1,9 @@
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ReactNode, RefObject } from 'react'
 import { readInsets, useFloatTracking } from './float'
 import { inkUnderPoints } from './ink-under-points'
+import { overlayInkRect, useOverlaySurface } from './overlay-layer'
 import { placeTag, stringPath, stringPoints, tagOutline } from './tooltip-tag'
 import type { TagBox, TagPlacement, TagSide } from './tooltip-tag'
 import s from './Tooltip.module.css'
@@ -62,6 +63,9 @@ export interface TooltipTagProps {
 
 export function TooltipTag({ id, anchor, content, prefer, follow = false }: TooltipTagProps) {
   const tag = useRef<HTMLDivElement>(null)
+  const tip = useRef<HTMLDivElement>(null)
+  // 浮层层(试验):桌面壳里提示画进叠在网页之上的那片透明视图,网页不用让位。
+  const surface = useOverlaySurface()
   const maskId = `tip-string-${useId().replace(/\W/g, '')}`
   const [layout, setLayout] = useState<TagLayout | null>(null)
 
@@ -72,11 +76,17 @@ export function TooltipTag({ id, anchor, content, prefer, follow = false }: Tool
   }, [anchor, prefer])
   useFloatTracking(measure, { active: true, key: content, scroll: true, everyFrame: follow })
 
+  useLayoutEffect(() => {
+    if (!surface) return
+    surface.place(layout && tip.current ? overlayInkRect(tip.current, surface.root) : null)
+  }, [surface, layout])
+
   const placement = layout?.placement
   const reach = placement ? Math.abs(placement.knot.x) + Math.abs(placement.knot.y) + (layout?.width ?? 0) : 0
 
   return createPortal(
     <div
+      ref={tip}
       id={id}
       role="tooltip"
       className={s.tip}
@@ -119,6 +129,6 @@ export function TooltipTag({ id, anchor, content, prefer, follow = false }: Tool
         </svg>
       )}
     </div>,
-    document.body,
+    surface?.root ?? document.body,
   )
 }

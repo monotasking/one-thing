@@ -165,6 +165,8 @@
   --z-dropdown: 680;
   --z-overlay: 500;
   --z-full: 550;
+  /* 浮层层(试验):浮层视图在浮层矩形外多铺的一圈,给阴影留地方(`ui/overlay-layer.ts`)。 */
+  --overlay-bleed: 12px;
   --z-modal: 600;
   --z-drag: 690;
   --z-tooltip: 700;
