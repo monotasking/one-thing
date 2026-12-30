@@ -174,6 +174,7 @@ class ExtensionBridge {
       this.line.noted?.(`${level} ${message}${fields === undefined ? '' : ` ${JSON.stringify(fields)}`}`)
     })
 
+    peer.hear(FROM_EXTENSION.sessionInvalidate, ({ sessionId }) => { api.sessions.invalidate(sessionId) })
     answer(FROM_EXTENSION.sessionGet, ({ sessionId }) => api.sessions.get(sessionId))
     answer(FROM_EXTENSION.sessionTask, ({ sessionId }) => api.sessions.task(sessionId))
     answer(FROM_EXTENSION.sessionStatus, ({ sessionId }) => api.sessions.status(sessionId))

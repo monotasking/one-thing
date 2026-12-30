@@ -19,6 +19,7 @@ export interface SessionModelFact {
   provider: string | null
   model: string | null
   thinking?: SessionThinking | null
+  takenOver?: { readonly model?: { readonly by: string; readonly picked: string | null }; readonly thinking?: { readonly by: string } }
 }
 
 export interface ModelsReads {

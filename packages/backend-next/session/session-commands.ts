@@ -7,7 +7,7 @@ import type { MemorySources, RequestPreview, SessionBlob, SessionBudget, Session
 import { isRef, type Attachment, type Inline, type Ref } from '@onething/contract/shapes'
 import { sessionStatusOf, streamingAssistantsOf } from '@onething/contract/session-status'
 import { emptyFold, fold as foldRecord, ownSettings, ownWorkdir, ownYolo, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID, type ExtRecord, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type ExtRecord, type ModelSwap, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
 import { appendable, type CallFact, type ModelChoice, type ModelMessage, type OpenName, type TurnOverride, type TurnSetup, type SessionTask } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { HandleGift, HandleSources } from '@onething/backend-next/handle'
@@ -21,7 +21,9 @@ import { resolveAttachments, resolveIoOf } from './session-attachment-resolve.js
 import { attachmentInputsOf, prepareAttachments, rejectUnsupportedByModel, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
 import { changedBlocks } from './session-context-update.js'
 import type { SessionSettings, SettingsChange } from './session-settings.js'
-import { SessionTaskState, identityOf, stableJson, yoloOf, type ThinkingOf } from './session-task.js'
+import { SessionContributions } from './session-contributions.js'
+import { stableJson } from './session-task-hash.js'
+import { SessionTaskState, identityOf, sameModel, yoloOf, type TaskInputs, type ThinkingOf } from './session-task.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
@@ -36,7 +38,7 @@ import type { GiftArrival, ReceivedGift } from './session-relatives.js'
 import { renumbered } from './session-fork.js'
 import { SessionRecorder } from './session-recorder.js'
 import { SessionRelays } from './session-relays.js'
-import { Run, setupTurn, type RunAbortedBy, type RunResult } from './session-run.js'
+import { Run, setupTurn, type RunAbortedBy, type RunResult, type TurnSetupResult } from './session-run.js'
 
 export const TASK_CHANGED_SIGNAL = 'task.changed'
 
@@ -122,6 +124,7 @@ export class Session {
   private revision = 0
   private readonly reserveHandle = handleReserver(() => this.state)
   private readonly taskState: SessionTaskState
+  private readonly contributions: SessionContributions
 
   private constructor(readonly id: string, private readonly ledger: SessionLedger, state: FoldedSession, private readonly deps: SessionDeps) {
     this.state = state
@@ -134,6 +137,13 @@ export class Session {
       stages: deps.stages, toolkit: deps.toolkit, thinking: deps.thinking, settings: deps.settings,
       modelInfo: (spaceId, providerId, modelId) => deps.models.info(spaceId, providerId, modelId), log: deps.log.child('task'),
       onChanged: () => deps.signals.emit(TASK_CHANGED_SIGNAL, { id }),
+    })
+    this.contributions = new SessionContributions({
+      stages: deps.stages, clock: deps.clock, log: deps.log.child('contributions'), onAnswered: () => { this.task() },
+      question: () => {
+        const inputs = this.taskInputs()
+        return { identity: identityOf(inputs.meta), ext: inputs.ext, own: ownSettings(inputs.meta), settings: this.taskState.withoutContributions(inputs) }
+      },
     })
   }
 
@@ -183,7 +193,12 @@ export class Session {
   }
 
   task(): SessionTask {
-    return this.taskState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.defaultIds(), projectYolo: this.projectYolo(), calls: this.deps.calls.facts(this.id), names: this.openNames() })
+    if (this.isLive()) this.contributions.refresh()
+    return this.taskState.current(this.taskInputs(), this.contributions.current())
+  }
+
+  private taskInputs(): TaskInputs {
+    return { meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.defaultIds(), projectYolo: this.projectYolo(), calls: this.deps.calls.facts(this.id), names: this.openNames() }
   }
 
   private openNames(): readonly OpenName[] {
@@ -415,7 +430,7 @@ export class Session {
     if (branchId !== undefined) this.requireBranch(branchId)
     const override = input.override ?? {}
     const attachments = await prepareAttachments(input.attachments ?? [], path.join(this.ledger.dir, SESSION_FILES_DIR))
-    this.requireModelSees(attachments, override)
+    await this.requireModelSees(attachments, override)
     const id = input.messageId ?? randomUUID()
     const message: UserMessageDraft = { id, content: await this.clipped(id, input), source: input.source ?? 'user', origin: input.origin ?? { sessionId: this.id, messageId: id }, ...(input.hops === undefined ? {} : { hops: input.hops }) }
     return { message, branchId, attachments, override }
@@ -462,7 +477,7 @@ export class Session {
     const message = this.state.messages.find((m) => m.id === messageId && !m.deleted)
     if (message === undefined) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${this.id} 里没有消息 ${messageId},或它已删除`)
     if (message.role !== 'user') throw new ContractError('NOT_A_USER_MESSAGE', `消息 ${messageId} 是模型的回答,不是用户消息;重试给它上面那条用户消息`)
-    this.requireModelSees(message.attachments, {})
+    await this.requireModelSees(message.attachments, {})
     const place = await this.delivery.exclusively(async () => {
       this.requireLive()
       this.requireBranchIdle(message.branchId, '重试')
@@ -497,8 +512,9 @@ export class Session {
     return (await this.ledger.read()).filter((record) => record.seq <= seq).reduce((acc, record) => foldRecord(acc, record), emptyFold(this.id))
   }
 
-  private requireModelSees(attachments: readonly Attachment[], override: Pick<TurnOverride, 'providerId' | 'modelId'>): void {
+  private async requireModelSees(attachments: readonly Attachment[], override: Pick<TurnOverride, 'providerId' | 'modelId'>): Promise<void> {
     if (attachments.length === 0) return
+    if (this.contributions.needsWait()) await this.contributions.latest(new AbortController().signal)
     const task = this.task()
     const providerId = override.providerId ?? task.settings.providerId
     const modelId = override.modelId ?? task.settings.modelId
@@ -539,7 +555,10 @@ export class Session {
   }
 
   private async openTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<{ readonly setup: TurnSetup; readonly task: SessionTask; readonly recorder: SessionRecorder }> {
+    if (this.contributions.needsWait()) await this.contributions.latest(place.stopped)
     const task = this.task()
+    const missing = this.contributions.missing()
+    const contributedSwap = this.taskState.modelSwap()
     const recorder = new SessionRecorder(this.ledger, place.runId)
     const baseSetup: TurnSetup = {
       runId: place.runId, sessionId: this.id, branchId: place.branchId,
@@ -549,14 +568,25 @@ export class Session {
       override: { ...override }, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable(),
     }
     const { setup, changes: setupChanges } = await setupTurn({ stages: this.deps.stages, base: baseSetup, log: this.deps.log })
+    const modelSwap = this.modelSwapIn(setup, override, contributedSwap, setupChanges)
     await recorder.runStart({
       branchId: place.branchId, userMessageId: userMessage.id, origin: place.origin,
       providerId: setup.override.providerId ?? task.settings.providerId, modelId: setup.override.modelId ?? task.settings.modelId,
+      ...(modelSwap === null ? {} : { modelSwap }), ...(missing.length === 0 ? {} : { withoutExtensions: missing }),
       environmentHash: task.inputsHash,
       environment: { turn: task.memory.turn, blocks: [...changedBlocks(lastShownEnvironment(this.state, place.branchId), task.memory.turn), ...setup.promptEphemeral] },
     })
     for (const change of setupChanges) recorder.stageChanged(change.stage, change.by, change.fields)
     return { setup, task, recorder }
+  }
+
+  private modelSwapIn({ override, task }: TurnSetup, asked: TurnOverride, contributed: ModelSwap | null, changes: TurnSetupResult['changes']): ModelSwap | null {
+    const over = (choice: TurnOverride): ModelChoice => ({ providerId: choice.providerId ?? task.settings.providerId, modelId: choice.modelId ?? task.settings.modelId })
+    const [before, after] = [over(asked), over(override)]
+    if (sameModel(before, after)) return asked.modelId === undefined && asked.providerId === undefined ? contributed : null
+    const by = changes.filter(({ fields }) => fields.includes('override')).at(-1)?.by
+    const instead = asked.modelId === undefined && asked.providerId === undefined ? contributed?.instead ?? before : before
+    return by === undefined || sameModel(instead, after) ? null : { by: this.deps.stages.nameOf(by), instead }
   }
 
   abort(by: RunAbortedBy = 'user', branchId?: string): boolean {
@@ -628,6 +658,7 @@ export class Session {
   }
 
   async close(): Promise<void> {
+    this.contributions.close()
     this.delivery.close()
     await this.idle()
     await this.ledger.close()

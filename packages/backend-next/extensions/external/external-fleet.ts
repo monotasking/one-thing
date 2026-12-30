@@ -60,9 +60,19 @@ export class ExternalFleet {
   }
 
   enable(id: string): Promise<void> {
+    return this.startAnew([id])
+  }
+
+  reload(id?: string): Promise<void> {
+    return this.startAnew(id === undefined ? this.enabled.ids() : [id])
+  }
+
+  private startAnew(ids: readonly string[]): Promise<void> {
     return this.inOrder(async () => {
-      await this.enabled.put(id, null)
-      this.memberOf(id).tried = null
+      for (const id of ids) {
+        await this.enabled.put(id, null)
+        this.memberOf(id).tried = null
+      }
       await this.refreshNow()
     })
   }
@@ -167,7 +177,7 @@ export class ExternalFleet {
 
   private async launch(id: string, version: string): Promise<LaunchedExtension | string> {
     try {
-      return await this.api.extensions.launch({ id, file: path.join(await this.versionDir(id, version), EXTENSION_FILE) })
+      return await this.api.extensions.launch({ id, seat: this.enabled.seatOf(id), file: path.join(await this.versionDir(id, version), EXTENSION_FILE) })
     } catch (err) {
       return this.atHome(id, messageOf(err))
     }

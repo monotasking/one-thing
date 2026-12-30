@@ -1288,6 +1288,12 @@
   color: var(--text-3);
 }
 
+.modelTakenOver {
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}
+
 .modelLevelRow {
   display: flex;
   align-items: center;

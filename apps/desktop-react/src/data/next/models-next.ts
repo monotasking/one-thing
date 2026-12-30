@@ -308,6 +308,18 @@ export class NextModelsBackend implements ModelsBackend {
   }
 }
 
+export function takenOverOf(rows: TaskDescription['settingRows'], picked: string | null): Pick<SessionModelFact, 'takenOver'> {
+  const changedBy = (key: string) => rows?.find((row) => row.key === key && row.source.kind === 'extension')
+  const [model, thinking] = [changedBy('model'), changedBy('thinking')]
+  if (model === undefined && thinking === undefined) return {}
+  return {
+    takenOver: {
+      ...(model === undefined ? {} : { model: { by: model.source.label, picked: model.note === null ? null : picked } }),
+      ...(thinking === undefined ? {} : { thinking: { by: thinking.source.label } }),
+    },
+  }
+}
+
 function nextModelsReads(backend: NextModelsBackend): ModelsReads {
   const useTask = (sessionId: string): TaskDescription | undefined => {
     const data = useQuery(backend.tasks.query.get(sessionId)).data
@@ -338,7 +350,7 @@ function nextModelsReads(backend: NextModelsBackend): ModelsReads {
       const task = useTask(sessionId)
       const card = useSessionsSource((st) => findSession(st.sessions, sessionId))
       return useMemo<SessionModelFact | undefined>(
-        () => (task?.settings ? { provider: task.settings.providerId, model: task.settings.modelId, thinking: task.settings.thinking } : card),
+        () => (task?.settings ? { provider: task.settings.providerId, model: task.settings.modelId, thinking: task.settings.thinking, ...takenOverOf(task.settingRows, card?.model ?? null) } : card),
         [task, card],
       )
     },

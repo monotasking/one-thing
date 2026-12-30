@@ -1,4 +1,4 @@
-import type { PermissionDecision, RunOutcome, SealedSessionRecord, SessionOrigin, SessionRecord, Usage } from '@onething/contract/session-records'
+import type { PermissionDecision, RunOutcome, RunStart, SealedSessionRecord, SessionOrigin, SessionRecord, Usage } from '@onething/contract/session-records'
 import type { RequestAfter, RequestBefore, Stage, TurnBlock } from '@onething/contract/stages'
 import type { RequestBudget } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
@@ -17,7 +17,7 @@ export interface RunRecorder {
   markRead(seq: number): void
   lastRead(): number | null
   append(record: SessionRecord, options?: { durable?: boolean }): Promise<number>
-  runStart(data: { branchId: string; userMessageId: string; origin: SessionOrigin; providerId: string; modelId: string; environmentHash: string; environment: { turn: readonly TurnBlock[]; blocks: readonly TurnBlock[] } }): Promise<number>
+  runStart(data: Omit<RunStart['data'], 'runId'>): Promise<number>
   runRejected(by: `ext:${string}`, reason: string): Promise<number>
   runEnd(outcome: RunOutcome, extra?: { error?: { name: string; message: string }; by?: RunAbortedBy }): Promise<number>
   stageChanged(stage: Stage, by: string, fields: readonly string[]): void
@@ -42,7 +42,7 @@ export class SessionRecorder implements RunRecorder {
     return this.ledger.append(record, options)
   }
 
-  runStart(data: { branchId: string; userMessageId: string; origin: SessionOrigin; providerId: string; modelId: string; environmentHash: string; environment: { turn: readonly TurnBlock[]; blocks: readonly TurnBlock[] } }): Promise<number> {
+  runStart(data: Omit<RunStart['data'], 'runId'>): Promise<number> {
     return this.append({ type: 'run/start', data: { runId: this.runId, ...data } })
   }
 

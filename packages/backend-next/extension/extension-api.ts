@@ -32,7 +32,7 @@ import type { CommandInput, CommandOutput, Contract } from '@onething/contract/c
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
 import type { ExtensionTexts, WatchedTexts } from './extension-texts.js'
-import type { ExtensionExports, LaunchedExtension, ObserveFn, TransformFn } from './extension-host.js'
+import type { ExtensionExports, LaunchedExtension, LaunchRequest, ObserveFn, TransformFn } from './extension-host.js'
 import type { OneShotInput, OneShotResult } from './extension-oneshot.js'
 import type { SessionSetting } from './extension-setting.js'
 import type { ProviderHooks, ProviderOptions, ProviderWatcher } from './extension-provider-hooks.js'
@@ -465,7 +465,7 @@ export interface ExtensionApi {
   readonly jobs: ExtensionJobsApi
   readonly pick: ExtensionPickApi
   readonly permissions: ExtensionPermissionsApi
-  readonly extensions: { has(id: string): boolean; use<T extends ExtensionExports>(id: string): T; launch(input: { readonly id: string; readonly file: string }): Promise<LaunchedExtension> }
+  readonly extensions: { has(id: string): boolean; use<T extends ExtensionExports>(id: string): T; launch(input: LaunchRequest): Promise<LaunchedExtension> }
   onDispose(fn: () => void | Promise<void>): void
 }
 
@@ -484,7 +484,8 @@ export interface ExtensionApiWiring {
   readonly registerObserve: (stage: Stage, fn: ObserveFn<Stage>) => () => void
   readonly isActive: (id: string) => boolean
   readonly exportsOf: (id: string) => ExtensionExports
-  readonly launch: (input: { readonly id: string; readonly file: string }) => Promise<LaunchedExtension>
+  readonly noteChanged: (sessionId: string | undefined) => void
+  readonly launch: (input: LaunchRequest) => Promise<LaunchedExtension>
   readonly onDispose: (fn: () => void | Promise<void>) => void
   readonly guardRoutes: (routes: Hono) => Hono
   readonly collections: () => ExtensionCollections
@@ -732,7 +733,10 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       get: (sessionId) => wiring.collections().sessions.fold(sessionId),
       messagesOnBranch: (sessionId, branchId) => wiring.collections().sessions.messagesOnBranch(sessionId, branchId),
       task: (sessionId) => wiring.collections().sessions.task(sessionId),
-      invalidate: (sessionId) => { wiring.collections().sessions.invalidate(sessionId) },
+      invalidate: (sessionId) => {
+        wiring.noteChanged(sessionId)
+        wiring.collections().sessions.invalidate(sessionId)
+      },
       registerSetting: (setting) => {
         const off = wiring.collections().sessions.registerSetting(setting)
         wiring.onDispose(off)

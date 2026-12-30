@@ -168,6 +168,11 @@ export function projectedFailedRunOf(message: ProjectedMessage): ProjectedFailed
   return raw && typeof raw.runId === 'string' && raw.fault !== undefined ? (raw as ProjectedFailedRun) : undefined
 }
 
+export interface ProjectedExtensionMarks {
+  readonly modelSwap?: { readonly model: string; readonly by: string; readonly instead: string }
+  readonly inactive: readonly string[]
+}
+
 export interface ProjectedMessage {
   id: string
   role: 'user' | 'assistant' | 'error' | 'system'
@@ -203,6 +208,10 @@ export interface LedgerNotice {
 
 export function isAutomatedMessage(message: ProjectedMessage): boolean {
   return message.automated === true
+}
+
+export function projectedExtensionMarksOf(message: ProjectedMessage): ProjectedExtensionMarks | undefined {
+  return message.extensionMarks as ProjectedExtensionMarks | undefined
 }
 
 export interface ProjectedDeclinedProposals {

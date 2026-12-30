@@ -808,3 +808,17 @@ describe('folded-view:扩展记在账本里的记录(10-26)', () => {
     expect(foldedView(done).messages.find((m) => m.id === 'm1')?.compare).toBeUndefined()
   })
 })
+
+describe('folded-view:扩展在这一轮做了什么', () => {
+  const started = (more: Record<string, unknown>) => {
+    const opening = head()
+    const at = opening.findIndex((record) => record.type === 'run/start')
+    return foldAll('s', [...opening.with(at, { ...opening[at], data: { ...(opening[at].data as object), ...more } } as SealedSessionRecord), ended(20)])
+  }
+
+  it('换了模型写明用了什么、谁换的、原来是什么;没生效的写明是哪几只;都没有就没有这一格', () => {
+    const swapped = replyOf(foldedView(started({ modelSwap: { by: '省钱', instead: { providerId: 'fake', modelId: '贵的' } }, withoutExtensions: ['慢的'] })))
+    expect(swapped.extensionMarks).toEqual({ modelSwap: { model: swapped.model, by: '省钱', instead: '贵的' }, inactive: ['慢的'] })
+    expect(replyOf(foldedView(started({})))).not.toHaveProperty('extensionMarks')
+  })
+})

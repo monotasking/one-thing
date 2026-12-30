@@ -10,6 +10,8 @@ export type Stopped = z.infer<typeof stoppedSchema>
 
 export class EnabledBook {
   private readonly records = new Map<string, { stopped: Stopped | null }>()
+  private readonly seats = new Map<string, number>()
+  private lastSeat = 0
 
   constructor(private readonly api: Pick<ExtensionApi, 'storage' | 'log'>) {}
 
@@ -19,7 +21,7 @@ export class EnabledBook {
       this.api.log.warn('enabled extensions record is malformed, nothing is enabled', { file: BOOK_FILE })
       return
     }
-    for (const [id, record] of Object.entries(parsed.data?.enabled ?? {})) this.records.set(id, record)
+    for (const [id, record] of Object.entries(parsed.data?.enabled ?? {})) this.keep(id, record)
   }
 
   ids(): string[] {
@@ -35,12 +37,22 @@ export class EnabledBook {
   }
 
   async put(id: string, stopped: Stopped | null): Promise<void> {
-    this.records.set(id, { stopped })
+    this.keep(id, { stopped })
     await this.write()
   }
 
   async remove(id: string): Promise<void> {
+    this.seats.delete(id)
     if (this.records.delete(id)) await this.write()
+  }
+
+  seatOf(id: string): number {
+    return this.seats.get(id) ?? this.lastSeat + 1
+  }
+
+  private keep(id: string, record: { stopped: Stopped | null }): void {
+    this.records.set(id, record)
+    if (!this.seats.has(id)) this.seats.set(id, ++this.lastSeat)
   }
 
   private async write(): Promise<void> {

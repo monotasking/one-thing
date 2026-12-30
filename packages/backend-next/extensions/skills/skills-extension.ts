@@ -107,6 +107,7 @@ export function createSkillsExtension(home: () => string, pathEnv: () => string 
         key: SKILLS_EXTENSION_ID,
         label: 'skill',
         keptByFork: true,
+        contributable: true,
         check: async (value, { workdir }) => {
           const names = skillNames(value)
           await library.ready(workdir)

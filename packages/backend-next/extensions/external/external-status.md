@@ -5,6 +5,7 @@
 Usage:
   extension list             what is there and whether it is running
   extension enable <id>      ask the user to let it run
+  extension reload [id]      start it again from its files, or all that are enabled; no asking
   extension disable <id>     stop it
   extension log <id>         what it printed, and its errors
 

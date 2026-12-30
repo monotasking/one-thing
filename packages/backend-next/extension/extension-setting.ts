@@ -11,6 +11,7 @@ export interface SessionSetting<Value = unknown> {
   readonly label: string
   readonly required?: true
   readonly keptByFork?: true
+  readonly contributable?: true
   check(value: unknown, place: SettingPlace): Value | Promise<Value>
   summary(value: Value): string
 }

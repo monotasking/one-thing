@@ -5,7 +5,7 @@ describe('阶段类型与表', () => {
   it('只 observe 的阶段没有可改字段,transform 在类型上就挂不上', () => {
     expectTypeOf<MutableKeys<RequestAfter>>().toEqualTypeOf<never>()
     expectTypeOf<MutableKeys<Settle>>().toEqualTypeOf<never>()
-    expectTypeOf<TransformStage>().toEqualTypeOf<'settings' | 'memory' | 'turnSetup' | 'view' | 'request.before' | 'part.end' | 'toolCall.before' | 'toolCall.after'>()
+    expectTypeOf<TransformStage>().toEqualTypeOf<'settings' | 'memory' | 'contribute' | 'turnSetup' | 'view' | 'request.before' | 'part.end' | 'toolCall.before' | 'toolCall.after'>()
     expectTypeOf<Patch<'turnSetup'>>().not.toHaveProperty('runId')
     expectTypeOf<Patch<'turnSetup'>>().toHaveProperty('reject')
   })

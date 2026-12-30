@@ -41,6 +41,7 @@ api.stages.observe('settle', async ({ outcome, lastAssistantText }, { sessionId 
 
 | Moment | When | Data | `transform` can set |
 | --- | --- | --- | --- |
+| `contribute` | when something it is given has changed | `identity`, `settings` (`workdir`, `modelId`, `tools`), `own` (what the user picked) | `tools: { set, add, remove }`, `model: { providerId, modelId }`, `thinking`, `values: { skills: [name] }`, `system: [{ id, text }]`, `turn: [{ key, text }]` |
 | `turnSetup` | a message starts a turn | `userMessage.content`, `userMessage.source` (`user` when the user wrote it), `isFirstInSession`, `task.settings.workdir` | `promptEphemeral: [{ key, text }]` adds text for this turn; `reject: { by, reason }` refuses the turn |
 | `view` | before the model sees the history | `messages` | `hide`, `replace`, `compact` |
 | `toolCall.before` | a tool is about to run | `toolId`, `args` | `veto: { by, reason }` |
@@ -48,14 +49,26 @@ api.stages.observe('settle', async ({ outcome, lastAssistantText }, { sessionId 
 | `request.after` | the model has answered | `modelId`, `usage`, `error` | |
 | `settle` | the turn is over | `outcome`: completed, failed, aborted or rejected; `lastAssistantText`, null when there is none | |
 
-A handler has 2 seconds (`toolCall.before` 30, `settle` 5). For longer work, start it without waiting for it. When `toolCall.before` fails, the tool is blocked. An extension that keeps failing is stopped until its files change.
+Use `contribute` for what holds for a whole conversation: its tools, its model, instructions. The answer is kept and used for every turn until the conversation's settings change, so it costs nothing per message. When the answer depends on something else, such as a file, the time or a value kept in the extension, call `api.sessions.invalidate(sessionId)` when that changes, or without an id for all conversations; not from inside `contribute`. It takes over what the user picked, and the user sees that this extension did it. Return nothing to change nothing. To forbid an action, use `toolCall.before`: taking a tool away does not stop another tool from doing the same.
+
+```ts
+let readOnly = false
+api.stages.transform('contribute', () => (readOnly ? { tools: { remove: ['edit', 'write'] }, turn: [{ key: 'mode', text: 'Read-only mode: look, do not change files.' }] } : undefined))
+api.commands.register({ name: 'read-only', run: ({ args: [state] }) => {
+  readOnly = state === 'on'
+  api.sessions.invalidate()
+  return { stdout: `read-only is ${readOnly ? 'on' : 'off'}\n`, stderr: '', exitCode: 0 }
+} })
+```
+
+A handler has 2 seconds (`contribute` 1, `toolCall.before` 30, `settle` 5). For longer work, start it without waiting for it. When `toolCall.before` fails, the tool is blocked. An extension that keeps failing is stopped until its files change.
 
 Long text comes as `{ ref }` instead of a string: `await api.sessions.textOf(sessionId, value)` gives the string for both.
 
 ## api
 
 - `api.process.run(command, args, { cwd, env, timeoutMs })` gives `{ exitCode, stdout, stderr }`.
-- `api.sessions`: `get(id)`, `list()`, `messagesOnBranch(id)`, `create({ workdir })` gives `{ id }`, `send(id, text)`, `rename(id, title)`, `notify(id, { text })` shows a notice in the conversation.
+- `api.sessions`: `get(id)`, `list()`, `messagesOnBranch(id)`, `create({ workdir })` gives `{ id }`, `send(id, text)`, `rename(id, title)`, `invalidate(id)` asks `contribute` again, `notify(id, { text })` shows a notice in the conversation.
 - `api.models.complete({ sessionId, purpose, system, messages: [{ id: '1', role: 'user', content: [{ kind: 'text', text }] }] })` gives `{ text }`, using the model of that conversation. It costs the user money.
 - `api.commands.register({ name, run: async ({ args, stdin }, ctx) => ({ stdout, stderr, exitCode }) })` adds a command to bash. `await ctx.ask({ kind, title })` asks the user and gives true or false.
 - `api.storage.readJson('truth', name)` and `writeJson('truth', name, value)` keep data; `readJson` gives null when nothing was written yet. Declare `storage: { kinds: ['truth'] }` in the manifest. Not in the folder: a change there restarts the extension.

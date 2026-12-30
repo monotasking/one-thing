@@ -1,5 +1,5 @@
 import type { Attachment, Inline, Ref } from './shapes.js'
-import type { TurnBlock } from './stages.js'
+import type { ModelChoice, TurnBlock } from './stages.js'
 
 export type SessionKind = 'chat' | 'coding' | 'project'
 
@@ -123,6 +123,11 @@ export type MessageUser = Rec<'message/user', {
 }>
 export type MessageDeleted = Rec<'message/deleted', { readonly messageId: string }>
 
+export interface ModelSwap {
+  readonly by: string
+  readonly instead: ModelChoice
+}
+
 export type RunStart = Rec<'run/start', {
   readonly runId: string
   readonly branchId: string
@@ -132,6 +137,8 @@ export type RunStart = Rec<'run/start', {
   readonly modelId: string
   readonly environmentHash: string
   readonly environment: { readonly turn?: readonly TurnBlock[]; readonly blocks: readonly TurnBlock[] }
+  readonly modelSwap?: ModelSwap
+  readonly withoutExtensions?: readonly string[]
 }>
 export type RunRejected = Rec<'run/rejected', { readonly runId: string; readonly by: `ext:${string}`; readonly reason: string }>
 export type RunEnd = Rec<'run/end', {

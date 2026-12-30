@@ -1,6 +1,6 @@
 # 外部扩展:说一句话,onething 就多一样本事
 
-状态:12-30 第四稿,等用户审,代码没动。这篇写用户看得见的一面;后端和扩展怎么说话、内置扩展怎么搬,在 `extension-protocol.md`。
+状态:第 1 步已做完;12-31 又做完「变了才问」与重新加载(`extension-protocol-v2.md` 第 2 步)。这篇写用户看得见的一面;后端和扩展怎么说话、内置扩展怎么搬,在 `extension-protocol.md`。
 
 用户 12-30 的原话:「在 onething 的用户目录下面放一个 extension,然后给 onething 一个 skill,让他可以把他创造的东西放在这个 extension 里面,然后我们做一个动态的加载。」
 

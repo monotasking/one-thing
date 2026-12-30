@@ -22,6 +22,7 @@ export class ExternalCommand implements AnsweringCommand {
   async run({ args: [action, id, ...rest] }: ShellCommandRequest, ctx: ShellCommandContext): Promise<ShellCommandResult> {
     if (action === undefined || action === '--help' || action === '-h' || action === 'help') return printed(this.usage())
     if (action === 'list' && id === undefined) return printed(this.deps.switchedOff() ?? await this.list())
+    if (action === 'reload' && rest.length === 0) return this.reload(id)
     if (id === undefined || rest.length > 0) return refused(this.usage())
     if (action === 'enable') return this.enable(id, ctx)
     if (action === 'disable') return this.disable(id)
@@ -57,6 +58,19 @@ export class ExternalCommand implements AnsweringCommand {
     const row = (await fleet.rows()).find((candidate) => candidate.id === id)
     if (row === undefined) return refused(`${id} was deleted.`)
     return row.state === 'running' ? printed(statusText(texts, row)) : refused(statusText(texts, row))
+  }
+
+  private async reload(id: string | undefined): Promise<ShellCommandResult> {
+    const { fleet } = this.deps
+    const off = this.deps.switchedOff()
+    if (off !== null) return refused(off)
+    if (id !== undefined && !fleet.isEnabled(id)) return refused(`${id} is not enabled.`)
+    await fleet.reload(id)
+    await this.deps.told()
+    const rows = (await fleet.rows()).filter((row) => (id === undefined ? row.state !== 'not-enabled' : row.id === id))
+    if (rows.length === 0) return id === undefined ? printed('No extension is enabled.') : refused(`${id} was deleted.`)
+    const text = rows.map((row) => statusText(this.deps.texts, row)).join('\n\n')
+    return rows.every((row) => row.state === 'running') ? printed(text) : refused(text)
   }
 
   private async disable(id: string): Promise<ShellCommandResult> {

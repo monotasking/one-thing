@@ -13,6 +13,7 @@ import {
   useModelsSource,
   useProviderOptions,
   useProviderPrefs,
+  useTakenOverModel,
   useThinkingSaving,
   useThinkingState,
 } from '../../data/models-source'
@@ -66,6 +67,7 @@ export function ModelPickerMenu() {
   const catalogIds = useMemo(() => providers.map((p) => p.id), [providers])
   const catalog = useCatalogRecord(catalogIds, sessionId)
   const current = useCurrentModelSelection(sessionId)
+  const takenOver = useTakenOverModel(sessionId)
   const switching = useAsyncPending(modelMutation, selectKey(sessionId))
   const thinking = useThinkingState(current)
   const setThinking = useModelsSource((st) => st.setThinking)
@@ -171,6 +173,18 @@ export function ModelPickerMenu() {
       {({ scopeProps }) => (
         <div {...scopeProps} className={s.modelMenu} data-testid="model-picker-menu" data-model-picker="">
           <div ref={panelRef} className={s.modelPanel}>
+            {takenOver?.model && (
+              <div className={s.modelTakenOver} role="note" data-testid="model-taken-over">
+                {takenOver.model.picked === null
+                  ? t('composer.modelTakenOver', { by: takenOver.model.by })
+                  : t('composer.modelTakenOverPicked', { by: takenOver.model.by, picked: takenOver.model.picked })}
+              </div>
+            )}
+            {takenOver?.thinking && (
+              <div className={s.modelTakenOver} role="note" data-testid="effort-taken-over">
+                {t('composer.effortTakenOver', { by: takenOver.thinking.by })}
+              </div>
+            )}
             <div className={s.modelList}>
               {activeGroup.models.map((m, rowIndex) => {
                 const isCurrent =

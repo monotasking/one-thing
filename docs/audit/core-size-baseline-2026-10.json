@@ -12,7 +12,7 @@
       "classes": []
     },
     "credentials": {
-      "lines": 1437,
+      "lines": 1458,
       "classes": [
         "CredentialsBalance",
         "CredentialsLogin",
@@ -22,7 +22,7 @@
       ]
     },
     "extension": {
-      "lines": 2606,
+      "lines": 3239,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -51,7 +51,7 @@
       ]
     },
     "handle": {
-      "lines": 214,
+      "lines": 246,
       "classes": []
     },
     "http-server": {
@@ -67,7 +67,7 @@
       ]
     },
     "job": {
-      "lines": 1038,
+      "lines": 1035,
       "classes": [
         "JobRunner"
       ]
@@ -77,7 +77,7 @@
       "classes": []
     },
     "permission": {
-      "lines": 295,
+      "lines": 294,
       "classes": [
         "PermissionDesk"
       ]
@@ -89,14 +89,14 @@
       ]
     },
     "process": {
-      "lines": 515,
+      "lines": 516,
       "classes": [
         "DetachedCalls",
         "Processes"
       ]
     },
     "provider": {
-      "lines": 1149,
+      "lines": 1233,
       "classes": [
         "AnthropicMessagesProvider",
         "GeminiProvider",
@@ -117,7 +117,7 @@
       ]
     },
     "session": {
-      "lines": 3136,
+      "lines": 4008,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -152,7 +152,7 @@
       ]
     },
     "storage": {
-      "lines": 385,
+      "lines": 409,
       "classes": [
         "BlobStore",
         "ExtensionStorageError",
@@ -170,11 +170,12 @@
       ]
     },
     "toolkit": {
-      "lines": 2100,
+      "lines": 2631,
       "classes": [
         "BashTool",
         "FileTool",
         "ReadTool",
+        "ShellCommands",
         "Tool",
         "ToolArgsError",
         "ToolDeniedError",
@@ -184,7 +185,7 @@
       ]
     }
   },
-  "rootLines": 307,
-  "contractLines": 2655,
-  "totalLines": 18073
+  "rootLines": 324,
+  "contractLines": 3174,
+  "totalLines": 20803
 }

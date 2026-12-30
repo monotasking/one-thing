@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { EXTENSION_PROTOCOL_VERSION, FROM_EXTENSION, MANIFEST_FIELDS_NOT_REMOTE_YET, REMOTE_STAGES, TO_EXTENSION, type CommandAnswerOnWire, type ManifestOnWire, type Registration, type StageContextOnWire } from '@onething/contract/extension-protocol'
 import { textsOver } from '@onething/contract/extension-texts'
 import type { ExtensionManifest } from '@onething/contract/extension-manifest'
@@ -42,6 +43,7 @@ export function serveExtension(peer: ProtocolPeer, load: () => Promise<Extension
 
 class Guest {
   private readonly stageFns = new Map<number, StageFn>()
+  private readonly contributing = new AsyncLocalStorage<true>()
   private readonly commands = new Map<number, Command>()
   private readonly recordListeners = new Map<number, (seen: SessionRecordSeen) => void | Promise<void>>()
   private readonly settingsListeners = new Set<SettingsListener>()
@@ -121,7 +123,8 @@ class Guest {
     if (!Object.hasOwn(STAGES, stage)) throw new Error(`没有 ${String(stage)} 这个时机,能用的是 ${REMOTE_STAGES.join('、')}`)
     if (!REMOTE_STAGES.includes(stage)) throw new Error(`时机 ${stage} 还不能用,能用的是 ${REMOTE_STAGES.join('、')}`)
     if (!STAGES[stage].modes.includes(kind)) throw new Error(`时机 ${stage} 只能 observe,不能 transform`)
-    return this.register({ kind, stage }, (id) => { this.stageFns.set(id, fn) }, (id) => { this.stageFns.delete(id) })
+    const called: StageFn = stage === 'contribute' ? (data, ctx) => this.contributing.run(true, () => fn(data, ctx)) : fn
+    return this.register({ kind, stage }, (id) => { this.stageFns.set(id, called) }, (id) => { this.stageFns.delete(id) })
   }
 
   private api(): ExtensionApi {
@@ -143,6 +146,10 @@ class Guest {
         task: (sessionId) => peer.request(FROM_EXTENSION.sessionTask, { sessionId }),
         status: (sessionId) => peer.request(FROM_EXTENSION.sessionStatus, { sessionId }),
         children: (sessionId) => peer.request(FROM_EXTENSION.sessionChildren, { sessionId }),
+        invalidate: (sessionId) => {
+          if (this.contributing.getStore()) throw new Error('contribute 里不能喊 sessions.invalidate:它会让 contribute 再跑一遍')
+          peer.notify(FROM_EXTENSION.sessionInvalidate, sessionId === undefined ? {} : { sessionId })
+        },
         list: (filter = {}) => peer.request(FROM_EXTENSION.sessionList, filter),
         spaceOf: (sessionId) => peer.request(FROM_EXTENSION.sessionSpaceOf, { sessionId }),
         messagesOnBranch: (sessionId, branchId) => peer.request(FROM_EXTENSION.sessionMessages, { sessionId, branchId }),

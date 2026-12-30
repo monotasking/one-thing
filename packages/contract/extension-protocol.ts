@@ -123,6 +123,7 @@ export const FROM_EXTENSION = {
   sessionTask: request<SessionTask>()('sessions/task', sessionSchema),
   sessionStatus: request<SessionStatus>()('sessions/status', sessionSchema),
   sessionChildren: request<readonly SessionCard[]>()('sessions/children', sessionSchema),
+  sessionInvalidate: notice('sessions/invalidate', z.object({ sessionId: z.string().optional() })),
   sessionList: request<readonly SessionCard[]>()('sessions/list', z.object({ spaceId: z.string().optional() })),
   sessionSpaceOf: request<string>()('sessions/spaceOf', sessionSchema),
   sessionMessages: request<readonly FoldedMessage[]>()('sessions/messagesOnBranch', sessionSchema.extend({ branchId: z.string().optional() })),

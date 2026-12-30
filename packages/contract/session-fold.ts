@@ -5,6 +5,7 @@ import {
   ROOT_BRANCH_ID, extIdOf,
   type BranchCreated, type HandleOpened, type NoticeAttachment, type NoticeFrom, type NoticeKind, type PartKind, type PermissionDecision, type RequestFinish, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionCreated, type SessionKind,
   type SessionOrigin, type SettingBy, type ToolResult, type Usage,
+  type ModelSwap,
 } from './session-records.js'
 
 export interface FoldedSetting {
@@ -99,6 +100,8 @@ export interface FoldedAssistantMessage {
   readonly origin: SessionOrigin
   readonly providerId: string
   readonly modelId: string
+  readonly modelSwap?: ModelSwap
+  readonly withoutExtensions?: readonly string[]
   readonly environmentBlocks: readonly TurnBlock[]
   readonly environmentTurn?: readonly TurnBlock[]
   readonly status: AssistantStatus
@@ -306,6 +309,8 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, messages: [...state.messages, {
         role: 'assistant', id: record.data.runId, seq: record.seq, time: record.time, branchId: record.data.branchId,
         userMessageId: record.data.userMessageId, origin: originOrRoot(record.data.origin, state.meta.id, record.data.userMessageId), providerId: record.data.providerId, modelId: record.data.modelId, environmentBlocks: record.data.environment.blocks,
+        ...(record.data.modelSwap === undefined ? {} : { modelSwap: record.data.modelSwap }),
+        ...(record.data.withoutExtensions === undefined ? {} : { withoutExtensions: record.data.withoutExtensions }),
         ...(record.data.environment.turn === undefined ? {} : { environmentTurn: record.data.environment.turn }),
         status: 'streaming', parts: [], usage: null, requests: 0, readThrough: [], error: null, rejectedReason: null, deleted: false,
       }] }

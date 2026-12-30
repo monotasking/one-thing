@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
 import { ContractError } from '@onething/contract/contract-define'
 import { EXTENSION_ID_PATTERN, type ExtensionManifest } from '@onething/contract/extension-manifest'
-import { STAGES, type Patch, type Stage, type StageData, type TransformStage } from '@onething/contract/stages'
+import { contributedChange, type ContributedChange, type ContributeQuestion } from '@onething/contract/contribution'
+import { STAGES, appendable, type Patch, type Stage, type StageData, type TransformStage } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Storage } from '@onething/backend-next/storage'
@@ -12,7 +13,8 @@ import { ExtensionChild, type ExtensionEnd } from './extension-child.js'
 import { nodeFileAccess, type FileAccess } from './extension-files.js'
 import { ExtensionHealth, parseHealthBook, type DisabledRecord, type ExtensionHealthRow, type ExtensionSurface, type ExtensionTier, type HealthChange } from './extension-health.js'
 import { ExtensionConflictError, mergePatch, type WrittenBy } from './extension-merge.js'
-import { orderByDependencies, orderForStage } from './extension-order.js'
+import { orderByDependencies } from './extension-order.js'
+import { ChangeCount, StageRoster } from './extension-roster.js'
 import { defaultTextsRoot, extensionTextsDir, loadTexts, type LoadedTexts } from './extension-texts.js'
 import { ExtensionTimings, roundMs, slowThresholdMs, type ExtensionTimingRow, type ExtensionTimingSample } from './extension-timings.js'
 
@@ -28,6 +30,12 @@ export function defineExtension(definition: ExtensionDefinition): ExtensionDefin
 }
 
 export type LoadableExtension = ExtensionDefinition | ProtocolExtension
+
+export interface LaunchRequest {
+  readonly id: string
+  readonly file: string
+  readonly seat: number
+}
 
 export interface LaunchedExtension {
   readonly manifest: ExtensionManifest
@@ -82,6 +90,16 @@ export const OBSERVE_BUDGET_FALLBACK_MS = 30_000
 
 export type ExtensionStatus = 'loaded' | 'active' | 'inactive' | 'unmet'
 
+export type ContributeOutcome = { readonly kind: 'ok'; readonly change: ContributedChange } | { readonly kind: 'failed' }
+
+export interface Contributor {
+  readonly registration: object
+  readonly by: string
+  readonly name: string
+  changesFor(sessionId: string): string
+  ask(question: ContributeQuestion, ctx: StageContext): Promise<ContributeOutcome>
+}
+
 export interface ExtensionListRow {
   readonly id: string
   readonly name: string
@@ -96,6 +114,8 @@ export interface ExtensionListRow {
 interface LoadedExtension {
   readonly definition: ExtensionDefinition
   readonly tier: ExtensionTier
+  readonly seat: number
+  readonly changes: ChangeCount
   status: ExtensionStatus
   reason: string | null
   exports: ExtensionExports
@@ -126,7 +146,7 @@ export interface ExtensionHostOptions {
 export class ExtensionHost {
   private readonly extensions = new Map<string, LoadedExtension>()
   private activationOrder: string[] = []
-  private readonly stageOrder = new Map<Stage, string[]>()
+  private readonly roster = new StageRoster<LoadedExtension>((id) => this.extensions.get(id))
   private readonly clock: Clock
   private readonly log: Logger
   private readonly activateBudgetMs: number
@@ -139,6 +159,7 @@ export class ExtensionHost {
   private readonly store: Storage | null
   private readonly textsRoot: string
   private readonly ownProcessFile: (extensionId: string) => string | null
+  private readonly arrivals = new Map<Promise<void>, string>()
   private readonly disabledBook = new Map<string, DisabledRecord>()
   private bookRead: Promise<void> | null = null
   private bookWrites: Promise<void> = Promise.resolve()
@@ -160,7 +181,7 @@ export class ExtensionHost {
     this.collections = collections
   }
 
-  load(loadable: readonly LoadableExtension[], tier: ExtensionTier): void {
+  load(loadable: readonly LoadableExtension[], tier: ExtensionTier, seat = 0): void {
     const definitions = loadable.map((definition) => ('speaks' in definition ? overProtocol(definition.manifest, this.clock, () => this.lineTo(definition)) : definition))
     const manifests = definitions.map((d) => d.manifest)
     const seen = new Set<string>()
@@ -180,16 +201,19 @@ export class ExtensionHost {
         channelOwners.set(channel, manifest.id)
       }
     }
-    const all = [...[...this.extensions.values()].map((e) => e.definition.manifest), ...manifests]
+    const all = [...this.seated(), ...manifests.map((manifest) => ({ manifest, seat }))].sort((a, b) => a.seat - b.seat).map(({ manifest }) => manifest)
     const activationOrder = orderByDependencies(all)
-    const stageOrders = (Object.keys(STAGES) as Stage[]).map((stage) => [stage, orderForStage(all, stage)] as const)
+    this.roster.arrange(all)
     this.activationOrder = activationOrder
-    for (const [stage, order] of stageOrders) this.stageOrder.set(stage, order)
     for (const definition of definitions) {
       this.extensions.set(definition.manifest.id, {
-        definition, tier, status: 'loaded', reason: null, exports: {}, transforms: new Map(), observes: new Map(), disposers: [], queue: Promise.resolve(), stopping: Promise.resolve(),
+        definition, tier, seat, changes: new ChangeCount(), status: 'loaded', reason: null, exports: {}, transforms: new Map(), observes: new Map(), disposers: [], queue: Promise.resolve(), stopping: Promise.resolve(),
       })
     }
+  }
+
+  private seated(): { readonly manifest: ExtensionManifest; readonly seat: number }[] {
+    return [...this.extensions.values()].map(({ definition: { manifest }, seat }) => ({ manifest, seat })).sort((a, b) => a.seat - b.seat)
   }
 
   private lineTo(definition: ProtocolExtension): ExtensionLine {
@@ -203,9 +227,13 @@ export class ExtensionHost {
     return new ExtensionChild({ id, file, manifestInFull, clock: this.clock, log: this.log.child(id), trackGroup: (pgid) => processes.trackGroup(pgid) })
   }
 
-  async launch({ id, file }: { readonly id: string; readonly file: string }): Promise<LaunchedExtension> {
+  async launch({ id, file, seat }: LaunchRequest): Promise<LaunchedExtension> {
     const child = this.childOf(id, file, false)
-    const manifest: ExtensionManifest = await child.manifest()
+    const landed = this.expectArrival(id)
+    const manifest: ExtensionManifest = await child.manifest().catch((err: unknown) => {
+      landed()
+      throw err
+    })
     const definition = overProtocol(manifest, this.clock, () => child)
     const mine = (): LoadedExtension | undefined => {
       const extension = this.extensions.get(id)
@@ -216,17 +244,28 @@ export class ExtensionHost {
       ended: child.ended,
       output: () => child.output(),
       fault: () => mine()?.reason ?? null,
-      install: () => this.install(definition),
+      install: () => this.install(definition, seat).finally(landed),
       stop: async () => {
+        landed()
         if (mine() !== undefined) await this.uninstall(id)
         await child.close()
       },
     }
   }
 
-  private async install(definition: ExtensionDefinition): Promise<void> {
+  private expectArrival(id: string): () => void {
+    const landing: { land: () => void } = { land: () => undefined }
+    const arrival = new Promise<void>((resolve) => { landing.land = resolve })
+    this.arrivals.set(arrival, id)
+    return () => {
+      this.arrivals.delete(arrival)
+      landing.land()
+    }
+  }
+
+  private async install(definition: ExtensionDefinition, seat: number): Promise<void> {
     const { id } = definition.manifest
-    this.load([definition], 'user')
+    this.load([definition], 'user', seat)
     const extension = this.require(id)
     const unmet = this.unmetReason(extension)
     try {
@@ -245,7 +284,7 @@ export class ExtensionHost {
     await this.retire(extension)
     this.extensions.delete(id)
     this.activationOrder = this.activationOrder.filter((other) => other !== id)
-    for (const [stage, order] of this.stageOrder) this.stageOrder.set(stage, order.filter((other) => other !== id))
+    this.roster.arrange(this.seated().map(({ manifest }) => manifest))
     this.health.clear(id)
     if (this.disabledBook.delete(id)) await this.writeHealthBook()
     this.requireCollections().sessions.invalidate()
@@ -308,8 +347,9 @@ export class ExtensionHost {
       storageKinds: extension.definition.manifest.storage?.kinds ?? [],
       settingsDeclared: extension.definition.manifest.settings !== undefined,
       channels: extension.definition.manifest.channels ?? [],
-      registerTransform: (stage, fn) => this.register(extension.transforms, stage, fn as TransformFn<Stage>),
-      registerObserve: (stage, fn) => this.register(extension.observes, stage, fn as ObserveFn<Stage>),
+      registerTransform: (stage, fn) => this.roster.sign(extension, extension.transforms, stage, fn as TransformFn<Stage>),
+      registerObserve: (stage, fn) => this.roster.sign(extension, extension.observes, stage, fn as ObserveFn<Stage>),
+      noteChanged: (sessionId) => { extension.changes.add(sessionId) },
       isActive: (other) => this.extensions.get(other)?.status === 'active',
       exportsOf: (other) => this.exportsOf(other),
       launch: (input) => this.launch(input),
@@ -322,6 +362,7 @@ export class ExtensionHost {
     extension.exports = result ?? {}
     extension.status = 'active'
     extension.reason = null
+    this.roster.rewrite()
   }
 
   private async loadTexts(id: string, names: readonly string[]): Promise<LoadedTexts> {
@@ -347,6 +388,7 @@ export class ExtensionHost {
 
   private async retire(extension: LoadedExtension): Promise<void> {
     extension.status = 'inactive'
+    this.roster.rewrite()
     const { id } = extension.definition.manifest
     for (const dispose of extension.disposers.splice(0).reverse()) {
       try {
@@ -404,7 +446,7 @@ export class ExtensionHost {
     const spec = STAGES[stage]
     let current = Object.freeze({ ...data }) as unknown as StageData[S]
     const writtenBy: WrittenBy = new Map()
-    for (const { id, fn, extension } of this.handlers(stage, 'transforms')) {
+    for (const { id, fn, extension } of this.roster.transforms(stage)) {
       const outcome = await this.runTransform(extension, stage, fn, current, ctx)
       if (outcome.kind === 'skipped') continue
       if (outcome.kind === 'ok') {
@@ -425,7 +467,7 @@ export class ExtensionHost {
     const spec = STAGES[stage]
     const surface: ExtensionSurface = `transform:${stage}`
     let current = Object.freeze({ ...data }) as unknown as StageData[S]
-    for (const { id, fn, extension } of this.handlers(stage, 'transforms')) {
+    for (const { id, fn, extension } of this.roster.transforms(stage)) {
       if (this.health.admit(id, surface) !== 'run') continue
       const started = this.clock.monotonic()
       let patch: Patch<S> | undefined | Promise<Patch<S> | undefined>
@@ -458,12 +500,40 @@ export class ExtensionHost {
     return current
   }
 
+  contributors(): readonly Contributor[] {
+    return this.roster.transforms('contribute').map(({ id, fn, extension }) => ({
+      registration: fn, by: id, name: extension.definition.manifest.name, changesFor: (sessionId) => extension.changes.for(sessionId),
+      ask: async (question, ctx) => {
+        const answer = { change: contributedChange(null) }
+        const asked: TransformFn<Stage> = async (data, given) => {
+          answer.change = contributedChange(await fn(data, given))
+          return undefined
+        }
+        const unchanged = { tools: {}, model: { providerId: question.settings.providerId, modelId: question.settings.modelId }, thinking: question.settings.thinking ?? 'off', values: {}, system: appendable<never>(), turn: appendable<never>() } as const
+        const outcome = await this.runTransform(extension, 'contribute', asked, Object.freeze({ ...question, ...unchanged }), ctx)
+        return outcome.kind === 'ok' ? { kind: 'ok', change: answer.change } : { kind: 'failed' }
+      },
+    }))
+  }
+
+  arriving(): Promise<unknown> | null {
+    return this.arrivals.size === 0 ? null : Promise.allSettled([...this.arrivals.keys()])
+  }
+
+  notYetArrived(): readonly string[] {
+    return [...this.arrivals.values()].filter((id) => this.extensions.get(id)?.status !== 'active')
+  }
+
+  nameOf(id: string): string {
+    return this.extensions.get(id)?.definition.manifest.name ?? id
+  }
+
   observe<S extends Stage>(stage: S, data: StageData[S], ctx: StageContext): void {
     const frozen = Object.freeze({ ...data }) as unknown as StageData[S]
     const budgetMs = Number.isFinite(STAGES[stage].budgetMs) ? STAGES[stage].budgetMs : OBSERVE_BUDGET_FALLBACK_MS
     const surface: ExtensionSurface = `observe:${stage}`
     const enqueuedAt = this.clock.monotonic()
-    for (const { id, fn, extension } of this.handlers(stage, 'observes')) {
+    for (const { id, fn, extension } of this.roster.observes(stage)) {
       extension.queue = extension.queue.then(async () => {
         if (extension.status !== 'active' || this.health.admit(id, surface) !== 'run') return
         const controller = linkedController(ctx.signal)
@@ -635,26 +705,6 @@ export class ExtensionHost {
     const veto = { by: id, reason: `审查没有放行:${reason}` }
     writtenBy.set('veto', id)
     return Object.freeze({ ...(current as object), veto }) as unknown as StageData[S]
-  }
-
-  private handlers<K extends 'transforms' | 'observes'>(stage: Stage, kind: K) {
-    const out: Array<{ id: string; fn: K extends 'transforms' ? TransformFn<Stage> : ObserveFn<Stage>; extension: LoadedExtension }> = []
-    for (const id of this.stageOrder.get(stage) ?? []) {
-      const extension = this.extensions.get(id)
-      if (!extension || extension.status !== 'active') continue
-      for (const fn of extension[kind].get(stage) ?? []) out.push({ id, fn: fn as never, extension })
-    }
-    return out
-  }
-
-  private register<F>(map: Map<Stage, F[]>, stage: Stage, fn: F): () => void {
-    const list = map.get(stage) ?? []
-    list.push(fn)
-    map.set(stage, list)
-    return () => {
-      const index = list.indexOf(fn)
-      if (index >= 0) list.splice(index, 1)
-    }
   }
 
   private require(id: string): LoadedExtension {

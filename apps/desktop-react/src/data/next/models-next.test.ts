@@ -11,7 +11,7 @@ import { useNotifyStore } from '../../services/notify-store'
 import { buildProviderGroups, defaultSelectionOf, thinkingStateOf } from '../models-view'
 import { useCurrentModelSelection, useModelsSource, useModelWindow, useThinkingState } from '../models-source'
 import { NextSessionTasks, type NextStreamFeed } from './session-task-next'
-import { catalogModelOf, modelsFactsOf, NextModelsBackend, providerOptionsOf, withModelThinking, withNewSessionDefault } from './models-next'
+import { catalogModelOf, modelsFactsOf, NextModelsBackend, providerOptionsOf, takenOverOf, withModelThinking, withNewSessionDefault } from './models-next'
 import { useNewSessionModels } from './model-defaults-next'
 import { connectNext, resetNextConnection } from './next-connection'
 import type { NextReadyListener, NextRecordListener, NextSignalListener } from './next-stream'
@@ -446,5 +446,16 @@ describe('models-source 在新后端下', () => {
     expect(useNewSessionModels.getState().bySpace.default).toEqual({ providerId: 'fake', modelId: 'fake-counted' })
     await waitFor(() => expect(result.current).toMatchObject({ provider: 'fake', model: 'fake-counted' }))
     useNewSessionModels.setState({ bySpace: {} })
+  })
+})
+
+describe('扩展换了这个会话的模型', () => {
+  const row = (key: string, kind: string, label: string, note: string | null) => ({ key, label: key, value: null, summary: '', source: { kind, label }, note })
+
+  it('设置行说是扩展换的才算;用户亲手选过的写出选的是哪个', () => {
+    expect(takenOverOf([row('model', 'extension', '省钱', '你选的是 贵的'), row('thinking', 'model', '模型的', null)], '贵的')).toEqual({ takenOver: { model: { by: '省钱', picked: '贵的' } } })
+    expect(takenOverOf([row('model', 'extension', '省钱', null), row('thinking', 'extension', '省钱', null)], '缺省的')).toEqual({ takenOver: { model: { by: '省钱', picked: null }, thinking: { by: '省钱' } } })
+    expect(takenOverOf([row('model', 'own', '会话自己填的', null)], '贵的')).toEqual({})
+    expect(takenOverOf(null, null)).toEqual({})
   })
 })

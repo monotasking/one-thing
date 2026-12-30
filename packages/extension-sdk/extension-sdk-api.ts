@@ -54,6 +54,7 @@ export interface ExtensionSessions {
   status(sessionId: string): Promise<SessionStatus>
   children(sessionId: string): Promise<readonly SessionCard[]>
   list(filter?: { readonly spaceId?: string }): Promise<readonly SessionCard[]>
+  invalidate(sessionId?: string): void
   spaceOf(sessionId: string): Promise<string>
   messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
   textOf(sessionId: string, content: Inline): Promise<string>

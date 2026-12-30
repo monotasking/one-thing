@@ -64,10 +64,21 @@ export class RunPlace {
   readonly released: Promise<RunResult | null>
   run: Run | null = null
   abortedBy: RunAbortedBy | null = null
+  private readonly stopping = new AbortController()
   private resolveReleased!: (result: RunResult | null) => void
 
   constructor(readonly branchId: string, readonly userMessageId: string, readonly runId: string, readonly origin: SessionOrigin) {
     this.released = new Promise((resolve) => { this.resolveReleased = resolve })
+  }
+
+  get stopped(): AbortSignal {
+    return this.stopping.signal
+  }
+
+  stop(by: RunAbortedBy): void {
+    this.abortedBy = by
+    this.stopping.abort()
+    this.run?.abort(by)
   }
 
   release(result: RunResult | null): void {
@@ -220,10 +231,7 @@ export class SessionDelivery {
 
   abort(by: RunAbortedBy, branchId?: string): boolean {
     const places = this.placesOf(branchId)
-    for (const place of places) {
-      place.abortedBy = by
-      place.run?.abort(by)
-    }
+    for (const place of places) place.stop(by)
     return places.length > 0
   }
 

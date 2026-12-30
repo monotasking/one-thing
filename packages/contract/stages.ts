@@ -4,6 +4,7 @@ import type { PermissionDecision, SessionChannel, SessionKind, ToolMedia, ToolRe
 export type Stage =
   | 'settings'
   | 'memory'
+  | 'contribute'
   | 'turnSetup'
   | 'view'
   | 'request.before'
@@ -136,6 +137,25 @@ export interface SettingsStage {
   flags: Readonly<Record<string, boolean>>
   presets: SettingPresets
   requiredTools: Appendable<string>
+}
+
+export interface ToolsChange {
+  readonly set?: readonly string[]
+  readonly add?: readonly string[]
+  readonly remove?: readonly string[]
+}
+
+export interface ContributeStage {
+  readonly identity: TaskIdentity
+  readonly ext: Readonly<Record<string, unknown>>
+  readonly own: Readonly<Record<string, unknown>>
+  readonly settings: TaskSettings
+  tools: ToolsChange
+  model: ModelChoice
+  thinking: ThinkingLevel
+  values: Readonly<Record<string, unknown>>
+  system: Appendable<SystemSegment>
+  turn: Appendable<TurnBlock>
 }
 
 export interface MemoryStage {
@@ -312,6 +332,7 @@ export interface Settle {
 export interface StageData {
   settings: SettingsStage
   memory: MemoryStage
+  contribute: ContributeStage
   turnSetup: TurnSetup
   view: View
   'request.before': RequestBefore
@@ -341,6 +362,7 @@ export interface StageSpec {
 export const STAGES: Readonly<Record<Stage, StageSpec>> = {
   settings: { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: true },
   memory: { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: true },
+  contribute: { budgetMs: 1_000, onFail: 'keep', modes: ['transform'], sync: false },
   turnSetup: { budgetMs: 2_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
   view: { budgetMs: Number.POSITIVE_INFINITY, onFail: 'fail', modes: ['transform', 'observe'], sync: false },
   'request.before': { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
@@ -359,6 +381,7 @@ export type TransformStage = { [S in Stage]: [MutableKeys<StageData[S]>] extends
 export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<StageData[S]>[] } = {
   settings: ['executor', 'systemPrompt', 'flags', 'presets', 'requiredTools'],
   memory: ['system', 'turn'],
+  contribute: ['tools', 'model', 'thinking', 'values', 'system', 'turn'],
   turnSetup: ['override', 'askPolicy', 'reject', 'promptEphemeral'],
   view: ['hide', 'replace', 'compact'],
   'request.before': ['params'],
@@ -373,6 +396,7 @@ export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<Stage
 export const APPENDABLE_FIELDS: Readonly<Partial<Record<Stage, readonly string[]>>> = {
   settings: ['requiredTools'],
   memory: ['system', 'turn'],
+  contribute: ['system', 'turn'],
   turnSetup: ['promptEphemeral'],
   view: ['hide'],
 }

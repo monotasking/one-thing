@@ -4,7 +4,7 @@ import type { ThinkingRung } from '../providers/store'
 import { createMutation } from './kernel'
 import type { Mutation } from './kernel'
 import { chooseBackend } from './backends'
-import type { ModelsBackend } from './models-backend'
+import type { ModelsBackend, SessionModelFact } from './models-backend'
 import { legacyModelsBackend } from './models-backend-legacy'
 import { NextModelsBackend } from './next/models-next'
 import { notify } from '../services/notify'
@@ -265,6 +265,10 @@ export function useThinkingState(selection: ModelSelection | null): ThinkingStat
 
 export function useThinkingSaving(selection: ModelSelection | null, sessionId = ''): boolean {
   return modelsBackend().reads.useThinkingSaving(selection, sessionId)
+}
+
+export function useTakenOverModel(sessionId: string): SessionModelFact['takenOver'] {
+  return modelsBackend().reads.useSessionModel(sessionId)?.takenOver
 }
 
 export function useCurrentModelSelection(sessionId: string): ModelSelection | null {

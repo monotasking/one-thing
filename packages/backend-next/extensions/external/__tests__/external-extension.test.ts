@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { defineExtension as defineOutside } from '@onething/extension-sdk'
 import { systemClock } from '@onething/backend-next/clock'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { externalExtension } from '../external-extension.js'
@@ -116,14 +117,14 @@ describe('外部扩展', () => {
     await until(async () => /answered[^]*好/.test((await bash(world, 'extension log answers')).text), '第二个示例拿到回答')
 
     const moments = [...skill.matchAll(/^\| `([\w.]+)` \|/gm)].map(([, name]) => name)
-    expect(moments).toEqual(['turnSetup', 'view', 'toolCall.before', 'toolCall.after', 'request.after', 'settle'])
+    expect(moments).toEqual(['contribute', 'turnSetup', 'view', 'toolCall.before', 'toolCall.after', 'request.after', 'settle'])
     await put(world, 'tour', {
       'extension.ts': `import { defineExtension } from '@onething/extension-sdk'
 export default defineExtension({
   manifest: { id: 'tour', name: 'tour', version: '1', description: 't', storage: { kinds: ['truth'] } },
   activate(api) {
     const seen: string[] = []
-${moments.map((name) => `    api.stages.observe('${name}', () => { seen.push('${name}') })`).join('\n')}
+${moments.map((name) => `    api.stages.${name === 'contribute' ? 'transform' : 'observe'}('${name}', () => { seen.push('${name}') })`).join('\n')}
     api.commands.register({ name: 'tour', run: async ({ args, stdin }, ctx) => {
       const { exitCode, stdout, stderr } = await api.process.run('echo', ['ran'], { cwd: '/', env: {}, timeoutMs: 5000 })
       const session = await api.sessions.get(ctx.sessionId)
@@ -132,6 +133,7 @@ ${moments.map((name) => `    api.stages.observe('${name}', () => { seen.push('${
       const made = await api.sessions.create({ workdir: '/' })
       await api.sessions.rename(made.id, 'renamed')
       await api.sessions.notify(ctx.sessionId, { text: 'noticed' })
+      api.sessions.invalidate(ctx.sessionId)
       const text = await api.sessions.textOf(ctx.sessionId, 'plain')
       await api.storage.writeJson('truth', 'a.json', { n: 1 })
       const kept = await api.storage.readJson('truth', 'a.json')
@@ -150,6 +152,60 @@ ${moments.map((name) => `    api.stages.observe('${name}', () => { seen.push('${
     const later = (await bash(world, 'tour')).text
     for (const moment of moments) expect(later).toContain(moment)
   }, 40_000)
+
+  it('只读模式(skill 里的例子)两种通道都一样:开了工具就没了、模型读得到那句话,关了就回来', async () => {
+    const skill = await fs.readFile(new URL('../../skills/skills-extension-creator.md', import.meta.url), 'utf8')
+    const body = /```ts\n(let readOnly[^]*?)```/.exec(skill)![1]
+    const inMemory = defineOutside({ manifest: { id: 'read-only', name: '只读', version: '1', description: '' }, activate: new Function('api', body.replace('let readOnly', 'var readOnly')) as never })
+    const memory = await buildWorld({ extensions: [externalExtension, inMemory as never], clock: systemClock as never })
+    const separate = await open()
+    worlds.push(memory)
+    await put(separate, 'read-only', { 'extension.ts': source('read-only', body) })
+    await bash(separate, 'extension enable read-only', 'allow')
+    expect([processesOf('read-only')]).toEqual([1])
+    for (const world of [memory, separate]) {
+      await bash(world, 'read-only on')
+      await bash(world, 'true')
+      const on = world.fake.requests.at(-1)!
+      expect(on.tools.map(({ name }) => name)).not.toContain('edit')
+      expect(on.tools.map(({ name }) => name)).toContain('bash')
+      expect(JSON.stringify(on.messages)).toContain('Read-only mode')
+      await bash(world, 'read-only off')
+      await bash(world, 'true')
+      expect(world.fake.requests.at(-1)!.tools.map(({ name }) => name)).toContain('edit')
+    }
+  }, 40_000)
+
+  it('extension reload:文件没变也停旧起新,不弹卡,次序不变;没启用的不能靠它启用;不带名字就是全部', async () => {
+    const world = await open()
+    const says = (id: string): string => source(id, `api.stages.transform('contribute', () => ({ system: [{ id: '${id}', text: '${id} ' + process.pid }], tools: { set: ['${id === 'aa' ? 'read' : 'write'}', 'bash'] } }))`)
+    for (const id of ['bb', 'aa']) {
+      await put(world, id, { 'extension.ts': says(id) })
+      expect((await bash(world, `extension reload ${id}`)).text).toContain('is not enabled')
+      await bash(world, `extension enable ${id}`, 'allow')
+    }
+    const now = async (): Promise<{ aa: string; bb: string; tools: string[] }> => {
+      await bash(world, 'true')
+      const { system, tools } = world.fake.requests.at(-1)!
+      return { aa: /aa (\d+)/.exec(system)![1], bb: /bb (\d+)/.exec(system)![1], tools: tools.map(({ name }) => name).filter((name) => name === 'read' || name === 'write') }
+    }
+    const first = await now()
+    expect(first.tools).toEqual(['read'])
+    const reloaded = await bash(world, 'extension reload bb')
+    expect(reloaded).toMatchObject({ asked: [] })
+    expect(reloaded.text).toContain('running the files as they are now')
+    const second = await now()
+    expect([second.aa === first.aa, second.bb === first.bb, second.tools]).toEqual([true, false, ['read']])
+    await bash(world, 'extension reload')
+    const third = await now()
+    expect([third.aa === second.aa, third.bb === second.bb, third.tools]).toEqual([false, false, ['read']])
+    const again = await world.reopen()
+    worlds.splice(worlds.indexOf(world), 1, again)
+    await until(async () => (await list(again)).match(/is running/g)?.length === 2, '重启后都起来')
+    await bash(again, 'true')
+    expect(again.fake.requests.at(-1)!.tools.map(({ name }) => name)).toContain('read')
+    expect(again.fake.requests.at(-1)!.tools.map(({ name }) => name)).not.toContain('write')
+  }, 60_000)
 
   it('连错三次停掉时,在最近用的对话里给用户留一条通知,只留一条', async () => {
     const world = await open()

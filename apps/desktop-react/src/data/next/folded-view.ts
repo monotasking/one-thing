@@ -17,7 +17,7 @@ import type { TurnBlock } from '@onething/contract/stages'
 import { formatBytes } from '../../format/quantity'
 import { t, type MessageKey } from '../../i18n'
 import { runFaultOf } from '../run-fault'
-import type { LedgerNotice, ProjectedBranches, ProjectedFailedRun, ProjectedMessage, ProjectedMessageStop, ProjectedTurnContext } from '../chat-view-types'
+import type { LedgerNotice, ProjectedBranches, ProjectedExtensionMarks, ProjectedFailedRun, ProjectedMessage, ProjectedMessageStop, ProjectedTurnContext } from '../chat-view-types'
 import type { ChatToolResultRef } from '../page-results'
 import { EXT_MESSAGE_VIEWS, extRecordsOf, type ExtMessageView } from './ext-views'
 import type { LoadedRange } from './session-pages'
@@ -807,13 +807,18 @@ function projectAssistant(message: FoldedAssistantMessage, live: readonly LivePa
     ...(toolCalls.length > 0 ? { toolCalls, steps } : {}),
     ...(running ? { isStreaming: true as const } : {}),
     ...(error !== undefined ? { errorDetails: error, failedRun: failedRunOf(message, error) } : {}),
-    ...(last ? stopOf(message) : {}),
+    ...(last ? { ...stopOf(message), ...extensionMarksOf(message) } : {}),
   }
 }
 
 function failedRunOf(message: FoldedAssistantMessage, error: string): ProjectedFailedRun {
   const fault = runFaultOf({ message: error, name: message.error?.name, providerId: message.providerId, at: message.error?.time ?? message.time })
   return { runId: message.id, fault: message.status === 'rejected' && fault.kind === 'other' ? { ...fault, kind: 'refused' } : fault }
+}
+
+function extensionMarksOf({ modelId, modelSwap, withoutExtensions = [] }: FoldedAssistantMessage): { extensionMarks?: ProjectedExtensionMarks } {
+  if (modelSwap === undefined && withoutExtensions.length === 0) return {}
+  return { extensionMarks: { ...(modelSwap === undefined ? {} : { modelSwap: { model: modelId, by: modelSwap.by, instead: modelSwap.instead.modelId } }), inactive: withoutExtensions } }
 }
 
 function stopOf(message: FoldedAssistantMessage): { stop?: ProjectedMessageStop } {

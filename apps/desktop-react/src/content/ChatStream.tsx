@@ -23,6 +23,7 @@ import { sessionRefIdOf } from './session-ref'
 import {
   projectedBranchesOf,
   projectedCompareOf,
+  projectedExtensionMarksOf,
   projectedFailedRunOf,
   projectedTranslationOf,
   projectedDeclinedProposalsOf,
@@ -55,6 +56,7 @@ import { resolveSegment } from './segments/registry'
 import { MessageActions } from './message/MessageActions'
 import { BranchSwitch } from './message/BranchSwitch'
 import { MessageChrome } from './message/MessageChrome'
+import { ExtensionNotice } from './message/ExtensionNotice'
 import { MessageRefs } from './message/MessageRefs'
 import { SentMessage } from './message/SentMessage'
 import { StopNotice } from './message/StopNotice'
@@ -608,6 +610,7 @@ const MessageRow = memo(function MessageRow({
   const ownRefs = ownRefsOf(message)
   const proposals = proposalsOf(message)
   const declinedProposals = projectedDeclinedProposalsOf(message)
+  const extensionMarks = projectedExtensionMarksOf(message)
   const ctx = useMemo(
     () => ({ messageId: message.id, streaming, sessionId, ...(baseDir ? { baseDir } : {}) }),
     [message.id, streaming, sessionId, baseDir],
@@ -673,6 +676,12 @@ const MessageRow = memo(function MessageRow({
             </div>
           )}
           
+          {!streaming && extensionMarks && (
+            <div className={s.lateRow}>
+              <ExtensionNotice marks={extensionMarks} />
+            </div>
+          )}
+
           <MessageChrome
             streaming={streaming}
             actions={
