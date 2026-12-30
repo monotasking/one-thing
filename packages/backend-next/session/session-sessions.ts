@@ -96,14 +96,15 @@ export class Sessions implements NoticeBoard {
 
   invalidate(sessionId?: string): void {
     if (sessionId !== undefined) {
-      void this.open_.get(sessionId)?.then((session) => { session.invalidate() })
+      this.recompute(sessionId, (session) => { session.invalidate() })
       return
     }
     this.contributionRevision += 1
-    for (const pending of this.open_.values()) {
-      void pending.then((session) => { if (session.isLive()) session.task() })
-        .catch((err: unknown) => { this.deps.log.warn('session task recompute failed', { err }) })
-    }
+    for (const id of this.open_.keys()) this.recompute(id, (session) => { if (session.isLive()) session.task() })
+  }
+
+  private recompute(sessionId: string, again: (session: Session) => void): void {
+    this.open_.get(sessionId)?.then(again).catch((err: unknown) => { this.deps.log.warn('session task recompute failed', { sessionId, err }) })
   }
 
   static async open(storage: Storage, deps: SessionsDeps): Promise<Sessions> {
@@ -373,12 +374,12 @@ export class Sessions implements NoticeBoard {
   private refreshRelatives(sessionId: string): void {
     const parentId = this.index.get(sessionId)?.meta.parentSessionId
     const relatives = [...(parentId === undefined ? [] : [parentId]), ...this.list({ parent: sessionId }).map((row) => row.meta.id)]
-    for (const id of relatives) void this.alreadyOpen(id)?.then((session) => { session?.task() })
+    for (const id of relatives) this.recompute(id, (session) => { session.task() })
   }
 
   private refreshTasks(sessionId: string): void {
     const threadIds = this.list({ parent: sessionId }).map((row) => row.meta.id)
-    for (const id of [sessionId, ...threadIds]) void this.alreadyOpen(id)?.then((session) => { session?.task() })
+    for (const id of [sessionId, ...threadIds]) this.recompute(id, (session) => { session.task() })
   }
 
   async close(): Promise<void> {
