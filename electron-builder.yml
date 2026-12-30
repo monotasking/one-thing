@@ -10,6 +10,8 @@ productName: onething
 # `ELECTRON_RUN_AS_NODE=1` 的 Electron 下各 require 一次,再用 `nm -u` 扫未定义
 # 符号(出现 _v8 / node:: / node_module_register 即红)。加新原生依赖先过那道门。
 # 2026-09-03 读数:node-pty / sherpa-onnx-darwin-arm64 两块在 Node ABI 127 与 Electron ABI 145 下全部加载成功。
+# 2026-12-30 升到 Electron 45.8.3(内嵌 Node 24.24 / ABI 150)后在 Linux 上重跑:全部目标在 Node ABI 127 与
+# Electron ABI 150 下加载成功;macOS 那一半(含 nm -u)要在 Mac 上跑。
 # v8+node 内部符号 0。
 #
 # 第二条理由(与 N-API 无关,单独成立):这条链上的 node-abi 根本不认识 Electron 41。

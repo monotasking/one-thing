@@ -47,6 +47,8 @@ export type WebPermissionVerdict = 'ask' | 'deny'
  * 可以问的那一族(Electron 的权限名,原样)。
  *
  * `media` 一格同时盖着摄像头与麦克风 —— Electron 不拆,`details.mediaTypes` 才拆。
+ * Electron 45 起屏幕 / 窗口 / 标签页的录制改报 `display-capture`,不再混在 `media` 里 —— 它不在这张表上,
+ * 照旧拒;`media` 从此只剩摄像头与麦克风,和卡上那句话一致。
  * 本单**不按 mediaTypes 分档**:卡上那句话照实说「摄像头 / 麦克风」,拆成两句是
  * 一次文案分档,而后端这一侧一个字都不用改(留账)。
  */

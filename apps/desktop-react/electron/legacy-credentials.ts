@@ -23,10 +23,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** 能解开旧密文的那一口(Electron `safeStorage` 的子集)。 */
+/**
+ * 能解开旧密文的那一口(Electron `safeStorage` 的子集)。
+ *
+ * 用的是异步那一组:Electron 45 起同步的 `isEncryptionAvailable` / `decryptString` 标了弃用、46 删,
+ * 而 `encryptString` 封的旧密文 `decryptStringAsync` 照样解得开(官方迁移说明原话)。
+ */
 export interface LegacySafeStorageReader {
-  isEncryptionAvailable(): boolean
-  decryptString(buffer: Buffer): string
+  isAsyncEncryptionAvailable(): Promise<boolean>
+  decryptStringAsync(buffer: Buffer): Promise<{ readonly result: string }>
 }
 
 /** 交给后端的一条:落盘那段 base64 密文原样 + 解开后的明文。 */
@@ -80,15 +85,15 @@ function legacyOAuthSlotCiphertexts(storePath: string): string[] {
 }
 
 /**
- * 扫这个 store、解开能解开的。解密器此刻不可用(`isEncryptionAvailable()` 为假、或它自己抛)= 一条都交不了,
+ * 扫这个 store、解开能解开的。解密器此刻不可用(`isAsyncEncryptionAvailable()` 为假、或它自己抛)= 一条都交不了,
  * 照实报 `undecryptable`。永不抛。
  */
-export function readLegacySafeStorageForHandOver(storePath: string, reader: LegacySafeStorageReader | undefined): LegacyHandOverScan {
+export async function readLegacySafeStorageForHandOver(storePath: string, reader: LegacySafeStorageReader | undefined): Promise<LegacyHandOverScan> {
   const ciphertexts = [...new Set([...legacyCredentialCiphertexts(storePath), ...legacyOAuthSlotCiphertexts(storePath)])]
   if (ciphertexts.length === 0) return { entries: [], found: 0, undecryptable: 0 }
   let available = false
   try {
-    available = reader?.isEncryptionAvailable() === true
+    available = (await reader?.isAsyncEncryptionAvailable()) === true
   } catch {
     available = false
   }
@@ -96,7 +101,8 @@ export function readLegacySafeStorageForHandOver(storePath: string, reader: Lega
   const entries: LegacyHandOverEntry[] = []
   for (const ciphertext of ciphertexts) {
     try {
-      entries.push({ ciphertext, plaintext: reader.decryptString(Buffer.from(ciphertext, 'base64')) })
+      const { result } = await reader.decryptStringAsync(Buffer.from(ciphertext, 'base64'))
+      entries.push({ ciphertext, plaintext: result })
     } catch {
       // 解不开的那一条不交:后端照旧把它当「待迁」,下一次启动再试。
     }
