@@ -15,7 +15,7 @@ const notified = vi.hoisted(() => vi.fn())
 // 那四条打开路各自拖着一整片 store。这里量的是「叫对了谁、递对了什么」——
 // 它们自己有自己的用例(与 `content/__tests__/user-message.test.tsx` 同一条)。
 vi.mock('../../content/viewer/open-target', () => ({ openFileAt: openFile }))
-vi.mock('../../content/dir-open', () => ({ openDirectoryPanel: openDir }))
+vi.mock('../../content/dir-open', () => ({ openDirectoryPanel: openDir, notifyDirOpenFailed: vi.fn() }))
 vi.mock('../../content/skill-open', () => ({
   openSkillDirectory: vi.fn(async () => true),
   openSkillNamed: (name: string) => openSkillNamed(name),
@@ -573,29 +573,73 @@ describe('超量:500 枚标签的一条消息', () => {
  */
 describe('行内码:原样画成一格码,不画 chip', () => {
   it.each([
-    ['绝对路径带行号', '/Users/me/a.ts:12', undefined],
-    ['目录', '/Users/me/proj/src/', undefined],
-    ['有工作目录的相对路径', 'scratchpad/a.html', '/Users/me/proj'],
-  ])('%s', (_name, source, cwd) => {
+    ['绝对路径带行号', '/Users/me/a.ts:12', undefined, '/Users/me/a.ts', { line: 12 }],
+    ['有工作目录的相对路径', 'scratchpad/a.html', '/Users/me/proj', '/Users/me/proj/scratchpad/a.html', {}],
+  ])('文件可点,字一个不变:%s', (_name, source, cwd, path, loc) => {
     const view = renderTags(`看 \`${source}\` 这里`, 's1', cwd)
-    const code = view.container.querySelector('code') as HTMLElement
-    expect(code.textContent).toBe(source)
+    expect(view.container.querySelector('code')?.textContent).toBe(source)
     expect(view.container.querySelector('[data-ref-kind]')).toBeNull()
-    expect(view.container.querySelector('button')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: source }))
+    expect(openFile).toHaveBeenCalledWith(path, loc)
+  })
+
+  it.each([
+    ['~/data/code/', undefined, '~/data/code/'],
+    ['/Users/me/proj/src/', undefined, '/Users/me/proj/src/'],
+    ['src/content/', '/Users/me/proj', '/Users/me/proj/src/content/'],
+  ])('目录可点,字一个不变,点开目录面板:%s', (source, cwd, path) => {
+    openDir.mockResolvedValueOnce(true)
+    const view = renderTags(`看 \`${source}\` 这里`, 's1', cwd)
+    expect(view.container.querySelector('code')?.textContent).toBe(source)
+    fireEvent.click(screen.getByRole('button', { name: source }))
+    expect(openDir).toHaveBeenCalledWith(path)
+    expect(openFile).not.toHaveBeenCalled()
+  })
+
+  it('目录右键第一行是「打开目录」,同样开目录面板', () => {
+    openDir.mockResolvedValueOnce(true)
+    renderTags('看 `~/data/code/` 这里')
+    fireEvent.contextMenu(screen.getByRole('button'))
+    const [first] = screen.getAllByRole('menuitem')
+    expect(first.textContent).toBe('Open folder')
+    fireEvent.click(first)
+    expect(openDir).toHaveBeenCalledWith('~/data/code/')
+  })
+
+  it('没有工作目录时相对目录点不动', () => {
+    renderTags('看 `src/content/` 这里')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('文件右键出文件菜单', () => {
+    renderTags('看 `/Users/me/a.ts` 这里')
+    fireEvent.contextMenu(screen.getByRole('button'))
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0)
+  })
+
+  it.each(['/Users/me/proj/src', '/api/users/', '/api/files/read', 'package.json', 'src/*.ts'])('认不出是文件或目录的照旧点不动:%s', (source) => {
+    const view = renderTags(`看 \`${source}\` 这里`, 's1', '/Users/me/proj')
+    expect(view.container.querySelector('code')?.textContent).toBe(source)
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('写在链接文字里的路径不再套一层', () => {
+    renderTags('[`/Users/me/a.ts`](https://e.com)')
+    expect(screen.getAllByRole('button')).toHaveLength(1)
   })
 
   it('没有会话工作目录:相对路径照旧是一格码(不猜基准)', () => {
     const view = renderTags('看 `scratchpad/a.html` 这里')
     const code = view.container.querySelector('code') as HTMLElement
     expect(code.textContent).toBe('scratchpad/a.html')
-    expect(view.container.querySelector('button')).toBeNull()
+    expect(view.container.querySelector('[role="button"]')).toBeNull()
   })
 
   it('普通的一格码照旧是一格码 —— 一个字不动、不可点', () => {
     const view = renderTags('跑 `npm run dev` 就行')
     const code = view.container.querySelector('code') as HTMLElement
     expect(code.textContent).toBe('npm run dev')
-    expect(view.container.querySelector('button')).toBeNull()
+    expect(view.container.querySelector('[role="button"]')).toBeNull()
   })
 
   /*

@@ -6,6 +6,7 @@ import { homePathFailureText, isHomeRelativePath, resolveHomePath } from '../dat
 import { revealPath } from '../data/reveal-path'
 import { openLocalPath } from '../platform/host'
 import { t } from '../i18n'
+import { notifyDirOpenFailed, openDirectoryPanel } from './dir-open'
 import { isHtmlFile } from './link-open'
 import { openFileAt } from './viewer/open-target'
 import type { FileLocation } from './viewer/open-target'
@@ -80,15 +81,26 @@ async function copyPath(path: string): Promise<boolean> {
   return ok
 }
 
+export function openLocalTarget(path: string, loc?: FileLocation): void {
+  if (!path.endsWith('/')) {
+    if (loc) openFileAt(path, loc)
+    else openFileAt(path)
+    return
+  }
+  void openDirectoryPanel(path).then((opened) => {
+    if (!opened) notifyDirOpenFailed(path)
+  })
+}
+
 export function localFileActions(path: string, loc?: FileLocation): readonly LocalFileAction[] {
+  const isDirectory = path.endsWith('/')
   const actions: LocalFileAction[] = [
     {
       id: 'open',
-      labelKey: 'chat.fileLink.open',
-      icon: OPEN_ICON,
+      labelKey: isDirectory ? 'chat.fileLink.openDir' : 'chat.fileLink.open',
+      icon: isDirectory ? REVEAL_ICON : OPEN_ICON,
       run: async () => {
-        if (loc) openFileAt(path, loc)
-        else openFileAt(path)
+        openLocalTarget(path, loc)
         return true
       },
     },

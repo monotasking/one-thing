@@ -2,6 +2,7 @@ import { ReferenceTagChip } from '../../../references/ReferenceTagChip'
 import { inlineText } from '../../model/inline'
 import type { InlineNode } from '../../model/inline'
 import { mentionPieces, wholeMention } from '../../inline-mentions'
+import { InlineCode } from './InlineCode'
 import { InlineImage } from './InlineImage'
 import { InlineLink } from './InlineLink'
 import { InlineMath } from './InlineMath'
@@ -27,12 +28,9 @@ function renderInline(node: Exclude<InlineNode, { type: 'text' }>, index: number
     case 'code': {
       const mention = reveal ? null : wholeMention(node.text)
       if (mention !== null) return <MentionChip key={index} match={mention} plain={plain} />
+      if (!reveal) return <InlineCode key={index} text={node.text} plain={plain} />
       return (
-        <code
-          key={index}
-          className={reveal ? `${s.code} ${revealWordClass}` : s.code}
-          onAnimationEnd={reveal ? dropAnimation : undefined}
-        >
+        <code key={index} className={`${s.code} ${revealWordClass}`} onAnimationEnd={dropAnimation}>
           {node.text}
         </code>
       )

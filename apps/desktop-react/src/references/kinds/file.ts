@@ -14,11 +14,8 @@ import { canRunClientActions } from '../../platform/host'
 import { registerReferenceKind } from '../registry'
 import { glyphOf } from '../../data/file-icons'
 import {
+  filePathOfCode,
   isDirectoryPath,
-  joinPosix,
-  looksLikeFilePath,
-  parseCodePathRef,
-  parseRelativeCodePathRef,
   PATH_REF_PATTERN,
   pathRefOf,
 } from './path-ref'
@@ -253,19 +250,8 @@ export const fileReferenceKind: ReferenceKind<FileMention, FileRef> = {
      */
     code: {
       toRef: (text, ctx) => {
-        const abs = parseCodePathRef(text)
-        if (abs) return looksLikeFilePath(abs) ? fileRefOf(abs.path, abs) : null
-        /*
-         * **相对路径**(11-25):只在宿主说得出基准时才认。拼出来的绝对路径才拿去
-         * 过 `looksLikeFilePath` —— 扩展名判据看的是最后一段,拼不拼基准结论一样;
-         * 但 chip 的标签、提示、打开那一路读的都是绝对路径,所以 `FileRef` 里存
-         * 拼好的那一条,不是原文那几个字。
-         */
-        if (!ctx.baseDir) return null
-        const rel = parseRelativeCodePathRef(text)
-        if (!rel) return null
-        const path = joinPosix(ctx.baseDir, rel.path)
-        return looksLikeFilePath({ ...rel, path }) ? fileRefOf(path, rel) : null
+        const hit = filePathOfCode(text, ctx.baseDir)
+        return hit ? fileRefOf(hit.path, hit) : null
       },
     },
   },

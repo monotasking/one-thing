@@ -6,11 +6,8 @@ import { isHomeRelativePath } from '../../data/files-source'
 import { registerReferenceKind } from '../registry'
 import { DIRECTORY_GLYPH } from '../../data/file-icons'
 import {
+  dirPathOfCode,
   isDirectoryPath,
-  joinPosix,
-  looksLikeDirPath,
-  parseCodePathRef,
-  parseRelativeCodePathRef,
   PATH_REF_PATTERN,
   pathRefOf,
 } from './path-ref'
@@ -86,18 +83,8 @@ export const dirReferenceKind: ReferenceKind<FileMention, DirRef> = {
      */
     code: {
       toRef: (text, ctx) => {
-        const abs = parseCodePathRef(text)
-        if (abs) return looksLikeDirPath(abs) ? { kind: 'dirRef' as const, path: abs.path } : null
-        /*
-         * **相对目录**(11-25):尾斜杠仍旧是唯一的判据(壳没有 stat),位置后缀
-         * 一票否决。拼出来的绝对路径补回尾巴上那个 `/` —— 归一 `..` 会把段尾的
-         * 空段吃掉,而「这是目录」这件事在 chip 上就是靠它说的。
-         */
-        if (!ctx.baseDir) return null
-        const rel = parseRelativeCodePathRef(text)
-        if (!rel || !rel.path.endsWith('/')) return null
-        const path = `${joinPosix(ctx.baseDir, rel.path).replace(/\/+$/, '')}/`
-        return { kind: 'dirRef' as const, path }
+        const hit = dirPathOfCode(text, ctx.baseDir)
+        return hit ? { kind: 'dirRef' as const, path: hit.path } : null
       },
     },
   },

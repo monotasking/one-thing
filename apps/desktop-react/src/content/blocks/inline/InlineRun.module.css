@@ -6,6 +6,7 @@
   background: var(--st-hover);
 }
 .link {
+  cursor: pointer;
   display: inline;
   color: var(--accent-deep);
   text-decoration: none;
@@ -23,6 +24,19 @@
   font-family: var(--pr-font-mono);
   font-size: 0.9em;
   font-weight: 400;
+}
+
+.codeLink {
+  color: var(--accent-deep);
+  cursor: pointer;
+}
+
+.codeLink:hover > .code {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.fileLink,
+.codeLink {
   text-decoration-line: underline;
   text-decoration-thickness: var(--refchip-line-w);
   text-underline-offset: var(--refchip-line-offset);
@@ -38,11 +52,19 @@
   background: none;
 }
 .linkIcon {
-  display: inline-block;
+  position: relative;
+  padding-left: 1.25em;
+}
+.linkIcon::before {
+  content: '\2060';
+}
+.linkGlyph {
+  position: absolute;
+  left: 0;
+  top: 50%;
   width: 1em;
   height: 1em;
-  margin-right: 0.25em;
-  vertical-align: -0.14em;
+  transform: translateY(-50%);
   opacity: 0.72;
 }
 

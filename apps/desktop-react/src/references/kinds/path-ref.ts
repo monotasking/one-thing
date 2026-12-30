@@ -310,3 +310,19 @@ export function joinPosix(baseDir: string, rel: string): string {
   }
   return rooted ? `/${out.join('/')}` : out.join('/')
 }
+
+export function filePathOfCode(text: string, baseDir?: string | null): CodePathRef | null {
+  const absolute = parseCodePathRef(text)
+  if (absolute) return looksLikeFilePath(absolute) ? absolute : null
+  const relative = baseDir ? parseRelativeCodePathRef(text) : null
+  if (!baseDir || !relative || !looksLikeFilePath(relative)) return null
+  return { ...relative, path: joinPosix(baseDir, relative.path) }
+}
+
+export function dirPathOfCode(text: string, baseDir?: string | null): CodePathRef | null {
+  const absolute = parseCodePathRef(text)
+  if (absolute) return looksLikeDirPath(absolute) ? absolute : null
+  const relative = baseDir ? parseRelativeCodePathRef(text) : null
+  if (!baseDir || !relative || !isDirectoryPath(relative.path)) return null
+  return { path: `${joinPosix(baseDir, relative.path).replace(/\/+$/, '')}/` }
+}

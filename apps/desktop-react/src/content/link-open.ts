@@ -1,5 +1,5 @@
 import { openExternal } from '../platform/open-external'
-import { joinPosix } from '../references/kinds/path-ref'
+import { dirPathOfCode, filePathOfCode, joinPosix } from '../references/kinds/path-ref'
 import { resolveIcon } from '../components/icons'
 import { DIRECTORY_GLYPH, LINK_MAIL_GLYPH, LINK_UNKNOWN_GLYPH, LINK_WEB_GLYPH, extensionOf, glyphOf } from '../data/file-icons'
 import type { FileGlyph } from '../data/file-icons'
@@ -62,6 +62,10 @@ export function localFileTargetOf(href: string, baseDir?: string | null): LocalF
     ...(line && endLine && endLine > line ? { endLine } : {}),
     ...(line && col ? { col } : {}),
   }
+}
+
+export function localTargetOfCode(text: string, baseDir?: string | null): LocalFileTarget | null {
+  return filePathOfCode(text, baseDir) ?? dirPathOfCode(text, baseDir)
 }
 
 export function fileLineLabel(target: LocalFileTarget): string {

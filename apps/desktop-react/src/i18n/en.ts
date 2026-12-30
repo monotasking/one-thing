@@ -966,6 +966,7 @@ export const en: Record<MessageKey, string> = {
   'chat.ref.openInDefaultBrowser': 'Open in default browser',
   'chat.ref.copyLink': 'Copy link',
   'chat.fileLink.open': 'Open file',
+  'chat.fileLink.openDir': 'Open folder',
   'chat.fileLink.openInBrowser': 'Open in browser',
   'chat.fileLink.openFailed': "Couldn't open this file",
   'chat.fileLink.openInBrowserFailed': "Couldn't open this file",

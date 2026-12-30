@@ -1055,6 +1055,7 @@ export const zh = {
   'chat.ref.copyLink': '复制链接',
   /* 正文里指向本机文件的链接(2026-11-24):点开进查看器,右键是文件自己的三件事。 */
   'chat.fileLink.open': '打开文件',
+  'chat.fileLink.openDir': '打开目录',
   /* html 那一行(2026-11-27):查看器画源码,浏览器画的才是那一页。走系统默认程序,
    * 所以它说的不是「内置浏览器」—— 内置浏览器不放行 file:。 */
   'chat.fileLink.openInBrowser': '在浏览器中打开',

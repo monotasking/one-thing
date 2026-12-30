@@ -5,12 +5,13 @@ import { cjkFriendlyExtension } from 'micromark-extension-cjk-friendly'
 import { gfmStrikethroughCjkFriendly } from 'micromark-extension-cjk-friendly-gfm-strikethrough'
 import { gfm } from 'micromark-extension-gfm'
 import { math } from 'micromark-extension-math'
+import { withCjkAutolinks } from './cjk-autolink'
 import { readFrontmatter } from './frontmatter'
 import { normalizeMathDelimiters } from './math-delimiters'
 import { mdastToBlocks, type ParsedBlock } from './to-blocks'
 
 
-const EXTENSIONS = [gfm(), math(), cjkFriendlyExtension(), gfmStrikethroughCjkFriendly()]
+const EXTENSIONS = [withCjkAutolinks(gfm()), math(), cjkFriendlyExtension(), gfmStrikethroughCjkFriendly()]
 const MDAST_EXTENSIONS = [gfmFromMarkdown(), mathFromMarkdown()]
 
 export function parseMarkdownTree(text: string) {
