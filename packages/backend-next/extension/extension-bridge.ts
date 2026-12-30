@@ -1,11 +1,14 @@
 import { EXTENSION_PROTOCOL_VERSION, FROM_EXTENSION, REMOTE_STAGES, TO_EXTENSION, type ProtocolRequest, type Registration } from '@onething/contract/extension-protocol'
+import type { ModelEvent } from '@onething/contract/extension-models'
 import type { ExtensionManifest, ExtensionStorageKind } from '@onething/contract/extension-manifest'
 import type { Stage, StageData, TransformStage } from '@onething/contract/stages'
+import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { Clock } from '@onething/backend-next/clock'
 import { ToolDeniedError, outsideToolCall, type ShellCommandContext } from '@onething/backend-next/toolkit'
 import { PeerGoneError, memoryPipes, ProtocolPeer, serveExtension, type ProtocolExtension } from '@onething/extension-sdk/host'
 import type { ExtensionApi } from './extension-api.js'
 import type { ExtensionDefinition, StageContext } from './extension-host.js'
+import { providerFrom, type AskForAnswer } from './extension-offered-provider.js'
 
 export const EXTENSION_DRAIN_MS = 3_000
 const EXTENSION_ANSWER_GRACE_MS = 1_000
@@ -52,9 +55,10 @@ export function overProtocol(manifest: ExtensionManifest, clock: Clock, open: ()
 }
 
 class ExtensionBridge {
-  private readonly registered = new Map<number, () => void>()
+  private readonly registered = new Map<number, Promise<() => void>>()
   private readonly running = new Set<Promise<unknown>>()
   private readonly commandCalls = new Map<number, ShellCommandContext>()
+  private readonly answering = new Map<number, (event: ModelEvent) => void>()
   private nextCall = 1
 
   constructor(private readonly manifest: ExtensionManifest, private readonly api: ExtensionApi, private readonly clock: Clock, private readonly line: ExtensionLine) {}
@@ -74,7 +78,7 @@ class ExtensionBridge {
       await this.line.peer.request(TO_EXTENSION.dispose, {}).catch(() => undefined)
     }
     await this.within(partings())
-    for (const undo of this.registered.values()) undo()
+    for (const registered of await Promise.allSettled(this.registered.values())) if (registered.status === 'fulfilled') registered.value()
     this.registered.clear()
     await this.line.close()
   }
@@ -118,12 +122,14 @@ class ExtensionBridge {
     cancel()
   }
 
-  private register(registration: number, as: Registration): void {
+  private async register(registration: number, as: Registration): Promise<void> {
     if (this.registered.has(registration)) throw new Error(`登记号 ${registration} 用过了`)
-    this.registered.set(registration, this.registerAs(registration, as))
+    const registered = (async () => this.registerAs(registration, as))()
+    this.registered.set(registration, registered)
+    await registered
   }
 
-  private registerAs(registration: number, as: Registration): () => void {
+  private registerAs(registration: number, as: Registration): (() => void) | Promise<() => void> {
     switch (as.kind) {
       case 'transform':
       case 'observe':
@@ -142,9 +148,29 @@ class ExtensionBridge {
             }
           },
         })
+      case 'provider':
+        return this.registerProvider(registration, as.provider)
       case 'sessionRecords':
         return this.api.sessions.observe(({ sessionId, record }) => { this.line.peer.notify(TO_EXTENSION.sessionRecord, { registration, sessionId, record }) })
     }
+  }
+
+  private registerProvider(registration: number, offered: Extract<Registration, { kind: 'provider' }>['provider']): Promise<() => void> {
+    const ask: AskForAnswer = async (request, signal, onEvent) => {
+      const call = this.nextCall++
+      this.answering.set(call, onEvent)
+      try {
+        await this.ask(TO_EXTENSION.providerStream, { registration, call, request }, signal)
+      } finally {
+        this.answering.delete(call)
+      }
+    }
+    return this.api.providers.registerWithApiKey({
+      providerId: offered.id,
+      name: offered.name,
+      ...(offered.needsKey ? {} : { ownBaseUrl: true as const }),
+      create: (apiKey, { baseUrl }) => providerFrom(offered, apiKey, baseUrl, ask),
+    })
   }
 
   private registerStage(registration: number, kind: 'transform' | 'observe', stage: Stage): () => void {
@@ -161,12 +187,9 @@ class ExtensionBridge {
       await work
       return {}
     }
-    answer(FROM_EXTENSION.register, ({ registration, as }) => {
-      this.register(registration, as)
-      return {}
-    })
+    answer(FROM_EXTENSION.register, ({ registration, as }) => done(this.register(registration, as)))
     peer.hear(FROM_EXTENSION.unregister, ({ registration }) => {
-      this.registered.get(registration)?.()
+      void this.registered.get(registration)?.then((undo) => { undo() }, () => undefined)
       this.registered.delete(registration)
     })
     peer.hear(FROM_EXTENSION.log, ({ level, message, fields }) => {
@@ -188,7 +211,18 @@ class ExtensionBridge {
     answer(FROM_EXTENSION.sessionRename, ({ sessionId, title }) => done(api.sessions.rename(sessionId, title)))
     answer(FROM_EXTENSION.sessionNotify, ({ sessionId, text, attachments }) => done(api.sessions.notify(sessionId, { text, ...(attachments === undefined ? {} : { attachments }) })))
 
-    answer(FROM_EXTENSION.modelComplete, (input, signal) => api.models.complete({ ...input, signal }))
+    answer(FROM_EXTENSION.modelComplete, ({ stream, tools, ...input }, signal) => api.models.complete({
+      ...input,
+      ...(input.sessionId === undefined && input.spaceId === undefined ? { spaceId: DEFAULT_SPACE_ID } : {}),
+      ...(tools === undefined ? {} : { tools: tools.map((tool) => ({ ...tool, origin: `ext:${this.manifest.id}` })) }),
+      ...(stream === undefined ? {} : { onText: (type, text) => { peer.notify(TO_EXTENSION.modelText, { stream, type, text }) } }),
+      signal,
+    }))
+    answer(FROM_EXTENSION.modelList, async ({ sessionId, spaceId }) => (await api.models.usable(sessionId === undefined ? { spaceId: spaceId ?? DEFAULT_SPACE_ID } : { sessionId })).map(({ providerId, providerName, info }) => ({
+      providerId, providerName, modelId: info.id, contextWindow: info.contextWindow, maxOutputTokens: info.maxOutputTokens,
+      thinking: info.thinking, images: info.inputs.image, documents: info.inputs.document, tools: info.tools ?? true,
+    })))
+    peer.hear(FROM_EXTENSION.providerEvent, ({ call, event }) => { this.answering.get(call)?.(event) })
 
     answer(FROM_EXTENSION.ledgerRead, ({ sessionId, after }) => api.ledger.read(sessionId, after === undefined ? {} : { after }))
     answer(FROM_EXTENSION.ledgerAppend, ({ sessionId, record }) => api.ledger.append(sessionId, record))

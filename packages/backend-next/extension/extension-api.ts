@@ -10,7 +10,7 @@ import type { FoldedAssistantMessage, FoldedMessage, FoldedSession } from '@onet
 import type { InboxEventMissed, InboxEventReceived, SealedInboxRecord } from '@onething/contract/inbox-records'
 import type { JobState } from '@onething/contract/job-fold'
 import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
-import type { ModelMessage, RequestParams, SessionTask } from '@onething/contract/stages'
+import type { ModelMessage, RequestParams, SessionTask, ToolSpec } from '@onething/contract/stages'
 import type { Usage } from '@onething/contract/session-records'
 import type { Inline } from '@onething/contract/shapes'
 import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
@@ -20,7 +20,7 @@ import type { SettingsScope } from '@onething/contract/settings'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ApiKeyEntry, BalanceSource, OAuthFlow, ProviderEntry } from '@onething/backend-next/credentials'
 import type { Logger } from '@onething/backend-next/logging'
-import type { ApiKeySource, ModelInfo, Provider } from '@onething/backend-next/provider'
+import type { ApiKeySource, ModelInfo, Provider, ProviderToolCall } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace, Sealed, StorageGate } from '@onething/backend-next/storage'
 import { currentToolCall, outsideToolCall, type RegisteredCommand, type Tool, type ToolSelection, type ToolSet } from '@onething/backend-next/toolkit'
 import type { Channel, ChannelRegistrations } from '@onething/backend-next/channel'
@@ -154,11 +154,14 @@ export interface CompletionRequest {
   readonly messages: readonly ModelMessage[]
   readonly purpose: string
   readonly params?: RequestParams
+  readonly tools?: readonly ToolSpec[]
+  readonly onText?: (type: 'text' | 'thinking', text: string) => void
   readonly signal?: AbortSignal
 }
 
 export interface Completion {
   readonly text: string
+  readonly toolCalls: readonly ProviderToolCall[]
   readonly usage: Usage
   readonly finish: 'stop' | 'tool_calls' | 'length' | 'error'
 }
@@ -271,7 +274,7 @@ export interface LedgerAccess {
 }
 
 export interface ExtensionModelsApi {
-  complete(input: { readonly sessionId?: string; readonly spaceId?: string; readonly providerId?: string; readonly modelId?: string; readonly system?: string; readonly messages: readonly ModelMessage[]; readonly purpose: string; readonly params?: RequestParams; readonly signal?: AbortSignal }): Promise<Completion>
+  complete(input: { readonly sessionId?: string; readonly spaceId?: string; readonly providerId?: string; readonly modelId?: string; readonly system?: string; readonly messages: readonly ModelMessage[]; readonly purpose: string; readonly params?: RequestParams; readonly tools?: CompletionRequest['tools']; readonly onText?: CompletionRequest['onText']; readonly signal?: AbortSignal }): Promise<Completion>
   info(providerId: string, modelId: string, where: ModelWhere): ModelInfo | null
   usable(where: ModelWhere): Promise<readonly UsableModel[]>
 }
@@ -711,7 +714,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         const spaceId = completionSpaceOf(wiring.id, input.sessionId, input.spaceId, task?.identity.spaceId)
         const signal = input.signal ?? new AbortController().signal
         return collections.models.complete(
-          { providerId, modelId, system: input.system ?? '', messages: input.messages, purpose: input.purpose, ...(input.params === undefined ? {} : { params: input.params }), signal },
+          { providerId, modelId, system: input.system ?? '', messages: input.messages, purpose: input.purpose, ...(input.params === undefined ? {} : { params: input.params }), ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.onText === undefined ? {} : { onText: input.onText }), signal },
           { sessionId: input.sessionId ?? '', spaceId, runId: null, signal, log: wiring.log },
         )
       },
@@ -1150,7 +1153,7 @@ async function registerKeyedProvider(wiring: ExtensionApiWiring, spaceId: string
     return keys.map((entry) => ({ credentialId: entry.id, provider: instanceFor(entry.secret) }))
   }
   const source = failoverSource(wiring, spaceId, input.providerId, attempts)
-  const current: { signature: string | null; unregister: () => void } = { signature: null, unregister: () => {} }
+  const current: { signature: string | null; provider: Provider | null; unregister: () => void } = { signature: null, provider: null, unregister: () => {} }
   const bind = async (): Promise<void> => {
     const keys = apiKeyEntriesOf(await collections.credentials.forProvider(spaceId, input.providerId)).map((entry) => entry.secret)
     const unknown = keys.length === 0 && await locked(collections, spaceId)
@@ -1162,9 +1165,16 @@ async function registerKeyedProvider(wiring: ExtensionApiWiring, spaceId: string
     current.unregister()
     current.unregister = registerIn(wiring, spaceId, failover, presentationOf(wiring, input.providerId, input.name, input.ownBaseUrl !== true))
     current.signature = signature
+    current.provider = failover
   }
   await bind()
-  onDispose(() => { current.unregister() })
+  const remove = (): void => {
+    const { provider } = current
+    current.unregister()
+    if (provider !== null) collections.providerHooks.announce(spaceId, provider, 'removed')
+    current.provider = null
+  }
+  onDispose(remove)
   const offChange = collections.credentials.onChange(spaceId, input.providerId, () => {
     bind().catch((err: unknown) => { wiring.log.warn('provider api key refresh failed', { spaceId, providerId: input.providerId, err }) })
   })
@@ -1178,7 +1188,7 @@ async function registerKeyedProvider(wiring: ExtensionApiWiring, spaceId: string
   return () => {
     offChange()
     offBaseUrl()
-    current.unregister()
+    remove()
   }
 }
 

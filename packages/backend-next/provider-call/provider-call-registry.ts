@@ -2,7 +2,7 @@ import type { ModelInfo, Provider } from '@onething/backend-next/provider'
 
 export class UnknownProviderError extends Error {
   constructor(readonly spaceId: string, readonly providerId: string) {
-    super(`空间 ${spaceId} 里没有登记的服务商:${providerId}`)
+    super(`服务商「${providerId}」现在用不了:接它的扩展停用了或没起来。请换一个模型再发`)
     this.name = 'UnknownProviderError'
   }
 }

@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineExtension as defineOutside } from '@onething/extension-sdk'
@@ -117,7 +119,7 @@ describe('外部扩展', () => {
     await until(async () => /answered[^]*好/.test((await bash(world, 'extension log answers')).text), '第二个示例拿到回答')
 
     const moments = [...skill.matchAll(/^\| `([\w.]+)` \|/gm)].map(([, name]) => name)
-    expect(moments).toEqual(['contribute', 'turnSetup', 'view', 'toolCall.before', 'toolCall.after', 'request.after', 'settle'])
+    expect(moments).toEqual(['contribute', 'turnSetup', 'view', 'toolCall.before', 'toolCall.after', 'request.after', 'part.chunk', 'settle'])
     await put(world, 'tour', {
       'extension.ts': `import { defineExtension } from '@onething/extension-sdk'
 export default defineExtension({
@@ -173,6 +175,77 @@ ${moments.map((name) => `    api.stages.${name === 'contribute' ? 'transform' : 
       await bash(world, 'read-only off')
       await bash(world, 'true')
       expect(world.fake.requests.at(-1)!.tools.map(({ name }) => name)).toContain('edit')
+    }
+  }, 40_000)
+
+  it('模型和服务商(skill 里的例子)在单独的进程里也通:接一家自己收发的,再把 onething 的模型从扩展开的端口一段段给出去', async () => {
+    const world = await open()
+    const skill = await fs.readFile(new URL('../../skills/skills-extension-creator.md', import.meta.url), 'utf8')
+    const [described, answered] = [...skill.matchAll(/```ts\n(api\.providers\.register[^]*?)```/g)].map(([, code]) => code)
+    const borrowed = /```ts\n(const events = api\.models[^]*?)```/.exec(skill)![1]
+    const asked: string[] = []
+    const vendor = http.createServer((request, response) => {
+      asked.push(String(request.headers['x-key']))
+      if (request.headers['x-key'] !== 'good') return void response.writeHead(401).end('bad key')
+      response.write('一段')
+      setTimeout(() => { response.end('两段') }, 60)
+    })
+    await new Promise<void>((resolve) => { vendor.listen(0, '127.0.0.1', resolve) })
+    try {
+      await put(world, 'lender', { 'extension.ts': source('lender', `
+const vendor = 'http://127.0.0.1:${(vendor.address() as AddressInfo).port}'
+${described}
+${answered}
+const messages = [{ id: '1', role: 'user' as const, content: [{ kind: 'text' as const, text: 'hi' }] }]
+const server = createServer(async (request, response) => {
+  const write = (text: string) => { response.write(text + '\\n') }
+  const [providerId, modelId] = request.url!.slice(1).split('/')
+  try {
+${borrowed}
+  } catch (err) { write('failed ' + (err as { status?: number }).status) }
+  response.end()
+}).listen(0, '127.0.0.1')
+api.onDispose(() => { server.close() })
+api.commands.register({ name: 'lender', run: async () => ({ stdout: JSON.stringify({ port: (server.address() as { port: number }).port, models: (await api.models.list()).map(({ providerId, modelId }) => providerId + '/' + modelId) }), stderr: '', exitCode: 0 }) })`, `import { createServer } from 'node:http'`) })
+      await bash(world, 'extension enable lender', 'allow')
+      const key = await world.credentials.of('default').add({ providerId: 'odd', secret: 'bad' })
+      await until(() => world.providers.get('default', 'odd').configuration() === 'configured', '钥匙生效')
+      const told = (await bash(world, 'lender')).text
+      expect(told).toContain('odd/odd-1')
+      expect(told).not.toContain('acme/')
+      const port = /port[^\d]*(\d+)/.exec(told)![1]
+      const read = async (model: string): Promise<{ text: string; pieces: number }> => {
+        const pieces: string[] = []
+        const response = await fetch(`http://127.0.0.1:${port}/${model}`)
+        for await (const bytes of response.body!) pieces.push(Buffer.from(bytes).toString())
+        return { text: pieces.join(''), pieces: pieces.length }
+      }
+      expect((await read('odd/odd-1')).text).toBe('failed 401\n')
+      await world.credentials.of('default').remove(key.id)
+      await world.credentials.of('default').add({ providerId: 'odd', secret: 'good' })
+      await until(async () => (await read('odd/odd-1')).text.includes('一段'), '换了钥匙')
+      const answer = await read('odd/odd-1')
+      expect(answer.text).toBe('一段\n两段\nstop 5\n')
+      expect(answer.pieces).toBeGreaterThan(1)
+      expect(asked).toContain('bad')
+
+      world.fake.script([{ toolCalls: [{ id: 'c9', name: 'add', args: { a: 1 } }] }])
+      expect((await read('fake/fake-1')).text).toContain('c9 add {"a":1}')
+
+      const session = await world.sessions.create({ workdir: world.workdir })
+      await session.configure({ set: { model: { providerId: 'odd', modelId: 'odd-1' } } })
+      await session.send({ text: '你好' })
+      await session.idle()
+      expect(JSON.stringify(session.fold().messages.at(-1))).toContain('一段两段')
+      await bash(world, 'extension disable lender')
+      await until(() => !world.providers.has('default', 'odd') && !world.providers.has('default', 'acme'), '撤掉')
+      await expect(read('fake/fake-1')).rejects.toThrow()
+      await session.send({ text: '还在吗' })
+      await session.idle()
+      expect(JSON.stringify(session.fold())).toContain('请换一个模型')
+    } finally {
+      vendor.closeAllConnections()
+      vendor.close()
     }
   }, 40_000)
 

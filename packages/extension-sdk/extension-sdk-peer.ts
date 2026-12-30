@@ -14,6 +14,7 @@ interface ErrorOnWire {
   readonly name: string
   readonly stack: string | null
   readonly code: string | null
+  readonly status: number | null
 }
 
 export class ProtocolPeer {
@@ -89,8 +90,8 @@ function checked<Params>(message: Pick<ProtocolRequest<Params, unknown>, 'method
 
 function errorOnWire(err: unknown): ResponseError<ErrorOnWire> {
   const error = err instanceof Error ? err : new Error(String(err))
-  const { code } = error as { code?: unknown }
-  return new ResponseError(ErrorCodes.InternalError, error.message, { name: error.name, stack: error.stack ?? null, code: typeof code === 'string' ? code : null })
+  const { code, status } = error as { code?: unknown; status?: unknown }
+  return new ResponseError(ErrorCodes.InternalError, error.message, { name: error.name, stack: error.stack ?? null, code: typeof code === 'string' ? code : null, status: typeof status === 'number' ? status : null })
 }
 
 function rethrown(err: unknown): never {
@@ -100,5 +101,5 @@ function rethrown(err: unknown): never {
   if (wire === undefined || typeof wire !== 'object') throw error
   error.name = wire.name
   if (wire.stack !== null) error.stack = wire.stack
-  throw wire.code === null ? error : Object.assign(error, { code: wire.code })
+  throw Object.assign(error, wire.code === null ? {} : { code: wire.code }, wire.status === null ? {} : { status: wire.status })
 }

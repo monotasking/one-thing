@@ -58,12 +58,13 @@ export const modelListExtension = defineExtension({
       reference?.close()
       fetcher.close()
     })
+    const live = new Set<string>()
     api.providers.watch((spaceId, provider, reason) => {
       if (reason === 'registered') fetcher.attach(spaceId, provider)
-      else fetcher.signedIn(spaceId, provider.id)
+      else if (reason === 'signed-in') fetcher.signedIn(spaceId, provider.id)
+      if (reason !== 'signed-in' && live.has(spaceId)) api.signals.emit(MODEL_LIST_CHANGED_SIGNAL, { spaceId, providerId: provider.id })
     })
     api.providers.onOptionsChange((spaceId) => { fetcher.optionsChanged(spaceId) })
-    const live = new Set<string>()
     await api.spaces.each(async (space) => {
       live.add(space.spaceId)
       space.onDispose(() => {

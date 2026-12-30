@@ -48,7 +48,7 @@ Skills are written procedures for specific tasks. When a task matches a skill's 
 <available_skills scope="builtin">
   <skill>
     <name>extension-creator</name>
-    <description>Make onething do something by itself, or change how it works. Use when the user wants something to happen automatically, such as after every turn, before a tool runs or when a conversation starts, including only the first time each day, wants some actions blocked, or wants one of their onething extensions changed. Something that happens at a clock time is an automation instead.</description>
+    <description>Make onething do something by itself, or change how it works. Use when the user wants something to happen automatically, such as after every turn, before a tool runs or when a conversation starts, including only the first time each day, wants some actions blocked, wants a model provider added or other programs to use the models or conversations of onething, or wants one of their onething extensions changed. Something that happens at a clock time is an automation instead.</description>
     <location>/golden/store/ext/skills/derived/extension-creator/SKILL.md</location>
   </skill>
   <skill>

@@ -79,6 +79,8 @@ export interface CompleteInput {
   readonly messages: readonly ModelMessage[]
   readonly purpose: string
   readonly params?: RequestParams
+  readonly tools?: readonly ToolSpec[]
+  readonly onText?: (type: 'text' | 'thinking', text: string) => void
   readonly signal?: AbortSignal
 }
 
@@ -186,7 +188,7 @@ export class ModelCalls {
     return { finish: result.finish, usage: result.usage, toolCalls: result.toolCalls }
   }
 
-  async complete(input: CompleteInput, ctx: StageContext): Promise<{ text: string; usage: Usage; finish: ProviderStreamResult['finish'] }> {
+  async complete(input: CompleteInput, ctx: StageContext): Promise<{ text: string; toolCalls: readonly ProviderToolCall[]; usage: Usage; finish: ProviderStreamResult['finish'] }> {
     const provider = this.options.providers.get(ctx.spaceId, input.providerId)
     const texts: string[] = []
     // `Completion.text` 是**回答正文**:思考 / 工具参数是模型的过程,不是答案。小模型(尤其
@@ -195,17 +197,21 @@ export class ModelCalls {
     const kinds = new Map<number, PartKind>()
     const sink = {
       partStart: (index: number, kind: PartKind) => { kinds.set(index, kind) },
-      chunk: () => {},
+      chunk: (index: number, text: string) => {
+        const kind = kinds.get(index) ?? 'text'
+        if (kind === 'text') input.onText?.('text', text)
+        else if (kind === 'reasoning') input.onText?.('thinking', text)
+      },
       partEnd: (index: number, content: string) => { if ((kinds.get(index) ?? 'text') === 'text') texts.push(content) },
     }
     const params = input.params ?? {}
-    const result = await provider.streamTurn({ modelId: input.modelId, system: input.system, messages: input.messages, tools: [], params, signal: input.signal ?? new AbortController().signal }, sink)
+    const result = await provider.streamTurn({ modelId: input.modelId, system: input.system, messages: input.messages, tools: input.tools ?? [], params, signal: input.signal ?? new AbortController().signal }, sink)
       .catch((err: unknown) => { throw this.explained(err, ctx.spaceId, input.providerId, input.modelId) })
     this.options.stages.observe('request.after', {
       runId: ctx.runId ?? '', index: -1, providerId: input.providerId, modelId: input.modelId, purpose: input.purpose, params,
       usage: result.usage, finish: result.finish, error: null,
     }, ctx)
-    return { text: texts.join(''), usage: result.usage, finish: result.finish }
+    return { text: texts.join(''), toolCalls: result.toolCalls, usage: result.usage, finish: result.finish }
   }
 
   private explained(err: unknown, spaceId: string, providerId: string, modelId: string): unknown {

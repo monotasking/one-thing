@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { CommandInput, CommandOutput } from './contract-define.js'
+import { modelEventSchema, offeredProviderSchema, type ModelRequestOnWire, type OfferedTool, type UsableModelOnWire } from './extension-models.js'
 import { EXTENSION_ID_PATTERN, type ExtensionManifest } from './extension-manifest.js'
 import type { FoldedMessage, FoldedSession } from './session-fold.js'
 import type { ExtRecord, NoticeAttachment, SealedSessionRecord, Usage } from './session-records.js'
@@ -81,6 +82,8 @@ export const TO_EXTENSION = {
   transform: request<{ readonly patch: object | null }>()('stages/transform', stageCallSchema),
   observe: request<object>()('stages/observe', stageCallSchema),
   command: request<CommandAnswerOnWire>()('commands/run', commandCallSchema),
+  providerStream: request<object>()('providers/stream', z.object({ registration: z.number(), call: z.number(), request: z.custom<ModelRequestOnWire>((value) => typeof value === 'object' && value !== null) })),
+  modelText: notice('models/text', z.object({ stream: z.number(), type: z.enum(['text', 'thinking']), text: z.string() })),
   sessionRecord: notice('sessions/record', z.object({ registration: z.number(), sessionId: z.string(), record: z.custom<SealedSessionRecord>() })),
   settingsChanged: notice('settings/changed', z.object({ settings: valuesSchema, keys: z.array(z.string()) })),
   textsChanged: notice('texts/changed', z.object({ texts: textsSchema })),
@@ -91,6 +94,7 @@ export const registrationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('observe'), stage: stageSchema }),
   z.object({ kind: z.literal('command'), name: z.string() }),
   z.object({ kind: z.literal('sessionRecords') }),
+  z.object({ kind: z.literal('provider'), provider: offeredProviderSchema }),
 ])
 
 export type Registration = z.infer<typeof registrationSchema>
@@ -99,6 +103,7 @@ const modelMessagesSchema = z.custom<readonly ModelMessage[]>((value) => Array.i
 
 export interface CompletionOnWire {
   readonly text: string
+  readonly toolCalls: readonly { readonly id: string; readonly name: string; readonly args: unknown }[]
   readonly usage: Usage
   readonly finish: 'stop' | 'tool_calls' | 'length' | 'error'
 }
@@ -136,7 +141,10 @@ export const FROM_EXTENSION = {
   modelComplete: request<CompletionOnWire>()('models/complete', z.object({
     sessionId: z.string().optional(), spaceId: z.string().optional(), providerId: z.string().optional(), modelId: z.string().optional(),
     system: z.string().optional(), messages: modelMessagesSchema, purpose: z.string(), params: z.custom<RequestParams>().optional(),
+    tools: z.custom<readonly OfferedTool[]>((value) => Array.isArray(value)).optional(), stream: z.number().optional(),
   })),
+  modelList: request<readonly UsableModelOnWire[]>()('models/list', z.object({ sessionId: z.string().optional(), spaceId: z.string().optional() })),
+  providerEvent: notice('providers/event', z.object({ call: z.number(), event: modelEventSchema })),
 
   ledgerRead: request<readonly SealedSessionRecord[]>()('ledger/read', sessionSchema.extend({ after: z.number().optional() })),
   ledgerAppend: request<number>()('ledger/append', sessionSchema.extend({ record: z.custom<ExtRecord>((value) => typeof value === 'object' && value !== null) })),

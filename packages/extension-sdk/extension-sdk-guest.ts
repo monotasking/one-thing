@@ -1,9 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { EventEmitter, on } from 'node:events'
+import { modelEventSchema, type ModelEvent, type ModelRequestOnWire } from '@onething/contract/extension-models'
 import { EXTENSION_PROTOCOL_VERSION, FROM_EXTENSION, MANIFEST_FIELDS_NOT_REMOTE_YET, REMOTE_STAGES, TO_EXTENSION, type CommandAnswerOnWire, type ManifestOnWire, type Registration, type StageContextOnWire } from '@onething/contract/extension-protocol'
 import { textsOver } from '@onething/contract/extension-texts'
 import type { ExtensionManifest } from '@onething/contract/extension-manifest'
 import { STAGES, type Stage } from '@onething/contract/stages'
-import type { Command, ExtensionApi, ExtensionDefinition, ExtensionLog, ExtensionSettings, ExtensionStages, Observe, SessionRecordSeen, StageContext, Transform } from './extension-sdk-api.js'
+import type { Command, CompletionInput, ExtensionApi, ExtensionDefinition, ExtensionLog, ExtensionSettings, ExtensionStages, ModelProvider, Observe, SessionRecordSeen, StageContext, Transform } from './extension-sdk-api.js'
 import type { ProtocolPeer } from './extension-sdk-peer.js'
 
 type StageFn = (data: unknown, ctx: StageContext) => unknown
@@ -36,6 +38,8 @@ export function serveExtension(peer: ProtocolPeer, load: () => Promise<Extension
     return {}
   })
   peer.answer(TO_EXTENSION.command, (call, signal) => guest().runCommand(call, signal))
+  peer.answer(TO_EXTENSION.providerStream, (asked, signal) => guest().answerModel(asked, signal))
+  peer.hear(TO_EXTENSION.modelText, ({ stream, ...said }) => { guest().hearModel(stream, said) })
   peer.hear(TO_EXTENSION.sessionRecord, ({ registration, ...seen }) => { guest().showRecord(registration, seen) })
   peer.hear(TO_EXTENSION.settingsChanged, ({ settings, keys }) => { guest().takeSettings(settings, keys) })
   peer.hear(TO_EXTENSION.textsChanged, ({ texts }) => { guest().takeTexts(texts) })
@@ -45,12 +49,15 @@ class Guest {
   private readonly stageFns = new Map<number, StageFn>()
   private readonly contributing = new AsyncLocalStorage<true>()
   private readonly commands = new Map<number, Command>()
+  private readonly providers = new Map<number, NonNullable<ModelProvider['stream']>>()
+  private readonly modelStreams = new Map<number, (event: ModelEvent) => void>()
   private readonly recordListeners = new Map<number, (seen: SessionRecordSeen) => void | Promise<void>>()
   private readonly settingsListeners = new Set<SettingsListener>()
   private readonly disposers: (() => void | Promise<void>)[] = []
   private readonly log: ExtensionLog
   private registering: Promise<unknown>[] = []
   private nextRegistration = 1
+  private nextModelStream = 1
   private settings: Record<string, unknown> | null = null
   private texts: Readonly<Record<string, string>> = {}
 
@@ -85,6 +92,54 @@ class Guest {
     const command = this.commands.get(registration)
     if (command === undefined) return { stdout: '', stderr: `${request.name}: not available`, exitCode: 127 }
     return command.run(request, { ...context as Parameters<Command['run']>[1], signal, ask: async (question) => (await this.peer.request(FROM_EXTENSION.commandAsk, { call, ...question }, signal)).allowed })
+  }
+
+  async answerModel({ registration, call, request }: { readonly registration: number; readonly call: number; readonly request: ModelRequestOnWire }, signal: AbortSignal): Promise<object> {
+    const stream = this.providers.get(registration)
+    if (stream === undefined) throw new Error('这家服务商已经撤掉了')
+    const pieces = stream({ ...request, signal })[Symbol.asyncIterator]()
+    const left = new Promise<null>((resolve) => { signal.addEventListener('abort', () => { resolve(null) }, { once: true }) })
+    for (;;) {
+      const piece = signal.aborted ? null : await Promise.race([pieces.next(), left])
+      if (piece === null) {
+        void Promise.resolve(pieces.return?.()).catch(() => undefined)
+        break
+      }
+      if (piece.done === true) break
+      const parsed = modelEventSchema.safeParse(piece.value)
+      if (!parsed.success) throw new TypeError(`stream 交出来的 ${JSON.stringify(piece.value)} 不对:${parsed.error.issues.map(({ path, message }) => [...path.map(String), message].join(' ')).join(';')}`)
+      this.peer.notify(FROM_EXTENSION.providerEvent, { call, event: parsed.data })
+    }
+    return {}
+  }
+
+  hearModel(stream: number, event: ModelEvent): void {
+    this.modelStreams.get(stream)?.(event)
+  }
+
+  private async *streamModel({ signal, ...input }: CompletionInput): AsyncGenerator<ModelEvent> {
+    const stream = this.nextModelStream++
+    const leaving = new AbortController()
+    const events = new EventEmitter()
+    const arriving = on(events, 'event', { close: ['end'] }) as AsyncIterable<[ModelEvent]>
+    events.on('error', () => undefined)
+    this.modelStreams.set(stream, (event) => { events.emit('event', event) })
+    this.peer.request(FROM_EXTENSION.modelComplete, { ...input, stream }, signal === undefined ? leaving.signal : AbortSignal.any([signal, leaving.signal])).then(({ toolCalls, finish, usage }) => {
+      for (const call of toolCalls) events.emit('event', { ...call, type: 'toolCall' })
+      events.emit('event', { type: 'end', finish, usage })
+      events.emit('end')
+    }, (err: unknown) => { events.emit('error', err) })
+    try {
+      for await (const [event] of arriving) yield event
+    } finally {
+      this.modelStreams.delete(stream)
+      leaving.abort()
+    }
+  }
+
+  private registerProvider({ stream, ...provider }: ModelProvider): () => void {
+    if ((stream === undefined) === (provider.baseUrl === undefined)) throw new Error(`服务商 ${provider.id} 要么给 baseUrl 和 format,要么给 stream,给一样`)
+    return this.register({ kind: 'provider', provider: provider as Extract<Registration, { kind: 'provider' }>['provider'] }, (id) => { if (stream !== undefined) this.providers.set(id, stream) }, (id) => { this.providers.delete(id) })
   }
 
   showRecord(registration: number, seen: SessionRecordSeen): void {
@@ -160,7 +215,12 @@ class Guest {
         notify: async (sessionId, { text, attachments }) => { await peer.request(FROM_EXTENSION.sessionNotify, { sessionId, text, ...(attachments === undefined ? {} : { attachments: [...attachments] }) }) },
         observe: (listener) => this.register({ kind: 'sessionRecords' }, (id) => { this.recordListeners.set(id, listener) }, (id) => { this.recordListeners.delete(id) }),
       },
-      models: { complete: ({ signal, ...input }) => peer.request(FROM_EXTENSION.modelComplete, input, signal) },
+      models: {
+        complete: ({ signal, ...input }) => peer.request(FROM_EXTENSION.modelComplete, input, signal),
+        stream: (input) => this.streamModel(input),
+        list: (where = {}) => peer.request(FROM_EXTENSION.modelList, where),
+      },
+      providers: { register: (provider) => this.registerProvider(provider) },
       commands: { register: (command) => this.register({ kind: 'command', name: command.name }, (id) => { this.commands.set(id, command) }, (id) => { this.commands.delete(id) }) },
       storage: {
         ensureDir: (kind, name) => peer.request(FROM_EXTENSION.storageDir, { kind, name }),

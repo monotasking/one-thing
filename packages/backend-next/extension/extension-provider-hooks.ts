@@ -6,7 +6,7 @@ export interface ProviderOptions {
   baseUrl(spaceId: string, providerId: string): string | null
 }
 
-export type ProviderAnnouncement = 'registered' | 'signed-in'
+export type ProviderAnnouncement = 'registered' | 'signed-in' | 'removed'
 
 export type ProviderWatcher = (spaceId: string, provider: Provider, reason: ProviderAnnouncement) => void
 

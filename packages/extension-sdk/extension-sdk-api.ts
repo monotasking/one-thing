@@ -1,4 +1,5 @@
 import type { CommandInput, CommandOutput } from '@onething/contract/contract-define'
+import type { ModelEvent, ModelEventGiven, ModelRequestOnWire, OfferedProviderGiven, OfferedTool, UsableModelOnWire } from '@onething/contract/extension-models'
 import type { ExtensionManifest, ExtensionStorageKind } from '@onething/contract/extension-manifest'
 import type { CommandAnswerOnWire, CommandContextOnWire, CompletionOnWire, ProcessOutcomeOnWire, StageContextOnWire } from '@onething/contract/extension-protocol'
 import type { ExtensionTexts } from '@onething/contract/extension-texts'
@@ -74,7 +75,22 @@ export interface CompletionInput {
   readonly messages: readonly ModelMessage[]
   readonly purpose: string
   readonly params?: RequestParams
+  readonly tools?: readonly OfferedTool[]
   readonly signal?: AbortSignal
+}
+
+export interface ExtensionModels {
+  complete(input: CompletionInput): Promise<CompletionOnWire>
+  stream(input: CompletionInput): AsyncIterable<ModelEvent>
+  list(where?: { readonly sessionId?: string; readonly spaceId?: string }): Promise<readonly UsableModelOnWire[]>
+}
+
+export interface ModelRequest extends ModelRequestOnWire {
+  readonly signal: AbortSignal
+}
+
+export interface ModelProvider extends OfferedProviderGiven {
+  stream?(request: ModelRequest): AsyncIterable<ModelEventGiven>
 }
 
 export interface ExtensionStorage {
@@ -102,7 +118,8 @@ export interface ExtensionApi {
   readonly log: ExtensionLog
   readonly stages: ExtensionStages
   readonly sessions: ExtensionSessions
-  readonly models: { complete(input: CompletionInput): Promise<CompletionOnWire> }
+  readonly models: ExtensionModels
+  readonly providers: { register(provider: ModelProvider): () => void }
   readonly commands: { register(command: Command): () => void }
   readonly storage: ExtensionStorage
   readonly ledger: {
