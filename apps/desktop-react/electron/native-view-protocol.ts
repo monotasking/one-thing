@@ -121,6 +121,11 @@ export type NativeViewRequest =
   | ({ readonly verb: 'popup' } & NativePopupSpec)
   | { readonly verb: 'popup-close'; readonly requestId: string }
   /**
+   * 浮层层(试验):壳用 `window.open('about:blank', 'onething-overlay:<id>')` 开出来的那片透明视图
+   * 此刻该铺在哪(DIP,窗口坐标)、看不看得见。主进程的落点在 `electron/overlay-layer.ts`。
+   */
+  | { readonly verb: 'overlay-frame'; readonly overlayId: string; readonly bounds: NativeViewBounds; readonly visible: boolean }
+  /**
    * 「已绑定的组合键」全表(全局命令 ∪ 该作用域的局部键),规范化成
    * `ctrl+shift+p` 这种串。主进程给每片视图挂 `before-input-event`:在表里的
    * 组合键 `preventDefault()` 并经 `key` 推回渲染进程照常派发,不在表里的归页面。
@@ -226,6 +231,8 @@ export interface NativeViewBridge {
    * 主进程快时(dev 泳道就是这样),别拿一条没人接的请求去等十秒。
    */
   readonly viewData?: boolean
+  /** 主进程答不答 `overlay-frame`(浮层层试验)。旧的 main 没有这一格,壳就照旧画进 body。 */
+  readonly overlayLayer?: boolean
   send(message: NativeViewRequest): void
   /** 返回退订。订阅者卸载时必须调用,否则重挂之后旧回调还挂在 ipcRenderer 上。 */
   on(handler: (message: NativeViewPush) => void): () => void

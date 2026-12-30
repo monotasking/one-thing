@@ -103,6 +103,7 @@ contextBridge.exposeInMainWorld('onethingHost', {
   nativeView: {
     nativePopup: true,
     viewData: true,
+    overlayLayer: true,
     send: (message: NativeViewRequest): void => { ipcRenderer.send(NATIVE_VIEW_CHANNEL, message) },
     on: (handler: (message: NativeViewPush) => void): (() => void) => {
       const listener = (_event: unknown, message: NativeViewPush) => handler(message)
