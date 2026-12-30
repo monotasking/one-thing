@@ -20,6 +20,7 @@ import { iconsExtension } from './icons/icons-extension.js'
 import { kimiExtension } from './kimi/kimi-extension.js'
 import { mcpExtension } from './mcp/mcp-extension.js'
 import { navigateExtension } from './navigate/navigate-extension.js'
+import { browserExtension } from './browser/browser-extension.js'
 import { openaiCompatibleExtension } from './openai-compatible/openai-compatible-extension.js'
 import { modelCompareExtension } from './model-compare/model-compare-extension.js'
 import { modelListExtension } from './model-list/model-list-extension.js'
@@ -124,6 +125,7 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   mcpExtension,
   computerExtension,
   navigateExtension,
+  browserExtension,
   openaiCompatibleExtension,
   wechatExtension,
 ]
