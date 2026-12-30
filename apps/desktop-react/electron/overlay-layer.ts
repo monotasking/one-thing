@@ -37,7 +37,7 @@ const OVERLAY_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 /** `WebContentsView` 上用到的那几口。 */
 export interface OverlayView {
-  readonly webContents: { close(): void; isDestroyed(): boolean }
+  readonly webContents: { close(): void; isDestroyed(): boolean; on(event: 'focus', listener: () => void): unknown }
   setBounds(bounds: NativeViewBounds): void
   setVisible(visible: boolean): void
   setBackgroundColor(color: string): void
@@ -88,9 +88,15 @@ export class OverlayLayer {
   private readonly views = new Map<string, OverlayView>()
   private disposed = false
 
+  /**
+   * @param refocusShell 浮层视图拿到原生焦点时把焦点还给壳。点浮层里的选项、toast 的按钮,
+   *   点击照常送到浮层视图,但键盘焦点不能留在那里:壳的键盘派发、输入框、快捷键都在壳的文档里,
+   *   焦点留在一片空空的浮层文档里,接下来的打字就没人接了。
+   */
   constructor(
     private readonly host: OverlayHost,
     private readonly createView: OverlayViewFactory,
+    private readonly refocusShell: () => void = () => {},
   ) {}
 
   /**
@@ -106,6 +112,7 @@ export class OverlayLayer {
       action: 'allow',
       createWindow: options => {
         const view = this.createView(options)
+        view.webContents.on('focus', () => { if (!this.disposed) this.refocusShell() })
         view.setBackgroundColor('#00000000')
         view.setBounds(ZERO)
         view.setVisible(false)

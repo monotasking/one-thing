@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useOverlaySurface } from './overlay-layer'
 import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
@@ -262,6 +263,8 @@ export function ToastHost({ closeLabel, moreText, onMore }: ToastHostProps = {})
   const toasts = useToastHub((st) => st.toasts)
   const folded = useToastHub((st) => st.folded)
   const clearFolded = useToastHub((st) => st.clearFolded)
+  // 浮层层:桌面壳里画进叠在网页之上的透明视图,网页不用让位(`ui/overlay-layer.ts`)。
+  const overlay = useOverlaySurface({ follow: true })
   if (toasts.length === 0) return null
   return createPortal(
     <div className={s.stack}>
@@ -281,7 +284,7 @@ export function ToastHost({ closeLabel, moreText, onMore }: ToastHostProps = {})
         <ToastRow key={x.id} spec={x} closeLabel={closeLabel} />
       ))}
     </div>,
-    document.body,
+    overlay?.root ?? document.body,
   )
 }
 

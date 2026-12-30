@@ -19,8 +19,9 @@
  *
  * Chromium 的视图永远压在 DOM 之上,不能开洞。浮窗 / 右键菜单 / 命令面板盖到浏览器
  * 那片时,治法是让主进程把视图藏起来、壳在占位格里画一张快照顶上。拍完把 PNG
- * dataURL 经推送交回壳,占位格**收到才换图** —— 在那之前画的仍然是真视图,于是最坏
- * 情况是「盖上来的那一瞬还能看见真页面」,而不是「闪一下白」。
+ * dataURL 经推送交回壳,**真视图先不藏**,等占位格把图铺好回一声 `snapshot-shown` 再藏
+ * (12-30,`SNAPSHOT_HANDOFF_MS` 兜底)—— 于是最坏情况是「盖上来的那一瞬还能看见真页面」,
+ * 而不是「闪一下底色」。
  *
  * 顺序仍然是**先拍后藏**,但理由被 B0 的读数改小了一格:实测
  * `capturePage()` 对已经 `setVisible(false)` 的视图**照样拍得到,而且拍到的是活的**
@@ -80,6 +81,14 @@ interface LayoutEntry {
  */
 export const OCCLUDED_RESNAP_MS = 1000
 
+/**
+ * 换图的兜底(12-30)。推出快照之后**不藏**真视图,等占位格把图铺好、回一声 `snapshot-shown`
+ * 才藏 —— 不然那段解码 + 等一帧的时间里占位格手上没有图,露出来的是一块底色(那就是「闪」)。
+ * 回声不来(旧壳、渲染进程忙、图解不出来)也不能让浮层一直被网页压着,所以到点照样藏。
+ * 数取的是真机门量过的整圈换图时长上沿(`gate-browser` 的 TRANSITIONAL 320ms)再留一点。
+ */
+export const SNAPSHOT_HANDOFF_MS = 400
+
 /** `setBounds` 收整数 DIP;分数矩形会在占位格边上留一道缝。 */
 export function roundBoundsToDip(bounds: NativeViewBounds): NativeViewBounds {
   return {
@@ -106,6 +115,8 @@ export class NativeViewLayout {
   private order: string[] = []
   /** 被遮那几片各自的 1Hz 重拍表(见文件头)。 */
   private readonly resnapTimers = new Map<string, ReturnType<typeof setInterval>>()
+  /** 推了图、正在等占位格回 `snapshot-shown` 的那几片。叫一声 = 不用再等了。 */
+  private readonly handoffs = new Map<string, () => void>()
 
   private readonly now: () => number
 
@@ -147,6 +158,7 @@ export class NativeViewLayout {
   /** 摘掉一片视图(tab 关了)。幂等。 */
   release(viewId: string): void {
     this.stopResnap(viewId)
+    this.endHandoff(viewId)
     const entry = this.entries.get(viewId)
     if (!entry) return
     this.entries.delete(viewId)
@@ -197,14 +209,47 @@ export class NativeViewLayout {
     entry.occluded = true
     const dataUrl = await this.snapshot(entry)
     if (this.entries.get(viewId) !== entry || !entry.occluded) return
+    if (dataUrl) {
+      /*
+       * **先推图,等铺好再藏**(12-30)。真视图在这段时间里还压在占位格上面,所以
+       * 铺图的过程看不见;铺好之后再藏,露出来的就是那张图而不是底色。
+       */
+      this.push({ kind: 'snapshot', viewId, dataUrl })
+      await this.waitForHandoff(viewId)
+      if (this.entries.get(viewId) !== entry || !entry.occluded) return
+    }
     this.applyVisibility(entry)
-    if (dataUrl) this.push({ kind: 'snapshot', viewId, dataUrl })
     this.startResnap(viewId)
+  }
+
+  /** 占位格说「图已经铺好了」。没有在等的那一片就什么都不做。 */
+  snapshotShown(viewId: string): void {
+    this.endHandoff(viewId)
+  }
+
+  private waitForHandoff(viewId: string): Promise<void> {
+    this.endHandoff(viewId)
+    return new Promise(resolve => {
+      const timer = setTimeout(() => this.endHandoff(viewId), SNAPSHOT_HANDOFF_MS)
+      timer.unref?.()
+      this.handoffs.set(viewId, () => {
+        clearTimeout(timer)
+        resolve()
+      })
+    })
+  }
+
+  private endHandoff(viewId: string): void {
+    const done = this.handoffs.get(viewId)
+    if (!done) return
+    this.handoffs.delete(viewId)
+    done()
   }
 
   /** 盖的东西走了:停表,视图回到壳说的显隐。 */
   unocclude(viewId: string): void {
     this.stopResnap(viewId)
+    this.endHandoff(viewId)
     const entry = this.entries.get(viewId)
     if (!entry || !entry.occluded) return
     entry.occluded = false

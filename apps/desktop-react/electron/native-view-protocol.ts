@@ -114,6 +114,8 @@ export type NativeViewRequest =
   | { readonly verb: 'occlude'; readonly viewId: string }
   /** 盖的东西走了。 */
   | { readonly verb: 'unocclude'; readonly viewId: string }
+  /** 占位格已经把那张快照铺好了(主进程这才藏真视图,判词在 `browser/layout.ts` 的 `SNAPSHOT_HANDOFF_MS`)。 */
+  | { readonly verb: 'snapshot-shown'; readonly viewId: string }
   /** 树把焦点交给了这片叶(开 tab、点瓦、规则 2)。 */
   | { readonly verb: 'focus'; readonly viewId: string; readonly revision?: number }
   /** A newer DOM focus intent cancels pending native focus. */

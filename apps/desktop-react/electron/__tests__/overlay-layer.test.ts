@@ -6,6 +6,7 @@ import { parseNativeViewRequest } from '../browser/native-view-ipc'
 function fakes() {
   const calls: string[] = []
   const views: OverlayView[] = []
+  const focusListeners: Array<() => void> = []
   const host: OverlayHost = {
     addChildView: view => { calls.push(`add:${views.indexOf(view)}`) },
     removeChildView: view => { calls.push(`remove:${views.indexOf(view)}`) },
@@ -14,15 +15,19 @@ function fakes() {
     const at = views.length
     let destroyed = false
     const view: OverlayView = {
-      webContents: { close: () => { destroyed = true; calls.push(`close:${at}`) }, isDestroyed: () => destroyed },
+      webContents: {
+        close: () => { destroyed = true; calls.push(`close:${at}`) },
+        isDestroyed: () => destroyed,
+        on: (_event: 'focus', listener: () => void) => { focusListeners.push(listener) },
+      },
       setBounds: b => { calls.push(`bounds:${at}:${b.x},${b.y},${b.width},${b.height}`) },
       setVisible: v => { calls.push(`visible:${at}:${v}`) },
       setBackgroundColor: c => { calls.push(`bg:${at}:${c}`) },
     }
     views.push(view)
     return view
-  })
-  return { calls, layer, views }
+  }, () => { calls.push('refocus-shell') })
+  return { calls, layer, views, focusListeners }
 }
 
 describe('浮层层:主进程那一侧', () => {
@@ -56,6 +61,14 @@ describe('浮层层:主进程那一侧', () => {
     calls.length = 0
     layer.frame('nobody', { x: 0, y: 0, width: 5, height: 5 }, true)
     expect(calls).toEqual([])
+  })
+
+  it('浮层视图拿到焦点就还给壳(键盘派发都在壳的文档里)', () => {
+    const { layer, calls, focusListeners } = fakes()
+    layer.decide({ url: 'about:blank', frameName: `${OVERLAY_FRAME_PREFIX}o0` })!.createWindow({})
+    calls.length = 0
+    focusListeners[0]!()
+    expect(calls).toEqual(['refocus-shell'])
   })
 
   it('dispose 摘掉并关掉每一片,之后不再认新请求', () => {
