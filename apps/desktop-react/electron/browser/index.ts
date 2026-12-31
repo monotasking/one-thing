@@ -377,6 +377,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     click: (tabId, x, y) => { service.get(tabId)?.agentClick(x, y) },
     insertText: (tabId, text) => service.get(tabId)?.agentInsertText(text) ?? Promise.resolve(),
     key: (tabId, chord) => { service.get(tabId)?.agentKey(chord.keyCode, chord.modifiers, chord.char) },
+    wasShown: tabId => layout.wasShown(tabId),
   }
 
   const created = new BrowserResourceProvider(ops)
