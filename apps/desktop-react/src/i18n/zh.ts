@@ -55,7 +55,7 @@ export const zh = {
   /* 压缩是**发出去就完** —— 结果以一张卡落在会话里,壳没有第二块地方画进度。 */
   'command.compactStarted': '已请求压缩上下文',
   'command.compactFailed': '压缩没有发出去',
-  /* S4-b 笔 9:新后端的 `/compact`(`historyCompact.compact`,压完才回)在飞时挂的那一句、压成之后那一句,与没压成
+  /* S4-b 笔 9:新后端的 `/compact`(`session.compact`,压完才回)在飞时挂的那一句、压成之后那一句,与没压成
    * 时按错误码说的人话;`/cd`(`session.setWorkdir`)没换成时按错误码说的人话。 */
   'command.nextCompacting': '正在压缩上下文…',
   'command.nextCompactDone': '上下文已压缩',
@@ -63,6 +63,8 @@ export const zh = {
   'command.nextCompactNothing': '最近 4 轮原样保留,还没有可压的',
   'command.nextCompactStale': '会话刚有新动静,再压一次',
   'command.nextCompactFailed': '压缩没成:写摘要的请求失败,或压完仍超过上限',
+  'command.nextCompactKept': '这个对话的历史由 {name} 自己管理',
+  'command.nextCompactUnavailable': '压缩用的扩展没有启用',
   'command.nextCdNotAbsolute': '工作目录要写绝对路径',
   'command.nextCdNotFound': '没有这个目录',
   'command.nextCdThread': '线程的工作目录跟着开它的会话,不能单独换',
@@ -3295,10 +3297,15 @@ export const zh = {
   'external.enable': '启用',
   'external.enableTitle': '启用「{name}」?',
   'external.enableWarning': '它会在后台自动运行,能读你的文件和密钥,能改发给模型的内容。',
+  'external.takeoverTitle': '让「{name}」压缩所有对话的历史?',
+  'external.takeoverWarning': '以后每个对话变长时,旧内容都由它压缩,不再用自带的压缩。关掉它就换回来。',
+  'external.takeoverAllow': '允许',
+  'external.takeoverWaiting': '想压缩所有对话的历史,还没有允许',
   'external.files': '文件:{files}',
   'external.filesAndMore': '文件:{files} 等 {count} 个',
   'external.fileSeparator': '、',
   'external.keptOld': '新改的没能加载,还在用上一版',
+  'external.resting': '选中它的模型时启动',
   'external.briefKeptOld': '加载失败',
   'external.briefMissingSecret': '缺少密钥',
   'external.switchedOff': '这台电脑上关掉了所有自己装的扩展。',

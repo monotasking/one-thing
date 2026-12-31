@@ -1,0 +1,24 @@
+{
+  "topics": [
+    { "id": "manifest", "when": "the manifest, settings the user can change, keys", "entries": ["ExtensionDefinition.manifest", "ExtensionDefinition.activate", "ExtensionApi.id", "ExtensionApi.settings", "ExtensionApi.secrets"] },
+    { "id": "moments", "when": "what each moment gives, what a handler can change, how long it has", "entries": ["ExtensionApi.stages"], "moments": true },
+    { "id": "messages", "when": "what a message, a part of it and a tool result hold", "types": ["ModelMessage", "ModelContentPart", "ToolResult"] },
+    { "id": "sessions", "when": "read, create, message, rename or stop conversations", "entries": ["ExtensionApi.sessions"] },
+    { "id": "conversation", "when": "what `sessions.get`, `sessions.task` and `messagesOnBranch` give", "types": ["FoldedSession", "FoldedMessage", "SessionTask", "TaskIdentity", "TaskSettings"] },
+    { "id": "models", "when": "ask a model", "entries": ["ExtensionApi.models"] },
+    { "id": "providers", "when": "add a model provider", "entries": ["ExtensionApi.providers", "ExtensionApi.provider"], "types": ["ProvidedProviderGiven"] },
+    { "id": "basics", "when": "bash commands, stored data, running programs, log, other extensions", "entries": ["ExtensionApi.commands", "ExtensionApi.storage", "ExtensionApi.process", "ExtensionApi.log", "ExtensionApi.extensions", "ExtensionApi.onDispose"] }
+  ],
+  "notPublic": {
+    "ExtensionApi.ledger": "会话账本是内部的记录格式,写进文档就等于答应不随便改(用户 12-31 拍定)",
+    "ExtensionSessions.observe": "收到的是账本记录,同上",
+    "ExtensionApi.texts": "要清单里写 texts,外部扩展还不能写"
+  },
+  "explainedElsewhere": {
+    "ExtensionApi": "manifest 块只列入口,每一格在自己那块里",
+    "Stage": "moments 块逐个时机列",
+    "TransformStage": "moments 块逐个时机列",
+    "StageData": "moments 块逐个时机列",
+    "Patch": "moments 块逐个时机写能改哪些格"
+  }
+}

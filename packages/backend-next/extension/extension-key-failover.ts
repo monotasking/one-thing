@@ -53,6 +53,10 @@ export class KeyFailoverProvider extends Provider {
     return this.template.endpoint
   }
 
+  override open(signal: AbortSignal): Promise<() => void> {
+    return this.template.open(signal)
+  }
+
   override keyMissing(): boolean {
     return this.template.keyMissing()
   }

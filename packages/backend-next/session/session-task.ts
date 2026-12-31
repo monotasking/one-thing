@@ -89,6 +89,10 @@ export class SessionTaskState {
     return computed
   }
 
+  chosenModel(inputs: TaskInputs): ModelChoice {
+    return this.chosenOf(inputs, this.preparedFor(inputs).stage).value
+  }
+
   withoutContributions(inputs: TaskInputs): TaskSettings {
     return this.assemble(inputs, this.preparedFor(inputs).stage, []).settings
   }
@@ -118,12 +122,12 @@ export class SessionTaskState {
       identity: identityOf(meta), ext, own, model: ownOrDefault(meta, defaults), executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, presets: {}, requiredTools: appendable(),
     }
     const writtenBy = new Map<string, string>()
-    this.prepared = { hash, stage: this.options.stages.transformSync('settings', base, this.contextOf(meta), writtenBy), writtenBy }
+    this.prepared = { hash, stage: this.options.stages.transformSync('settings', base, this.contextOf(meta, base.model.providerId), writtenBy), writtenBy }
     return this.prepared
   }
 
-  private contextOf(meta: FoldedMeta): StageContext {
-    return { sessionId: meta.id, spaceId: meta.spaceId, runId: null, signal: new AbortController().signal, log: this.options.log }
+  private contextOf(meta: FoldedMeta, providerId: string): StageContext {
+    return { sessionId: meta.id, spaceId: meta.spaceId, runId: null, providerId, signal: new AbortController().signal, log: this.options.log }
   }
 
   private compute(inputs: TaskInputs, inputsHash: string, prepared: Prepared, contributions: readonly Contribution[]): SessionTask {
@@ -135,16 +139,20 @@ export class SessionTaskState {
     this.lastSwap = modelSwap
     this.logOverridden(identity, contributions)
     const open: TaskOpen = { calls: inputs.calls, names: inputs.names }
-    const memory = withContributedTexts(this.memoryOf({ identity, settings, open, ext, system: appendable(), turn: appendable() }, this.contextOf(meta), writtenBy), contributions, writtenBy)
+    const memory = withContributedTexts(this.memoryOf({ identity, settings, open, ext, system: appendable(), turn: appendable() }, this.contextOf(meta, settings.providerId), writtenBy), contributions, writtenBy)
     this.lastSources = new Map([...writtenBy].map(([field, id]) => [field, `ext:${id}`]))
     return Object.freeze({ identity, settings, open, memory, ext, inputsHash })
   }
 
+  private chosenOf({ meta, defaults }: TaskInputs, { own, presets }: SettingsStage): Resolved<ModelChoice> {
+    return settled(own.model === undefined ? undefined : ownOrDefault(meta, defaults), presets.model, { value: defaults, source: SOURCES.default, note: null })
+  }
+
   private assemble(inputs: TaskInputs, stage: SettingsStage, contributions: readonly Contribution[]): AssembledSettings {
-    const { meta, defaults } = inputs
+    const { meta } = inputs
     const { identity, own, presets, requiredTools, executor, systemPrompt, flags } = stage
     const summaryOf = (key: string) => (value: unknown): string => this.options.settings.list().find((setting) => setting.key === key)?.summary(value) ?? String(value)
-    const chosen = settled(own.model === undefined ? undefined : ownOrDefault(meta, defaults), presets.model, { value: defaults, source: SOURCES.default, note: null })
+    const chosen = this.chosenOf(inputs, stage)
     const model = overlaid(chosen, given(contributions, ({ change }) => (change.model !== undefined && this.isKnownModel(identity, change.model) ? change.model : undefined)), summaryOf('model'))
     const thinking = this.thinkingOf(identity, model.value, own.thinking as ThinkingLevel | undefined, presets.thinking, given(contributions, ({ change }) => change.thinking), summaryOf('thinking'))
     const yolo = yoloOf(meta, inputs.projectYolo)

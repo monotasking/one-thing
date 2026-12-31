@@ -1,5 +1,5 @@
 export { ExtensionHost, defineExtension, ExtensionLoadError, BudgetExceededError, StageTransformError, OBSERVE_BUDGET_FALLBACK_MS } from './extension-host.js'
-export type { ExtensionDefinition, ExtensionExports, ExtensionHostOptions, ExtensionStatus, ExtensionListRow, ContributeOutcome, Contributor, LaunchedExtension, LaunchRequest, LoadableExtension, StageContext, TransformFn, ObserveFn } from './extension-host.js'
+export type { ExtensionDefinition, ExtensionExports, ExtensionHostOptions, ExtensionStatus, ExtensionListRow, ContributeOutcome, Contributor, LaunchedExtension, LaunchRequest, LoadableExtension, StageContext, TransformFn, ObserveFn, AnswerFn, Answerer } from './extension-host.js'
 export type { ExtensionHealthRow, ExtensionSurface, ExtensionTier } from './extension-health.js'
 export { extensionRoutes } from './extension-routes.js'
 export { ExtensionSpaceScopes } from './extension-spaces.js'

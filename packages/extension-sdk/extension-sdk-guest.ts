@@ -1,12 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { EventEmitter, on } from 'node:events'
 import { z } from 'zod'
-import { modelEventSchema, type ModelEvent, type ModelRequestOnWire } from '@onething/contract/extension-models'
-import { EXTENSION_PROTOCOL_VERSION, FROM_EXTENSION, MANIFEST_FIELDS_NOT_REMOTE_YET, REMOTE_STAGES, TO_EXTENSION, type CommandAnswerOnWire, type ManifestOnWire, type Registration, type StageContextOnWire } from '@onething/contract/extension-protocol'
+import { modelEventSchema, providedProviderSchema, type ModelEvent, type ModelRequestOnWire } from '@onething/contract/extension-models'
+import { EXTENSION_PROTOCOL_VERSION, FROM_EXTENSION, MANIFEST_FIELDS_NOT_REMOTE_YET, REMOTE_STAGES, STAGE_ANSWER_SCHEMAS, TO_EXTENSION, type CommandAnswerOnWire, type ManifestOnWire, type Registration, type StageContextOnWire } from '@onething/contract/extension-protocol'
 import { textsOver } from '@onething/contract/extension-texts'
 import type { ExtensionManifest } from '@onething/contract/extension-manifest'
-import { STAGES, type Stage } from '@onething/contract/stages'
-import type { Command, CompletionInput, ExtensionApi, ExtensionDefinition, ExtensionLog, ExtensionSettings, ExtensionStages, ModelProvider, Observe, SessionRecordSeen, StageContext, Transform } from './extension-sdk-api.js'
+import { STAGES, type AnswerStage, type Stage, type StageMode } from '@onething/contract/stages'
+import type { Command, CompletionInput, ExtensionApi, ExtensionDefinition, ExtensionLog, ExtensionSettings, ExtensionStages, ModelProvider, SessionRecordSeen, StageContext } from './extension-sdk-api.js'
 import type { ProtocolPeer } from './extension-sdk-peer.js'
 
 type StageFn = (data: unknown, ctx: StageContext) => unknown
@@ -38,12 +38,24 @@ export function serveExtension(peer: ProtocolPeer, load: () => Promise<Extension
     await guest().runStage(registration, data, context, signal)
     return {}
   })
+  peer.answer(TO_EXTENSION.answer, async ({ registration, stage, data, context }, signal) => ({ answer: checkedAnswer(stage as AnswerStage, await guest().runStage(registration, data, context, signal)) }))
   peer.answer(TO_EXTENSION.command, (call, signal) => guest().runCommand(call, signal))
   peer.answer(TO_EXTENSION.providerStream, (asked, signal) => guest().answerModel(asked, signal))
   peer.hear(TO_EXTENSION.modelText, ({ stream, ...said }) => { guest().hearModel(stream, said) })
   peer.hear(TO_EXTENSION.sessionRecord, ({ registration, ...seen }) => { guest().showRecord(registration, seen) })
   peer.hear(TO_EXTENSION.settingsChanged, ({ settings, keys }) => { guest().takeSettings(settings, keys) })
   peer.hear(TO_EXTENSION.textsChanged, ({ texts }) => { guest().takeTexts(texts) })
+}
+
+function checkedAnswer(stage: AnswerStage, answer: unknown): object | null {
+  if (answer === undefined || answer === null) return null
+  const parsed = STAGE_ANSWER_SCHEMAS[stage].safeParse(answer)
+  if (!parsed.success) throw new TypeError(`${stage} 交出来的 ${JSON.stringify(answer)} 不对:${problemsOf(parsed.error)}`)
+  return parsed.data
+}
+
+function problemsOf({ issues }: z.ZodError): string {
+  return issues.map(({ path, message }) => [...path.map(String), message].join(' ')).join(';')
 }
 
 class Guest {
@@ -70,6 +82,7 @@ class Guest {
     this.settings = settings
     this.texts = texts
     await this.definition.activate(this.api())
+    if (this.definition.manifest.provides !== undefined && this.providers.size === 0) throw new Error('清单里写了 provides.provider,activate 里要用 api.provider.answer(…) 给出怎么回答')
     while (this.registering.length > 0) await Promise.all(this.registering.splice(0))
     return {}
   }
@@ -108,7 +121,7 @@ class Guest {
       }
       if (piece.done === true) break
       const parsed = modelEventSchema.safeParse(piece.value)
-      if (!parsed.success) throw new TypeError(`stream 交出来的 ${JSON.stringify(piece.value)} 不对:${parsed.error.issues.map(({ path, message }) => [...path.map(String), message].join(' ')).join(';')}`)
+      if (!parsed.success) throw new TypeError(`stream 交出来的 ${JSON.stringify(piece.value)} 不对:${problemsOf(parsed.error)}`)
       this.peer.notify(FROM_EXTENSION.providerEvent, { call, event: parsed.data })
     }
     return {}
@@ -138,7 +151,15 @@ class Guest {
     }
   }
 
+  private answerProvider(stream: NonNullable<ModelProvider['stream']>): () => void {
+    if (this.definition.manifest.provides === undefined) throw new Error('api.provider.answer 要先在清单里写 provides.provider;不写清单就用 api.providers.register')
+    if (typeof stream !== 'function') throw new TypeError('api.provider.answer 要一个函数')
+    if (this.providers.size > 0) throw new Error('api.provider.answer 只能叫一次')
+    return this.register({ kind: 'modelAnswerer' }, (id) => { this.providers.set(id, stream) }, (id) => { this.providers.delete(id) })
+  }
+
   private registerProvider({ stream, ...provider }: ModelProvider): () => void {
+    if (this.definition.manifest.provides !== undefined) throw new Error('清单里写了 provides.provider,就不能再用 api.providers.register:这只扩展没人用时会停,register 的服务商会从菜单里消失')
     if ((stream === undefined) === (provider.baseUrl === undefined)) throw new Error(`服务商 ${provider.id} 要么给 baseUrl 和 format,要么给 stream,给一样`)
     return this.register({ kind: 'provider', provider: provider as Extract<Registration, { kind: 'provider' }>['provider'] }, (id) => { if (stream !== undefined) this.providers.set(id, stream) }, (id) => { this.providers.delete(id) })
   }
@@ -175,19 +196,22 @@ class Guest {
     }
   }
 
-  private registerStage(kind: 'transform' | 'observe', stage: Stage, fn: StageFn): () => void {
+  private registerStage(kind: StageMode, stage: Stage, given: readonly unknown[]): () => void {
+    const [options, fn] = (given.length === 1 ? [{}, given[0]] : given) as [object, StageFn]
     if (!Object.hasOwn(STAGES, stage)) throw new Error(`没有 ${String(stage)} 这个时机,能用的是 ${REMOTE_STAGES.join('、')}`)
     if (!REMOTE_STAGES.includes(stage)) throw new Error(`时机 ${stage} 还不能用,能用的是 ${REMOTE_STAGES.join('、')}`)
-    if (!STAGES[stage].modes.includes(kind)) throw new Error(`时机 ${stage} 只能 observe,不能 transform`)
+    if (!STAGES[stage].modes.includes(kind)) throw new Error(`时机 ${stage} 只能 ${STAGES[stage].modes.join(' / ')},不能 ${kind}`)
+    if (typeof fn !== 'function') throw new TypeError(`${kind}('${stage}', …) 的最后一格要是函数,条件写在它前面`)
     const called: StageFn = stage === 'contribute' ? (data, ctx) => this.contributing.run(true, () => fn(data, ctx)) : fn
-    return this.register({ kind, stage }, (id) => { this.stageFns.set(id, called) }, (id) => { this.stageFns.delete(id) })
+    return this.register({ kind, stage, options } as Registration, (id) => { this.stageFns.set(id, called) }, (id) => { this.stageFns.delete(id) })
   }
 
   private api(): ExtensionApi {
     const { peer, definition: { manifest } } = this
     const stages: ExtensionStages = {
-      transform: (stage, fn: Transform<never>) => this.registerStage('transform', stage, fn as StageFn),
-      observe: (stage, fn: Observe<never>) => this.registerStage('observe', stage, fn as StageFn),
+      transform: (stage: Stage, ...given: readonly unknown[]) => this.registerStage('transform', stage, given),
+      observe: (stage: Stage, ...given: readonly unknown[]) => this.registerStage('observe', stage, given),
+      answer: (stage: Stage, ...given: readonly unknown[]) => this.registerStage('answer', stage, given),
     }
     const requireSettings = (): Record<string, unknown> => {
       if (this.settings === null) throw new Error(`扩展 ${manifest.id} 的清单没有声明 settings,不能读写设置`)
@@ -209,6 +233,7 @@ class Guest {
         list: (filter = {}) => peer.request(FROM_EXTENSION.sessionList, filter),
         spaceOf: (sessionId) => peer.request(FROM_EXTENSION.sessionSpaceOf, { sessionId }),
         messagesOnBranch: (sessionId, branchId) => peer.request(FROM_EXTENSION.sessionMessages, { sessionId, branchId }),
+        countTokens: (sessionId, messages, model) => peer.request(FROM_EXTENSION.sessionCountTokens, { sessionId, messages, ...(model === undefined ? {} : { model }) }),
         textOf: (sessionId, content) => peer.request(FROM_EXTENSION.sessionTextOf, { sessionId, content }),
         create: (input) => peer.request(FROM_EXTENSION.sessionCreate, input),
         send: (sessionId, text, options = {}) => peer.request(FROM_EXTENSION.sessionSend, { sessionId, text, ...options }),
@@ -223,6 +248,7 @@ class Guest {
         list: (where = {}) => peer.request(FROM_EXTENSION.modelList, where),
       },
       providers: { register: (provider) => this.registerProvider(provider) },
+      provider: { answer: (stream) => this.answerProvider(stream) },
       commands: { register: (command) => this.register({ kind: 'command', name: command.name }, (id) => { this.commands.set(id, command) }, (id) => { this.commands.delete(id) }) },
       storage: {
         ensureDir: (kind, name) => peer.request(FROM_EXTENSION.storageDir, { kind, name }),
@@ -277,13 +303,17 @@ function requireRemoteManifest(manifest: ExtensionManifest): void {
   if (early.length > 0) throw new Error(`清单里的 ${early.join('、')} 还不能用`)
   if (manifest.settings !== undefined && typeof manifest.settings.schema?.safeParse !== 'function') throw new Error('settings 要写成 { version: 1, schema: z.object({ … }) },z 从 @onething/extension-sdk 引')
   if (manifest.settings !== undefined && !manifest.settings.schema.safeParse({}).success) throw new Error('settings.schema 的每一格都要有 .default(…) 或 .optional()')
+  if (manifest.provides !== undefined) {
+    const provided = providedProviderSchema.safeParse(manifest.provides.provider)
+    if (!provided.success) throw new Error(`清单里的 provides.provider 不对:${problemsOf(provided.error)}`)
+  }
   if (manifest.settings?.scope === 'space') throw new Error('settings 只能是全局一份,不能写 scope: space')
 }
 
 function onWire(manifest: ExtensionManifest): ManifestOnWire {
-  const { id, name, version, description, dependencies, requires, storage, stages, texts, secrets } = manifest
+  const { id, name, version, description, dependencies, requires, storage, stages, texts, secrets, provides } = manifest
   const settings = manifest.settings === undefined ? undefined : { version: manifest.settings.version, schema: z.toJSONSchema(manifest.settings.schema, { io: 'input' }) }
-  return JSON.parse(JSON.stringify({ id, name, version, description, dependencies, requires, storage, stages, texts, secrets, settings })) as ManifestOnWire
+  return JSON.parse(JSON.stringify({ id, name, version, description, dependencies, requires, storage, stages, texts, secrets, provides, settings })) as ManifestOnWire
 }
 
 function remoteLog(peer: ProtocolPeer): ExtensionLog {

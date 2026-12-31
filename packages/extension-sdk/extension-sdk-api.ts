@@ -7,7 +7,7 @@ import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fo
 import type { ExtRecord, SealedSessionRecord } from '@onething/contract/session-records'
 import type { SessionCard, SessionContract, SessionStatus } from '@onething/contract/session'
 import type { Inline } from '@onething/contract/shapes'
-import type { ModelMessage, Patch, RequestParams, SessionTask, Stage, StageData, TransformStage } from '@onething/contract/stages'
+import type { AnswerOptions, AnswerStage, ModelChoice, ModelMessage, Patch, RegisterOptions, RequestParams, SessionTask, Stage, StageAnswer, StageData, TransformStage } from '@onething/contract/stages'
 
 export interface ExtensionLog {
   debug(message: string, fields?: Record<string, unknown>): void
@@ -22,10 +22,15 @@ export interface StageContext extends StageContextOnWire {
 
 export type Transform<S extends Stage> = (data: Readonly<StageData[S]>, ctx: StageContext) => Patch<S> | undefined | void | Promise<Patch<S> | undefined | void>
 export type Observe<S extends Stage> = (data: Readonly<StageData[S]>, ctx: StageContext) => void | Promise<void>
+export type Answer<S extends AnswerStage> = (data: Readonly<StageData[S]>, ctx: StageContext) => StageAnswer<S> | undefined | void | Promise<StageAnswer<S> | undefined | void>
 
 export interface ExtensionStages {
   transform<S extends TransformStage>(stage: S, fn: Transform<S>): () => void
+  transform<S extends TransformStage>(stage: S, options: RegisterOptions, fn: Transform<S>): () => void
   observe<S extends Stage>(stage: S, fn: Observe<S>): () => void
+  observe<S extends Stage>(stage: S, options: RegisterOptions, fn: Observe<S>): () => void
+  answer<S extends AnswerStage>(stage: S, fn: Answer<S>): () => void
+  answer<S extends AnswerStage>(stage: S, options: AnswerOptions<S>, fn: Answer<S>): () => void
 }
 
 export interface CommandRequest {
@@ -58,6 +63,7 @@ export interface ExtensionSessions {
   invalidate(sessionId?: string): void
   spaceOf(sessionId: string): Promise<string>
   messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
+  countTokens(sessionId: string, messages: readonly ModelMessage[], model?: ModelChoice): Promise<number>
   textOf(sessionId: string, content: Inline): Promise<string>
   create(input: CommandInput<SessionContract, 'create'>): Promise<{ readonly id: string }>
   send(sessionId: string, text: string, options?: { readonly clipAs?: string }): Promise<CommandOutput<SessionContract, 'send'> | { readonly messageId: string; readonly held: true }>
@@ -121,6 +127,7 @@ export interface ExtensionApi {
   readonly sessions: ExtensionSessions
   readonly models: ExtensionModels
   readonly providers: { register(provider: ModelProvider): () => void }
+  readonly provider: { answer(stream: (request: ModelRequest) => AsyncIterable<ModelEventGiven>): () => void }
   readonly commands: { register(command: Command): () => void }
   readonly storage: ExtensionStorage
   readonly ledger: {

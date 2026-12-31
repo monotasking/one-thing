@@ -1,6 +1,6 @@
 import type { FleetRow } from './external-fleet.js'
 
-const keyOf = ({ state, version, problem }: FleetRow): string => JSON.stringify([state, version, problem])
+const keyOf = ({ state, version, problem, wantsToTakeOver }: FleetRow): string => JSON.stringify([state === 'resting' ? 'running' : state, version, problem, wantsToTakeOver])
 
 export class ExternalNews {
   private told = new Map<string, string>()

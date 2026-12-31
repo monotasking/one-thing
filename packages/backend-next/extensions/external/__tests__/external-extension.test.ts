@@ -7,11 +7,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { defineExtension as defineOutside } from '@onething/extension-sdk'
 import { systemClock } from '@onething/backend-next/clock'
 import { externalContract, type ExternalListing } from '@onething/contract/external'
+import { REMOTE_STAGES } from '@onething/contract/extension-protocol'
 import { settingsContract } from '@onething/contract/settings'
 import { Client, Transport } from '@onething/client-next/client-next'
 import { skillsExtension } from '../../skills/skills-extension.js'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
+import { EXTERNAL_API_TOPICS } from '../external-api.js'
 import { externalExtension } from '../external-extension.js'
+import { bash, examples, folder, processesOf, put, SKILL, source, textAt, until } from './external-world.js'
 
 const worlds: World[] = []
 afterEach(async () => { for (const world of worlds.splice(0)) await world.dispose() })
@@ -22,52 +25,7 @@ const open = async (): Promise<World> => {
   return world
 }
 
-const folder = (world: World, id: string): string => path.join(world.root, 'store', 'extensions', id)
-
-async function put(world: World, id: string, files: Record<string, string>): Promise<void> {
-  for (const [name, text] of Object.entries(files)) {
-    const file = path.join(folder(world, id), name)
-    await fs.mkdir(path.dirname(file), { recursive: true })
-    await fs.writeFile(file, text)
-  }
-}
-
-const source = (id: string, body: string, head = ''): string => `import { defineExtension } from '@onething/extension-sdk'\n${head}\nexport default defineExtension({ manifest: { id: '${id}', name: '${id}', version: '1.0.0', description: '${id}' }, activate(api) {\n${body}\n} })\n`
 const guard = (reason: string): string => source('guard', `api.stages.transform('toolCall.before', ({ args }) => JSON.stringify(args).includes('--force') ? { veto: { by: 'guard', reason: '${reason}' } } : undefined)`)
-
-type Answer = 'allow' | 'deny'
-
-async function bash(world: World, command: string, answer?: Answer): Promise<{ text: string; asked: string[] }> {
-  const session = await world.sessions.create({ workdir: world.workdir })
-  await session.configure({ set: { yolo: true } })
-  world.fake.script([{ toolCalls: [{ id: 'c', name: 'bash', args: { command, desc: command } }] }, { parts: [{ kind: 'text', text: '好' }] }])
-  const asked: string[] = []
-  await session.send({ text: '跑' })
-  const done = session.idle()
-  const state = { over: false }
-  void done.then(() => { state.over = true })
-  while (!state.over) {
-    const waiting = session.fold().permissions.find((p) => p.decision === null)
-    if (waiting !== undefined) {
-      asked.push(waiting.title)
-      if (answer === undefined) throw new Error(`没料到会问:${waiting.title}`)
-      await session.respondPermission(waiting.requestId, answer)
-    }
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  const call = session.fold().messages.flatMap((m) => (m.role === 'assistant' ? m.parts : [])).find((p) => p.kind === 'tool')
-  return { text: JSON.stringify(call), asked }
-}
-
-const processesOf = (id: string): number => execFileSync('ps', ['-axo', 'command'], { encoding: 'utf8' }).split('\n').filter((line) => line.startsWith(`onething-extension ${id}`)).length
-
-const until = async (check: () => boolean | Promise<boolean>, what: string): Promise<void> => {
-  const deadline = Date.now() + 8_000
-  while (!await check()) {
-    if (Date.now() > deadline) throw new Error(`等不到:${what}`)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-}
 
 const list = async (world: World): Promise<string> => (await bash(world, 'extension list')).text
 
@@ -111,31 +69,79 @@ describe('外部扩展', () => {
     expect(processesOf('guard')).toBe(1)
   }, 60_000)
 
-  it('skill 里教的都是真的:示例原样能拦下强推,表里的时机都会来,列出的接口都叫得通', async () => {
+  it('说明和接口文档里的每段例子照抄都起得来', async () => {
     const world = await open()
-    const skill = await fs.readFile(new URL('../../skills/skills-extension-creator.md', import.meta.url), 'utf8')
-    await put(world, 'no-force-push', { 'extension.ts': /```ts\n([^]*?)```/.exec(skill)![1] })
-    await bash(world, 'extension enable no-force-push', 'allow')
+    const all = await examples()
+    expect([...all.keys()].sort()).toEqual(['acme', 'delegate', 'lend', 'my-api', 'no-force-push', 'odd', 'rain', 'read-only', 'snap', 'terms'])
+    for (const [id, code] of all) {
+      await put(world, id, { 'extension.ts': code })
+      expect((await bash(world, `extension enable ${id}`, 'allow')).text).toContain(`Extension ${id} is ${code.includes('provides:') ? 'enabled and loads without errors' : 'running'}`)
+    }
+
     expect((await bash(world, 'git push --force')).text).toContain('Force pushing is not allowed here')
-
-    await put(world, 'answers', { 'extension.ts': source('answers', /```ts\n(api\.[^]*?)```/.exec(skill)![1]) })
-    await bash(world, 'extension enable answers', 'allow')
-    await until(async () => /answered[^]*好/.test((await bash(world, 'extension log answers')).text), '第二个示例拿到回答')
-
-    await put(world, 'rain', { 'extension.ts': /```ts\n(import \{ defineExtension, z \}[^]*?)```/.exec(skill)![1] })
-    await bash(world, 'extension enable rain', 'allow')
-    await bash(world, 'true')
     expect(JSON.stringify(world.fake.requests.at(-1)!.messages)).toContain('The weather key is missing.')
 
-    const moments = [...skill.matchAll(/^\| `([\w.]+)` \|/gm)].map(([, name]) => name)
-    expect(moments).toEqual(['contribute', 'turnSetup', 'view', 'toolCall.before', 'toolCall.after', 'request.after', 'part.chunk', 'settle'])
+    execFileSync('git', ['init', '-q'], { cwd: world.workdir })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'first'], { cwd: world.workdir })
+    await fs.writeFile(path.join(world.workdir, 'note.txt'), 'kept line\n')
+    execFileSync('git', ['add', '-N', 'note.txt'], { cwd: world.workdir })
+    const saved = (await bash(world, 'snap save before')).text
+    expect(await fs.readFile(/(\/[^"\\]*before\.patch)/.exec(saved)![1], 'utf8')).toContain('+kept line')
+    expect((await bash(world, 'snap list')).text).toContain('before.patch')
+    expect((await bash(world, 'snap drop before', 'allow', false)).asked).toContain('Delete the snapshot before')
+    expect((await bash(world, 'snap list')).text).not.toContain('before.patch')
+    await bash(world, 'snap save again')
+    expect((await bash(world, 'snap drop again')).text).toContain('Deleted again')
+
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.configure({ set: { yolo: true } })
+    world.fake.script([
+      { toolCalls: [{ id: 'c', name: 'bash', args: { command: 'delegate what is it' } }] },
+      { parts: [{ kind: 'text', text: '另一个会话的回答' }] },
+      { parts: [{ kind: 'text', text: '好' }] },
+    ])
+    await session.send({ text: '派出去' })
+    await session.idle()
+    const call = session.fold().messages.flatMap((m) => (m.role === 'assistant' ? m.parts : [])).find((p) => p.kind === 'tool')
+    expect(JSON.stringify(call)).toContain('另一个会话的回答')
+  }, 60_000)
+
+  it('extension api:目录、每一块原样印出来;tools 是这个会话此刻的工具和参数;写错名字给目录', async () => {
+    const world = await open()
+    const index = await textAt('../external-api.md')
+    const inSkill = [...(await textAt(SKILL)).split('## Moments')[0].matchAll(/^\| `(\w+)` \|/gm)].map(([, name]) => name)
+    expect([...index.matchAll(/^- `(\w+)`:/gm)].map(([, name]) => name)).toEqual([...EXTERNAL_API_TOPICS, 'tools'])
+    expect([...inSkill].sort()).toEqual([...EXTERNAL_API_TOPICS, 'tools'].sort())
+    const generated = (await fs.readdir(new URL('..', import.meta.url))).flatMap((file) => /^external-api-(?!notes)(.+)\.md$/.exec(file)?.[1] ?? [])
+    expect(generated.sort()).toEqual([...EXTERNAL_API_TOPICS].sort())
+
+    const printedBy = async (command: string): Promise<string> => {
+      const file = path.join(world.workdir, 'page.txt')
+      await bash(world, `${command} > ${file} 2>&1`)
+      return fs.readFile(file, 'utf8')
+    }
+    expect(await printedBy('extension api')).toBe(index.trimEnd() + '\n')
+    for (const topic of EXTERNAL_API_TOPICS) expect(await printedBy(`extension api ${topic}`)).toBe(`${(await textAt(`../external-api-${topic}.md`)).trimEnd()}\n`)
+    expect((await bash(world, 'extension api providers')).text).toContain('needsKey')
+
+    const tools = await printedBy('extension api tools')
+    const offered = world.fake.requests.at(-1)!.tools
+    expect([...tools.matchAll(/^## (.+)$/gm)].map(([, name]) => name)).toEqual(offered.map(({ name }) => name))
+    expect(tools).toContain('"command"')
+    expect(await printedBy('extension api nothing')).toMatch(/There is no page nothing\.[^]*- `providers`/)
+  }, 40_000)
+
+  it('说明里列的时机一个不少、都会来,列出的接口都叫得通', async () => {
+    const world = await open()
+    const moments = [...(await textAt(SKILL)).split('## Moments')[1].matchAll(/^\| `([\w.]+)` \|/gm)].map(([, name]) => name)
+    expect([...moments].sort()).toEqual([...REMOTE_STAGES].sort())
     await put(world, 'tour', {
       'extension.ts': `import { defineExtension } from '@onething/extension-sdk'
 export default defineExtension({
   manifest: { id: 'tour', name: 'tour', version: '1', description: 't', storage: { kinds: ['truth'] } },
   activate(api) {
     const seen: string[] = []
-${moments.map((name) => `    api.stages.${name === 'contribute' ? 'transform' : 'observe'}('${name}', () => { seen.push('${name}') })`).join('\n')}
+${moments.map((name) => `    api.stages.${name === 'contribute' ? 'transform' : name === 'compact' ? 'answer' : 'observe'}('${name}', ${name === 'compact' ? '{ at: 0 }, ' : ''}() => { seen.push('${name}') })`).join('\n')}
     api.commands.register({ name: 'tour', run: async ({ args, stdin }, ctx) => {
       const { exitCode, stdout, stderr } = await api.process.run('echo', ['ran'], { cwd: '/', env: {}, timeoutMs: 5000 })
       const session = await api.sessions.get(ctx.sessionId)
@@ -165,13 +171,13 @@ ${moments.map((name) => `    api.stages.${name === 'contribute' ? 'transform' : 
   }, 40_000)
 
   it('只读模式(skill 里的例子)两种通道都一样:开了工具就没了、模型读得到那句话,关了就回来', async () => {
-    const skill = await fs.readFile(new URL('../../skills/skills-extension-creator.md', import.meta.url), 'utf8')
-    const body = /```ts\n(let readOnly[^]*?)```/.exec(skill)![1]
+    const code = (await examples()).get('read-only')!
+    const body = /activate\(api\) \{\n([^]*)\n {2}\},/.exec(code)![1]
     const inMemory = defineOutside({ manifest: { id: 'read-only', name: '只读', version: '1', description: '' }, activate: new Function('api', body.replace('let readOnly', 'var readOnly')) as never })
     const memory = await buildWorld({ extensions: [externalExtension, inMemory as never], clock: systemClock as never })
     const separate = await open()
     worlds.push(memory)
-    await put(separate, 'read-only', { 'extension.ts': source('read-only', body) })
+    await put(separate, 'read-only', { 'extension.ts': code })
     await bash(separate, 'extension enable read-only', 'allow')
     expect([processesOf('read-only')]).toEqual([1])
     for (const world of [memory, separate]) {
@@ -189,14 +195,18 @@ ${moments.map((name) => `    api.stages.${name === 'contribute' ? 'transform' : 
 
   it('一个文件夹装齐(skill 里的例子):同时记两条都在,消息里提到就告诉模型,没提到不说,重新加载也还在', async () => {
     const world = await open()
-    const skill = await fs.readFile(new URL('../../skills/skills-extension-creator.md', import.meta.url), 'utf8')
+    const skill = await textAt(SKILL)
     const part = skill.slice(skill.indexOf('## Both in one folder'))
     const code = /```ts\n([^]*?)```/.exec(part)![1]
     await put(world, 'terms', { 'extension.ts': code, 'SKILL.md': /```md\n([^]*?)```/.exec(part)![1] })
     await bash(world, 'extension enable terms', 'allow')
-    await bash(world, 'terms add SLA "Answer within 4 hours" & terms add RTO "Back within a day" & wait')
-    const listed = (await bash(world, 'terms list')).text
-    for (const meaning of ['Answer within 4 hours', 'Back within a day']) expect(listed).toContain(meaning)
+    const others = Array.from({ length: 7 }, (_, at) => `T${at}`)
+    await bash(world, `terms add SLA "Answer within 4 hours" & ${others.map((term) => `terms add ${term} "means ${term}" &`).join(' ')} wait`)
+    const keepsAll = async (): Promise<void> => {
+      const listed = (await bash(world, 'terms list')).text
+      for (const meaning of ['Answer within 4 hours', ...others.map((term) => `means ${term}`)]) expect(listed).toContain(meaning)
+    }
+    await keepsAll()
     const hears = async (text: string): Promise<string> => {
       const session = await world.sessions.create({ workdir: world.workdir })
       world.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
@@ -208,14 +218,13 @@ ${moments.map((name) => `    api.stages.${name === 'contribute' ? 'transform' : 
     expect(await hears('你好')).not.toContain('Answer within 4 hours')
     await put(world, 'terms', { 'extension.ts': `${code}\n` })
     await bash(world, 'extension reload terms')
+    await keepsAll()
     expect(await hears('SLA 是多少')).toContain('SLA: Answer within 4 hours')
   }, 40_000)
 
-  it('模型和服务商(skill 里的例子)在单独的进程里也通:接一家自己收发的,再把 onething 的模型从扩展开的端口一段段给出去', async () => {
+  it('模型和服务商(文档里的例子)在单独的进程里也通:接一家自己收发的,再把 onething 的模型从扩展开的端口一段段给出去', async () => {
     const world = await open()
-    const skill = await fs.readFile(new URL('../../skills/skills-extension-creator.md', import.meta.url), 'utf8')
-    const [described, answered] = [...skill.matchAll(/```ts\n(api\.providers\.register[^]*?)```/g)].map(([, code]) => code)
-    const borrowed = /```ts\n(const events = api\.models[^]*?)```/.exec(skill)![1]
+    const all = await examples()
     const asked: string[] = []
     const vendor = http.createServer((request, response) => {
       asked.push(String(request.headers['x-key']))
@@ -225,52 +234,53 @@ ${moments.map((name) => `    api.stages.${name === 'contribute' ? 'transform' : 
     })
     await new Promise<void>((resolve) => { vendor.listen(0, '127.0.0.1', resolve) })
     try {
-      await put(world, 'lender', { 'extension.ts': source('lender', `
-const vendor = 'http://127.0.0.1:${(vendor.address() as AddressInfo).port}'
-${described}
-${answered}
-const messages = [{ id: '1', role: 'user' as const, content: [{ kind: 'text' as const, text: 'hi' }] }]
-const server = createServer(async (request, response) => {
-  const write = (text: string) => { response.write(text + '\\n') }
-  const [providerId, modelId] = request.url!.slice(1).split('/')
-  try {
-${borrowed}
-  } catch (err) { write('failed ' + (err as { status?: number }).status) }
-  response.end()
-}).listen(0, '127.0.0.1')
-api.onDispose(() => { server.close() })
-api.commands.register({ name: 'lender', run: async () => ({ stdout: JSON.stringify({ port: (server.address() as { port: number }).port, models: (await api.models.list()).map(({ providerId, modelId }) => providerId + '/' + modelId) }), stderr: '', exitCode: 0 }) })`, `import { createServer } from 'node:http'`) })
-      await bash(world, 'extension enable lender', 'allow')
+      await put(world, 'odd', { 'extension.ts': all.get('odd')!.replace('https://api.odd.example', `http://127.0.0.1:${(vendor.address() as AddressInfo).port}`) })
+      await put(world, 'acme', { 'extension.ts': all.get('acme')! })
+      await put(world, 'lend', { 'extension.ts': all.get('lend')! })
+      for (const id of ['odd', 'acme', 'lend']) await bash(world, `extension enable ${id}`, 'allow')
       const key = await world.credentials.of('default').add({ providerId: 'odd', secret: 'bad' })
       await until(() => world.providers.get('default', 'odd').configuration() === 'configured', '钥匙生效')
-      const told = (await bash(world, 'lender')).text
-      expect(told).toContain('odd/odd-1')
-      expect(told).not.toContain('acme/')
-      const port = /port[^\d]*(\d+)/.exec(told)![1]
+      const told = (await bash(world, 'lend')).text
+      expect(told).toContain('odd-1')
+      expect(told).not.toContain('acme')
+      const url = /http:\/\/127\.0\.0\.1:\d+/.exec(told)![0]
+      const bearer = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/.exec(told.slice(told.indexOf(url)))![0]
+      expect((await fetch(url, { method: 'POST', body: '{}' })).status).toBe(401)
       const read = async (model: string): Promise<{ text: string; pieces: number }> => {
         const pieces: string[] = []
-        const response = await fetch(`http://127.0.0.1:${port}/${model}`)
+        const [providerId, modelId] = model.split('/')
+        const response = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${bearer}` }, body: JSON.stringify({ providerId, modelId, text: 'hi' }) })
         for await (const bytes of response.body!) pieces.push(Buffer.from(bytes).toString())
         return { text: pieces.join(''), pieces: pieces.length }
       }
-      expect((await read('odd/odd-1')).text).toBe('failed 401\n')
+      expect((await read('odd/odd-1')).text).toBe('failed: 401\n')
       await world.credentials.of('default').remove(key.id)
       await world.credentials.of('default').add({ providerId: 'odd', secret: 'good' })
       await until(async () => (await read('odd/odd-1')).text.includes('一段'), '换了钥匙')
       const answer = await read('odd/odd-1')
-      expect(answer.text).toBe('一段\n两段\nstop 5\n')
+      expect(answer.text).toBe('一段两段\nstop, 0 tokens\n')
       expect(answer.pieces).toBeGreaterThan(1)
       expect(asked).toContain('bad')
 
-      world.fake.script([{ toolCalls: [{ id: 'c9', name: 'add', args: { a: 1 } }] }])
-      expect((await read('fake/fake-1')).text).toContain('c9 add {"a":1}')
+      await put(world, 'asks', { 'extension.ts': source('asks', `api.commands.register({ name: 'asks', run: async () => {
+  const events = []
+  for await (const event of api.models.stream({ providerId: 'fake', modelId: 'fake-1', purpose: 'test', messages: [{ id: '1', role: 'user', content: [{ kind: 'text', text: 'hi' }] }], tools: [{ name: 'add', description: 'Adds', inputSchema: { type: 'object' } }] })) events.push(event)
+  return { stdout: JSON.stringify(events), stderr: '', exitCode: 0 }
+} })`) })
+      await bash(world, 'extension enable asks', 'allow')
+      const asker = await world.sessions.create({ workdir: world.workdir })
+      await asker.configure({ set: { yolo: true } })
+      world.fake.script([{ toolCalls: [{ id: 'c', name: 'bash', args: { command: 'asks' } }] }, { toolCalls: [{ id: 'c9', name: 'add', args: { a: 1 } }] }, { parts: [{ kind: 'text', text: '好' }] }])
+      await asker.send({ text: '问' })
+      await asker.idle()
+      expect(JSON.stringify(asker.fold())).toMatch(/c9[^]*add[^]*toolCall/)
 
       const session = await world.sessions.create({ workdir: world.workdir })
       await session.configure({ set: { model: { providerId: 'odd', modelId: 'odd-1' } } })
       await session.send({ text: '你好' })
       await session.idle()
       expect(JSON.stringify(session.fold().messages.at(-1))).toContain('一段两段')
-      await bash(world, 'extension disable lender')
+      for (const id of ['odd', 'acme', 'lend']) await bash(world, `extension disable ${id}`)
       await until(() => !world.providers.has('default', 'odd') && !world.providers.has('default', 'acme'), '撤掉')
       await expect(read('fake/fake-1')).rejects.toThrow()
       await session.send({ text: '还在吗' })

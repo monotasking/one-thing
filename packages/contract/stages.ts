@@ -6,6 +6,7 @@ export type Stage =
   | 'memory'
   | 'contribute'
   | 'turnSetup'
+  | 'compact'
   | 'view'
   | 'request.before'
   | 'request.after'
@@ -230,12 +231,28 @@ export interface ModelMessage {
   readonly content: readonly ModelContentPart[]
 }
 
+export interface Compaction {
+  readonly throughMessageId: string
+  readonly summary: string
+}
+
+export interface Compact {
+  readonly trigger: 'auto' | 'manual'
+  readonly branchId: string
+  readonly messages: readonly ModelMessage[]
+  readonly landable: readonly string[]
+  readonly usedTokens: number
+  readonly contextWindow: number
+  readonly maxOutputTokens: number
+  readonly providerId: string
+  readonly modelId: string
+}
+
 export interface View {
   readonly runId: string
   readonly messages: readonly ModelMessage[]
   hide: Appendable<string>
   replace: Readonly<Record<string, readonly ModelContentPart[]>>
-  compact: { readonly throughMessageId: string; readonly summary: string } | null
 }
 
 export interface ToolSpec {
@@ -264,6 +281,7 @@ export interface RequestBefore {
   readonly system: string
   readonly messages: readonly ModelMessage[]
   readonly tools: readonly ToolSpec[]
+  readonly inputTokens: number
   params: RequestParams
 }
 
@@ -335,6 +353,7 @@ export interface StageData {
   memory: MemoryStage
   contribute: ContributeStage
   turnSetup: TurnSetup
+  compact: Compact
   view: View
   'request.before': RequestBefore
   'request.after': RequestAfter
@@ -350,7 +369,20 @@ export type MutableKeys<T> = { [K in keyof T]-?: IfEquals<{ [Q in K]: T[K] }, { 
 type PatchValue<V> = V extends Appendable<infer T> ? readonly T[] : V
 export type Patch<S extends Stage> = { readonly [K in MutableKeys<StageData[S]>]?: PatchValue<StageData[S][K]> }
 
-export type StageMode = 'transform' | 'observe'
+export interface RegisterOptions {
+  readonly when?: { readonly provider: string }
+}
+
+export interface StageAnswers {
+  compact: { readonly options: { readonly at?: number | null }; readonly answer: Compaction }
+}
+export type AnswerStage = keyof StageAnswers
+export type AnswerOptions<S extends AnswerStage> = StageAnswers[S]['options'] & RegisterOptions
+export type StageAnswer<S extends AnswerStage> = StageAnswers[S]['answer']
+
+export const COMPACT_AT = 0.8
+
+export type StageMode = 'transform' | 'observe' | 'answer'
 export type StageOnFail = 'keep' | 'veto' | 'fail'
 
 export interface StageSpec {
@@ -365,6 +397,7 @@ export const STAGES: Readonly<Record<Stage, StageSpec>> = {
   memory: { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: true },
   contribute: { budgetMs: 1_000, onFail: 'keep', modes: ['transform'], sync: false },
   turnSetup: { budgetMs: 2_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
+  compact: { budgetMs: Number.POSITIVE_INFINITY, onFail: 'fail', modes: ['answer'], sync: false },
   view: { budgetMs: Number.POSITIVE_INFINITY, onFail: 'fail', modes: ['transform', 'observe'], sync: false },
   'request.before': { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
   'request.after': { budgetMs: 5_000, onFail: 'keep', modes: ['observe'], sync: false },
@@ -377,6 +410,8 @@ export const STAGES: Readonly<Record<Stage, StageSpec>> = {
 
 export const STAGE_NAMES = Object.keys(STAGES) as readonly Stage[]
 
+export const ANSWER_STAGES = ['compact'] as const satisfies readonly AnswerStage[]
+
 export type TransformStage = { [S in Stage]: [MutableKeys<StageData[S]>] extends [never] ? never : S }[Stage]
 
 export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<StageData[S]>[] } = {
@@ -384,7 +419,8 @@ export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<Stage
   memory: ['system', 'turn'],
   contribute: ['tools', 'model', 'thinking', 'values', 'system', 'turn'],
   turnSetup: ['override', 'askPolicy', 'reject', 'promptEphemeral'],
-  view: ['hide', 'replace', 'compact'],
+  compact: [],
+  view: ['hide', 'replace'],
   'request.before': ['params'],
   'request.after': [],
   'part.chunk': [],
@@ -407,4 +443,8 @@ export const RECORD_FIELDS: Readonly<Partial<Record<Stage, readonly string[]>>> 
   settings: ['flags', 'presets'],
   view: ['replace'],
   'part.end': ['annotations'],
+}
+
+export const MOVED_FIELDS: Readonly<Partial<Record<Stage, Readonly<Record<string, string>>>>> = {
+  view: { compact: "压缩不在这里交了,改用 api.stages.answer('compact', …)" },
 }

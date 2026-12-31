@@ -62,7 +62,7 @@ describe('extensions 契约', () => {
     const client = new Client(new Transport({ baseUrl: backend.address()!.baseUrl, token: backend.address()!.token }))
     const extensions = client.of(extensionsContract)
     expect(await extensions.queries.timings({})).toEqual([])
-    backend.host.observe('settle', { runId: 'r1', outcome: 'completed', lastAssistantText: null, usage: { inputTokens: 0, outputTokens: 0 }, requests: 1 }, { sessionId: 's', spaceId: 'default', runId: 'r1', signal: new AbortController().signal, log: backend.log })
+    backend.host.observe('settle', { runId: 'r1', outcome: 'completed', lastAssistantText: null, usage: { inputTokens: 0, outputTokens: 0 }, requests: 1 }, { sessionId: 's', spaceId: 'default', runId: 'r1', providerId: 'p', signal: new AbortController().signal, log: backend.log })
     await backend.host.settled()
     const rows = await extensions.queries.timings({})
     expect(rows).toEqual([expect.objectContaining({ id: 'settle-watcher', surface: 'observe:settle', budgetMs: 5_000, calls: 1, overBudget: 0 })])

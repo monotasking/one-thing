@@ -10,10 +10,10 @@ import type { FoldedAssistantMessage, FoldedMessage, FoldedSession } from '@onet
 import type { InboxEventMissed, InboxEventReceived, SealedInboxRecord } from '@onething/contract/inbox-records'
 import type { JobState } from '@onething/contract/job-fold'
 import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
-import type { ModelMessage, RequestParams, SessionTask, ToolSpec } from '@onething/contract/stages'
+import type { ModelChoice, ModelMessage, RequestParams, SessionTask, ToolSpec } from '@onething/contract/stages'
 import type { Usage } from '@onething/contract/session-records'
 import type { Inline } from '@onething/contract/shapes'
-import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
+import { STAGES, type AnswerOptions, type AnswerStage, type RegisterOptions, type Stage, type TransformStage } from '@onething/contract/stages'
 import type { CredentialFault, CredentialsStatus } from '@onething/contract/credentials'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { SettingsScope } from '@onething/contract/settings'
@@ -32,16 +32,18 @@ import type { CommandInput, CommandOutput, Contract } from '@onething/contract/c
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
 import type { ExtensionTexts, WatchedTexts } from './extension-texts.js'
-import type { ExtensionExports, LaunchedExtension, LaunchRequest, ObserveFn, TransformFn } from './extension-host.js'
+import type { ExtensionExports, LaunchedExtension, LaunchRequest, AnswerFn, ObserveFn, TransformFn } from './extension-host.js'
 import type { OneShotInput, OneShotResult } from './extension-oneshot.js'
+import type { Signed, SignedAnswer, SignedObserve, SignedTransform } from './extension-roster.js'
 import type { SessionSetting } from './extension-setting.js'
 import type { ProviderHooks, ProviderOptions, ProviderWatcher } from './extension-provider-hooks.js'
 import { KeyFailoverProvider, type KeyAttempt, type KeyFailoverSource } from './extension-key-failover.js'
 import type { SpaceSubscription, SpaceVisit } from './extension-spaces.js'
 
 export interface ExtensionStagesApi {
-  transform<S extends TransformStage>(stage: S, fn: TransformFn<S>): () => void
-  observe<S extends Stage>(stage: S, fn: ObserveFn<S>): () => void
+  transform<S extends TransformStage>(stage: S, ...given: readonly [TransformFn<S>] | readonly [RegisterOptions, TransformFn<S>]): () => void
+  observe<S extends Stage>(stage: S, ...given: readonly [ObserveFn<S>] | readonly [RegisterOptions, ObserveFn<S>]): () => void
+  answer<S extends AnswerStage>(stage: S, ...given: readonly [AnswerFn<S>] | readonly [AnswerOptions<S>, AnswerFn<S>]): () => void
 }
 
 export interface ProviderAddressChoice {
@@ -167,7 +169,7 @@ export interface Completion {
 }
 
 export interface ModelCompletions {
-  complete(input: CompletionRequest, ctx: { readonly sessionId: string; readonly spaceId: string; readonly runId: null; readonly signal: AbortSignal; readonly log: Logger }): Promise<Completion>
+  complete(input: CompletionRequest, ctx: { readonly sessionId: string; readonly spaceId: string; readonly runId: null; readonly providerId: string; readonly signal: AbortSignal; readonly log: Logger }): Promise<Completion>
 }
 
 type SessionCreateInput = CommandInput<SessionContract, 'create'>
@@ -214,8 +216,7 @@ export interface SessionFacts {
   fold(sessionId: string): Promise<FoldedSession>
   messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
   task(sessionId: string): Promise<SessionTask>
-  history(sessionId: string, branchId?: string): Promise<SessionHistory>
-  compact(sessionId: string, compaction: SessionCompaction & { readonly branchId: string; readonly by: `ext:${string}` }): Promise<void>
+  countTokens(sessionId: string, messages: readonly ModelMessage[], model?: ModelChoice): Promise<number>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
   stop(sessionId: string, by: `ext:${string}`): Promise<boolean>
   create(input: SessionCreateInput & { readonly fork?: SessionForkPoint; readonly channel?: SessionChannel; readonly origin?: SessionOrigin }): Promise<{ readonly id: string }>
@@ -288,26 +289,13 @@ export interface UsableModel {
 
 export type ModelWhere = { readonly sessionId: string } | { readonly spaceId: string }
 
-export interface SessionHistory {
-  readonly messages: readonly ModelMessage[]
-  readonly seq: number
-}
-
-export interface SessionCompaction {
-  readonly throughMessageId: string
-  readonly summary: string
-  readonly reason: string
-  readonly historySeq: number
-}
-
 export interface ExtensionSessionsApi {
   get(sessionId: string): Promise<FoldedSession>
   invalidate(sessionId?: string): void
   registerSetting<Value>(setting: SessionSetting<Value>): () => void
   messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
   task(sessionId: string): Promise<SessionTask>
-  history(sessionId: string, branchId?: string): Promise<SessionHistory>
-  compact(sessionId: string, compaction: SessionCompaction & { readonly branchId?: string }): Promise<void>
+  countTokens(sessionId: string, messages: readonly ModelMessage[], model?: ModelChoice): Promise<number>
   rename(sessionId: string, title: string): Promise<void>
   stop(sessionId: string): Promise<boolean>
   create(input: ExtensionSessionCreateInput): Promise<{ readonly id: string }>
@@ -486,8 +474,9 @@ export interface ExtensionApiWiring {
   readonly storageKinds: readonly ExtensionStorageKind[]
   readonly settingsDeclared: boolean
   readonly channels: readonly string[]
-  readonly registerTransform: (stage: Stage, fn: TransformFn<Stage>) => () => void
-  readonly registerObserve: (stage: Stage, fn: ObserveFn<Stage>) => () => void
+  readonly registerTransform: (stage: Stage, signed: SignedTransform) => () => void
+  readonly registerObserve: (stage: Stage, signed: SignedObserve) => () => void
+  readonly registerAnswer: (stage: AnswerStage, signed: SignedAnswer) => () => void
   readonly isActive: (id: string) => boolean
   readonly exportsOf: (id: string) => ExtensionExports
   readonly noteChanged: (sessionId: string | undefined) => void
@@ -495,6 +484,11 @@ export interface ExtensionApiWiring {
   readonly onDispose: (fn: () => void | Promise<void>) => void
   readonly guardRoutes: (routes: Hono) => Hono
   readonly collections: () => ExtensionCollections
+}
+
+function signedBy<Fn, Options extends RegisterOptions>(given: readonly [Fn] | readonly [Options, Fn]): Signed<Fn, Options | Record<never, never>> {
+  const [options, fn] = given.length === 1 ? [{}, given[0]] : given
+  return { fn, options }
 }
 
 export class ExtensionApiError extends Error {
@@ -585,12 +579,17 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     id: wiring.id,
     log: wiring.log,
     stages: {
-      transform: (stage, fn) => {
-        if (!STAGES[stage].modes.includes('transform')) throw new ExtensionApiError(`阶段 ${stage} 只能 observe,不能 transform`)
-        return wiring.registerTransform(stage, fn as TransformFn<Stage>)
+      transform: (stage, ...given) => {
+        if (!STAGES[stage].modes.includes('transform')) throw new ExtensionApiError(`阶段 ${stage} 只能 ${STAGES[stage].modes.join(' / ')},不能 transform`)
+        return wiring.registerTransform(stage, signedBy(given) as SignedTransform)
       },
-      observe: (stage, fn) => {
-        return wiring.registerObserve(stage, fn as ObserveFn<Stage>)
+      observe: (stage, ...given) => {
+        if (STAGES[stage].modes.includes('answer')) throw new ExtensionApiError(`阶段 ${stage} 只能 answer,不能 observe`)
+        return wiring.registerObserve(stage, signedBy(given) as SignedObserve)
+      },
+      answer: (stage, ...given) => {
+        if (!STAGES[stage].modes.includes('answer')) throw new ExtensionApiError(`阶段 ${stage} 不能 answer`)
+        return wiring.registerAnswer(stage, signedBy(given) as SignedAnswer)
       },
     },
     spaces: {
@@ -713,7 +712,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         const signal = input.signal ?? new AbortController().signal
         return collections.models.complete(
           { providerId, modelId, system: input.system ?? '', messages: input.messages, purpose: input.purpose, ...(input.params === undefined ? {} : { params: input.params }), ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.onText === undefined ? {} : { onText: input.onText }), signal },
-          { sessionId: input.sessionId ?? '', spaceId, runId: null, signal, log: wiring.log },
+          { sessionId: input.sessionId ?? '', spaceId, runId: null, providerId, signal, log: wiring.log },
         )
       },
       info: (providerId, modelId, where) => {
@@ -743,13 +742,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         wiring.onDispose(off)
         return off
       },
-      history: async (sessionId, branchId) => {
-        return wiring.collections().sessions.history(sessionId, branchId)
-      },
-      compact: async (sessionId, { branchId, ...compaction }) => {
-        const { sessions } = wiring.collections()
-        await sessions.compact(sessionId, { ...compaction, branchId: branchId ?? (await sessions.fold(sessionId)).currentBranchId, by: `ext:${wiring.id}` })
-      },
+      countTokens: (sessionId, messages, model) => wiring.collections().sessions.countTokens(sessionId, messages, model),
       rename: (sessionId, title) => wiring.collections().sessions.rename(sessionId, title, `ext:${wiring.id}`),
       stop: (sessionId) => wiring.collections().sessions.stop(sessionId, `ext:${wiring.id}`),
       create: async ({ channel, ...input }) => {

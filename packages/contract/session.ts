@@ -168,6 +168,11 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1) }),
       output: z.object({ branchId: z.string() }),
     },
+    compact: {
+      description: '立刻把一条分支(branchId 不给 = 当前对话)的历史压短,不看用量到没到线。怎么压由负责压缩的那只扩展定(登记了 answer compact 的;自带的是 history-compact:最近 4 轮原样留,之前的写成摘要或目录),关着自动压缩也照样能手动压。压完记一条 session/compacted(by 是哪只扩展,reason 写 manual;自动压的没有 reason),之后这条分支的每一轮都从这个落点接着,别的分支不受影响。会话有轮在跑(任何一条分支)时拒(SESSION_RUNNING,压到一半起了一轮也拒);压到一半会话有了新动静、算出来的落点已经不合法答 COMPACT_STALE;没有可压的答 NOTHING_TO_COMPACT;没压成答 COMPACT_FAILED;历史由那只扩展自己管理、它不压,答 HISTORY_KEPT_BY_EXTENSION(details 带 by 与 name);没有扩展负责压缩答 COMPACT_UNAVAILABLE。凡是没压成的都什么都不记,会话照旧。同一个会话一次压一个,后到的等前一个做完再按那时的历史算。答落点 throughMessageId、写进去的 summary 与是谁压的 by',
+      input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional() }),
+      output: z.object({ throughMessageId: z.string(), summary: z.string(), by: z.string() }),
+    },
     abort: {
       description: '中止正在跑的一轮:给 branchId 只停那条分支的,不给就停这个会话所有分支的。只停正在跑的这一轮;排队等着的轮照常按顺序起(它们来自别的会话,这里的中止不替它们做主)',
       input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional() }),
@@ -289,7 +294,12 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
   errors: {
     SESSION_NOT_FOUND: '没有这个会话;命令对已删除的会话也答这个(查询照旧读得到)',
     SESSION_HAS_CHILDREN: '会话还有没删的线程:删会话、换会话的工作目录都要先删线程',
-    SESSION_RUNNING: '有轮在跑,要等它收场或先中止:换工作目录时是这个会话的任何一轮;重试与开分支时是那条消息所在分支(从开头开的看根分支)上的那一轮,或当前对话上的那一轮;恢复旧版本时是当前对话上的那一轮,details 带 branchId 与 runId',
+    SESSION_RUNNING: '有轮在跑,要等它收场或先中止:压缩时是这个会话的任何一轮;换工作目录时是这个会话的任何一轮;重试与开分支时是那条消息所在分支(从开头开的看根分支)上的那一轮,或当前对话上的那一轮;恢复旧版本时是当前对话上的那一轮,details 带 branchId 与 runId',
+    COMPACT_STALE: '压缩压到一半,会话有了新动静,算出来的落点已经不合法;什么都没记,再压一次',
+    NOTHING_TO_COMPACT: '没有可压的(自带的压缩:最近 4 轮原样保留,这条分支上只有 4 轮或更少,压过的从上次落点之后数)',
+    COMPACT_FAILED: '没压成:写摘要的请求没成、压完仍然太长,或会话的模型不在模型目录里;什么都没记',
+    HISTORY_KEPT_BY_EXTENSION: '这个对话的历史由负责压缩的那只扩展自己管理,它没有压;details 带 by(扩展 id)与 name',
+    COMPACT_UNAVAILABLE: '现在没有扩展负责压缩',
     CHANNEL_NO_BRANCH: '带渠道的会话(卡片 channel 不为 null,接微信这类 IM 的)不能重试、不能开分支:渠道里只有一条对话,另开分支的回答不知道该不该发回去',
     TITLE_EMPTY: '标题去掉首尾空白后是空的',
     NOT_A_THREAD: '这个会话不是线程(没有父会话),没有退出这回事',

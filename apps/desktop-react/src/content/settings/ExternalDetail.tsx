@@ -4,9 +4,10 @@ import { useAsyncPending } from '../../data/kernel'
 import { externalSecretKey, type ExternalCard, type NextExternalBackend } from '../../data/next/external-next'
 import { useT, type TFn } from '../../i18n'
 import { canRunClientActions, openLocalPath } from '../../platform/host'
+import { AsyncButton } from '../../ui/AsyncButton'
 import { useConfirm } from '../../ui/Dialog'
 import { IconButton } from '../../ui/IconButton'
-import { RowGroup } from '../../ui/RowGroup'
+import { Row, RowGroup } from '../../ui/RowGroup'
 import { Switch } from '../../ui/Switch'
 import { ExtensionSectionForm, NothingToSet } from './ExtensionSectionForm'
 import { reportPath } from './report-path'
@@ -21,7 +22,7 @@ const isEnabled = (card: ExternalCard): boolean => card.state !== 'not-enabled'
 export function externalItemOf(t: TFn, card: ExternalCard): RosterItem {
   const missing = isEnabled(card) && card.secrets.some((secret) => !secret.filled)
   const tone = card.state === 'stopped' ? 'danger' : card.state === 'kept-old' || missing ? 'warn' : undefined
-  const status = { 'not-enabled': t('extensions.off'), stopped: t('extensions.notRunning'), 'kept-old': t('external.briefKeptOld'), running: missing ? t('external.briefMissingSecret') : undefined }[card.state]
+  const status = { 'not-enabled': t('extensions.off'), stopped: t('extensions.notRunning'), 'kept-old': t('external.briefKeptOld'), running: missing ? t('external.briefMissingSecret') : undefined, resting: missing ? t('external.briefMissingSecret') : undefined }[card.state]
   return {
     id: card.id,
     name: externalNameOf(card),
@@ -41,7 +42,11 @@ export function ExternalDetail({ external, extensions, card, row, switchedOff }:
   const on = isEnabled(card)
   const toggle = async (enabled: boolean) => {
     if (enabled && !(await confirm({ title: t('external.enableTitle', { name }), description: <EnableWarning card={card} />, confirmLabel: t('external.enable') }))) return
-    await external.setEnabled.run({ id: card.id, enabled })
+    const after = (await external.setEnabled.run({ id: card.id, enabled }))?.extensions.find(({ id }) => id === card.id)
+    if (after !== undefined && after.wantsToTakeOver.length > 0) await askToTakeOver(after)
+  }
+  const askToTakeOver = async (asking: ExternalCard) => {
+    if (await confirm({ title: t('external.takeoverTitle', { name: externalNameOf(asking) }), description: t('external.takeoverWarning'), confirmLabel: t('external.takeoverAllow') })) await external.allowTakeover.run(asking)
   }
   return (
     <div className={s.stack} data-testid="extension-detail" data-extension-id={card.id}>
@@ -52,6 +57,16 @@ export function ExternalDetail({ external, extensions, card, row, switchedOff }:
       </DetailHead>
       {switchedOff ? <p className={s.quiet}>{t('external.switchedOff')}</p> : null}
       {card.state === 'stopped' || card.state === 'kept-old' ? <Problem title={t(card.state === 'stopped' ? 'extensions.notRunning' : 'external.keptOld')} problem={card.problem === null ? null : withinFolder(card.problem, card.id)} /> : null}
+      {card.state === 'resting' ? <p className={s.quiet}>{t('external.resting')}</p> : null}
+      {card.wantsToTakeOver.length > 0 ? (
+        <RowGroup>
+          <Row data-testid="external-takeover" label={t('external.takeoverWaiting')}>
+            <AsyncButton action={external.allowTakeover} pendingKey={card.id} pendingLabel={t('external.takeoverAllow')} data-testid="external-takeover-allow" onClick={() => void askToTakeOver(card)}>
+              {t('external.takeoverAllow')}
+            </AsyncButton>
+          </Row>
+        </RowGroup>
+      ) : null}
       {card.secrets.length > 0 ? (
         <RowGroup>
           {card.secrets.map((secret) => <ExternalSecret key={secret.name} external={external} id={card.id} secret={secret} />)}

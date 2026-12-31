@@ -4,7 +4,7 @@ import { createManualClock } from '@onething/backend-next/clock'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { ExtensionHost, defineExtension, type ExtensionDefinition, type ExtensionTier, type StageContext } from '../extension.js'
 
-const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
+const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', providerId: 'p', signal: new AbortController().signal, log: noopLogger })
 const identity: TaskIdentity = { id: 's', parentId: null, spaceId: 'default', kind: 'chat', ordinal: null, channel: null }
 const settings = (): SettingsStage => ({
   identity, ext: {}, own: {}, model: { providerId: 'p', modelId: 'm' }, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, presets: {}, requiredTools: appendable(),

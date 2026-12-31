@@ -1,4 +1,5 @@
 import path from 'node:path'
+import type { AnswerStage } from '@onething/contract/stages'
 import type { ExtensionApi, LaunchedExtension } from '@onething/backend-next/extension'
 import { EnabledBook, type Face } from './external-enabled.js'
 import { EXTENSION_FILE, ExternalLibrary, PACKAGES_DIR } from './external-library.js'
@@ -24,9 +25,10 @@ interface Member {
 
 export interface FleetRow {
   readonly id: string
-  readonly state: 'not-enabled' | 'running' | 'kept-old' | 'stopped'
+  readonly state: 'not-enabled' | 'running' | 'resting' | 'kept-old' | 'stopped'
   readonly version: string | null
   readonly problem: string | null
+  readonly wantsToTakeOver: readonly AnswerStage[]
 }
 
 export class ExternalFleet {
@@ -47,7 +49,7 @@ export class ExternalFleet {
     return this.inOrder(async () => {
       await this.library.prepare()
       await this.enabled.read()
-      await this.refreshNow()
+      await this.refreshNow(true)
     })
   }
 
@@ -67,6 +69,10 @@ export class ExternalFleet {
     return this.startAnew([id])
   }
 
+  allowTakeover(id: string, stages: readonly AnswerStage[]): Promise<void> {
+    return this.inOrder(() => this.enabled.allowTakeover(id, stages))
+  }
+
   reload(id?: string): Promise<void> {
     return this.startAnew(id === undefined ? this.enabled.ids() : [id])
   }
@@ -79,6 +85,11 @@ export class ExternalFleet {
       }
       await this.refreshNow()
     })
+  }
+
+  async wakeProvider(providerId: string): Promise<void> {
+    const chosen = [...this.members.values()].flatMap(({ running }) => (running?.launched.manifest.provides?.provider.id === providerId ? [running.launched] : []))
+    for (const launched of chosen) (await launched.hold())()
   }
 
   disable(id: string): Promise<void> {
@@ -101,11 +112,11 @@ export class ExternalFleet {
   }
 
   private rowOf(id: string): FleetRow {
-    if (!this.enabled.has(id)) return { id, state: 'not-enabled', version: null, problem: null }
+    if (!this.enabled.has(id)) return { id, state: 'not-enabled', version: null, problem: null, wantsToTakeOver: [] }
     const member = this.members.get(id)
     const problem = member?.problem ?? this.enabled.stoppedOf(id)?.reason ?? null
-    const state = problem === null && member?.running ? 'running' : member?.running ? 'kept-old' : 'stopped'
-    return { id, state, version: member?.tried ?? null, problem }
+    const state = problem === null && member?.running ? (member.running.launched.isRunning() ? 'running' : 'resting') : member?.running ? 'kept-old' : 'stopped'
+    return { id, state, version: member?.tried ?? null, problem, wantsToTakeOver: member?.running?.launched.takesOver().filter((stage) => !this.enabled.mayTakeOver(id, stage)) ?? [] }
   }
 
   private inOrder<T>(work: () => Promise<T>): Promise<T> {
@@ -114,13 +125,13 @@ export class ExternalFleet {
     return done
   }
 
-  private async refreshNow(): Promise<void> {
+  private async refreshNow(remembered = false): Promise<void> {
     if (this.closed) return
     await Promise.all(this.enabled.known().map(async (id) => {
       if (!await this.library.has(id)) {
         await this.forget(id)
         await this.enabled.erase(id)
-      } else if (this.enabled.has(id)) await this.bringUp(id)
+      } else if (this.enabled.has(id)) await this.bringUp(id, remembered)
     }))
     await this.library.watch()
   }
@@ -133,7 +144,7 @@ export class ExternalFleet {
     await this.api.storage.remove('derived', id)
   }
 
-  private async bringUp(id: string): Promise<void> {
+  private async bringUp(id: string, remembered: boolean): Promise<void> {
     const version = (await this.library.fingerprint(id))?.slice(0, VERSION_CHARS) ?? null
     const stopped = this.enabled.stoppedOf(id)
     const member = this.memberOf(id)
@@ -148,15 +159,15 @@ export class ExternalFleet {
     member.tried = version
     await this.api.storage.ensureDir('derived', id)
     await this.api.files.snapshotDir(this.library.folderOf(id), await this.versionDir(id, version), [PACKAGES_DIR])
-    member.problem = await this.replace(id, member, version)
+    member.problem = await this.replace(id, member, version, remembered)
     await this.sweep(id, member.running?.version ?? null)
   }
 
-  private async replace(id: string, member: Member, version: string): Promise<string | null> {
-    const next = await this.launch(id, version)
+  private async replace(id: string, member: Member, version: string, remembered = false): Promise<string | null> {
+    const next = await this.launch(id, version, remembered)
     if (typeof next === 'string') return next
     const { name, description, secrets = [] } = next.manifest
-    await this.enabled.meet(id, { name, description, secrets: [...secrets] })
+    await this.enabled.meet(id, { name, description, secrets: [...secrets], ...(next.manifest.provides === undefined ? {} : { resting: { version, manifest: next.onWire } }) })
     const previous = member.running
     member.running = null
     await previous?.launched.stop()
@@ -183,9 +194,10 @@ export class ExternalFleet {
     }
   }
 
-  private async launch(id: string, version: string): Promise<LaunchedExtension | string> {
+  private async launch(id: string, version: string, remembered = false): Promise<LaunchedExtension | string> {
+    const resting = this.enabled.faceOf(id)?.resting
     try {
-      return await this.api.extensions.launch({ id, seat: this.enabled.seatOf(id), file: path.join(await this.versionDir(id, version), EXTENSION_FILE) })
+      return await this.api.extensions.launch({ id, onChange: this.onSettled, ...(remembered && resting?.version === version ? { known: resting.manifest } : {}), seat: this.enabled.seatOf(id), mayTakeOver: (stage) => this.enabled.mayTakeOver(id, stage), file: path.join(await this.versionDir(id, version), EXTENSION_FILE) })
     } catch (err) {
       return this.atHome(id, messageOf(err))
     }

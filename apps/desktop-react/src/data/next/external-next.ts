@@ -29,6 +29,7 @@ export class NextExternalBackend {
   readonly listing: Query<ExternalListing>
   readonly setEnabled: Mutation<{ readonly id: string; readonly enabled: boolean }, ExternalListing>
   readonly reload: Mutation<string, ExternalListing>
+  readonly allowTakeover: Mutation<Pick<ExternalCard, 'id' | 'wantsToTakeOver'>, ExternalListing>
   readonly writeSecret: Mutation<ExternalSecretInput, ExternalListing>
   readonly #deps: NextExternalDeps
   #offs: Array<() => void> | undefined
@@ -53,6 +54,12 @@ export class NextExternalBackend {
       key: (id) => id,
       run: async (id) => (await deps.external()).commands.reload({ id }),
       onError: tell(() => t('external.reloadFailed')),
+      settle: take,
+    })
+    this.allowTakeover = createMutation('external.next.allowTakeover', {
+      key: ({ id }) => id,
+      run: async ({ id, wantsToTakeOver }) => (await deps.external()).commands.allowTakeover({ id, stages: wantsToTakeOver }),
+      onError: tell(() => t('extensions.saveFailed')),
       settle: take,
     })
     this.writeSecret = createMutation('external.next.writeSecret', {
@@ -83,6 +90,7 @@ export class NextExternalBackend {
     this.listing.reset()
     this.setEnabled.reset()
     this.reload.reset()
+    this.allowTakeover.reset()
     this.writeSecret.reset()
   }
 }

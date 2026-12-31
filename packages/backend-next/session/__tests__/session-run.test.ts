@@ -112,12 +112,12 @@ describe('一轮对话', () => {
     }
   })
 
-  it('view.compact 的落点要是这条分支上、本轮用户消息之前、比上次更晚的折账消息 id,不合法这一轮就失败;合法的当场切片、记下是哪只扩展压的、view 相位不跑第二遍;核心原样放扩展交的摘要,不加标签', async () => {
+  it('compact 交的落点要是这条分支上、本轮用户消息之前、比上次更晚的折账消息 id,不合法这一轮就失败;合法的当场切片、记下是哪只扩展压的、compact 不问第二遍;核心原样放扩展交的摘要,不加标签', async () => {
     await world.dispose()
     const plan = { through: (messages: readonly { id: string; role: string }[]) => messages[0]?.id ?? '', views: 0 }
     world = await buildWorld({ extensions: [defineExtension({
       manifest: { id: 'squeezer', name: '压', version: '0', description: '' },
-      activate: (api) => { api.stages.transform('view', (view) => { plan.views += 1; return view.messages.length >= 3 ? { compact: { throughMessageId: plan.through(view.messages), summary: '摘要' } } : undefined }) },
+      activate: (api) => { api.stages.answer('compact', { at: 0 }, (asked) => { plan.views += 1; return asked.messages.length >= 3 ? { throughMessageId: plan.through(asked.messages), summary: '摘要' } : undefined }) },
     })] })
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.send({ text: '一' })
@@ -1055,7 +1055,7 @@ describe('v3 草图里的四个 bug 不再出现', () => {
     world.fake.script([{ parts: [{ kind: 'text', text: '标题:一轮' }] }])
     const result = await world.models.complete(
       { providerId: 'fake', modelId: 'fake-1', system: '', messages: [{ id: 'm', role: 'user', content: [{ kind: 'text', text: '起个标题' }] }], purpose: 'title' },
-      { sessionId: 's', spaceId: 'default', runId: null, signal: new AbortController().signal, log: world.host as never },
+      { sessionId: 's', spaceId: 'default', runId: null, providerId: 'fake', signal: new AbortController().signal, log: world.host as never },
     )
     await world.host.settled()
     expect(result.text).toBe('标题:一轮')

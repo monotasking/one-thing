@@ -95,7 +95,7 @@ describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
     const inSessions = await w.usage({ by: 'day' })
     const borrow = (): Promise<unknown> => w.backend.models.complete(
       { providerId: 'fake', modelId: 'fake-counted', system: '', messages: [{ id: 'm', role: 'user', content: [{ kind: 'text', text: '借一下' }] }], purpose: 'ext:lender' },
-      { sessionId: '', spaceId: 'default', runId: null, signal: new AbortController().signal, log: w.backend.log },
+      { sessionId: '', spaceId: 'default', runId: null, providerId: 'fake', signal: new AbortController().signal, log: w.backend.log },
     )
     await Promise.all([borrow(), borrow()])
     await w.backend.host.settled()

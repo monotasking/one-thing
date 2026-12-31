@@ -90,6 +90,22 @@ export function compactionOn(timeline: readonly TimelineEntry[], fold: FoldedSes
   return furthest
 }
 
+export function messagesOutsideRuns(timeline: readonly TimelineEntry[]): ReadonlySet<string> {
+  const insideRuns = new Set<string>()
+  let lastRunId: string | null = null
+  let since: string[] = []
+  for (const entry of timeline) {
+    if (entry.kind === 'user') {
+      since.push(entry.message.id)
+      continue
+    }
+    if (entry.message.id === lastRunId) for (const id of since) insideRuns.add(id)
+    lastRunId = entry.message.id
+    since = []
+  }
+  return new Set(timeline.map((entry) => entry.message.id).filter((id) => !insideRuns.has(id)))
+}
+
 function throughFork(parent: readonly TimelineEntry[], fold: FoldedSession, fromMessageId: string | null): readonly TimelineEntry[] {
   if (fromMessageId === null) return []
   const at = throughIndex(parent, fromMessageId)

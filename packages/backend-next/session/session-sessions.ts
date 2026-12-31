@@ -176,12 +176,8 @@ export class Sessions implements NoticeBoard {
     return (await this.require(id)).task()
   }
 
-  async history(id: string, branchId?: string): Promise<{ readonly messages: ModelMessage[]; readonly seq: number }> {
-    return (await this.require(id)).history(branchId)
-  }
-
-  async compact(id: string, input: CompactionInput): Promise<void> {
-    await (await this.require(id)).compact(input)
+  async countTokens(id: string, messages: readonly ModelMessage[], model?: ModelChoice): Promise<number> {
+    return (await this.require(id)).countTokens(messages, model)
   }
 
   async rename(id: string, title: string, by: 'user' | `ext:${string}`): Promise<void> {

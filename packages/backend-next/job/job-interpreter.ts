@@ -439,17 +439,18 @@ export class JobInterpreter {
 
   private async callModel(jobId: string, { spaceId, nodeId, node, prompt }: Extract<StartedNode, { readonly kind: 'call' }>): Promise<void> {
     const controller = new AbortController()
+    const providerId = node.providerId ?? this.options.defaults.providerId
     this.calls.set(jobId, controller)
     let ended: JobNodeEnded['data']
     try {
       const completion = await this.options.models.complete({
-        providerId: node.providerId ?? this.options.defaults.providerId,
+        providerId,
         modelId: node.modelId ?? this.options.defaults.modelId,
         system: node.system ?? '',
         messages: [{ id: `${jobId}/${nodeId}`, role: 'user', content: [{ kind: 'text', text: prompt }] }],
         purpose: `job:${jobId}/${nodeId}`,
         signal: controller.signal,
-      }, { sessionId: '', spaceId, runId: null, signal: controller.signal, log: this.options.log })
+      }, { sessionId: '', spaceId, runId: null, providerId, signal: controller.signal, log: this.options.log })
       ended = completion.finish === 'error' ? { nodeId, outcome: 'failed', reason: '模型答 finish = error' } : { nodeId, outcome: 'completed', output: completion.text }
     } catch (err) {
       ended = { nodeId, outcome: 'failed', reason: messageOf(err) }

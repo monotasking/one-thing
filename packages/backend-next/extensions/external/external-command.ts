@@ -1,12 +1,19 @@
+import type { AnswerStage } from '@onething/contract/stages'
 import { ToolDeniedError, type AnsweringCommand, type ExtensionTexts, type ShellCommandContext, type ShellCommandRequest, type ShellCommandResult } from '@onething/backend-next/extension'
+import { EXTERNAL_API_TOOLS, type ExternalApiPages } from './external-api.js'
 import type { ExternalFleet, FleetRow } from './external-fleet.js'
 import { FILES_SHOWN } from './external-panel.js'
 
 export const EXTERNAL_TEXT = 'external-status.md'
 export const EXTENSION_ENABLE_ACTION = 'extension_enable'
 
+const TAKEOVER_TITLES: { readonly [S in AnswerStage]: (id: string) => string } = {
+  compact: (id) => `让扩展 ${id} 接管所有对话的历史压缩。长对话压缩成什么样、什么时候压,都由它决定`,
+}
+
 export interface ExternalCommandDeps {
   readonly fleet: ExternalFleet
+  readonly api: Pick<ExternalApiPages, 'page'>
   readonly texts: Pick<ExtensionTexts, 'section'>
   readonly switchedOff: () => string | null
   readonly taken: (id: string) => boolean
@@ -21,12 +28,19 @@ export class ExternalCommand implements AnsweringCommand {
   async run({ args: [action, id, ...rest] }: ShellCommandRequest, ctx: ShellCommandContext): Promise<ShellCommandResult> {
     if (action === undefined || action === '--help' || action === '-h' || action === 'help') return printed(this.usage())
     if (action === 'list' && id === undefined) return printed(this.deps.switchedOff() ?? await this.list())
+    if (action === 'api' && rest.length === 0) return this.api(id, ctx.runId)
     if (action === 'reload' && rest.length === 0) return this.reload(id)
     if (id === undefined || rest.length > 0) return refused(this.usage())
     if (action === 'enable') return this.enable(id, ctx)
     if (action === 'disable') return this.disable(id)
     if (action === 'log') return printed(this.deps.fleet.outputOf(id) || `${id} has printed nothing.`)
     return refused(this.usage())
+  }
+
+  private api(name: string | undefined, runId: string): ShellCommandResult {
+    const page = this.deps.api.page(name, runId)
+    if (page !== null) return printed(page)
+    return refused(name === EXTERNAL_API_TOOLS ? this.deps.texts.section(EXTERNAL_TEXT, 'no-tools') : `There is no page ${name}.\n\n${this.deps.api.page(undefined, runId)}`)
   }
 
   private usage(): string {
@@ -45,18 +59,31 @@ export class ExternalCommand implements AnsweringCommand {
     if (!await fleet.library.has(id)) return refused(`There is no ${fleet.library.folderOf(id)}/extension.ts. A folder name has lowercase letters, digits and hyphens, and starts with a letter.`)
     if (!fleet.isEnabled(id)) {
       if (this.deps.taken(id)) return refused(`${id} is the name of a built-in extension. Rename the folder.`)
-      try {
-        await ctx.sys.ask({ kind: EXTENSION_ENABLE_ACTION, title: await this.titleOf(id), waivable: false })
-      } catch (err) {
-        if (err instanceof ToolDeniedError) return refused(texts.section(EXTERNAL_TEXT, 'denied', { id }))
-        throw err
-      }
+      if (!await this.agrees(ctx, await this.titleOf(id))) return refused(texts.section(EXTERNAL_TEXT, 'denied', { id }))
     }
     await fleet.enable(id)
+    const wanted = await this.rowOf(id)
+    for (const stage of wanted?.wantsToTakeOver ?? []) {
+      if (await this.agrees(ctx, TAKEOVER_TITLES[stage](id))) await fleet.allowTakeover(id, [stage])
+    }
     await this.deps.told()
-    const row = (await fleet.rows()).find((candidate) => candidate.id === id)
+    const row = await this.rowOf(id)
     if (row === undefined) return refused(`${id} was deleted.`)
-    return row.state === 'running' ? printed(statusText(texts, row)) : refused(statusText(texts, row))
+    return isLoaded(row) ? printed(statusText(texts, row)) : refused(statusText(texts, row))
+  }
+
+  private async rowOf(id: string): Promise<FleetRow | undefined> {
+    return (await this.deps.fleet.rows()).find((row) => row.id === id)
+  }
+
+  private async agrees(ctx: ShellCommandContext, title: string): Promise<boolean> {
+    try {
+      await ctx.sys.ask({ kind: EXTENSION_ENABLE_ACTION, title, waivable: false })
+      return true
+    } catch (err) {
+      if (err instanceof ToolDeniedError) return false
+      throw err
+    }
   }
 
   private async reload(id: string | undefined): Promise<ShellCommandResult> {
@@ -69,7 +96,7 @@ export class ExternalCommand implements AnsweringCommand {
     const rows = (await fleet.rows()).filter((row) => (id === undefined ? row.state !== 'not-enabled' : row.id === id))
     if (rows.length === 0) return id === undefined ? printed('No extension is enabled.') : refused(`${id} was deleted.`)
     const text = rows.map((row) => statusText(this.deps.texts, row)).join('\n\n')
-    return rows.every((row) => row.state === 'running') ? printed(text) : refused(text)
+    return rows.every(isLoaded) ? printed(text) : refused(text)
   }
 
   private async disable(id: string): Promise<ShellCommandResult> {
@@ -86,9 +113,12 @@ export class ExternalCommand implements AnsweringCommand {
   }
 }
 
-export function statusText(texts: Pick<ExtensionTexts, 'section'>, { id, state, problem }: FleetRow): string {
-  return texts.section(EXTERNAL_TEXT, state, { id, ...(state === 'kept-old' || state === 'stopped' ? { problem: problem ?? 'unknown' } : {}) })
+export function statusText(texts: Pick<ExtensionTexts, 'section'>, { id, state, problem, wantsToTakeOver }: FleetRow): string {
+  const status = texts.section(EXTERNAL_TEXT, state, { id, ...(state === 'kept-old' || state === 'stopped' ? { problem: problem ?? 'unknown' } : {}) })
+  return [status, ...wantsToTakeOver.map((stage) => texts.section(EXTERNAL_TEXT, `not-taken-over-${stage}`, { id }))].join('\n\n')
 }
+
+const isLoaded = ({ state }: FleetRow): boolean => state === 'running' || state === 'resting'
 
 const printed = (text: string): ShellCommandResult => ({ stdout: `${text.trimEnd()}\n`, stderr: '', exitCode: 0 })
 const refused = (text: string): ShellCommandResult => ({ stdout: '', stderr: `${text.trimEnd()}\n`, exitCode: 1 })

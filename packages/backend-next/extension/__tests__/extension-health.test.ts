@@ -4,13 +4,13 @@ import path from 'node:path'
 import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ContractError } from '@onething/contract/contract-define'
-import { appendable, type SessionTask, type SettingsStage, type TaskIdentity, type TaskSettings, type Settle, type ToolCallBefore, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
+import { appendable, type SessionTask, type SettingsStage, type TaskIdentity, type TaskSettings, type Settle, type ToolCallAfter, type ToolCallBefore, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
 import { Storage } from '@onething/backend-next/storage'
 import { ExtensionHost, StageTransformError, defineExtension, type ExtensionCollections, type ExtensionDefinition, type ExtensionTier, type StageContext } from '../extension.js'
 
-const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
+const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', providerId: 'p', signal: new AbortController().signal, log: noopLogger })
 const identity: TaskIdentity = { id: 's', parentId: null, spaceId: 'default', kind: 'chat', ordinal: null, channel: null }
 const settings = (): SettingsStage => ({
   identity, ext: {}, own: {}, model: { providerId: 'p', modelId: 'm' }, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, presets: {}, requiredTools: appendable(),
@@ -23,7 +23,7 @@ const setup = (): TurnSetup => ({
 })
 const settle = (): Settle => ({ runId: 'r', outcome: 'completed', lastAssistantText: null, usage: { inputTokens: 0, outputTokens: 0 }, requests: 1 })
 const toolCall = (): ToolCallBefore => ({ runId: 'r', id: 't1', toolId: 'bash', args: {}, veto: null })
-const view = (): View => ({ runId: 'r', messages: [], hide: appendable<string>(), replace: {}, compact: null })
+const view = (): View => ({ runId: 'r', messages: [], hide: appendable<string>(), replace: {} })
 
 const ext = (id: string, activate: ExtensionDefinition['activate']) => defineExtension({ manifest: { id, name: id, version: '0', description: id }, activate })
 
@@ -140,6 +140,29 @@ describe('熔断账:user / dev', () => {
     expect(restarted.host.list()[0]).toMatchObject({ status: 'inactive', reason, health: { state: 'disabled', reason } })
     expect(disposed).toEqual(['plugin'])
     expect(restarted.host.transformSync('settings', settings(), ctx()).executor).toBe('local')
+  })
+
+  it.each(['toolCall.before', 'toolCall.after'] as const)('user:%s 三振只歇 60 秒,不停用整只;到点又能用', async (stage) => {
+    const calls = { before: 0, broken: true }
+    const { host, clock } = await world('user', [ext('guard', (api) => {
+      api.stages.transform(stage, () => {
+        calls.before += 1
+        if (calls.broken) throw new Error('坏了')
+        return undefined
+      })
+    })])
+    const after: ToolCallAfter = { runId: 'r', id: 't1', toolId: 'bash', args: {}, effects: [], decision: 'allow', result: { text: '好' }, ok: true, notes: appendable() }
+    const pass = () => (stage === 'toolCall.before' ? host.transform(stage, toolCall(), ctx()) : host.transform(stage, after, ctx()))
+    for (let i = 0; i < 4; i++) await pass()
+    expect(calls.before).toBe(3)
+    expect(host.list()[0]).toMatchObject({ status: 'active', health: { state: 'degraded' } })
+    if (stage === 'toolCall.before') expect((await host.transform(stage, toolCall(), ctx())).veto).toMatchObject({ by: 'guard' })
+    calls.broken = false
+    await clock.advance(60_000)
+    const passed = await pass()
+    expect(calls.before).toBe(4)
+    if ('veto' in passed) expect(passed.veto).toBeNull()
+    expect(host.list()[0]).toMatchObject({ status: 'active', health: { state: 'ok' } })
   })
 
   it('user:契约路由答 5xx 三振只短路路由(答 EXTENSION_UNAVAILABLE、不进路由),别的面照跑;60 秒后半开照常进路由', async () => {

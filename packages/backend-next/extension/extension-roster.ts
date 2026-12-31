@@ -1,24 +1,35 @@
 import type { ExtensionManifest } from '@onething/contract/extension-manifest'
-import { STAGE_NAMES, type Stage } from '@onething/contract/stages'
-import type { ObserveFn, TransformFn } from './extension-host.js'
+import { STAGE_NAMES, type AnswerOptions, type AnswerStage, type RegisterOptions, type Stage } from '@onething/contract/stages'
+import type { AnswerFn, ObserveFn, TransformFn } from './extension-host.js'
 import { orderForStage } from './extension-order.js'
+
+export interface Signed<Fn, Options extends RegisterOptions = RegisterOptions> {
+  readonly fn: Fn
+  readonly options: Options
+}
+
+export type SignedTransform = Signed<TransformFn<Stage>>
+export type SignedObserve = Signed<ObserveFn<Stage>>
+export type SignedAnswer = Signed<AnswerFn<AnswerStage>, AnswerOptions<AnswerStage>>
 
 export interface RosterMember {
   readonly definition: { readonly manifest: ExtensionManifest }
   readonly status: string
-  readonly transforms: Map<Stage, TransformFn<Stage>[]>
-  readonly observes: Map<Stage, ObserveFn<Stage>[]>
+  readonly transforms: Map<Stage, SignedTransform[]>
+  readonly observes: Map<Stage, SignedObserve[]>
+  readonly answers: Map<Stage, SignedAnswer[]>
 }
 
-export interface RosterEntry<Member, Fn> {
+export interface RosterEntry<Member, One> {
   readonly id: string
   readonly extension: Member
-  readonly fn: Fn
+  readonly signed: One
 }
 
 interface StageLists<Member> {
-  readonly transforms: readonly RosterEntry<Member, TransformFn<Stage>>[]
-  readonly observes: readonly RosterEntry<Member, ObserveFn<Stage>>[]
+  readonly transforms: readonly RosterEntry<Member, SignedTransform>[]
+  readonly observes: readonly RosterEntry<Member, SignedObserve>[]
+  readonly answers: readonly RosterEntry<Member, SignedAnswer>[]
 }
 
 export class StageRoster<Member extends RosterMember> {
@@ -36,20 +47,29 @@ export class StageRoster<Member extends RosterMember> {
     this.lists = new Map(STAGE_NAMES.map((stage) => [stage, this.listsOf(stage)]))
   }
 
-  transforms(stage: Stage): StageLists<Member>['transforms'] {
-    return this.lists.get(stage)?.transforms ?? []
+  transforms(stage: Stage, providerId: string): StageLists<Member>['transforms'] {
+    return inForce(this.lists.get(stage)?.transforms ?? [], providerId)
   }
 
-  observes(stage: Stage): StageLists<Member>['observes'] {
-    return this.lists.get(stage)?.observes ?? []
+  asksProvider(stage: Stage): boolean {
+    return this.lists.get(stage)?.transforms.some(({ signed }) => !isGlobal(signed)) === true
   }
 
-  sign<Fn>(member: Member, signed: Map<Stage, Fn[]>, stage: Stage, fn: Fn): () => void {
-    signed.set(stage, [...(signed.get(stage) ?? []), fn])
+  observes(stage: Stage, providerId: string): StageLists<Member>['observes'] {
+    return inForce(this.lists.get(stage)?.observes ?? [], providerId)
+  }
+
+  answers(stage: Stage, providerId: string): StageLists<Member>['answers'] {
+    const answers = inForce(this.lists.get(stage)?.answers ?? [], providerId)
+    return [...answers.filter(({ signed }) => isGlobal(signed)), ...answers.filter(({ signed }) => !isGlobal(signed))].reverse()
+  }
+
+  sign<One extends Signed<unknown>>(member: Member, signed: Map<Stage, One[]>, stage: Stage, one: One): () => void {
+    signed.set(stage, [...(signed.get(stage) ?? []), one])
     this.rewriteFor(member)
     return () => {
       const left = signed.get(stage) ?? []
-      const index = left.indexOf(fn)
+      const index = left.indexOf(one)
       if (index < 0) return
       signed.set(stage, [...left.slice(0, index), ...left.slice(index + 1)])
       this.rewriteFor(member)
@@ -65,9 +85,17 @@ export class StageRoster<Member extends RosterMember> {
       const extension = this.memberOf(id)
       return extension?.status === 'active' ? [{ id, extension }] : []
     })
-    const listed = <Fn>(signed: (member: Member) => Map<Stage, Fn[]>) => members.flatMap(({ id, extension }) => (signed(extension).get(stage) ?? []).map((fn) => ({ id, extension, fn })))
-    return { transforms: listed((member) => member.transforms), observes: listed((member) => member.observes) }
+    const listed = <One>(listOf: (member: Member) => Map<Stage, One[]>) => members.flatMap(({ id, extension }) => (listOf(extension).get(stage) ?? []).map((signed) => ({ id, extension, signed })))
+    return { transforms: listed((member) => member.transforms), observes: listed((member) => member.observes), answers: listed((member) => member.answers) }
   }
+}
+
+export function isGlobal({ options }: Signed<unknown>): boolean {
+  return options.when === undefined
+}
+
+function inForce<Entry extends { readonly signed: Signed<unknown> }>(entries: readonly Entry[], providerId: string): readonly Entry[] {
+  return entries.filter(({ signed: { options } }) => options.when === undefined || options.when.provider === providerId)
 }
 
 export class ChangeCount {

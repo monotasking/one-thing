@@ -14,7 +14,8 @@ export interface Contribution {
 }
 
 export interface SessionContributionsOptions {
-  readonly stages: { contributors(): readonly Contributor[]; arriving(): Promise<unknown> | null; notYetArrived(): readonly string[] }
+  readonly stages: { contributors(chosenProvider: () => string): readonly Contributor[]; arriving(): Promise<unknown> | null; notYetArrived(): readonly string[] }
+  readonly chosenProvider: () => string
   readonly question: () => ContributeQuestion
   readonly onAnswered: () => void
   readonly clock: Clock
@@ -43,23 +44,23 @@ export class SessionContributions {
   constructor(private readonly options: SessionContributionsOptions) {}
 
   current(): readonly Contribution[] {
-    return this.options.stages.contributors().flatMap((contributor) => {
+    return this.contributors().flatMap((contributor) => {
       const { change } = this.standingOf(contributor)
       return change === null || Object.keys(change).length === 0 ? [] : [{ by: contributor.by, name: contributor.name, change }]
     })
   }
 
   missing(): readonly string[] {
-    const silent = this.options.stages.contributors().filter((contributor) => this.standingOf(contributor).change === null).map(({ name }) => name)
+    const silent = this.contributors().filter((contributor) => this.standingOf(contributor).change === null).map(({ name }) => name)
     return [...new Set([...silent, ...this.options.stages.notYetArrived()])]
   }
 
   refresh(): void {
-    if (this.options.stages.contributors().length > 0) void this.ask(false)
+    if (this.contributors().length > 0) void this.ask(false)
   }
 
   needsWait(): boolean {
-    return this.options.stages.contributors().length > 0 || this.options.stages.arriving() !== null
+    return this.contributors().length > 0 || this.options.stages.arriving() !== null
   }
 
   async latest(stop: AbortSignal): Promise<void> {
@@ -106,8 +107,12 @@ export class SessionContributions {
     }
   }
 
+  private contributors(): readonly Contributor[] {
+    return this.options.stages.contributors(this.options.chosenProvider)
+  }
+
   private due(again: boolean): Due[] {
-    const contributors = this.options.stages.contributors()
+    const contributors = this.contributors()
     if (contributors.length === 0) return []
     const asked = this.options.question()
     return contributors.flatMap((contributor) => {
@@ -119,8 +124,8 @@ export class SessionContributions {
   }
 
   private async askOne({ contributor, question, key }: Due): Promise<boolean> {
-    const { identity } = question
-    const context: StageContext = { sessionId: identity.id, spaceId: identity.spaceId, runId: null, signal: this.closing.signal, log: this.options.log }
+    const { identity, settings: { providerId } } = question
+    const context: StageContext = { sessionId: identity.id, spaceId: identity.spaceId, runId: null, providerId, signal: this.closing.signal, log: this.options.log }
     const outcome: ContributeOutcome = await contributor.ask(question, context)
     this.standings.set(contributor.registration, outcome.kind === 'ok' ? { change: outcome.change, answered: key, refused: null } : { ...this.standingOf(contributor), refused: key })
     return outcome.kind === 'ok'

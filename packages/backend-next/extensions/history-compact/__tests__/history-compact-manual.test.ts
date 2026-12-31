@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Client, Transport } from '@onething/client-next/client-next'
-import { historyCompactContract } from '@onething/contract/history-compact'
+import { sessionContract } from '@onething/contract/session'
 import { numberedTimeline } from '@onething/contract/session-branch'
 import type { FoldedAssistantMessage, FoldedUserMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
@@ -25,7 +25,7 @@ beforeEach(async () => {
 })
 afterEach(async () => { await world.dispose() })
 
-const manual = () => new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(historyCompactContract)
+const manual = () => new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(sessionContract)
 const textOf = (m: { content: readonly { kind: string; text?: string }[] } | undefined): string => m?.content.map((p) => (p.kind === 'text' ? p.text ?? '' : '')).join('') ?? ''
 const lastRequestUsers = (): string[] => (world.fake.requests.at(-1)?.messages ?? []).filter((m) => m.role === 'user').map(textOf)
 const summaryRequests = () => world.fake.requests.filter((r) => r.system.startsWith('你把一段对话压成摘要'))
@@ -43,7 +43,7 @@ async function chat(session: Session, from: number, to: number, branchId?: strin
 const entryNumber = (line: string): number => Number(/第 (\d+) 条$/.exec(line)?.[1])
 const numberIn = (session: Session, branchId: string) => (messageId: string): number | undefined => numberedTimeline(session.fold(), branchId).find(({ entry }) => entry.message.id === messageId)?.number
 
-describe('手动压缩 historyCompact.compact', { timeout: SCENARIO_TIMEOUT_MS }, () => {
+describe('手动压缩 session.compact', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   it('摘要压法:不到阈值也压,最近 4 轮原样留、之前的交模型写摘要;记 session/compacted(by ext:history-compact、reason manual);下一轮从摘要接着;自动压关着也照样能手动压', async () => {
     await world.settings.patch('history-compact', { enabled: false })
     const session = await world.sessions.create({ workdir: world.workdir })
@@ -53,7 +53,7 @@ describe('手动压缩 historyCompact.compact', { timeout: SCENARIO_TIMEOUT_MS }
 
     const result = await manual().commands.compact({ sessionId: session.id })
     const turn1 = assistantsOf(session)[0]
-    expect(result).toEqual({ throughMessageId: turn1.id, summary: '[此前对话的摘要]\nS1', strategy: 'summary' })
+    expect(result).toEqual({ throughMessageId: turn1.id, summary: '[此前对话的摘要]\nS1', by: 'ext:history-compact' })
     expect(summaryRequests()).toHaveLength(1)
     const transcript = textOf(summaryRequests()[0].messages[0])
     expect(transcript).toContain('第1轮')
@@ -144,14 +144,13 @@ describe('手动压缩 historyCompact.compact', { timeout: SCENARIO_TIMEOUT_MS }
     expect(await compactions(session)).toHaveLength(1)
   })
 
-  it('目录压法(project 会话):不请模型,一次滚到只剩最近 4 轮,目录一轮一行;记 reason manual、strategy index', async () => {
+  it('目录压法(project 会话):不请模型,一次滚到只剩最近 4 轮,目录一轮一行;记 reason manual', async () => {
     const session = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     await chat(session, 1, 6)
     const before = purposes.length
     const result = await manual().commands.compact({ sessionId: session.id })
     expect(purposes.slice(before)).toEqual([])
     const ids = usersOf(session).map((m) => m.id)
-    expect(result.strategy).toBe('index')
     expect(result.throughMessageId).toBe(assistantsOf(session)[1].id)
     const lines = result.summary.split('\n')
     expect(lines.slice(0, 2)).toEqual(['此前 2 轮已滚出上下文。', INDEX_LEDGER_NOTE])
@@ -187,13 +186,12 @@ describe('手动压缩 historyCompact.compact', { timeout: SCENARIO_TIMEOUT_MS }
     await world.settings.patch('history-compact', { strategy: { project: 'summary' } })
     world.fake.script([{ parts: [{ kind: 'text', text: '根分支的摘要' }] }])
     const onRoot = await manual().commands.compact({ sessionId: session.id, branchId: ROOT_BRANCH_ID })
-    expect(onRoot).toMatchObject({ strategy: 'summary', throughMessageId: assistantsOf(session).filter((m) => m.branchId === ROOT_BRANCH_ID)[1].id })
+    expect(onRoot).toMatchObject({ by: 'ext:history-compact', throughMessageId: assistantsOf(session).filter((m) => m.branchId === ROOT_BRANCH_ID)[1].id })
     await world.settings.patch('history-compact', { strategy: { project: 'index' } })
     await chat(session, 3, 6, retried.branchId)
     const onBranch = await manual().commands.compact({ sessionId: session.id })
     const asks = usersOf(session).filter((m) => m.branchId === ROOT_BRANCH_ID).slice(0, 2).map((m) => m.id)
     const lines = onBranch.summary.split('\n')
-    expect(onBranch.strategy).toBe('index')
     expect(lines.slice(0, 2)).toEqual(['此前 2 轮已滚出上下文。', INDEX_LEDGER_NOTE])
     expect(lines.slice(2).map(entryNumber)).toEqual(asks.map(numberIn(session, retried.branchId)))
   })

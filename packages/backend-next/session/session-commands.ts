@@ -27,6 +27,7 @@ import { SessionTaskState, identityOf, sameModel, yoloOf, type TaskInputs, type 
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
+import { compactionOnRequest, systemOf } from './session-compact.js'
 import { composeSystem, landingProblem, landingRejection, lastShownEnvironment, modelHistoryOf } from './session-model-view.js'
 import { requestPreviewOf } from './session-request-preview.js'
 import { HOP_LIMIT, type Standing } from './session-hops.js'
@@ -111,6 +112,16 @@ export interface CompactionInput {
   readonly historySeq: number
 }
 
+export type ManualCompaction = Pick<CompactionInput, 'throughMessageId' | 'summary' | 'by'>
+
+interface Turn {
+  readonly setup: TurnSetup
+  readonly task: SessionTask
+  readonly recorder: SessionRecorder
+}
+
+const letGo = (opened: Promise<() => void> | null): void => { void opened?.then((release) => { release() }, () => undefined) }
+
 const GIFT_WHOLE_BYTES = 4 * 1024
 
 const KEYS_THAT_KEEP_MODEL: ReadonlySet<string> = new Set(['thinking', 'yolo', 'workdir', 'tools'])
@@ -124,6 +135,7 @@ export class Session {
   private revision = 0
   private readonly reserveHandle = handleReserver(() => this.state)
   private readonly taskState: SessionTaskState
+  private manualCompaction: Promise<unknown> = Promise.resolve()
   private readonly contributions: SessionContributions
 
   private constructor(readonly id: string, private readonly ledger: SessionLedger, state: FoldedSession, private readonly deps: SessionDeps) {
@@ -140,6 +152,7 @@ export class Session {
     })
     this.contributions = new SessionContributions({
       stages: deps.stages, clock: deps.clock, log: deps.log.child('contributions'), onAnswered: () => { this.task() },
+      chosenProvider: () => this.taskState.chosenModel(this.taskInputs()).providerId,
       question: () => {
         const inputs = this.taskInputs()
         return { identity: identityOf(inputs.meta), ext: inputs.ext, own: ownSettings(inputs.meta), settings: this.taskState.withoutContributions(inputs) }
@@ -508,6 +521,34 @@ export class Session {
     })
   }
 
+  compactNow(asked?: string): Promise<ManualCompaction> {
+    const next = this.manualCompaction.then(() => this.compactOnRequest(asked ?? this.state.currentBranchId))
+    this.manualCompaction = next.catch(() => undefined)
+    return next
+  }
+
+  private async compactOnRequest(branchId: string): Promise<ManualCompaction> {
+    this.requireLive()
+    this.requireBranch(branchId)
+    if (this.busy()) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 有轮在跑,不能压缩;等它收场或先中止`)
+    const fold = this.state
+    const { messages, seq } = await this.history(branchId)
+    const task = this.task()
+    const { providerId, modelId } = task.settings
+    const { by, compaction: { throughMessageId, summary } } = await compactionOnRequest(
+      { stages: this.deps.stages, models: this.deps.models, task, model: { providerId, modelId }, fold, branchId, messages },
+      { sessionId: this.id, spaceId: task.identity.spaceId, runId: null, providerId, signal: new AbortController().signal, log: this.deps.log },
+    )
+    await this.compact({ branchId, throughMessageId, summary, by: `ext:${by}`, reason: 'manual', historySeq: seq })
+    return { throughMessageId, summary, by: `ext:${by}` }
+  }
+
+  countTokens(messages: readonly ModelMessage[], asked?: ModelChoice): number {
+    const task = this.task()
+    const { providerId, modelId } = asked ?? task.settings
+    return this.deps.models.countTokens({ sessionId: this.id, spaceId: task.identity.spaceId, providerId, modelId, system: systemOf(task), messages })
+  }
+
   private async foldThrough(seq: number): Promise<FoldedSession> {
     return (await this.ledger.read()).filter((record) => record.seq <= seq).reduce((acc, record) => foldRecord(acc, record), emptyFold(this.id))
   }
@@ -526,11 +567,12 @@ export class Session {
   }
 
   private async startTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<SendResult> {
-    const { setup, task, recorder } = await this.openTurn(place, userMessage, override).catch(async (err: unknown) => {
+    const { setup, task, recorder, opened } = await this.openTurn(place, userMessage, override).catch(async (err: unknown) => {
       await this.delivery.finish(place, null)
       throw err
     })
     if (setup.reject !== null) {
+      letGo(opened)
       const { by, reason } = setup.reject
       await this.delivery.finish(place, null, async () => { await recorder.runRejected(by.startsWith('ext:') ? (by as `ext:${string}`) : `ext:${by}`, reason) })
       throw new RunRejectedError(place.runId, by, reason)
@@ -547,6 +589,7 @@ export class Session {
       }),
       release: (end, result, read) => this.delivery.finish(place, result, end, read),
       detachable: true,
+      ...(opened === null ? {} : { opened }),
     })
     place.run = run
     if (place.abortedBy !== null) run.abort(place.abortedBy)
@@ -554,7 +597,22 @@ export class Session {
     return { messageId: userMessage.id, runId: place.runId, steered: false, queued: false }
   }
 
-  private async openTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<{ readonly setup: TurnSetup; readonly task: SessionTask; readonly recorder: SessionRecorder }> {
+  private async openTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<Turn & { readonly opened: Promise<() => void> | null }> {
+    const providerId = override.providerId ?? this.taskState.chosenModel(this.taskInputs()).providerId
+    const opened = this.deps.models.open(this.state.meta.spaceId, providerId, place.stopped)
+    try {
+      await opened.catch(() => undefined)
+      const turn = await this.prepareTurn(place, userMessage, override)
+      if ((turn.setup.override.providerId ?? turn.task.settings.providerId) === providerId) return { ...turn, opened }
+      letGo(opened)
+      return { ...turn, opened: null }
+    } catch (err) {
+      letGo(opened)
+      throw err
+    }
+  }
+
+  private async prepareTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<Turn> {
     if (this.contributions.needsWait()) await this.contributions.latest(place.stopped)
     const task = this.task()
     const missing = this.contributions.missing()

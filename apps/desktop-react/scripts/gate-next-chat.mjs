@@ -26,7 +26,7 @@
  *  ⑨ **插话**(S4-b 笔 6b):`!stream` 流到一半,在输入框里回车发一句(忙时回车照发,后端并进这一轮)→ 那句话的气泡逐帧
  *     都紧跟在这一轮回答(id = runId)后面;下一次请求开了,续写那一段(`<runId>#1`)接在气泡后面;收场后与账本一致:
  *     这一轮请求 0 的读点(`readThrough`)在那句话之前、请求 1 的读点越过了它,屏上两段正文 = 账本里请求 0 与请求 1 的文字;
- *  ⑩ **压缩折痕**(S4-b 笔 6b):一条会话聊 5 轮(经契约),打开它,再经契约 `historyCompact.compact` 手动压一次 → 屏上
+ *  ⑩ **压缩折痕**(S4-b 笔 6b):一条会话聊 5 轮(经契约),打开它,再经契约 `session.compact` 手动压一次 → 屏上
  *     最后出现一道压缩折痕(标签说压了几条,展开是那份摘要),账本里有 `session/compacted`;再聊一轮、再压一次 → 两道
  *     折痕(与旧界面一样每次压缩各一道),第一道在新那一轮之前,第二道是最后一行;
  *  ⑪ **别的会话推来的通知**(S4-b 笔 6b):建一个项目会话,经契约让它跑 `!tool thread_open`(假服务商的指令)开一个线程,
@@ -726,7 +726,7 @@ async function main() {
     await clickTestId(page, `session-row-${compactId}`)
     await waitFor(`聊天区换成了压缩那条会话(${COMPACT_TURNS} 轮)`, async () => (await readPaneMessages(page)).filter((row) => row.role === 'assistant').length === COMPACT_TURNS)
     check(!(await page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="compact-seam"]')))), '压之前没有折痕')
-    const compacted = await nextCall(respawned, 'historyCompact', 'compact', { sessionId: compactId })
+    const compacted = await nextCall(respawned, 'session', 'compact', { sessionId: compactId })
     const seam = await waitFor('压缩折痕上屏', () => page.evaluate(() => {
       const label = document.querySelector('[data-pane-on] [data-testid="compact-seam-label"]')
       if (!label) return undefined
@@ -748,7 +748,7 @@ async function main() {
     await nextCall(respawned, 'session', 'send', { sessionId: compactId, text: `第 ${nextTurn} 轮` })
     await settledTurns(respawned, compactId, nextTurn)
     await waitFor(`聊天区里第 ${nextTurn} 轮的回答上屏`, async () => (await readPaneMessages(page)).filter((row) => row.role === 'assistant').length === nextTurn)
-    const compactedAgain = await nextCall(respawned, 'historyCompact', 'compact', { sessionId: compactId })
+    const compactedAgain = await nextCall(respawned, 'session', 'compact', { sessionId: compactId })
     const seamsShown = await waitFor('第二道压缩折痕上屏', () => page.evaluate(() => {
       const rows = Array.from(document.querySelectorAll('[data-pane-on] [data-message-id]')).map((row) => ({
         id: row.getAttribute('data-message-id') ?? '',

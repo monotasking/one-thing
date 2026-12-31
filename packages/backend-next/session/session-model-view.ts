@@ -2,9 +2,11 @@ import { ContractError } from '@onething/contract/contract-define'
 import type { Inline, Ref } from '@onething/contract/shapes'
 import { branchTimeline, compactionOn, onBranchChain, throughIndex, type TimelineEntry, type TimelineUser } from '@onething/contract/session-branch'
 import type { FoldedAssistantMessage, FoldedNotice, FoldedPart, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
-import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelMessage, type RequestAttribution, type SessionTask, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
+import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelChoice, type ModelMessage, type RequestAttribution, type SessionTask, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import type { ExtensionHost, ExtensionTexts, StageContext } from '@onething/backend-next/extension'
+import type { ModelCalls } from '@onething/backend-next/provider-call'
 import { resolveAttachments, type ResolveIO } from './session-attachment-resolve.js'
+import { compactionWhenFull } from './session-compact.js'
 import { renderSystemReminder } from './session-context-update.js'
 import type { RunRecorder } from './session-recorder.js'
 
@@ -30,38 +32,39 @@ export interface ModelViewOptions {
   readonly task: SessionTask
   readonly context: StageContext
   readonly io: ResolveIO
+  readonly models: ModelCalls
+  readonly model: ModelChoice
 }
 
 export class ModelView {
   constructor(private readonly options: ModelViewOptions) {}
 
   async history(): Promise<readonly ModelMessage[]> {
-    const { setup, recorder, context } = this.options
+    const { setup, stages, context } = this.options
     const fold = this.options.fold()
-    recorder.markRead(fold.lastSeq)
-    const base: View = { runId: setup.runId, messages: await resolveAttachments(modelHistoryOf(fold, setup.branchId, this.options.io.texts), this.options.io), hide: appendable(), replace: {}, compact: null }
-    const writers = new Map<string, string>()
-    const view = await this.options.stages.transform('view', base, {
-      ...context,
-      recordStageChange: (change) => {
-        for (const field of change.fields) writers.set(field, change.by)
-        context.recordStageChange?.(change)
-      },
-    })
-    let messages: readonly ModelMessage[] = view.messages
-    if (view.compact !== null) {
-      const by = writers.get('compact') ?? 'view'
-      const problem = landingProblem(view.compact.throughMessageId, setup.branchId, this.options.fold(), setup.userMessage.id)
-      if (problem !== null) throw landingRejection(`扩展 ${by}`, problem, landingProblem(view.compact.throughMessageId, setup.branchId, fold, setup.userMessage.id) === null)
-      await recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: `ext:${by}` } })
-      const reread = this.options.fold()
-      recorder.markRead(reread.lastSeq)
-      messages = await resolveAttachments(modelHistoryOf(reread, setup.branchId, this.options.io.texts), this.options.io)
-    }
+    const messages = await this.compacted(fold, await this.read(fold))
+    const view = await stages.transform('view', { runId: setup.runId, messages, hide: appendable(), replace: {} }, context)
     const hidden = new Set(view.hide)
-    return messages
+    return view.messages
       .filter((m) => !hidden.has(m.id))
       .map((m) => (view.replace[m.id] ? { ...m, content: view.replace[m.id] } : m))
+  }
+
+  private read(fold: FoldedSession): Promise<readonly ModelMessage[]> {
+    const { setup, recorder, io } = this.options
+    recorder.markRead(fold.lastSeq)
+    return resolveAttachments(modelHistoryOf(fold, setup.branchId, io.texts), io)
+  }
+
+  private async compacted(fold: FoldedSession, messages: readonly ModelMessage[]): Promise<readonly ModelMessage[]> {
+    const { setup: { branchId, userMessage }, stages, models, task, model, recorder, context } = this.options
+    const reply = await compactionWhenFull({ stages, models, task, model, fold, branchId, messages }, userMessage.id, context)
+    if (reply?.compaction === undefined) return messages
+    const { by, compaction: { throughMessageId, summary } } = reply
+    const problem = landingProblem(throughMessageId, branchId, this.options.fold(), userMessage.id)
+    if (problem !== null) throw landingRejection(`扩展 ${by}`, problem, landingProblem(throughMessageId, branchId, fold, userMessage.id) === null)
+    await recorder.append({ type: 'session/compacted', data: { throughMessageId, summary, by: `ext:${by}` } })
+    return this.read(this.options.fold())
   }
 
   compose(history: readonly ModelMessage[], usage: readonly { id: string; usage: string }[]): ComposedRequest {

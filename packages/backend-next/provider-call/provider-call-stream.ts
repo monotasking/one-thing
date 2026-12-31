@@ -6,10 +6,12 @@ import type { ExtensionHost, StageContext } from '@onething/backend-next/extensi
 import type { Logger } from '@onething/backend-next/logging'
 import { ProviderHttpError, type ModelInfo, type ProviderStreamResult, type ProviderToolCall, type Tokenizer, type ToolInputPart } from '@onething/backend-next/provider'
 import { SignalBatch, type SignalBus } from '@onething/backend-next/signal'
+import { ContextProjection, type ProjectionInput } from './provider-call-projection.js'
 import type { ProviderRegistry } from './provider-call-registry.js'
 
 export interface ModelStreamInput {
   readonly runId: string
+  readonly branchId: string
   readonly index: number
   readonly providerId: string
   readonly modelId: string
@@ -21,6 +23,7 @@ export interface ModelStreamInput {
   readonly attribution?: RequestAttribution
 }
 
+const TURN_PURPOSE = 'turn'
 const FALLBACK_METHOD = 'chars/4'
 const NOT_ABOUT_THE_MODEL = new Set([401, 402, 403, 429])
 const MODEL_GONE_MARKERS: readonly RegExp[] = [
@@ -105,7 +108,15 @@ export class ModelCalls {
   private readonly inFlightByRun = new Map<string, Map<number, InFlightPart>>()
   private readonly calibrations = new Map<string, number>()
 
-  constructor(private readonly options: ModelCallsOptions) {}
+  private readonly projection: ContextProjection
+
+  constructor(private readonly options: ModelCallsOptions) {
+    this.projection = new ContextProjection(options.providers)
+  }
+
+  countTokens(input: ProjectionInput): number {
+    return this.projection.project(input)
+  }
 
   info(spaceId: string, providerId: string, modelId: string): ModelInfo | null {
     return this.options.providers.refused(spaceId, providerId) ? null : this.options.providers.info(spaceId, providerId, modelId)
@@ -115,13 +126,25 @@ export class ModelCalls {
     return [...(this.inFlightByRun.get(runId)?.values() ?? [])]
   }
 
+  async open(spaceId: string, providerId: string, signal: AbortSignal): Promise<() => void> {
+    return await this.options.providers.lookup(spaceId, providerId)?.open(signal) ?? (() => undefined)
+  }
+
   async stream(input: ModelStreamInput, recorder: ModelStreamRecorder, ctx: StageContext): Promise<ModelStreamOutcome> {
+    const release = await this.open(ctx.spaceId, input.providerId, input.signal)
+    try {
+      return await this.streamOpened(input, recorder, ctx)
+    } finally {
+      release()
+    }
+  }
+
+  private async streamOpened(input: ModelStreamInput, recorder: ModelStreamRecorder, ctx: StageContext): Promise<ModelStreamOutcome> {
     const { stages, providers, signals, clock } = this.options
     const now = (): number => clock.now()
-    const before: RequestBefore = {
-      runId: input.runId, index: input.index, providerId: input.providerId, modelId: input.modelId,
-      system: input.system, messages: input.messages, tools: input.tools, params: input.params,
-    }
+    const { providerId, modelId, system, messages, tools } = input
+    const sized: ProjectionInput = { sessionId: ctx.sessionId, spaceId: ctx.spaceId, providerId, modelId, system, messages, tools }
+    const before: RequestBefore = { runId: input.runId, index: input.index, providerId, modelId, system, messages, tools, inputTokens: this.projection.project(sized), params: input.params }
     const request = await stages.transform('request.before', before, ctx)
     const modelKey = `${request.providerId}/${request.modelId}`
     const provider = providers.get(ctx.spaceId, request.providerId)
@@ -169,22 +192,23 @@ export class ModelCalls {
     }
     let result: ProviderStreamResult
     try {
-      result = await provider.streamTurn({ modelId: request.modelId, system: request.system, messages: request.messages, tools: request.tools, params: request.params, signal: input.signal }, sink)
+      result = await provider.streamTurn({ modelId: request.modelId, system: request.system, messages: request.messages, tools: request.tools, params: request.params, signal: input.signal, origin: { sessionId: ctx.sessionId, branchId: input.branchId, purpose: TURN_PURPOSE } }, sink)
     } catch (err) {
       for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, true))
       await Promise.all(pendingEnds)
       this.inFlightByRun.delete(input.runId)
       const error = err instanceof Error ? { name: err.name, message: err.message, ...(hasStatus(err) ? { status: err.status } : {}) } : { name: 'Error', message: String(err) }
       await recorder.error(input.index, error)
-      stages.observe('request.after', { ...request, purpose: 'turn', usage: { inputTokens: 0, outputTokens: 0 }, finish: 'error', error: { name: error.name, message: error.message } }, ctx)
+      stages.observe('request.after', { ...request, purpose: TURN_PURPOSE, usage: { inputTokens: 0, outputTokens: 0 }, finish: 'error', error: { name: error.name, message: error.message } }, ctx)
       throw this.explained(err, ctx.spaceId, request.providerId, request.modelId)
     }
     for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, false))
     await Promise.all(pendingEnds)
     this.inFlightByRun.delete(input.runId)
     if (result.usage.inputTokens > 0 && counted.rawTokens > 0) this.calibrations.set(modelKey, Math.min(5, Math.max(0.2, result.usage.inputTokens / counted.rawTokens)))
+    this.projection.answered(sized, result.usage.inputTokens)
     await recorder.response(input.index, result.usage, result.finish)
-    stages.observe('request.after', { ...request, purpose: 'turn', usage: result.usage, finish: result.finish, error: null }, ctx)
+    stages.observe('request.after', { ...request, purpose: TURN_PURPOSE, usage: result.usage, finish: result.finish, error: null }, ctx)
     return { finish: result.finish, usage: result.usage, toolCalls: result.toolCalls }
   }
 
@@ -205,7 +229,7 @@ export class ModelCalls {
       partEnd: (index: number, content: string) => { if ((kinds.get(index) ?? 'text') === 'text') texts.push(content) },
     }
     const params = input.params ?? {}
-    const result = await provider.streamTurn({ modelId: input.modelId, system: input.system, messages: input.messages, tools: input.tools ?? [], params, signal: input.signal ?? new AbortController().signal }, sink)
+    const result = await provider.streamTurn({ modelId: input.modelId, system: input.system, messages: input.messages, tools: input.tools ?? [], params, signal: input.signal ?? new AbortController().signal, origin: { sessionId: ctx.sessionId === '' ? null : ctx.sessionId, branchId: null, purpose: input.purpose } }, sink)
       .catch((err: unknown) => { throw this.explained(err, ctx.spaceId, input.providerId, input.modelId) })
     this.options.stages.observe('request.after', {
       runId: ctx.runId ?? '', index: -1, providerId: input.providerId, modelId: input.modelId, purpose: input.purpose, params,

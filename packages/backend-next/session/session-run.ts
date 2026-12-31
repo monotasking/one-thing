@@ -1,6 +1,6 @@
 import type { Ref } from '@onething/contract/shapes'
 import type { RunEnd, RunOutcome, SessionOrigin, Usage } from '@onething/contract/session-records'
-import { READS_HANDLES_ONLY, type ModelMessage, type RequestAttribution, type TurnSetup, type RequestParams, type SessionTask, type Settle, type Stage, type ToolSpec } from '@onething/contract/stages'
+import { READS_HANDLES_ONLY, type ModelChoice, type ModelMessage, type RequestAttribution, type TurnSetup, type RequestParams, type SessionTask, type Settle, type Stage, type ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { HandleAccess } from '@onething/backend-next/handle'
 import type { ExtensionHost, ExtensionTexts, StageContext } from '@onething/backend-next/extension'
@@ -58,6 +58,7 @@ export interface RunOptions {
   readonly yolo: () => boolean
   readonly detachable?: boolean
   readonly thinking: ThinkingOf
+  readonly opened?: Promise<() => void>
   readonly release: (end: () => Promise<void>, result: RunResult, read: RunRead) => Promise<boolean>
 }
 
@@ -85,7 +86,8 @@ export interface TurnSetupResult {
 export async function setupTurn(input: SetupTurnInput): Promise<TurnSetupResult> {
   const changes: Array<{ stage: Stage; by: string; fields: readonly string[] }> = []
   const setup = await input.stages.transform('turnSetup', input.base, {
-    sessionId: input.base.sessionId, spaceId: input.base.task.identity.spaceId, runId: input.base.runId, signal: new AbortController().signal, log: input.log,
+    sessionId: input.base.sessionId, spaceId: input.base.task.identity.spaceId, runId: input.base.runId,
+    providerId: input.base.override.providerId ?? input.base.task.settings.providerId, signal: new AbortController().signal, log: input.log,
     recordStageChange: (change) => { changes.push(change) },
   })
   return { setup, changes }
@@ -127,11 +129,17 @@ export class Run {
     this.controller.abort()
   }
 
+  private model(): ModelChoice {
+    const { setup: { override }, task: { settings } } = this.options
+    return { providerId: override.providerId ?? settings.providerId, modelId: override.modelId ?? settings.modelId }
+  }
+
   private context(): StageContext {
     return {
       sessionId: this.options.setup.sessionId,
       spaceId: this.options.task.identity.spaceId,
       runId: this.id,
+      providerId: this.model().providerId,
       signal: this.controller.signal,
       log: this.options.log,
       recordStageChange: (change) => this.options.recorder.stageChanged(change.stage, change.by, change.fields),
@@ -142,7 +150,9 @@ export class Run {
     const { task, executors } = this.options
     let outcome: RunOutcome = 'completed'
     let error: { name: string; message: string } | undefined
+    let close = (): void => undefined
     try {
+      close = await (this.options.opened ?? this.options.models.open(task.identity.spaceId, this.model().providerId, this.controller.signal))
       const executor = executors.get(task.settings.executor)
       await executor.drive(this.handle())
       if (this.controller.signal.aborted) outcome = 'aborted'
@@ -151,6 +161,7 @@ export class Run {
       if (outcome === 'failed') error = err instanceof Error ? { name: err.name, message: err.message } : { name: 'Error', message: String(err) }
       this.options.log.warn('run failed', { runId: this.id, outcome, err })
     } finally {
+      close()
       if (this.settled === null) await this.end(outcome, error, false)
       this.resolveDone(this.settled ?? { outcome, usage: this.usage, requests: this.requests })
     }
@@ -177,12 +188,11 @@ export class Run {
   private handle(): RunHandle {
     const { setup, task, recorder, stages, texts, models, toolkit, fold, blobs, log, origin, exit, handles, yolo } = this.options
     const context = this.context()
-    const providerId = setup.override.providerId ?? task.settings.providerId
-    const modelId = setup.override.modelId ?? task.settings.modelId
+    const { providerId, modelId } = this.model()
     const thinking = providerId === task.settings.providerId && modelId === task.settings.modelId ? task.settings.thinking : this.options.thinking(task.identity.spaceId, providerId, modelId)
     const { tools } = task.settings
     const view = new ModelView({
-      stages, recorder, fold, setup, task, context,
+      stages, recorder, fold, setup, task, context, models, model: { providerId, modelId },
       io: resolveIoOf(task, blobs, models.info(task.identity.spaceId, providerId, modelId), texts),
     })
     return {
@@ -192,7 +202,7 @@ export class Run {
       models: {
         stream: async (input) => {
           const outcome = await models.stream({
-            runId: this.id, index: input.index, providerId, modelId, system: input.system, messages: input.messages, tools: input.tools,
+            runId: this.id, branchId: setup.branchId, index: input.index, providerId, modelId, system: input.system, messages: input.messages, tools: input.tools,
             params: { ...(input.params ?? {}), ...(input.params?.thinking === undefined && thinking !== null ? { thinking } : {}) }, signal: this.controller.signal, ...(input.attribution === undefined ? {} : { attribution: input.attribution }),
           }, recorder.models(task.inputsHash), context)
           this.requests += 1

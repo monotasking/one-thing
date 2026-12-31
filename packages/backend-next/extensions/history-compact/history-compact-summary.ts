@@ -1,7 +1,7 @@
-import { branchTimeline } from '@onething/contract/session-branch'
-import type { ModelMessage } from '@onething/contract/stages'
+import { branchTimeline, messagesOutsideRuns } from '@onething/contract/session-branch'
+import type { Compaction, ModelMessage } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
-import { KEEP_LAST_TURNS, compactedMessage, isSummary, landableOf, messageText, rollOut, rollableCount, splitTurns, type Compaction } from './history-compact-turns.js'
+import { KEEP_LAST_TURNS, compactedMessage, isSummary, messageText, rollOut, rollableCount, splitTurns } from './history-compact-turns.js'
 
 export const SUMMARY_MAX_TOKENS = 8_192
 
@@ -27,17 +27,14 @@ export interface SummaryInput {
   readonly contextWindow: number
   readonly maxOutputTokens: number
   readonly threshold: number
-  readonly project: (messages: readonly ModelMessage[]) => number
+  readonly project: (messages: readonly ModelMessage[]) => Promise<number>
+  readonly providerId: string
+  readonly modelId: string
 }
 
-export async function compactBySummary(api: ExtensionApi, input: SummaryInput): Promise<Compaction | undefined> {
-  if (input.project(input.messages) < input.contextWindow * input.threshold) return undefined
-  return compactBySummaryNow(api, input)
-}
-
-export async function compactBySummaryNow(api: ExtensionApi, input: SummaryInput): Promise<Compaction> {
+export async function compactBySummary(api: ExtensionApi, input: SummaryInput): Promise<Compaction> {
   const line = input.contextWindow * input.threshold
-  const { lead, turns } = splitTurns(input.messages, landableOf(branchTimeline(await api.sessions.get(input.sessionId), input.branchId)))
+  const { lead, turns } = splitTurns(input.messages, messagesOutsideRuns(branchTimeline(await api.sessions.get(input.sessionId), input.branchId)))
   const { rolled, kept, throughMessageId } = rollOut(turns, rollableCount(turns, input.threshold))
   const compacted = [...lead, ...rolled.flatMap((t) => t.messages)]
   const keptMessages = kept.flatMap((t) => t.messages)
@@ -45,6 +42,8 @@ export async function compactBySummaryNow(api: ExtensionApi, input: SummaryInput
   try {
     const completion = await api.models.complete({
       sessionId: input.sessionId,
+      providerId: input.providerId,
+      modelId: input.modelId,
       purpose: 'history-compact',
       system: api.texts.get('history-compact-summary-system.md'),
       messages: [{ id: 'history-compact', role: 'user', content: [{ kind: 'text', text: renderTranscript(compacted) }] }],
@@ -57,6 +56,6 @@ export async function compactBySummaryNow(api: ExtensionApi, input: SummaryInput
     throw new Error(`压缩失败:摘要请求没有成功(${err instanceof Error ? err.message : String(err)})`)
   }
   if (summary.length === 0) throw new Error('压缩失败:摘要请求回了空内容')
-  if (input.project([compactedMessage(labeled(summary)), ...keptMessages]) >= line) throw new Error(`压缩失败:压缩后最近 ${KEEP_LAST_TURNS} 轮加摘要仍超出模型窗口的 ${Math.round(input.threshold * 100)}%,请新开会话`)
+  if ((await input.project([compactedMessage(labeled(summary)), ...keptMessages])) >= line) throw new Error(`压缩失败:压缩后最近 ${KEEP_LAST_TURNS} 轮加摘要仍超出模型窗口的 ${Math.round(input.threshold * 100)}%,请新开会话`)
   return { throughMessageId, summary: labeled(summary) }
 }

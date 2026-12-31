@@ -1,10 +1,10 @@
 import type { Inline } from '@onething/contract/shapes'
-import { branchTimeline, entryKey, numberedTimeline, type TimelineUser } from '@onething/contract/session-branch'
+import { branchTimeline, entryKey, messagesOutsideRuns, numberedTimeline, type TimelineUser } from '@onething/contract/session-branch'
 import { clipChars, contentText, firstLineOf, formatLocalTime, turnIndexOf, turnsOf, type SessionTurn } from '@onething/contract/session-turns'
-import type { ModelMessage } from '@onething/contract/stages'
+import type { Compact, Compaction, ModelMessage } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 import type { IndexLines } from './history-compact-settings.js'
-import { KEEP_LAST_TURNS, attachmentLabel, compactedMessage, landableOf, rollableCount, splitTurns, type Compaction } from './history-compact-turns.js'
+import { KEEP_LAST_TURNS, attachmentLabel, compactedMessage, rollableCount, splitTurns } from './history-compact-turns.js'
 
 export const INDEX_MAX_LINES = 50
 export const INDEX_LINE_MAX_CHARS = 80
@@ -107,12 +107,13 @@ function turnsThrough(turns: readonly SessionTurn[], messageId: string): number 
 }
 
 export interface IndexInput {
+  readonly trigger: Compact['trigger']
   readonly sessionId: string
   readonly branchId: string
   readonly messages: readonly ModelMessage[]
   readonly contextWindow: number
   readonly lines: IndexLines
-  readonly project: (messages: readonly ModelMessage[]) => number
+  readonly project: (messages: readonly ModelMessage[]) => Promise<number>
 }
 
 interface RollCandidate {
@@ -121,32 +122,28 @@ interface RollCandidate {
   readonly projected: number
 }
 
-export async function compactByIndex(api: ExtensionApi, input: IndexInput): Promise<Compaction | undefined> {
-  if (input.project(input.messages) < input.contextWindow * input.lines.threshold) return undefined
+export async function compactByIndex(api: ExtensionApi, input: IndexInput): Promise<Compaction> {
   const candidates = await rollCandidates(api, input)
+  const last = candidates[candidates.length - 1]
+  if (input.trigger === 'manual') return accepted(input, last)
   const targetLine = input.contextWindow * input.lines.target
-  return accepted(input, candidates.find((c) => c.projected <= targetLine) ?? candidates[candidates.length - 1])
-}
-
-export async function compactByIndexNow(api: ExtensionApi, input: IndexInput): Promise<Compaction> {
-  const candidates = await rollCandidates(api, input)
-  return accepted(input, candidates[candidates.length - 1])
+  return accepted(input, candidates.find((c) => c.projected <= targetLine) ?? last)
 }
 
 async function rollCandidates(api: ExtensionApi, input: IndexInput): Promise<RollCandidate[]> {
   const fold = await api.sessions.get(input.sessionId)
   const timeline = branchTimeline(fold, input.branchId)
-  const { turns } = splitTurns(input.messages, landableOf(timeline))
+  const { turns } = splitTurns(input.messages, messagesOutsideRuns(timeline))
   const rollable = rollableCount(turns, input.lines.threshold)
   const sessionTurns = turnsOf(timeline)
   const summary = await priorSummary(api, input.sessionId, sessionTurns)
   const numbers = new Map(numberedTimeline(fold, input.branchId).map(({ entry, number }) => [entryKey(entry), number]))
   const numberOf = (key: string): number => numbers.get(key) ?? 0
-  return Array.from({ length: rollable }, (_, i): RollCandidate => {
+  return Promise.all(Array.from({ length: rollable }, async (_, i): Promise<RollCandidate> => {
     const text = renderIndex(buildIndex(sessionTurns, turnsThrough(sessionTurns, turns[i].throughMessageId), summary, numberOf))
     const messages = [compactedMessage(text), ...turns.slice(i + 1).flatMap((turn) => turn.messages)]
-    return { throughMessageId: turns[i].throughMessageId, summary: text, projected: input.project(messages) }
-  })
+    return { throughMessageId: turns[i].throughMessageId, summary: text, projected: await input.project(messages) }
+  }))
 }
 
 function accepted(input: IndexInput, chosen: RollCandidate): Compaction {

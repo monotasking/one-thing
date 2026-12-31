@@ -97,6 +97,12 @@ export interface ProviderCapabilities {
   readonly imageOutput: boolean
 }
 
+export interface RequestOrigin {
+  readonly sessionId: string | null
+  readonly branchId: string | null
+  readonly purpose: string
+}
+
 export interface ProviderStreamRequest {
   readonly modelId: string
   readonly system: string
@@ -104,6 +110,7 @@ export interface ProviderStreamRequest {
   readonly tools: readonly ToolSpec[]
   readonly params: RequestParams
   readonly signal: AbortSignal
+  readonly origin?: RequestOrigin
 }
 
 export interface ProviderToolCall {
@@ -163,6 +170,10 @@ export abstract class Provider {
 
   get endpoint(): ProviderEndpoint | null {
     return null
+  }
+
+  open(_signal: AbortSignal): Promise<() => void> {
+    return Promise.resolve(() => undefined)
   }
 
   keyMissing(): boolean {

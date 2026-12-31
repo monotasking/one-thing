@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { defineContract } from './contract-define.js'
+import { ANSWER_STAGES } from './stages.js'
 
-export const externalStateSchema = z.enum(['not-enabled', 'running', 'kept-old', 'stopped'])
+export const externalStateSchema = z.enum(['not-enabled', 'running', 'resting', 'kept-old', 'stopped'])
 
 export const externalSecretSchema = z.object({ name: z.string(), title: z.string().nullable(), description: z.string().nullable(), filled: z.boolean() })
 
@@ -13,6 +14,7 @@ export const externalCardSchema = z.object({
   version: z.string().nullable(),
   problem: z.string().nullable(),
   folder: z.string(),
+  wantsToTakeOver: z.array(z.enum(ANSWER_STAGES)),
   files: z.array(z.string()),
   fileCount: z.number().int(),
   secrets: z.array(externalSecretSchema),
@@ -38,6 +40,11 @@ export const externalContract = defineContract('external', '用户放在 <store>
       input: z.object(extensionInput),
       output: externalListingSchema,
     },
+    allowTakeover: {
+      description: '准许一只启用着的扩展接管所有对话的某一步(stages 是 list 里那张卡的 wantsToTakeOver;现在只有 compact,压缩历史)。没准许时它别的部分照跑,这一步仍归原来的。只给界面用:先让用户点头。停用就忘掉。没启用的答 EXTERNAL_NOT_ENABLED。答的同 list',
+      input: z.object({ ...extensionInput, stages: z.array(z.enum(ANSWER_STAGES)).min(1) }),
+      output: externalListingSchema,
+    },
     setSecret: {
       description: '给一只扩展填一把密钥(name 要在它清单的 secrets 里),已经有的换掉。存进加密的凭证池,哪个接口都不交出原文,只有这只扩展自己读得到。启用着的填完就重新加载。答的同 list',
       input: z.object({ ...extensionInput, name: z.string().min(1), value: z.string().trim().min(1) }),
@@ -51,7 +58,7 @@ export const externalContract = defineContract('external', '用户放在 <store>
   },
   queries: {
     list: {
-      description: '文件夹里的每一只,按 id 排。state:not-enabled 没启用、running 跑着现在的文件、kept-old 新的没加载起来所以旧的还在跑、stopped 启用了但没在跑;后两种的 problem 是原因。name、description、secrets 来自它上次加载时交的清单,从没加载过的 name 是 null、secrets 是空的。files 是文件夹里的前 12 个文件,fileCount 是总数。switchedOff 是环境变量 ONETHING_NEXT_NO_EXTERNAL_EXTENSIONS 把它们整个关掉了。设置不在这里,在 settings 里 id 相同的那一节,跑着的才有',
+      description: '文件夹里的每一只,按 id 排。state:not-enabled 没启用、running 跑着现在的文件、kept-old 新的没加载起来所以旧的还在跑、stopped 启用了但没在跑;后两种的 problem 是原因。name、description、secrets 来自它上次加载时交的清单,从没加载过的 name 是 null、secrets 是空的。wantsToTakeOver 是它想接管所有对话、用户还没准许的那几步,没有就是空的。files 是文件夹里的前 12 个文件,fileCount 是总数。switchedOff 是环境变量 ONETHING_NEXT_NO_EXTERNAL_EXTENSIONS 把它们整个关掉了。设置不在这里,在 settings 里 id 相同的那一节,跑着的才有',
       input: z.object({}),
       output: externalListingSchema,
     },

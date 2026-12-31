@@ -3,10 +3,11 @@ import { ContractError } from '@onething/contract/contract-define'
 import { EXTENSION_ID_PATTERN, type ExtensionManifest } from '@onething/contract/extension-manifest'
 import { manifestFrom } from './extension-manifest-in.js'
 import { contributedChange, type ContributedChange, type ContributeQuestion } from '@onething/contract/contribution'
-import { STAGES, appendable, type Patch, type Stage, type StageData, type TransformStage } from '@onething/contract/stages'
+import { STAGES, appendable, type AnswerOptions, type AnswerStage, type Patch, type Stage, type StageAnswer, type StageData, type TransformStage } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Storage } from '@onething/backend-next/storage'
+import type { ManifestOnWire } from '@onething/contract/extension-protocol'
 import type { ProtocolExtension } from '@onething/extension-sdk/host'
 import { createExtensionApi, type ExtensionApi, type ExtensionCollections, type SignalEmitter } from './extension-api.js'
 import { memoryLine, overProtocol, type ExtensionLine } from './extension-bridge.js'
@@ -14,8 +15,9 @@ import { ExtensionChild, type ExtensionEnd } from './extension-child.js'
 import { nodeFileAccess, type FileAccess } from './extension-files.js'
 import { ExtensionHealth, parseHealthBook, type DisabledRecord, type ExtensionHealthRow, type ExtensionSurface, type ExtensionTier, type HealthChange } from './extension-health.js'
 import { ExtensionConflictError, mergePatch, type WrittenBy } from './extension-merge.js'
+import { OnDemandExtension } from './extension-on-demand.js'
 import { orderByDependencies } from './extension-order.js'
-import { ChangeCount, StageRoster } from './extension-roster.js'
+import { ChangeCount, StageRoster, isGlobal, type SignedAnswer, type SignedObserve, type SignedTransform } from './extension-roster.js'
 import { defaultTextsRoot, extensionTextsDir, loadTexts, type LoadedTexts } from './extension-texts.js'
 import { ExtensionTimings, roundMs, slowThresholdMs, type ExtensionTimingRow, type ExtensionTimingSample } from './extension-timings.js'
 
@@ -36,13 +38,20 @@ export interface LaunchRequest {
   readonly id: string
   readonly file: string
   readonly seat: number
+  readonly mayTakeOver: (stage: AnswerStage) => boolean
+  readonly known?: ManifestOnWire
+  readonly onChange?: () => void
 }
 
 export interface LaunchedExtension {
   readonly manifest: ExtensionManifest
+  readonly onWire: ManifestOnWire
   readonly ended: Promise<ExtensionEnd>
+  isRunning(): boolean
+  hold(): Promise<() => void>
   output(): string
   fault(): string | null
+  takesOver(): readonly AnswerStage[]
   install(): Promise<void>
   stop(): Promise<void>
 }
@@ -51,6 +60,7 @@ export interface StageContext {
   readonly sessionId: string
   readonly spaceId: string
   readonly runId: string | null
+  readonly providerId: string
   readonly signal: AbortSignal
   readonly log: Logger
   readonly recordStageChange?: (change: { readonly stage: Stage; readonly by: string; readonly fields: readonly string[] }) => void
@@ -58,6 +68,14 @@ export interface StageContext {
 
 export type TransformFn<S extends Stage> = (data: Readonly<StageData[S]>, ctx: StageContext) => Patch<S> | undefined | Promise<Patch<S> | undefined>
 export type ObserveFn<S extends Stage> = (data: Readonly<StageData[S]>, ctx: StageContext) => void | Promise<void>
+export type AnswerFn<S extends AnswerStage> = (data: Readonly<StageData[S]>, ctx: StageContext) => StageAnswer<S> | undefined | void | Promise<StageAnswer<S> | undefined | void>
+
+export interface Answerer<S extends AnswerStage> {
+  readonly id: string
+  readonly name: string
+  readonly options: AnswerOptions<S>
+  answer(data: StageData[S], ctx: StageContext, asked?: { readonly byUser: boolean }): Promise<StageAnswer<S> | undefined>
+}
 
 export class ExtensionLoadError extends Error {
   constructor(message: string) {
@@ -75,7 +93,7 @@ export class BudgetExceededError extends Error {
 
 export class StageTransformError extends Error {
   constructor(readonly stage: Stage, readonly extensionId: string, readonly cause: unknown) {
-    super(`扩展 ${extensionId} 在 ${stage} 相位的变换失败:${cause instanceof Error ? cause.message : String(cause)}`)
+    super(`扩展 ${extensionId} 在 ${stage} 时机出错:${cause instanceof Error ? cause.message : String(cause)}`)
     this.name = 'StageTransformError'
   }
 }
@@ -120,15 +138,17 @@ interface LoadedExtension {
   status: ExtensionStatus
   reason: string | null
   exports: ExtensionExports
-  readonly transforms: Map<Stage, TransformFn<Stage>[]>
-  readonly observes: Map<Stage, ObserveFn<Stage>[]>
+  readonly mayTakeOver: (stage: AnswerStage) => boolean
+  readonly transforms: Map<Stage, SignedTransform[]>
+  readonly observes: Map<Stage, SignedObserve[]>
+  readonly answers: Map<Stage, SignedAnswer[]>
   readonly disposers: Array<() => void | Promise<void>>
   queue: Promise<void>
   stopping: Promise<void>
 }
 
-type TransformOutcome<S extends Stage> =
-  | { readonly kind: 'ok'; readonly patch: Patch<S> | undefined }
+type CallOutcome<Value> =
+  | { readonly kind: 'ok'; readonly value: Value }
   | { readonly kind: 'failed'; readonly error: unknown }
   | { readonly kind: 'skipped' }
 
@@ -182,8 +202,8 @@ export class ExtensionHost {
     this.collections = collections
   }
 
-  load(loadable: readonly LoadableExtension[], tier: ExtensionTier, seat = 0): void {
-    const definitions = loadable.map((definition) => ('speaks' in definition ? overProtocol(definition.manifest, this.clock, () => this.lineTo(definition)) : definition))
+  load(loadable: readonly LoadableExtension[], tier: ExtensionTier, { seat = 0, mayTakeOver = () => true }: { readonly seat?: number; readonly mayTakeOver?: LoadedExtension['mayTakeOver'] } = {}): void {
+    const definitions = loadable.map((definition) => ('speaks' in definition ? this.spoken(definition) : definition))
     const manifests = definitions.map((d) => d.manifest)
     const seen = new Set<string>()
     const channelOwners = new Map([...this.extensions.values()].flatMap((e) => (e.definition.manifest.channels ?? []).map((channel) => [channel, e.definition.manifest.id] as const)))
@@ -208,13 +228,19 @@ export class ExtensionHost {
     this.activationOrder = activationOrder
     for (const definition of definitions) {
       this.extensions.set(definition.manifest.id, {
-        definition, tier, seat, changes: new ChangeCount(), status: 'loaded', reason: null, exports: {}, transforms: new Map(), observes: new Map(), disposers: [], queue: Promise.resolve(), stopping: Promise.resolve(),
+        definition, tier, seat, mayTakeOver, changes: new ChangeCount(), status: 'loaded', reason: null, exports: {}, transforms: new Map(), observes: new Map(), answers: new Map(), disposers: [], queue: Promise.resolve(), stopping: Promise.resolve(),
       })
     }
   }
 
   private seated(): { readonly manifest: ExtensionManifest; readonly seat: number }[] {
     return [...this.extensions.values()].map(({ definition: { manifest }, seat }) => ({ manifest, seat })).sort((a, b) => a.seat - b.seat)
+  }
+
+  private spoken(definition: ProtocolExtension): ExtensionDefinition {
+    const { manifest } = definition
+    const open = (): ExtensionLine => this.lineTo(definition)
+    return manifest.provides === undefined ? overProtocol(manifest, this.clock, open) : new OnDemandExtension({ manifest, clock: this.clock, open, tryFirst: true, onChange: () => undefined })
   }
 
   private lineTo(definition: ProtocolExtension): ExtensionLine {
@@ -228,28 +254,44 @@ export class ExtensionHost {
     return new ExtensionChild({ id, file, manifestInFull, clock: this.clock, log: this.log.child(id), trackGroup: (pgid) => processes.trackGroup(pgid) })
   }
 
-  async launch({ id, file, seat }: LaunchRequest): Promise<LaunchedExtension> {
-    const child = this.childOf(id, file, false)
+  async launch({ id, file, seat, mayTakeOver, known, onChange = () => undefined }: LaunchRequest): Promise<LaunchedExtension> {
+    const first = known === undefined ? this.childOf(id, file, false) : null
     const landed = this.expectArrival(id)
-    const manifest = await child.manifest().then(manifestFrom).catch((err: unknown) => {
+    const { onWire, manifest } = await (async () => {
+      const onWire = known ?? await first!.manifest()
+      return { onWire, manifest: manifestFrom(onWire) }
+    })().catch((err: unknown) => {
       landed()
       throw err
     })
-    const definition = overProtocol(manifest, this.clock, () => child)
+    const children = { waiting: first, last: first }
+    const open = (): ExtensionChild => {
+      const child = children.waiting ?? this.childOf(id, file, false)
+      children.waiting = null
+      children.last = child
+      return child
+    }
+    const onDemand = manifest.provides === undefined ? null : new OnDemandExtension({ manifest, clock: this.clock, open, tryFirst: known === undefined, onChange })
+    const definition = onDemand ?? overProtocol(manifest, this.clock, open)
     const mine = (): LoadedExtension | undefined => {
       const extension = this.extensions.get(id)
       return extension?.definition === definition ? extension : undefined
     }
     return {
       manifest,
-      ended: child.ended,
-      output: () => child.output(),
+      onWire,
+      ended: onDemand?.ended ?? first!.ended,
+      isRunning: () => onDemand?.isRunning() ?? true,
+      hold: () => onDemand?.hold() ?? Promise.resolve(() => undefined),
+      output: () => children.last?.output() ?? '',
       fault: () => mine()?.reason ?? null,
-      install: () => this.install(definition, seat).finally(landed),
+      takesOver: () => [...(mine()?.answers ?? [])].flatMap(([stage, signed]) => (signed.some(isGlobal) ? [stage as AnswerStage] : [])),
+      install: () => this.install(definition, { seat, mayTakeOver }).finally(landed),
       stop: async () => {
         landed()
         if (mine() !== undefined) await this.uninstall(id)
-        await child.close()
+        await onDemand?.close()
+        await children.last?.close()
       },
     }
   }
@@ -264,9 +306,9 @@ export class ExtensionHost {
     }
   }
 
-  private async install(definition: ExtensionDefinition, seat: number): Promise<void> {
+  private async install(definition: ExtensionDefinition, place: Pick<LaunchRequest, 'seat' | 'mayTakeOver'>): Promise<void> {
     const { id } = definition.manifest
-    this.load([definition], 'user', seat)
+    this.load([definition], 'user', place)
     const extension = this.require(id)
     const unmet = this.unmetReason(extension)
     try {
@@ -349,8 +391,9 @@ export class ExtensionHost {
       storageKinds: extension.definition.manifest.storage?.kinds ?? [],
       settingsDeclared: extension.definition.manifest.settings !== undefined,
       channels: extension.definition.manifest.channels ?? [],
-      registerTransform: (stage, fn) => this.roster.sign(extension, extension.transforms, stage, fn as TransformFn<Stage>),
-      registerObserve: (stage, fn) => this.roster.sign(extension, extension.observes, stage, fn as ObserveFn<Stage>),
+      registerTransform: (stage, signed) => this.roster.sign(extension, extension.transforms, stage, signed),
+      registerObserve: (stage, signed) => this.roster.sign(extension, extension.observes, stage, signed),
+      registerAnswer: (stage, signed) => this.roster.sign(extension, extension.answers, stage, signed),
       noteChanged: (sessionId) => { extension.changes.add(sessionId) },
       isActive: (other) => this.extensions.get(other)?.status === 'active',
       exportsOf: (other) => this.exportsOf(other),
@@ -401,6 +444,7 @@ export class ExtensionHost {
     }
     extension.transforms.clear()
     extension.observes.clear()
+    extension.answers.clear()
     extension.exports = {}
   }
 
@@ -448,11 +492,11 @@ export class ExtensionHost {
     const spec = STAGES[stage]
     let current = Object.freeze({ ...data }) as unknown as StageData[S]
     const writtenBy: WrittenBy = new Map()
-    for (const { id, fn, extension } of this.roster.transforms(stage)) {
+    for (const { id, signed: { fn }, extension } of this.roster.transforms(stage, ctx.providerId)) {
       const outcome = await this.runTransform(extension, stage, fn, current, ctx)
       if (outcome.kind === 'skipped') continue
       if (outcome.kind === 'ok') {
-        current = this.applyPatch(stage, current, outcome.patch, writtenBy, extension, ctx)
+        current = this.applyPatch(stage, current, outcome.value, writtenBy, extension, ctx)
         continue
       }
       if (spec.onFail === 'fail') throw new StageTransformError(stage, id, outcome.error)
@@ -469,7 +513,7 @@ export class ExtensionHost {
     const spec = STAGES[stage]
     const surface: ExtensionSurface = `transform:${stage}`
     let current = Object.freeze({ ...data }) as unknown as StageData[S]
-    for (const { id, fn, extension } of this.roster.transforms(stage)) {
+    for (const { id, signed: { fn }, extension } of this.roster.transforms(stage, ctx.providerId)) {
       if (this.health.admit(id, surface) !== 'run') continue
       const started = this.clock.monotonic()
       let patch: Patch<S> | undefined | Promise<Patch<S> | undefined>
@@ -502,13 +546,14 @@ export class ExtensionHost {
     return current
   }
 
-  contributors(): readonly Contributor[] {
-    return this.roster.transforms('contribute').map(({ id, fn, extension }) => ({
-      registration: fn, by: id, name: extension.definition.manifest.name, changesFor: (sessionId) => extension.changes.for(sessionId),
+  contributors(chosenProvider: () => string): readonly Contributor[] {
+    const providerId = this.roster.asksProvider('contribute') ? chosenProvider() : ''
+    return this.roster.transforms('contribute', providerId).map(({ id, signed, extension }) => ({
+      registration: signed, by: id, name: extension.definition.manifest.name, changesFor: (sessionId) => extension.changes.for(sessionId),
       ask: async (question, ctx) => {
         const answer = { change: contributedChange(null) }
         const asked: TransformFn<Stage> = async (data, given) => {
-          answer.change = contributedChange(await fn(data, given))
+          answer.change = contributedChange(await signed.fn(data, given))
           return undefined
         }
         const unchanged = { tools: {}, model: { providerId: question.settings.providerId, modelId: question.settings.modelId }, thinking: question.settings.thinking ?? 'off', values: {}, system: appendable<never>(), turn: appendable<never>() } as const
@@ -516,6 +561,21 @@ export class ExtensionHost {
         return outcome.kind === 'ok' ? { kind: 'ok', change: answer.change } : { kind: 'failed' }
       },
     }))
+  }
+
+  answerer<S extends AnswerStage>(stage: S, providerId: string): Answerer<S> | null {
+    const surface: ExtensionSurface = `answer:${stage}`
+    const entry = this.roster.answers(stage, providerId).find(({ id, extension: { mayTakeOver }, signed }) => !this.health.isDisabled(id) && (!isGlobal(signed) || mayTakeOver(stage)))
+    if (entry === undefined) return null
+    const { id, extension, signed: { fn, options } } = entry
+    return {
+      id, name: extension.definition.manifest.name, options,
+      answer: async (data, ctx, { byUser } = { byUser: false }) => {
+        const outcome = await this.run(extension, surface, STAGES[stage].budgetMs, ctx, async (given) => (await fn(Object.freeze({ ...data }), given)) ?? undefined, byUser)
+        if (outcome.kind === 'ok') return outcome.value
+        throw new StageTransformError(stage, id, outcome.kind === 'failed' ? outcome.error : new Error('这只扩展停用了'))
+      },
+    }
   }
 
   arriving(): Promise<unknown> | null {
@@ -535,7 +595,7 @@ export class ExtensionHost {
     const budgetMs = Number.isFinite(STAGES[stage].budgetMs) ? STAGES[stage].budgetMs : OBSERVE_BUDGET_FALLBACK_MS
     const surface: ExtensionSurface = `observe:${stage}`
     const enqueuedAt = this.clock.monotonic()
-    for (const { id, fn, extension } of this.roster.observes(stage)) {
+    for (const { id, signed: { fn }, extension } of this.roster.observes(stage, ctx.providerId)) {
       extension.queue = extension.queue.then(async () => {
         if (extension.status !== 'active' || this.health.admit(id, surface) !== 'run') return
         const controller = linkedController(ctx.signal)
@@ -563,25 +623,27 @@ export class ExtensionHost {
     await this.bookWrites
   }
 
-  private async runTransform<S extends TransformStage>(extension: LoadedExtension, stage: S, fn: TransformFn<Stage>, current: StageData[S], ctx: StageContext): Promise<TransformOutcome<S>> {
+  private async runTransform<S extends TransformStage>(extension: LoadedExtension, stage: S, fn: TransformFn<Stage>, current: StageData[S], ctx: StageContext): Promise<CallOutcome<Patch<S> | undefined>> {
+    return this.run(extension, `transform:${stage}`, STAGES[stage].budgetMs, ctx, async (given) => (await fn(current, given)) as Patch<S> | undefined)
+  }
+
+  private async run<Value>(extension: LoadedExtension, surface: ExtensionSurface, budgetMs: number, ctx: StageContext, call: (given: StageContext) => Promise<Value>, byUser = false): Promise<CallOutcome<Value>> {
     const id = extension.definition.manifest.id
-    const surface: ExtensionSurface = `transform:${stage}`
-    const admission = this.health.admit(id, surface)
+    const admission = byUser ? 'run' : this.health.admit(id, surface)
     if (admission === 'disabled') return { kind: 'skipped' }
     if (admission === 'shorted') return { kind: 'failed', error: new ExtensionShortedError(id, surface) }
     const controller = linkedController(ctx.signal)
-    const budgetMs = STAGES[stage].budgetMs
     const started = this.clock.monotonic()
     try {
-      const patch = await this.withBudget(() => Promise.resolve(fn(current, { ...ctx, signal: controller.signal })), budgetMs, controller)
+      const value = await this.withBudget(() => call({ ...ctx, signal: controller.signal }), budgetMs, controller)
       this.noteTiming({ id, surface, budgetMs, ms: this.clock.monotonic() - started, waitMs: null, overBudget: false }, ctx)
       this.succeeded(extension, surface)
-      return { kind: 'ok', patch: patch as Patch<S> | undefined }
+      return { kind: 'ok', value }
     } catch (err) {
       const ms = this.clock.monotonic() - started
       this.noteTiming({ id, surface, budgetMs, ms, waitMs: null, overBudget: err instanceof BudgetExceededError }, ctx)
-      this.log.warn('extension transform failed', { ext: id, stage, ms: roundMs(ms), err })
-      this.failed(extension, surface, err)
+      this.log.warn('extension call failed', { ext: id, surface, ms: roundMs(ms), err })
+      if (!byUser && !(surface.startsWith('answer:') && ctx.signal.aborted)) this.failed(extension, surface, err)
       return { kind: 'failed', error: err }
     } finally {
       controller.unlink()
