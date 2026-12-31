@@ -89,8 +89,11 @@ export function LeafActions({ leaf, reach = true, hostRows }: { leaf: PaneLeafNo
   return (
     <div className={s.actions} data-testid="leaf-actions" data-pane-actions={leaf.id}>
       {Accessory && activeRef && <Accessory contentRef={activeRef} />}
-      {/* 中间那条标签栏常驻这颗;架子与浮窗只在有收起来的格时才画,别的位置不多一颗钮。 */}
-      {reach && (region === CENTER_REGION || hidden.length > 0) && (
+      {/*
+       * 中间、右架子、下架子的标签条常驻这颗(12-31 用户「右架子和下架子也要」);左架子只画图标、
+       * 放不下,浮窗不给 `reach` —— 它们只在有收起来的格时才画。
+       */}
+      {reach && (ALL_TABS_REGIONS.includes(region ?? '') || hidden.length > 0) && (
         <IconButton
           icon={ChevronDown}
           size="xs"
@@ -327,6 +330,9 @@ const SPLIT_CHOICES = [
   { id: 'down', dir: 'col', before: false, Icon: Rows2, labelKey: 'workbench.splitDown' },
   { id: 'up', dir: 'col', before: true, Icon: Rows2, labelKey: 'workbench.splitUp' },
 ] as const
+
+/** 「全部标签」钮常驻的几条标签条。 */
+const ALL_TABS_REGIONS: readonly string[] = [CENTER_REGION, edgeRegion('right'), edgeRegion('bottom')]
 
 /** 「全部标签」里的一行:一格开着的内容此刻坐在哪。 */
 interface AllTabsRow {
