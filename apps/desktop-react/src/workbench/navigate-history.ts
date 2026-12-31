@@ -63,6 +63,11 @@ export interface NavEntry {
   readonly index: number
   readonly snapshot: unknown
   readonly at: number
+  /**
+   * 这一格是**原位换掉**上一格进来的(12-31):记着被换掉的那一格。后退 / 前进在这两格之间走时
+   * 就原位换回去,不往标签栏里加格;别的「不在树上」的格(被关掉的)走账时跳过。
+   */
+  readonly replaced?: string
 }
 
 export interface NavStack {
@@ -256,7 +261,8 @@ function push(next: Current, previous: Current | null, close: boolean): void {
   const previousTarget = previous?.ref ? refId(previous.ref) : null
   const previousOpen = previousTarget === null || openIn(regions, hidden, previousTarget)
   const tracked = previousTarget !== null && previousTarget === (head[head.length - 1]?.target ?? null)
-  const entry = entryOf(next)
+  const replaced = !close && tracked && !previousOpen && previousTarget !== null ? previousTarget : null
+  const entry = replaced ? { ...entryOf(next), replaced } : entryOf(next)
   const first = stack.origin === true
   let entries: readonly NavEntry[]
   if (head.length === 0) {
@@ -308,8 +314,9 @@ async function goTo(entry: NavEntry, from: NavEntry | undefined): Promise<{ regi
     reveal(restored.region)
     return { region: restored.region, leafId: restored.leafId }
   }
-  const now = from ? seatOfRefIn(first.regions, from.target) : null
-  if (!from || !now || !now.active || now.leafId !== entry.leafId) return 'gone'
+  const swapped = from !== undefined && (from.replaced === entry.target || entry.replaced === from.target)
+  const now = swapped && from ? seatOfRefIn(first.regions, from.target) : null
+  if (!now || !now.active) return 'gone'
   const tree = first.regions[now.region]
   const fromRef = tree ? findLeaf(tree, now.leafId)?.tabs[now.index] : undefined
   if (!fromRef) return 'gone'

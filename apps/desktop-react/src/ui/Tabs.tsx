@@ -210,7 +210,7 @@ export function Tabs({
         className={s.tab}
         role="tab"
         aria-selected={on}
-        aria-label={tab.label}
+        aria-label={face === 'icon' ? tab.label : undefined}
         data-tab-id={tab.id}
         data-tab-slots={tab.slots && tab.slots > 1 ? String(tab.slots) : undefined}
         data-tab-shrink={face === 'text' ? '' : undefined}
