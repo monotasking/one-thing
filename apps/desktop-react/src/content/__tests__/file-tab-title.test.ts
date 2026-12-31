@@ -31,13 +31,12 @@ describe('同名文件后面补所在目录', () => {
     expect(fileTabNoteOf('/repo/src/a.ts', ['/repo/src/a.ts', '/repo/src/a.ts'])).toBeUndefined()
   })
 
-  it('`file` 自述:名字完整、不截断,目录是附注', () => {
+  it('`file` 自述:名字,同名时目录是附注', () => {
     const kind = contentKindOf('file')!
     const a = { kind: 'file', key: '/repo/src/a.ts' }
     const b = { kind: 'file', key: '/repo/test/a.ts' }
     expect(kind.title(a).text).toBe('a.ts')
     expect(kind.tabNote?.(a, [a, b])).toBe('src')
-    expect(kind.tabFull).toBe(true)
   })
 })
 

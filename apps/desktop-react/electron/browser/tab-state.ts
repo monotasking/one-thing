@@ -48,6 +48,11 @@ export interface BrowserTabState {
    * 跨重启还成立的四格):进程死了这一格就是谎话。
    */
   readonly zoomLevel: number
+  /**
+   * 这一格被休眠了(12-31 标签整理第一期):渲染进程已释放,切回来会整页重载。壳把它的标签画淡,
+   * 不然「切回来刷新了」看起来像出了毛病。下次建视图时清掉;不落盘。
+   */
+  readonly sleeping?: boolean
 }
 
 /** 可被 reducer 改的那几格(`id` / `profile` 是身份,一格 tab 一辈子不变)。 */

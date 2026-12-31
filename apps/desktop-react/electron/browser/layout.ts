@@ -111,6 +111,7 @@ export class NativeViewLayout {
   private readonly host: NativeViewHost
   private readonly push: NativeViewPushSink
   private readonly entries = new Map<string, LayoutEntry>()
+  private readonly shown = new Set<string>()
   /** 上一次排过的 z 次序,用来判「名次真的变了吗」。 */
   private order: string[] = []
   /** 被遮那几片各自的 1Hz 重拍表(见文件头)。 */
@@ -130,6 +131,14 @@ export class NativeViewLayout {
    * 视图已不可见多久(毫秒)。被遮挡的视图仍在显示快照,算作可见。
    * 可见或未注册时返回 `undefined`。
    */
+  /**
+   * 这一格有没有在用户屏幕上露过脸(12-31 标签整理第二期 ③)。agent 一条会话里「开了、用户还没看过」
+   * 的格有上限,判据就是这一句。视图释放(休眠)之后照旧记得。
+   */
+  wasShown(viewId: string): boolean {
+    return this.shown.has(viewId)
+  }
+
   hiddenForMs(viewId: string): number | undefined {
     const entry = this.entries.get(viewId)
     if (!entry || entry.visible || entry.hiddenSince === undefined) return undefined
@@ -178,6 +187,7 @@ export class NativeViewLayout {
       entry.bounds = bounds
       entry.view.setBounds(bounds)
     }
+    if (frame.visible) this.shown.add(frame.viewId)
     if (entry.visible !== frame.visible) {
       entry.visible = frame.visible
       entry.hiddenSince = frame.visible ? undefined : this.now()

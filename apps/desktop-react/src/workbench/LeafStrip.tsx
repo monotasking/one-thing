@@ -286,8 +286,6 @@ export function tabSpecOf(
     note: live?.note ?? kind?.tabNote?.(ref, opts.open ?? []),
     icon: kind?.icon(ref),
     iconNode: kind?.tabIcon?.(ref),
-    full: kind?.tabFull === true,
-    shrink: kind?.tabShrink === true,
     dirty: live?.dirty ?? still?.dirty ?? false,
     tip: renderTitleTip(live?.tip ?? still?.tip, opts.homeDir ?? null),
     closable: opts.closable ?? true,

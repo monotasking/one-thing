@@ -463,7 +463,6 @@ export const en: Record<MessageKey, string> = {
   'browser.reload': 'Reload',
   'browser.stop': 'Stop',
   'browser.newTab': 'New tab',
-  'browser.openTabsSection': 'Open tabs',
   'browser.closeOffscreen': 'Close tabs that are off screen ({count})',
   'browser.noHost': 'This host has no built-in browser. Pages open in the desktop app.',
   'browser.gone': 'That page is gone.',
@@ -1816,6 +1815,10 @@ export const en: Record<MessageKey, string> = {
   'acpImport.alreadyDone': 'Imported before — opened that session',
   'workbench.leafTabs': 'Tabs',
   'workbench.hiddenTabs': 'Hidden tabs',
+  'workbench.allTabs': 'All tabs',
+  'workbench.allTabsHere': 'This bar',
+  'workbench.allTabsFind': 'Search tabs',
+  'workbench.allTabsNone': 'No matching tabs',
   'workbench.hiddenNote': 'hidden',
   /* One ⋯, one menu, one section: tabs put away. Tabs scrolled out of view are
    * reached by horizontal scroll (2026-12-03) — no overflow entry any more. */

@@ -81,8 +81,11 @@ export interface AgentTabFacts {
 export interface AgentTabOps {
   list(): AgentTabFacts[]
   get(tabId: string): AgentTabFacts | undefined
-  /** 照用户新开标签的规矩开(当前身份),不指定身份。 */
-  open(url: string): AgentTabFacts
+  /**
+   * 照用户新开标签的规矩开(当前身份),不指定身份。`sessionId` 是哪条会话的 agent 开的:
+   * 界面把这一格放进那条会话自己的标签里(第二期 ④)。
+   */
+  open(url: string, sessionId: string): AgentTabFacts
   navigate(tabId: string, url: string): void
   back(tabId: string): void
   close(tabId: string): void
@@ -96,7 +99,15 @@ export interface AgentTabOps {
   insertText(tabId: string, text: string): Promise<void>
   /** 按一次键(keyDown、需要时 char、keyUp)。 */
   key(tabId: string, chord: KeyChord): void
+  /** 这一格有没有在用户屏幕上露过脸。测试替身可以不实现(当作露过)。 */
+  wasShown?(tabId: string): boolean
 }
+
+/**
+ * 一条会话里 agent 开了、用户还没看过的格最多几格(12-31 标签整理第二期 ③)。再开一格就关掉
+ * 最早那一格 —— 一次调研开十几页不会把标签栏堆满,用户看过的那几格永远不动。
+ */
+export const AGENT_UNSEEN_TAB_LIMIT = 5
 
 export interface AgentBridgeLink {
   call(contractId: string, name: string, input: unknown): Promise<unknown>
@@ -137,6 +148,20 @@ export class AgentBrowserBridge {
   #abort: AbortController | undefined
   #stopped = false
   #queue: Promise<void> = Promise.resolve()
+
+  /** 每条会话里 agent 开过的格,按开的先后。 */
+  readonly #openedBy = new Map<string, string[]>()
+
+  /** 这条会话里 agent 开了、用户没看过、还开着的格到了上限 → 关掉最早那几格,给新的一格腾位置。 */
+  #trimUnseen(sessionId: string): void {
+    const { ops } = this.#deps
+    const alive = (this.#openedBy.get(sessionId) ?? []).filter(id => ops.get(id) !== undefined)
+    const unseen = alive.filter(id => !(ops.wasShown?.(id) ?? true))
+    const drop = unseen.slice(0, Math.max(0, unseen.length - AGENT_UNSEEN_TAB_LIMIT + 1))
+    for (const id of drop) ops.close(id)
+    this.#openedBy.set(sessionId, alive.filter(id => !drop.includes(id)))
+    if (drop.length > 0) this.#deps.log.info('agent browser closed unseen tabs', { sessionId, closed: drop.length })
+  }
 
   constructor(deps: AgentBridgeDeps) {
     this.#deps = deps
@@ -203,7 +228,9 @@ export class AgentBrowserBridge {
       case 'tabs':
         return { ...EMPTY_REPLY, tabs: ops.list().map(tabOf) }
       case 'open': {
-        const opened = ops.open(request.url ?? 'about:blank')
+        this.#trimUnseen(request.sessionId)
+        const opened = ops.open(request.url ?? 'about:blank', request.sessionId)
+        this.#openedBy.set(request.sessionId, [...(this.#openedBy.get(request.sessionId) ?? []), opened.id])
         ops.activate(opened.id)
         return this.#loaded(opened.id)
       }

@@ -34,9 +34,11 @@ import {
   withCompanionSeats,
   withoutCompanionRecords,
   withoutCompanionSeats,
+  withoutStashedRef,
+  withStashedSeat,
 } from './companions'
 import type { CompanionLedger } from './companions'
-import type { CompanionEnv } from './kinds'
+import type { CompanionEnv, CompanionLayer } from './kinds'
 /*
  * **这一句是这只文件里唯一一条指向内容层的边,而且它一个种类名都读不到**:
  * 翻译表住在内容层(`content/legacy-refs.ts` —— 种类名的地盘),走档案那一遍
@@ -417,8 +419,11 @@ export interface WorkbenchState extends PerSpaceState<WorkbenchFurniture> {
    * 逐字同一条理由。`env.scope` 也是由那一侧算好的不透明键。
    *
    * 幂等:`from === to` 空动作;一格都没动、账也逐字没变时**引用恒等**(不 set)。
+   *
+   * `layer`(第二期 ④):只收放这一层的伴随面。缺席 = `shared`(今天目录 / 文件 / 改动那一层,
+   * 键是 `env.scope`);`own` 那一层的键是 `env.ownScope`,不继承种类、不认领旧档案。
    */
-  swapCompanions(from: string, to: string, env: CompanionEnv): void
+  swapCompanions(from: string, to: string, env: CompanionEnv, layer?: CompanionLayer): void
   /**
    * **这几个作用域的记录没了**(设计 §3.4)。一条都没删到时引用恒等。
    *
@@ -431,6 +436,13 @@ export interface WorkbenchState extends PerSpaceState<WorkbenchFurniture> {
    * `data/sessions-source.onSessionsDeleted` 上)。
    */
   forgetCompanions(scopes: readonly string[]): void
+  /**
+   * **把一格直接记到一个不在场的作用域名下**(第二期 ④)。`scope` 此刻在场时不该走这条:在场的
+   * 那一份由树自己说(调用方先判,判据在 `content/browser-launcher.tsx`)。落点是中间区第一片叶的末尾。
+   */
+  stashCompanionRef(scope: string, ref: ContentRef): void
+  /** 这一格没了:从每一份伴随面记录里划掉(第二期 ④)。一格都没划到时引用恒等。 */
+  dropStashedRef(id: ContentRefId): void
   /** 记一条「最近打开过的目录」。已经在表上的提到最前;最多留 20 条。 */
   rememberRoot(path: string): void
   setFocusLeaf(leafId: string): void
@@ -1809,14 +1821,15 @@ export const useWorkbenchStore = create<WorkbenchState>()(
          * 被闸掉的那一次会让账与树当场对不上(收没收成,记录却写了),那比几何过期
          * 严重得多。判词留在这里,不留在闸上。
          */
-        swapCompanions: (from, to, env) => {
+        swapCompanions: (from, to, env, layer = 'shared') => {
           const s = get()
           if (from === to) return
+          const shared = layer === 'shared'
 
           // ① 离场收(`from` 是空串 = 还没绑会话 —— 没有归属就没有可记的账,
           //    那时**一格都不收**:摘掉一份没人认领的目录树是一次静默的丢失)。
           const taken = from
-            ? companionSeatsIn(s.regions, s.focusLeafId)
+            ? companionSeatsIn(s.regions, s.focusLeafId, layer)
             : { seats: [], active: null }
           const stripped = taken.seats.length > 0
             ? pruneRegions(withoutCompanionSeats(s.regions, taken.seats))
@@ -1830,7 +1843,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
            */
           let ledger = s.sessionCompanions
           let record = to ? ledger[to] : undefined
-          if (to && record === undefined && env.sessionId && env.sessionId !== to) {
+          if (shared && to && record === undefined && env.sessionId && env.sessionId !== to) {
             const legacy = ledger[env.sessionId]
             if (legacy) {
               record = legacy
@@ -1839,7 +1852,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
             }
           }
           const incoming = to
-            ? (record ? record.seats : inheritedCompanionSeats(taken.seats, env))
+            ? (record ? record.seats : shared ? inheritedCompanionSeats(taken.seats, env) : [])
             : []
           /*
            * 继承那一路没有「最后看的是哪一格」可言 —— 它是新开出来的。取第一格
@@ -1861,7 +1874,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(
            *    还写着 X。下次启动第一拍把 X 也放回来,屏幕上同时挂着 X 和 Y,
            *    而用户只开过一棵。
            */
-          if (from) {
+          // `own` 那一层没有种类继承,「一格都没收到」与「从来没记过」是同一句话:空记录不写。
+          if (from && (shared || taken.seats.length > 0)) {
             ledger = withCompanionRecord(
               ledger,
               from,
@@ -1876,6 +1890,26 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           if (regions === s.regions && ledger === s.sessionCompanions) return
           set({ regions, sessionCompanions: ledger, ...fullPatch(s, regions) })
         },
+
+        stashCompanionRef: (scope, ref) =>
+          set((s) => {
+            const center = s.regions[CENTER_REGION]
+            const leaf = center ? T.leavesOf(center)[0] : undefined
+            const seat = {
+              ref,
+              region: CENTER_REGION,
+              leafId: leaf?.id ?? '',
+              index: leaf ? leaf.tabs.length : 0,
+            }
+            const next = withStashedSeat(s.sessionCompanions, scope, seat)
+            return next === s.sessionCompanions ? s : { sessionCompanions: next }
+          }),
+
+        dropStashedRef: (id) =>
+          set((s) => {
+            const next = withoutStashedRef(s.sessionCompanions, id)
+            return next === s.sessionCompanions ? s : { sessionCompanions: next }
+          }),
 
         forgetCompanions: (scopes) =>
           set((s) => {

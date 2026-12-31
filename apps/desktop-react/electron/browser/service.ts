@@ -320,7 +320,7 @@ export class BrowserService {
   private onTabState(tab: BrowserTab, patch: BrowserTabPatch): void {
     // 「地址变了」与「转圈变了」是两条不同的事实,读到它们的人要做的事不同
     // (前者重拉正文 / 换标题,后者只改进度条),所以分两条发而不是一条「变了」。
-    if ('url' in patch || 'title' in patch || 'error' in patch || 'favicon' in patch) this.options.observer.onNavigated(tab)
+    if ('url' in patch || 'title' in patch || 'error' in patch || 'favicon' in patch || 'sleeping' in patch) this.options.observer.onNavigated(tab)
     if ('loading' in patch) this.options.observer.onLoading(tab)
     if ('url' in patch || 'title' in patch) this.schedulePersist()
   }

@@ -7,7 +7,11 @@ import {
   browserTabsQuery,
   openBrowserTab,
   setBrowserTabAdopter,
+  onBrowserTabClosed,
+  useAgentFreshTabs,
 } from '../data/browser-source'
+import { stashedRefIds } from '../workbench/companions'
+import { currentOwnCompanionScope, ownCompanionScopeOf } from './session-companions'
 import { browserSettingsQuery } from '../data/browser-settings-source'
 import { profileDisplayName } from './settings/BrowserSettings'
 import { registerStageLauncher } from '../stage/launchers'
@@ -15,7 +19,7 @@ import { placeEntryRef } from '../stage/entries'
 import { useStageStore } from '../stage/store'
 import { seatInLeaf } from '../workbench/new-tab'
 import { refId } from '../workbench/kinds'
-import { findLeaf, firstRefOfKindIn, locateRef } from '../workbench/tree'
+import { findLeaf, firstRefOfKindIn, locateRef, seatOfRefIn } from '../workbench/tree'
 import { regionOfLeafIn, useWorkbenchStore } from '../workbench/store'
 import { focusTree } from '../focus/registry'
 import { BROWSER_KIND, browserRef } from './browser/browser-ref'
@@ -57,8 +61,13 @@ function locateBrowserTab(tabId: string): { region: RegionId; leafId: string; in
   return null
 }
 
+/**
+ * 「界面上哪儿都找不到」的那几格:不在任何一片叶上,**也不记在哪条不在场的会话名下**
+ * (第二期 ④:那几格只是收起来了,切回那条会话就回来,不算没人要的)。
+ */
 export function offscreenBrowserTabs(ids: readonly string[]): string[] {
-  return ids.filter((id) => locateBrowserTab(id) === null)
+  const stashed = stashedRefIds(useWorkbenchStore.getState().sessionCompanions)
+  return ids.filter((id) => locateBrowserTab(id) === null && !stashed.has(refId(browserRef(id))))
 }
 
 export function closeOffscreenBrowserTabs(ids: readonly string[]): Promise<void> {
@@ -79,11 +88,45 @@ export function placeBrowserTabNear(openerId: string, tabId: string, background 
 }
 
 setBrowserTabAdopter((spawn) => {
+  if (spawn.agent) useAgentFreshTabs.getState().mark(spawn.id)
+  /*
+   * 第二期 ④:agent 开的网页归**开它的那条会话**。那条会话此刻不在场(用户在看别的会话),
+   * 这一格就直接记进它名下,不摆到眼前这条会话的标签栏上;切回那条会话时它和别的网页一起回来。
+   */
+  const owner = spawn.sessionId ? ownCompanionScopeOf(spawn.sessionId) : ''
+  if (owner && owner !== currentOwnCompanionScope()) {
+    useWorkbenchStore.getState().stashCompanionRef(owner, browserRef(spawn.id))
+    return
+  }
   placeBrowserTabNear(spawn.openerId, spawn.id, spawn.background)
 })
 
+/* 一格网页关掉了:它要是正记在一条不在场的会话名下,从账上划掉(不然切回去会摆出一格死的)。 */
+const stopClosedWatch = onBrowserTabClosed((id) => {
+  useWorkbenchStore.getState().dropStashedRef(refId(browserRef(id)))
+})
+
+/*
+ * 虚线什么时候拿掉(第二期 ①):这一格成了某片叶的活动格(用户点开了它),或者它已经不在任何
+ * 一片叶上(关掉了)。判据读树,不读主进程的活动格 —— agent 自己也会在主进程里激活它。
+ */
+const stopFreshWatch = useWorkbenchStore.subscribe((st) => {
+  const fresh = useAgentFreshTabs.getState()
+  if (fresh.ids.size === 0) return
+  const stashed = stashedRefIds(st.sessionCompanions)
+  for (const id of fresh.ids) {
+    const key = refId(browserRef(id))
+    const at = seatOfRefIn(st.regions, key)
+    if (at ? at.active : !stashed.has(key)) fresh.seen(id)
+  }
+})
+
 if (import.meta.hot) {
-  import.meta.hot.dispose(() => setBrowserTabAdopter(null))
+  import.meta.hot.dispose(() => {
+    setBrowserTabAdopter(null)
+    stopFreshWatch()
+    stopClosedWatch()
+  })
 }
 
 export async function createBrowserTab(
@@ -153,41 +196,24 @@ function BrowserLauncherMenuRows({ onDone, leafId }: { onDone: () => void; leafI
   const offscreen = offscreenBrowserTabs(rows.map((row) => row.id))
   return (
     <>
-      {rows.length > 0 && (
+      {/*
+       * 开着的网页不在这里列(12-31 标签整理第一期):它们都在标签栏的「全部标签」里。
+       * 只留一行收拾旧账 —— 这一版之前 agent 开的网页只建在主进程、界面上没有格,关掉它们走这里。
+       */}
+      {offscreen.length > 0 && (
         <>
-          <MenuSection>{t('browser.openTabsSection')}</MenuSection>
-          {rows.map((row) => (
-            <MenuItem
-              key={row.id}
-              onClick={() => {
-                const ref = browserRef(row.id)
-                if (leafId) {
-                  requestBrowserFocus(row.id)
-                  seatInLeaf(leafId)(ref)
-                } else if (useStageStore.getState().summonRef(ref) === null) placeBrowserTab(row.id)
-                else focusTree.activateScope('browser', { owner: refId(ref), reason: 'open' })
-                void browserOps.activate.run({ tabId: row.id })
-                onDone()
-              }}
-            >
-              {row.title || row.url || t('browser.newTab')}
-            </MenuItem>
-          ))}
-          
-          {offscreen.length > 0 && (
-            <MenuItem
-              onClick={() => {
-                void closeOffscreenBrowserTabs(offscreen)
-                onDone()
-              }}
-            >
-              {t('browser.closeOffscreen', { count: String(offscreen.length) })}
-            </MenuItem>
-          )}
+          <MenuItem
+            onClick={() => {
+              void closeOffscreenBrowserTabs(offscreen)
+              onDone()
+            }}
+          >
+            {t('browser.closeOffscreen', { count: String(offscreen.length) })}
+          </MenuItem>
           <MenuSeparator />
         </>
       )}
-      
+
       {profiles.length > 1 ? (
         <>
           <MenuSection>{t('browser.profileSection')}</MenuSection>

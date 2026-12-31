@@ -53,3 +53,12 @@
   height: var(--icon-xs);
   color: var(--text-3);
 }
+
+/* 「全部标签」面板定宽(12-31):名字放不下就截断,不被一行长网址撑开。 */
+.allTabs {
+  width: var(--all-tabs-menu-w);
+}
+
+.allTabsFind {
+  width: 100%;
+}

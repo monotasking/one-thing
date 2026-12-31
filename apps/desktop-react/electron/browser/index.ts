@@ -19,8 +19,9 @@
  *   ③ 设置从主进程那台客户端的设置 feed 来(`../core-client.ts` 的 `createSettingsFeed`):身份名册、CDP
  *      旗文件两只 watcher 订它;连上之前名册按出厂那一格算。
  *   ④ 内存:内置浏览器的标签页住在 Electron 这几个进程里,后端量不到它们的内存,所以休眠判据由这里自己
- *      每 30 秒采一次 Electron 全部进程的工作集、对着同一把预算尺子(`@shared/memory/budget`)判
- *      (`memory-holder.ts` 的 `startBrowserMemoryGovernor`),不再登记进后端的内存登记表。
+ *      每 30 秒采一次**网页渲染进程**的工作集(桌面界面那一个不算,12-31 第三期),对着网页自己的预算
+ *      (`memory-holder.ts` 的 `resolveBrowserMemoryBudget`,缺省 1.5GB / 2.5GB)判
+ *      (`startBrowserMemoryGovernor`),不再登记进后端的内存登记表。
  *   ⑤ `installBrowserHost` 自己**不**收尾:它交回一个 disposer,由 `main.ts` 在退出时调。
  *   ⑥ `--mode web` 没有主进程,这一整块根本不加载;`browser:` 没人认领,网页壳那一侧 `do(browser:…)`
  *      诚实答「没人认领」。网页壳连着**桌面拉起的后端**时,AI 在网页壳里说「开个页」会开在桌面窗里 ——
@@ -32,7 +33,6 @@ import fs from 'node:fs'
 import nodePath from 'node:path'
 import { Menu, WebContentsView, app, ipcMain, session, type BrowserWindow } from 'electron'
 import { getLogger } from '@onething/backend/logging'
-import { resolveMemoryBudgetFrom } from '@shared/memory/budget'
 import { DEFAULT_BROWSER_PROFILE_ID } from '@shared/ipc/settings.js'
 import { NATIVE_VIEW_CHANNEL, type NativeViewPush } from '../native-view-protocol.js'
 import { shellProxyPolicy } from '../proxy-settings.js'
@@ -45,7 +45,7 @@ import {
   type BrowserProfileTable,
 } from './profiles.js'
 import { NativeViewLayout, type NativeViewHost } from './layout.js'
-import { createBrowserMemoryHolder, startBrowserMemoryGovernor } from './memory-holder.js'
+import { createBrowserMemoryHolder, resolveBrowserMemoryBudget, startBrowserMemoryGovernor, webPageBytesOf } from './memory-holder.js'
 import { installNativeViewIpc } from './native-view-ipc.js'
 import { NativeFocus } from './native-focus.js'
 import { NativePopup } from './native-popup.js'
@@ -354,10 +354,17 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
       const tab = service.get(tabId)
       return tab ? factsOf(tab) : undefined
     },
-    open: url => {
+    open: (url, sessionId) => {
+      /*
+       * agent 开的网页也要在界面上有一格(12-31 标签整理第一期):照「网页自己开的那一格」那条路
+       * 报一声 `spawned`,壳把它排在用户正在看的那一格旁边、后台打开,不抢焦点。opener 记的是开之前
+       * 主进程的活动格;它不在界面上时壳退回浏览器入口的落位。
+       */
+      const openerId = service.activeId ?? ''
       const state = service.open({ url })
       const tab = service.get(state.id)
       if (!tab) throw new Error(`browser tab ${state.id} vanished right after open`)
+      provider?.emitSpawned({ ...viewOf(tab), active: false }, openerId, { agent: true, sessionId })
       return factsOf(tab)
     },
     navigate: (tabId, url) => { service.get(tabId)?.navigate(url) },
@@ -370,6 +377,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     click: (tabId, x, y) => { service.get(tabId)?.agentClick(x, y) },
     insertText: (tabId, text) => service.get(tabId)?.agentInsertText(text) ?? Promise.resolve(),
     key: (tabId, chord) => { service.get(tabId)?.agentKey(chord.keyCode, chord.modifiers, chord.char) },
+    wasShown: tabId => layout.wasShown(tabId),
   }
 
   const created = new BrowserResourceProvider(ops)
@@ -469,8 +477,9 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
       return released
     },
   }), {
-    budget: resolveMemoryBudgetFrom(process.env),
-    sampleBytes: () => app.getAppMetrics().reduce((sum, metric) => sum + (metric.memory?.workingSetSize ?? 0) * 1024, 0),
+    budget: resolveBrowserMemoryBudget(process.env),
+    /* 第三期:只量网页自己的渲染进程;桌面界面那一个(浮层层与它同一个进程)不算。 */
+    sampleBytes: () => webPageBytesOf(app.getAppMetrics(), new Set([window.webContents.getOSProcessId()])),
     onTrim: (pressure, released) => { log.info('browser tabs hibernated under memory pressure', { pressure, released }) },
     onError: error => { log.warn('browser memory sample failed', undefined, error) },
   })

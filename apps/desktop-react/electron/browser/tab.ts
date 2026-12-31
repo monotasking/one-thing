@@ -277,6 +277,7 @@ export class BrowserTab {
     const reopened = this.openedOnce
     this.openedOnce = true
     this.deps.observer.onOpened(this, { reopened })
+    this.patch({ sleeping: undefined })
     const pending = this.pendingUrl
     this.pendingUrl = undefined
     if (pending) void this.load(pending)
@@ -529,7 +530,7 @@ export class BrowserTab {
     this.releaseView()
     this.hibernations++
     // 进程已关闭,加载状态与前进 / 后退状态清空,重新创建后由页面重新报告。
-    this.patch({ loading: false, canGoBack: false, canGoForward: false })
+    this.patch({ loading: false, canGoBack: false, canGoForward: false, sleeping: true })
     return true
   }
 

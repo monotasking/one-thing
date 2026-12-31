@@ -112,16 +112,20 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
     expect(tokens.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--tab-joined-|--tab-shoulder|--tab-sep-inset|--strip-face-[02]/)
   })
 
-  it('文字档:按内容定宽,不拉长;不够时先压长的那几格,最窄剩图标', () => {
+  it('文字档:每种内容同一套宽度,按内容定宽、夹在上下限之间,不够时先压长的那几格', () => {
     const css = readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui/Tabs.module.css'),
       'utf-8',
     )
     expect(/\n\.tab \{[^}]*\}/.exec(css)?.[0]).toMatch(/min-width:\s*max-content/)
     expect(/\n\.row \{[^}]*\}/.exec(css)?.[0]).toMatch(/grid-auto-columns:\s*minmax\(auto, max-content\)/)
-    expect(/\n\.tab\[data-tab-shrink\] \{[^}]*\}/.exec(css)?.[0]).toMatch(/min-width:\s*calc\(var\(--tab-pad-start\) \* 2 \+ var\(--tab-icon\)\)/)
+    const shrink = /\n\.tab\[data-tab-shrink\] \{[^}]*\}/.exec(css)?.[0]
+    expect(shrink).toMatch(/min-width:\s*var\(--tab-min-w\)/)
+    expect(shrink).toMatch(/max-width:\s*var\(--tab-max-w\)/)
+    expect(css).not.toMatch(/data-tab-full/)
     expect(css).not.toMatch(/\.tab\[data-tab-shrink\] \.label \{[^}]*(?:mask-image|text-overflow:\s*clip)/)
-    expect(css).not.toMatch(/\[data-tight\][^{]*\{[^}]*(?:justify-content|display:\s*none)/)
+    expect(css).not.toMatch(/\[data-tight\]/)
+    for (const name of ['--tab-min-w', '--tab-on-min-w', '--tab-max-w']) expect(tokens).toContain(`${name}:`)
   })
 
   /** **图标档那一格**(32):定了档就得在 tokens 里登记,不然它悄悄退回文字档的宽。 */

@@ -41,7 +41,6 @@ registerContentKind(
     title: titleOf,
     tabNote: tabNoteOf,
     tabIcon: tabIconOfFile,
-    tabFull: true,
     icon: iconOf,
     render: (ref) => (
       <FileViewer

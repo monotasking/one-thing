@@ -32,6 +32,9 @@ import type { ContentRef } from './kinds'
  *    不进账(②),所以主流程里「关一格再后退把它复活」走不到;**关掉别处的一格**
  *    会留在账上,后退会把它重开 —— 这一版的账只认内容,认不出那一格是被谁关的
  *    (拿到那个信号要给 `closeTab` 那一族加事件源,不值)。接受。
+ *    **12-31 改**(标签整理第一期):重开只用在「被此刻这一格原位换掉」的那一格,而且是**顶回
+ *    原位**(`replaceRef`),不再插一格新的 —— 后退 / 前进从此不改标签数。别处关掉的那一格
+ *    走账时跳过(判词在 `goTo`)。
  *  ④ **按空间各一本**。换空间 = 换一整套家具,历史跟着换(与 `WORKBENCH_PER_SPACE`
  *    同一条判据)。换空间那一拍不记一条 —— 否则在新空间的第一次后退会跳回旧空间的会话。
  *  ⑤ **不落盘**。与 `closedTabs` 同一条:「刚走过哪几处」是关于这一段操作的话,
@@ -60,6 +63,11 @@ export interface NavEntry {
   readonly index: number
   readonly snapshot: unknown
   readonly at: number
+  /**
+   * 这一格是**原位换掉**上一格进来的(12-31):记着被换掉的那一格。后退 / 前进在这两格之间走时
+   * 就原位换回去,不往标签栏里加格;别的「不在树上」的格(被关掉的)走账时跳过。
+   */
+  readonly replaced?: string
 }
 
 export interface NavStack {
@@ -253,7 +261,8 @@ function push(next: Current, previous: Current | null, close: boolean): void {
   const previousTarget = previous?.ref ? refId(previous.ref) : null
   const previousOpen = previousTarget === null || openIn(regions, hidden, previousTarget)
   const tracked = previousTarget !== null && previousTarget === (head[head.length - 1]?.target ?? null)
-  const entry = entryOf(next)
+  const replaced = !close && tracked && !previousOpen && previousTarget !== null ? previousTarget : null
+  const entry = replaced ? { ...entryOf(next), replaced } : entryOf(next)
   const first = stack.origin === true
   let entries: readonly NavEntry[]
   if (head.length === 0) {
@@ -282,11 +291,14 @@ function push(next: Current, previous: Current | null, close: boolean): void {
 /**
  * 把这一格摆到眼前。三档,次序即语义:
  *  ① 在树上 → 点亮它;藏着 → 请回来;
- *  ② 哪儿都不在 → **重开它**(种类自述的 `restore`;摆在它原来那片叶的那个位置,
- *     那片叶 / 那个区域没了就落在焦点叶 / 中央区);
- *  ③ 那一种已经认不出来 / 重开失败 → `null`(这一下不作数)。
+ *  ② 哪儿都不在,而且**是被此刻这一格原位换掉的**(`from` 正是那片叶的活动格)→ 重开它
+ *     (种类自述的 `restore`),**顶回 `from` 的位置**,标签数不变(12-31 标签整理第一期,
+ *     用户「切换的时候要是正常的 navigate,而不是把所有打开的东西都放到 tab header 上」;
+ *     从前这一档是插一格新的,原位换会话之后后退,标签栏就多出一格);
+ *  ③ 哪儿都不在、也不是被换掉的(被关掉了)→ `'gone'`,走账那一侧跳过它。找回关掉的格是 ⌘⇧T 的事;
+ *  ④ 那一种已经认不出来 / 重开失败 → `null`(这一下不作数)。
  */
-async function goTo(entry: NavEntry): Promise<{ region: RegionId; leafId: string } | null> {
+async function goTo(entry: NavEntry, from: NavEntry | undefined): Promise<{ region: RegionId; leafId: string } | 'gone' | null> {
   const first = useWorkbenchStore.getState()
   const seat = seatOfRefIn(first.regions, entry.target)
   if (seat) {
@@ -302,14 +314,15 @@ async function goTo(entry: NavEntry): Promise<{ region: RegionId; leafId: string
     reveal(restored.region)
     return { region: restored.region, leafId: restored.leafId }
   }
+  const swapped = from !== undefined && (from.replaced === entry.target || entry.replaced === from.target)
+  const now = swapped && from ? seatOfRefIn(first.regions, from.target) : null
+  if (!now || !now.active) return 'gone'
+  const tree = first.regions[now.region]
+  const fromRef = tree ? findLeaf(tree, now.leafId)?.tabs[now.index] : undefined
+  if (!fromRef) return 'gone'
   const ref = await restoreContent(entry.kind, entry.snapshot)
   if (!ref) return null
-  const live = useWorkbenchStore.getState()
-  const region = live.regions[entry.region] ? entry.region : CENTER_REGION
-  const tree = live.regions[region]
-  const leaf = tree ? findLeaf(tree, entry.leafId) : null
-  if (leaf) live.openRef(ref, { region, leafId: leaf.id, at: entry.index })
-  else live.openRef(ref, { region })
+  useWorkbenchStore.getState().replaceRef(now.leafId, fromRef, ref)
   const opened = seatOfRefIn(useWorkbenchStore.getState().regions, refId(ref))
   if (!opened) return null
   reveal(opened.region)
@@ -322,9 +335,8 @@ async function step(direction: -1 | 1): Promise<NavStep | null> {
   const spaceId = currentSpaceId()
   const stack = useNavigateHistoryStore.getState().bySpace[spaceId]
   if (stack === undefined) return null
-  const at = stack.cursor + direction
+  let at = stack.cursor + direction
   if (at < 0 || at >= stack.entries.length) return null
-  const entry = stack.entries[at]
   /*
    * **这一趟自己引起的变化不记**。`activateTab` / `openRef` 是同步写,订阅会在它们
    * 返回之前就跑到 `onChange` —— 那一下会被当成「用户去了一处新地方」,账上于是
@@ -337,8 +349,16 @@ async function step(direction: -1 | 1): Promise<NavStep | null> {
      * 重开是一种**尽力而为**:那一种自己的 `restore` 抛了 / 档案坏了,这一下就是
      * 什么都没发生(与「走到头」同一种收场),不该把一次点击变成一条未处理的拒绝。
      */
-    const seat = await goTo(entry).catch(() => null)
-    if (!seat) return null
+    const from = stack.entries.at(stack.cursor)
+    let entry = stack.entries.at(at)
+    let seat: Awaited<ReturnType<typeof goTo>> = null
+    while (entry) {
+      seat = await goTo(entry, from).catch(() => null)
+      if (seat !== 'gone') break
+      at += direction
+      entry = stack.entries.at(at)
+    }
+    if (!seat || seat === 'gone' || !entry) return null
     /*
      * `await` 之后重读一次:那一问期间别的动作可能已经改过账(命令是 COW 的那条
      * 判例)。账换了人就不写游标 —— 宁可这一下不作数,也不拿旧账覆盖新账。
@@ -351,6 +371,18 @@ async function step(direction: -1 | 1): Promise<NavStep | null> {
   } finally {
     moving = false
   }
+}
+
+/**
+ * **把一格坐在别处的内容切到眼前**(12-31,「全部标签」面板点一行):点亮它所在那片叶的那一格,
+ * 再让那个区域露脸(架子收着就展开、浮窗压着就提上来)。露脸是形态机的事,由 `startNavigateHistory`
+ * 递进来的那只 `reveal` 做 —— 这里与走账用同一只,不另起一条路。
+ */
+export function showTabAt(seat: { region: RegionId; leafId: string; index: number }): void {
+  const st = useWorkbenchStore.getState()
+  st.activateTab(seat.leafId, seat.index)
+  st.setFocusLeaf(seat.leafId)
+  reveal(seat.region)
 }
 
 /** 后退一格。`null` = 没有可去的地方。 */

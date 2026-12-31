@@ -1,7 +1,7 @@
 import { companionSeedOf, isCompanionRef, refId } from './kinds'
 import * as T from './tree'
 import { nextLeafId } from './ids'
-import type { CompanionEnv, ContentRefId } from './kinds'
+import type { CompanionEnv, CompanionLayer, ContentRefId } from './kinds'
 import type { RegionId } from './regions'
 import type { PaneNode, PaneSeat } from './tree'
 
@@ -88,6 +88,8 @@ export const EMPTY_COMPANION_RECORD: CompanionRecord = { seats: [], active: null
 export function companionSeatsIn(
   regions: Readonly<Record<string, PaneNode>>,
   focusLeafId: string | null,
+  /** 只收这一层(第二期 ④);缺席 = 两层都收。 */
+  layer?: CompanionLayer,
 ): { seats: CompanionSeat[]; active: ContentRefId | null } {
   const seats: CompanionSeat[] = []
   let active: ContentRefId | null = null
@@ -98,7 +100,7 @@ export function companionSeatsIn(
     for (const leaf of T.leavesOf(tree)) {
       const pinned = T.pinnedIdsOf(leaf)
       leaf.tabs.forEach((ref, index) => {
-        if (!isCompanionRef(ref)) return
+        if (!isCompanionRef(ref, layer)) return
         const id = refId(ref)
         if (pinned.includes(id)) return
         seats.push({ ref, region: region as RegionId, leafId: leaf.id, index })
@@ -201,6 +203,47 @@ export function withoutCompanionRecords(
   if (gone.length === 0) return ledger
   const out = { ...ledger }
   for (const id of gone) delete out[id]
+  return out
+}
+
+/**
+ * **把一格直接记进某个作用域的账**,不经过树(第二期 ④)。用途:那条会话此刻不在场,但它的
+ * agent 开了一格网页 —— 这一格归它,等用户切回那条会话再摆出来。同一格已经记着就原样交回。
+ * 不点亮:那条会话回来时照旧点亮它离场时在看的那一格。
+ */
+export function withStashedSeat(
+  ledger: CompanionLedger,
+  scope: string,
+  seat: CompanionSeat,
+): CompanionLedger {
+  if (!scope) return ledger
+  const record = ledger[scope] ?? EMPTY_COMPANION_RECORD
+  const id = refId(seat.ref)
+  if (record.seats.some((each) => refId(each.ref) === id)) return ledger
+  return { ...ledger, [scope]: { seats: [...record.seats, seat], active: record.active } }
+}
+
+/**
+ * **这一格没了,从每一份账上划掉**(第二期 ④:一格网页在主进程里被关掉,而它正记在一条不在场的
+ * 会话名下)。一条都没碰到时原样交回。
+ */
+export function withoutStashedRef(ledger: CompanionLedger, id: ContentRefId): CompanionLedger {
+  let out: CompanionLedger | null = null
+  for (const [scope, record] of Object.entries(ledger)) {
+    if (!record.seats.some((seat) => refId(seat.ref) === id)) continue
+    out ??= { ...ledger }
+    out[scope] = {
+      seats: record.seats.filter((seat) => refId(seat.ref) !== id),
+      active: record.active === id ? null : record.active,
+    }
+  }
+  return out ?? ledger
+}
+
+/** 账上记着的每一格(哪条会话名下都算)。 */
+export function stashedRefIds(ledger: CompanionLedger): Set<ContentRefId> {
+  const out = new Set<ContentRefId>()
+  for (const record of Object.values(ledger)) for (const seat of record.seats) out.add(refId(seat.ref))
   return out
 }
 

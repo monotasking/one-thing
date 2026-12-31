@@ -132,7 +132,20 @@ export interface CompanionEnv {
    * 知道工作目录是什么。
    */
   readonly scope: string
+  /**
+   * **只属于这一条会话的那一格账**(12-31 标签整理第二期 ④)。同一个工作目录下的会话共用
+   * `scope`,但网页这类「跟着人在哪条会话里做事」的内容要各记各的,就记在这一格上。
+   * 拼法同样在内容层(`companionScopeOf` 旁边),核心层只当不透明字符串。缺席 = 不收放这一层。
+   */
+  readonly ownScope?: string
 }
+
+/**
+ * **伴随面分两层**(第二期 ④)。`shared` = 按 `CompanionEnv.scope` 收放(同一工作目录的会话
+ * 共用,目录 / 文件 / 改动走这层);`own` = 按 `CompanionEnv.ownScope` 收放,每条会话各一份
+ * (自述 `perSession` 的种类走这层)。一种内容只在一层。
+ */
+export type CompanionLayer = 'shared' | 'own'
 
 /** 一种内容「我是伴随面」的自述(判词在 `ContentKind.companion` 上)。 */
 export interface ContentCompanion {
@@ -151,6 +164,11 @@ export interface ContentCompanion {
    * 给将来「确实要按会话预置一格」的内容用的。
    */
   seed?(env: CompanionEnv): ContentRef | null
+  /**
+   * **每条会话各一份**,即使几条会话共用一个工作目录(第二期 ④)。缺席 = 跟着工作目录走
+   * (`shared` 层)。自述它的种类切会话时按 `CompanionEnv.ownScope` 收放,不继承种类。
+   */
+  perSession?: boolean
 }
 
 /**
@@ -385,13 +403,6 @@ export interface ContentKind {
    * 缺席 = 走 `icon`。核心层只负责把节点放进那一格,不认识任何一种图标。
    */
   tabIcon?(ref: ContentRef): ReactNode
-  /**
-   * **这一种的标签不截断**(2026-11-25)。文件标签要看见完整文件名。
-   *
-   * 它经 `LeafStrip.tabSpecOf` 变成 `TabSpec.full`,样式表只认这一格事实。
-   */
-  tabFull?: boolean
-  tabShrink?: boolean
   /**
    * **这一种的一格可以改名**(2026-10-09,用户「顶栏的 title 不要背景色、不要下拉,给他一个
    * ⋯ 可以重命名即可」;正本 `docs/session-strip-2026-10.md`)。
@@ -639,9 +650,10 @@ export function focusIntoScopeOf(ref: ContentRef): FocusScopeId | undefined {
  * **这一格是不是伴随面**(C3)。`workbench/companions.ts` 只经这一只问 ——
  * 于是它里面一个种类名都不出现。
  */
-export function isCompanionRef(ref: ContentRef): boolean {
+export function isCompanionRef(ref: ContentRef, layer?: CompanionLayer): boolean {
   const companion = REGISTRY.get(ref.kind)?.companion
   if (!companion) return false
+  if (layer !== undefined && (companion.perSession === true) !== (layer === 'own')) return false
   return companion.matches ? companion.matches(ref) === true : true
 }
 

@@ -445,7 +445,11 @@
   --tab-pad-start: 12px;
   --tab-pad-end: 34px;
   --tab-face-h: 30px;
-  --tab-shrink-close-min: 72px;
+  --tab-min-w: 96px;
+  --tab-on-min-w: 120px;
+  --tab-max-w: 200px;
+  --tab-sleeping-opacity: 0.45;
+  --all-tabs-menu-w: 320px;
   --tab-close-inset: 6px;
   --strip-grab-w: 0px;
   --dur-tab-close-in: 260ms;

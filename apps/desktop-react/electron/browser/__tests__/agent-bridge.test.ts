@@ -13,12 +13,14 @@ function rig(answer: ScriptAnswer = () => PAGE) {
     ['mine', { id: 'mine', url: 'https://mail.example.com/', title: '我的邮箱', loading: false, profile: 'default', active: true }],
   ])
   const calls: string[] = []
+  const shown = new Set<string>()
   const now = 100_000
   let seq = 0
   const ops: AgentTabOps = {
     list: () => [...tabs.values()],
     get: (id) => tabs.get(id),
-    open: (url) => {
+    open: (url, sessionId) => {
+      calls.push(`open-by ${sessionId}`)
       const tab = { id: `t${++seq}`, url, title: '', loading: false, profile: 'default', active: false }
       tabs.set(tab.id, tab)
       calls.push(`open ${url}`)
@@ -34,6 +36,7 @@ function rig(answer: ScriptAnswer = () => PAGE) {
     click: (id, x, y) => { calls.push(`click ${id} ${x},${y}`) },
     insertText: (id, text) => { calls.push(`insert ${id} ${text}`); return Promise.resolve() },
     key: (id, chord) => { calls.push(`key ${id} ${[...chord.modifiers, chord.keyCode].join('+')}${chord.char === null ? '' : ` char=${JSON.stringify(chord.char)}`}`) },
+    wasShown: (id) => shown.has(id),
   }
   const bridge = new AgentBrowserBridge({
     link: { call: () => Promise.resolve({}), stream: async function* () { /* 不连 */ } },
@@ -47,14 +50,14 @@ function rig(answer: ScriptAnswer = () => PAGE) {
     requestId: 'r1', clientId: 'c1', sessionId: 's1', op: 'tabs', tabId: null, url: null, direction: null, ref: null, text: null, replace: null, submit: null, keys: null, ...patch,
   })
   const agentTab = (): void => { tabs.set('a1', { id: 'a1', url: 'https://example.com/', title: 'Example', loading: false, profile: 'default', active: false }) }
-  return { bridge, calls, tabs, request, agentTab }
+  return { bridge, calls, tabs, request, agentTab, shown }
 }
 
 describe('agent 浏览器的主进程应答方', () => {
   it('open 照用户新开标签的规矩开(不指定身份),开在前台,并交回页面', async () => {
     const { bridge, calls, request } = rig()
     const reply = await bridge.handle(request({ op: 'open', url: 'https://example.com/' }))
-    expect(calls).toEqual(['open https://example.com/', 'activate t1', 'materialize t1'])
+    expect(calls).toEqual(['open-by s1', 'open https://example.com/', 'activate t1', 'materialize t1'])
     expect(reply.tab).toMatchObject({ id: 't1', url: 'https://example.com/' })
     expect(reply.page).toEqual(PAGE)
   })
@@ -80,6 +83,21 @@ describe('agent 浏览器的主进程应答方', () => {
     await expect(bridge.handle(request({ op: 'read', tabId: 't1' }))).rejects.toMatchObject({ problem: 'load-failed' })
     tabs.set('t1', { ...tabs.get('t1')!, error: 'Blocked navigation to file:///etc' })
     await expect(bridge.handle(request({ op: 'read', tabId: 't1' }))).rejects.toMatchObject({ problem: 'blocked' })
+  })
+})
+
+describe('一条会话里没人看过的 agent 标签最多 5 格(标签整理第二期 ③)', () => {
+  it('第 6 格开之前关掉最早那一格没人看过的;用户看过的、别的会话开的都不动', async () => {
+    const { bridge, calls, tabs, request, shown } = rig()
+    for (let i = 1; i <= 5; i += 1) await bridge.handle(request({ op: 'open', url: `https://a.test/${i}` }))
+    shown.add('t2')
+    await bridge.handle(request({ op: 'open', url: 'https://b.test/', sessionId: 's2' }))
+    await bridge.handle(request({ op: 'open', url: 'https://a.test/6' }))
+    expect(calls.filter((call) => call.startsWith('close'))).toEqual([])
+    await bridge.handle(request({ op: 'open', url: 'https://a.test/7' }))
+    expect(calls.filter((call) => call.startsWith('close'))).toEqual(['close t1'])
+    expect(tabs.has('t2')).toBe(true)
+    expect(tabs.has('t6')).toBe(true)
   })
 })
 

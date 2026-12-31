@@ -29,7 +29,7 @@ import type { ContentRef } from '../kinds'
  *     焦点搬家不记 —— 判据是「哪片叶的活动格换了人」;
  *  ② **关掉当前那一格**不产生新历史(活动格退回邻居不是一次「去别处」),
  *     **原位换掉一格**是导航,照样记 —— 这是缺省的「打开会话」那条路;
- *  ③ 回去的那一格已经不在树上时**重开它**(种类自述的 `snapshot` / `restore`);
+ *  ③ 回去的那一格已经不在树上:是被原位换掉的就**重开它、顶回原位**(种类自述的 `snapshot` / `restore`),被关掉的就跳过;
  *  ④ 后退之后再往新地方走,前进栈作废(浏览器语义);
  *  ⑤ 深度封顶,从**栈底**丢;
  *  ⑥ 按空间各一本,换空间不记一条。
@@ -239,7 +239,7 @@ describe('关掉与换掉', () => {
     expect(currentTarget()).toBe('doc:/a.ts')
   })
 
-  it('**原位换掉一格是导航**:照样压一条,后退把它重新打开', async () => {
+  it('**原位换掉一格是导航**:照样压一条,后退把它换回原位,标签数不变', async () => {
     store().openRef(doc('/a.ts'), { region: CENTER_REGION })
     store().openRef(doc('/b.ts'), { region: CENTER_REGION })
     const leafId = store().focusLeafId
@@ -249,20 +249,27 @@ describe('关掉与换掉', () => {
     expect(historyOf()).toEqual(['home:main', 'doc:/a.ts', 'doc:/b.ts', 'doc:/c.ts'])
     expect(currentTarget()).toBe('doc:/c.ts')
 
+    const before = focusLeafTabs().length
     expect((await navigateBack())?.target).toBe('doc:/b.ts')
     expect(currentTarget()).toBe('doc:/b.ts')
     expect(focusLeafTabs()).toContain('doc:/b.ts')
+    expect(focusLeafTabs()).not.toContain('doc:/c.ts')
+    expect(focusLeafTabs()).toHaveLength(before)
+
+    expect((await navigateForward())?.target).toBe('doc:/c.ts')
+    expect(focusLeafTabs()).not.toContain('doc:/b.ts')
+    expect(focusLeafTabs()).toHaveLength(before)
   })
 
-  it('关掉别处的一格:它仍在账上,后退会把它重开(这一版的账只认内容)', async () => {
+  it('关掉别处的一格:它仍在账上,但后退跳过它,不往标签栏里加格(找回关掉的格是 ⌘⇧T 的事)', async () => {
     store().openRef(doc('/a.ts'), { region: CENTER_REGION })
     store().openRef(doc('/b.ts'), { region: CENTER_REGION })
     store().closeRef(doc('/a.ts'))
     expect(historyOf()).toEqual(['home:main', 'doc:/a.ts', 'doc:/b.ts'])
 
-    expect((await navigateBack())?.target).toBe('doc:/a.ts')
-    expect(currentTarget()).toBe('doc:/a.ts')
-    expect(focusLeafTabs()).toContain('doc:/a.ts')
+    expect((await navigateBack())?.target).toBe('home:main')
+    expect(currentTarget()).toBe('home:main')
+    expect(focusLeafTabs()).not.toContain('doc:/a.ts')
   })
 
   it('藏着的那一格也算开着:后退把它请回来(实例不重建)', async () => {
