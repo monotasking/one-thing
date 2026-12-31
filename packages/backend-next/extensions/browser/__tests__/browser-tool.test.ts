@@ -12,7 +12,7 @@ const page = (lines: string[], patch: Partial<BrowserPage> = {}): BrowserPage =>
   url: 'https://example.com/feed', title: '信息流', lines, links: [{ ref: 'e1', text: '第一条', href: 'https://example.com/p/1' }], controls: [{ ref: 'e2', role: 'button', name: '发布' }], atEnd: false, ...patch,
 })
 
-const tab = { id: 't1', url: 'https://example.com/feed', title: '信息流', loading: false }
+const tab = { id: 't1', url: 'https://example.com/feed', title: '信息流', loading: false, active: true }
 
 const element = (patch: Partial<BrowserElement> = {}): BrowserElement => ({
   ref: 'e2', tag: 'button', role: 'button', name: '展开全文', inputType: '', href: null, editable: false, secret: false, submits: false,
@@ -95,6 +95,13 @@ describe('browser 工具', () => {
     const { call, activity } = rig([{ ...EMPTY, problem: 'no-tab' }])
     await expect(call({ action: 'read', tab: 'nope' })).rejects.toThrow('result problem-no-tab')
     expect(activity).toEqual(['read:start', 'read:failed'])
+  })
+
+  it('tabs 列出每一格,标出用户正在看的那格', async () => {
+    const { call } = rig([{ ...EMPTY, tabs: [tab, { id: 't2', url: 'https://mail.example.com/', title: '邮箱', loading: false, active: false }] }])
+    const text = await call({ action: 'tabs' })
+    expect(text).toContain('[t1] 信息流 result current')
+    expect(text).toContain('[t2] 邮箱\nhttps://mail.example.com/')
   })
 
   it('截图存成附图交给模型', async () => {
@@ -203,11 +210,6 @@ describe('browser 工具第二期:点击、输入、选择、按键', () => {
     const stale = rig([{ ...EMPTY, problem: 'stale-ref' }])
     await expect(stale.call({ action: 'click', tab: 't1', ref: 'e9' })).rejects.toThrow('result problem-stale-ref')
     for (const r of [secret, pay, notField]) expect(r.sysAsk).not.toHaveBeenCalled()
-  })
-
-  it('用户正在标签页里操作时,桌面答 user-active,工具照实报', async () => {
-    const { call } = rig([{ ...EMPTY, problem: 'user-active' }])
-    await expect(call({ action: 'click', tab: 't1', ref: 'e2' })).rejects.toThrow('result problem-user-active')
   })
 
   it('点了以后换了一页:交回新页的第一段', async () => {

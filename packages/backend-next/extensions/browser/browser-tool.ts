@@ -267,7 +267,7 @@ export class BrowserTool extends Tool<BrowserArgs> {
 
   private tabsText(tabs: readonly BrowserTab[], ctx: ToolContext): string {
     if (tabs.length === 0) return ctx.text('result no-tabs')
-    return tabs.map((tab) => `[${tab.id}] ${tab.title || '(无标题)'}\n${tab.url}${tab.loading ? `\n${ctx.text('result loading')}` : ''}`).join('\n\n')
+    return tabs.map((tab) => `[${tab.id}] ${tab.title || '(无标题)'}${tab.active ? ` ${ctx.text('result current')}` : ''}\n${tab.url}${tab.loading ? `\n${ctx.text('result loading')}` : ''}`).join('\n\n')
   }
 
   private partsOf(page: BrowserPage): string[] {

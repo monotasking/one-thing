@@ -37,7 +37,7 @@ describe('agent 浏览器的在线表与往返', () => {
     const pending = desk.ask({ sessionId: 's1', op: 'open', url: 'https://example.com/' })
     const request = requested()
     expect(request).toMatchObject({ clientId: 'new', sessionId: 's1', op: 'open', url: 'https://example.com/', tabId: null })
-    const tab = { id: 't1', url: 'https://example.com/', title: 'Example', loading: false }
+    const tab = { id: 't1', url: 'https://example.com/', title: 'Example', loading: false, active: false }
     expect(desk.report({ clientId: 'new', requestId: String(request?.requestId), ...EMPTY, tab })).toEqual({ accepted: true })
     expect(await pending).toEqual({ ...EMPTY, tab })
   })

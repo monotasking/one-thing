@@ -3,8 +3,6 @@ import { defineContract } from './contract-define.js'
 
 export const BROWSER_TIMEOUT_MS = 30_000
 
-export const BROWSER_AGENT_PROFILE = 'agent'
-
 export const browserOpSchema = z.enum(['tabs', 'open', 'navigate', 'back', 'read', 'scroll', 'screenshot', 'handoff', 'close', 'inspect', 'click', 'type', 'select', 'key'])
 
 /** 第二期的动作(会改页面的那几样):做之前先 inspect 一次,判出声与拒绝。 */
@@ -15,6 +13,8 @@ export const browserTabSchema = z.object({
   url: z.string(),
   title: z.string(),
   loading: z.boolean(),
+  /** 用户此刻在看的那一格(内置浏览器的当前标签)。 */
+  active: z.boolean(),
 })
 
 export const browserLinkSchema = z.object({
@@ -108,7 +108,7 @@ export const browserActivitySchema = z.object({
 
 export const browserContract = defineContract(
   'browser',
-  'Agent 浏览器:模型的 browser 工具经这里操作桌面内置浏览器里 agent 身份的标签页。桌面主进程报到(hello)后订 browser.requested,'
+  'Agent 浏览器:模型的 browser 工具经这里操作桌面内置浏览器的标签页 —— 与用户同一组标签、同一份登录状态,用户看得到的它都看得到,它开的用户也看得到。桌面主进程报到(hello)后订 browser.requested,'
     + `在标签页上做完再 report 回执,最多等 ${BROWSER_TIMEOUT_MS} 毫秒。后端不存标签页、不碰浏览器;没有桌面连着答 BROWSER_NO_SHELL。`
     + '每一步另发 browser.activity,桌面据此画 agent 正在做什么。'
     + '第二期加了 click / type / select / key:后端先请桌面 inspect 那个元素,按元素事实判「替用户出声」(每次问人,YOLO 也问)与一律拒绝(密码框、支付页),再请桌面去做。',
@@ -141,7 +141,7 @@ export const browserContract = defineContract(
     },
     signals: {
       'browser.requested': {
-        description: '请某台桌面在 agent 身份的标签页上做一步。一次往返,不补发:掉线期间的那一条就丢了(工具拿到 BROWSER_TIMEOUT)',
+        description: '请某台桌面在内置浏览器的一格标签上做一步。一次往返,不补发:掉线期间的那一条就丢了(工具拿到 BROWSER_TIMEOUT)',
         payload: browserRequestSchema,
         recover: null,
       },
