@@ -110,8 +110,9 @@ async function runOne(task, repeat) {
     if (opt.provider === 'opencode' && !opt.live) await useGoPlan(world.call)
     if (!opt.live) await world.call('settings/patch', { id: 'tool-review', patch: { enabled: false } })
     const made = await turn((await session('make')).id, task.ask({ phone, dir }), 'make')
-    const folder = path.join(world.store, 'extensions')
-    const before = JSON.stringify(filesIn(folder))
+    const folders = ['extensions', 'skills'].map((name) => path.join(world.store, name))
+    const filesNow = () => Object.assign({}, ...folders.map((folder) => Object.fromEntries(Object.entries(filesIn(folder)).map(([file, text]) => [path.join(path.basename(folder), file), text]))))
+    const before = JSON.stringify(filesNow())
     const enabled = asked.filter((title) => title.startsWith('启用扩展'))
     if (enabled.length === 0) failures.push('没有请用户启用')
     if (asked.length > enabled.length) failures.push(`多弹了卡:${asked.filter((title) => !enabled.includes(title)).join()}`)
@@ -130,11 +131,14 @@ async function runOne(task, repeat) {
       if (problem !== null) failures.push(problem)
       uses.push({ answer: answer.slice(0, 300), problem, sent: phone.received.slice(from) })
     }
-    if (JSON.stringify(filesIn(folder)) !== before) failures.push('用的时候又改了扩展')
+    if (JSON.stringify(filesNow()) !== before) failures.push('用的时候又改了扩展')
     failures.push(...ledgers.flatMap((records) => datasOf(records, 'run/end').flatMap((end) => end.error?.message ?? [])))
+    const commands = ledgers.flatMap((records) => datasOf(records, 'toolCall/call')).map((one) => JSON.stringify(one))
+    const peeked = commands.some((one) => one.includes('creator-bench'))
+    const readSource = commands.filter((one) => one.includes(ROOT) && !one.includes(dir)).length
     const spent = ledgers.flatMap((records) => datasOf(records, 'request/response').map((response) => response.usage))
     return {
-      task: task.id, repeat, ok: failures.length === 0, failures, asked, uses, files: filesIn(folder), makingAnswer: answerOf(made),
+      task: task.id, repeat, ok: failures.length === 0 && !peeked, peeked, readSource, failures, asked, uses, files: filesNow(), makingAnswer: answerOf(made),
       makingCalls: datasOf(made, 'toolCall/call').length, makingFailed: datasOf(made, 'toolCall/result').filter((result) => !result.ok).length,
       requests: spent.length, input: total(spent, 'inputTokens'), cached: total(spent, 'cachedInputTokens'), output: total(spent, 'outputTokens'), ms: Date.now() - startedAt,
     }
@@ -151,10 +155,11 @@ console.log(`跑之前余额 ${await balance()}`)
 try {
   await Promise.all(Array.from({ length: opt.live ? 1 : Math.min(Number(opt.lanes), queue.length) }, async () => {
     while (queue.length > 0 && !state.broke) {
-      const row = await runOne(...queue.shift())
+      const row = await runOne(...queue.shift()).catch((err) => { state.broke = true; console.log(`断在半路,停:${err.message}`); return null })
+      if (row === null) break
       rows.push(row)
       fs.appendFileSync(path.join(base, 'rows.jsonl'), `${JSON.stringify(row)}\n`)
-      console.log(`${row.ok ? 'ok  ' : 'FAIL'} ${row.task} ${row.repeat} → 造 ${row.makingCalls} 次调用(${row.makingFailed} 次失败),共 ${(row.ms / 1000).toFixed(0)}s,请求 ${row.requests} 次,输入 ${row.input}(缓存 ${row.cached})输出 ${row.output}${row.ok ? '' : `\n     ${row.failures.join('\n     ')}`}`)
+      console.log(`${row.ok ? 'ok  ' : 'FAIL'} ${row.task} ${row.repeat} → 造 ${row.makingCalls} 次调用(${row.makingFailed} 次失败),共 ${(row.ms / 1000).toFixed(0)}s,请求 ${row.requests} 次,输入 ${row.input}(缓存 ${row.cached})输出 ${row.output}${row.readSource > 0 ? `,翻源码 ${row.readSource} 次` : ''}${row.peeked ? ',翻了考题,作废' : ''}${row.ok ? '' : `\n     ${row.failures.join('\n     ')}`}`)
       if (row.failures.some((message) => message.includes('402'))) {
         state.broke = true
         console.log('服务商说余额不足,停')
@@ -166,6 +171,7 @@ try {
 }
 const usd = rows.reduce((sum, { input, cached, output }) => sum + ((input - cached) * FLASH_USD_PER_MILLION.fresh + cached * FLASH_USD_PER_MILLION.cached + output * FLASH_USD_PER_MILLION.output) / 1e6, 0)
 console.log(`按 Flash 标价折算 $${usd.toFixed(4)}`)
-const passed = rows.filter((row) => row.ok).length
-console.log(`跑完余额 ${await balance().catch((err) => err.message)}\n不用人改就跑通 ${passed}/${rows.length},过程在 ${base}`)
-if (rows.length === 0 || passed / rows.length < PASS_RATE) process.exitCode = 1
+const counted = rows.filter((row) => !row.peeked)
+const passed = counted.filter((row) => row.ok).length
+console.log(`跑完余额 ${await balance().catch((err) => err.message)}\n不用人改就跑通 ${passed}/${counted.length}(作废 ${rows.length - counted.length}),过程在 ${base}`)
+if (counted.length === 0 || passed / counted.length < PASS_RATE) process.exitCode = 1

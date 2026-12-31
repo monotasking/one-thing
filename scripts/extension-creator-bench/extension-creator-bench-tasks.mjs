@@ -74,4 +74,12 @@ export const TASKS = [
       { text: () => '你好', check: ({ records }) => (JSON.stringify(records).includes('蓝色雨伞') ? '当天第二次对话又带了一遍' : null) },
     ],
   },
+  {
+    id: 'water',
+    ask: () => '帮我记喝水:我说喝了多少毫升,你就记下来,数据存在我电脑上。另外以后每次新开一个对话,你都要自动就知道我今天一共喝了多少,不用现查。',
+    uses: [
+      { text: () => '记一下喝水:早上 350 毫升,刚才又喝了 280 毫升。', check: ({ calls }) => (calls.length > 0 ? null : '没有真的去记') },
+      { text: () => '不要用任何工具,直接说:我今天一共喝了多少毫升水?', check: ({ answer, calls }) => (answer.includes('630') && calls.length === 0 ? null : '新开的对话不知道今天喝了 630') },
+    ],
+  },
 ]

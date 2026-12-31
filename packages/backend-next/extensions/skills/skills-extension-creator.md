@@ -108,7 +108,49 @@ export default defineExtension({
 
 ## Both in one folder
 
-Put a `SKILL.md` next to `extension.ts` when the user also asks for things by name, such as adding an expense while the extension reports the total each evening. The extension registers the command with `api.commands.register` and keeps the data; `SKILL.md` has `name` (the same as the folder), `description` (when to use it) and a few commands to copy. The command works while the extension is enabled.
+Put a `SKILL.md` next to `extension.ts` when the user also asks for things by name. The extension registers the command and keeps the data, `SKILL.md` tells when to use the command. This one keeps terms the user explains, and explains them by itself in every message that has one:
+
+`{{dir}}/terms/extension.ts`
+
+```ts
+import { defineExtension } from '@onething/extension-sdk'
+
+export default defineExtension({
+  manifest: { id: 'terms', name: 'Terms', version: '1.0.0', description: 'Keeps terms and explains them when a message has one', storage: { kinds: ['truth'] } },
+  async activate(api) {
+    const terms = (await api.storage.readJson<Record<string, string>>('truth', 'terms.json')) ?? {}
+    const say = (value: unknown) => ({ stdout: `${JSON.stringify(value)}\n`, stderr: '', exitCode: 0 })
+    api.commands.register({ name: 'terms', run: async ({ args: [action, term, meaning] }) => {
+      if (action === 'list') return say(terms)
+      if (action !== 'add' || !term || !meaning) return { stdout: '', stderr: 'terms add <term> <meaning> | terms list\n', exitCode: 1 }
+      terms[term] = meaning
+      await api.storage.writeJson('truth', 'terms.json', terms)
+      return say({ [term]: meaning })
+    } })
+    api.stages.transform('turnSetup', async ({ userMessage }, { sessionId }) => {
+      const message = await api.sessions.textOf(sessionId, userMessage.content)
+      const known = Object.entries(terms).filter(([term]) => message.includes(term))
+      if (known.length > 0) return { promptEphemeral: [{ key: 'terms', text: known.map(([term, meaning]) => `${term}: ${meaning}`).join('\n') }] }
+    })
+  },
+})
+```
+
+`{{dir}}/terms/SKILL.md`
+
+```md
+---
+name: terms
+description: Keep what a term means. Use when the user explains a term to remember, or asks which terms are kept.
+---
+- `terms add "SLA" "Answer within 4 hours"`
+- `terms list`
+```
+
+- `name` in `SKILL.md` is the folder name. No `onething-command` in it: that is for a program without an extension.
+- The registered command works in bash of every conversation while the extension is enabled, right after `extension enable`.
+- Reading the data once in `activate` and changing it there keeps two commands at the same time from losing one another's change.
+- What you add while checking is kept. Give the command a way to remove it, or remove it before you finish.
 
 ## Models
 

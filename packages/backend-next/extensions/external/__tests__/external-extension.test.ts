@@ -187,6 +187,30 @@ ${moments.map((name) => `    api.stages.${name === 'contribute' ? 'transform' : 
     }
   }, 40_000)
 
+  it('一个文件夹装齐(skill 里的例子):同时记两条都在,消息里提到就告诉模型,没提到不说,重新加载也还在', async () => {
+    const world = await open()
+    const skill = await fs.readFile(new URL('../../skills/skills-extension-creator.md', import.meta.url), 'utf8')
+    const part = skill.slice(skill.indexOf('## Both in one folder'))
+    const code = /```ts\n([^]*?)```/.exec(part)![1]
+    await put(world, 'terms', { 'extension.ts': code, 'SKILL.md': /```md\n([^]*?)```/.exec(part)![1] })
+    await bash(world, 'extension enable terms', 'allow')
+    await bash(world, 'terms add SLA "Answer within 4 hours" & terms add RTO "Back within a day" & wait')
+    const listed = (await bash(world, 'terms list')).text
+    for (const meaning of ['Answer within 4 hours', 'Back within a day']) expect(listed).toContain(meaning)
+    const hears = async (text: string): Promise<string> => {
+      const session = await world.sessions.create({ workdir: world.workdir })
+      world.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
+      await session.send({ text })
+      await session.idle()
+      return JSON.stringify(world.fake.requests.at(-1)!.messages)
+    }
+    expect(await hears('SLA 是多少')).toContain('SLA: Answer within 4 hours')
+    expect(await hears('你好')).not.toContain('Answer within 4 hours')
+    await put(world, 'terms', { 'extension.ts': `${code}\n` })
+    await bash(world, 'extension reload terms')
+    expect(await hears('SLA 是多少')).toContain('SLA: Answer within 4 hours')
+  }, 40_000)
+
   it('模型和服务商(skill 里的例子)在单独的进程里也通:接一家自己收发的,再把 onething 的模型从扩展开的端口一段段给出去', async () => {
     const world = await open()
     const skill = await fs.readFile(new URL('../../skills/skills-extension-creator.md', import.meta.url), 'utf8')
