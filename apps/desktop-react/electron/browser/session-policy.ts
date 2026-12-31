@@ -277,41 +277,53 @@ export function isAllowedNavigation(url: string): boolean {
 /**
  * `setWindowOpenHandler` 的判决。
  *
- * `target=_blank` / `window.open` / ⌘-click 要的是**一格新 tab**,不是系统浏览器
- * ——一次搜索结果的点击逃出 app,内嵌浏览器就算坏了。所以 http(s) 交给 service
- * 开新 tab(前台还是后台由 disposition 说),其余 `deny` 并且**不外开**(理由同
- * `isAllowedNavigation`)。
+ * `target=_blank` / `window.open` / ⌘-click 要的是**一格新 tab** 或**一扇弹窗**,不是系统浏览器
+ * ——一次搜索结果的点击逃出 app,内嵌浏览器就算坏了。所以 http(s) 交给 service,其余 `deny`
+ * 并且**不外开**(理由同 `isAllowedNavigation`)。
  *
- * ## `keepOpener`:前台开的那一格接住 Chromium 自己建的那份 webContents(12-30)
+ * ## `keepOpener`:前台开的接住 Chromium 自己建的那份 webContents(12-30)
  *
- * 从前一律 `deny` 再由我们 `loadURL` 一格新的 —— 新那一格与开它的页面**没有任何
- * 关系**:`window.opener` 是 `null`,`postMessage` 无处可投。第三方登录弹窗
- * (Google 的「用谷歌登录」、Apple、GitHub……)全靠这条线把结果交回原页面,
- * 于是 12-30 真机:x.com 点「用谷歌登录」→ 弹窗里选完账号白屏,x.com 什么都没收到。
+ * 从前一律 `deny` 再由我们 `loadURL` 一格新的 —— 新那一格与开它的页面没有任何关系,
+ * `window.opener` 是 `null`,第三方登录弹窗(谷歌、Apple、GitHub……)交不回结果。前台那两种
+ * 开法(`new-window` / `foreground-tab`)因此答 `allow`,Chromium 建好的子窗口原样收下,
+ * opener、表单 POST 体、身份(session)都由 Chromium 带过去。
  *
- * 所以前台那两种开法(`window.open` 的 `new-window` / `foreground-tab`、普通
- * `target=_blank`)改答 `allow` + `createWindow`:Chromium 建好的子窗口 webContents
- * 原样收进一格 tab(`BrowserTab.adopt`),opener 关系、表单 POST 体、同一个 session
- * (身份)全是 Chromium 自己带过去的,我们一样都不重建。
+ * ## `popup`:带尺寸开的是一扇浮动小窗(12-31)
  *
- * **后台开(⌘-click)照旧 deny + 惰性 tab**:那一格按设计不建视图(2026-09-12 的
- * 报障:后台十几格 YouTube 在烧进程),而接住子窗口就必须当场建视图;⌘-click 的
- * 链接也从来不要 opener。
+ * `window.open(url, name, 'width=…')` 的 disposition 是 `new-window`,登录弹窗都这样开。
+ * 它做成浮在主窗口上方的小窗口(`popup-window.ts`),开它的页面留在原地、一直可见;
+ * 不带尺寸的新窗口(`foreground-tab`)照旧收进一格 tab。`name` 是窗口名,同名合并用。
  *
- * `about:blank` 只在 `keepOpener` 那一支放行:`window.open('')` 再由开它的页面
- * 改 `location`,是不少登录库的开法 —— 没有 opener 的空白页毫无用处,所以后台那支照拒。
+ * **后台开(⌘-click)照旧 deny + 惰性 tab**:那一格按设计不建视图(2026-09-12 的报障:
+ * 后台十几格 YouTube 在烧进程),⌘-click 的链接也从来不要 opener。
+ *
+ * `about:blank` 只在 `keepOpener` 那一支放行:`window.open('')` 再由开它的页面改 `location`,
+ * 是不少登录库的开法 —— 没有 opener 的空白页毫无用处,所以后台那支照拒。
  */
 export type WindowOpenDecision =
-  | { readonly kind: 'tab'; readonly url: string; readonly background: boolean; readonly keepOpener: boolean }
+  | {
+    readonly kind: 'tab'
+    readonly url: string
+    readonly background: boolean
+    readonly keepOpener: boolean
+    readonly popup: boolean
+    readonly name?: string
+  }
   | { readonly kind: 'deny'; readonly url: string }
 
-export function decideWindowOpen(url: string, disposition?: string): WindowOpenDecision {
+function windowNameOf(frameName: string | undefined): { name?: string } {
+  if (!frameName || frameName.startsWith('_')) return {}
+  return { name: frameName }
+}
+
+export function decideWindowOpen(url: string, disposition?: string, frameName?: string): WindowOpenDecision {
   const background = disposition === 'background-tab'
+  const popup = disposition === 'new-window'
   if (/^https?:\/\//i.test(url)) {
-    return { kind: 'tab', url, background, keepOpener: !background }
+    return { kind: 'tab', url, background, keepOpener: !background, popup, ...windowNameOf(frameName) }
   }
   if ((url === 'about:blank' || url === '') && !background) {
-    return { kind: 'tab', url: 'about:blank', background: false, keepOpener: true }
+    return { kind: 'tab', url: 'about:blank', background: false, keepOpener: true, popup, ...windowNameOf(frameName) }
   }
   return { kind: 'deny', url }
 }

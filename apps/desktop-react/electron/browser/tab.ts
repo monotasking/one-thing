@@ -50,7 +50,7 @@ export interface NativeImageLike {
 /** `WebContents` 上这只文件用到的那一片。 */
 export interface NativeWebContents {
   on(event: string, listener: (...args: never[]) => void): unknown
-  setWindowOpenHandler(handler: (details: { url: string; disposition?: string }) => WindowOpenResponse): void
+  setWindowOpenHandler(handler: (details: WindowOpenDetails) => WindowOpenResponse): void
   loadURL(url: string): Promise<void>
   reload(): void
   stop(): void
@@ -92,6 +92,29 @@ export type WindowOpenResponse =
     readonly outlivesOpener: true
     readonly createWindow: (options: { readonly webContents?: unknown }) => unknown
   }
+  | {
+    /** 浮动小窗(`popup-window.ts`):Electron 自己建 `BrowserWindow`,建好发 `did-create-window`。 */
+    readonly action: 'allow'
+    readonly outlivesOpener: true
+    readonly overrideBrowserWindowOptions: object
+  }
+
+/** `setWindowOpenHandler` 的 details 里用到的几格。 */
+export interface WindowOpenDetails {
+  readonly url: string
+  readonly disposition?: string
+  readonly frameName?: string
+  readonly features?: string
+}
+
+/**
+ * service 对「页面要开一扇新窗」的答复:拒、收进一格 tab(`adopt`)、或者开一扇浮动小窗
+ * (Electron 用这份参数建窗,建好之后经 `onPopupWindow` 交回来)。
+ */
+export type WindowOpenRoute =
+  | { readonly kind: 'deny' }
+  | { readonly kind: 'adopt'; readonly tab: BrowserTab }
+  | { readonly kind: 'window'; readonly options: object }
 
 /** 等 Chromium 交子窗口的那一份 webContents 最多等多久;过了就按普通 tab 自己建视图加载。 */
 export const GUEST_WAIT_MS = 2_000
@@ -125,11 +148,13 @@ export interface BrowserTabObserver {
   /**
    * 页面要开一扇新窗。service 把它折成一格新 tab(或者拒掉)。
    *
-   * 答回来的那一格 = **它在等 Chromium 交子窗口的 webContents**(`keepOpener` 那一支):
-   * 这一格接着由 `adopt` 把那份 webContents 收下,opener 关系因此不断。
-   * 答 `undefined` = 拒了,或者是后台那种不要 opener 的惰性 tab。
+   * `adopt` = 答回来的那一格在等 Chromium 交子窗口的 webContents(`keepOpener` 那一支),
+   * 由 `BrowserTab.adopt` 收下,opener 关系因此不断。`window` = 开一扇浮动小窗。
+   * `deny` = 拒了,或者是后台那种不要 opener 的惰性 tab(service 自己开)。
    */
-  onWindowOpen(tab: BrowserTab, decision: WindowOpenDecision): BrowserTab | undefined
+  onWindowOpen(tab: BrowserTab, decision: WindowOpenDecision, features?: string): WindowOpenRoute
+  /** 浮动小窗建好了(Electron 的 `did-create-window`)。`window` 是那扇 `BrowserWindow`。 */
+  onPopupWindow?(tab: BrowserTab, window: unknown, details: { readonly url?: string; readonly frameName?: string }): void
   /** 页面自己 `window.close()` 了(登录弹窗交完结果常这么做)。service 关掉这一格。 */
   onClosedByPage(tab: BrowserTab): void
   /**
@@ -559,11 +584,20 @@ export class BrowserTab {
 
   private wire(wc: NativeWebContents): void {
     wc.setWindowOpenHandler(details => {
-      const target = this.deps.observer.onWindowOpen(this, decideWindowOpen(details.url, details.disposition))
-      // 拒了、或者后台那种惰性 tab:deny,tab 由 service 自己建。
-      if (!target) return { action: 'deny' }
+      const route = this.deps.observer.onWindowOpen(
+        this,
+        decideWindowOpen(details.url, details.disposition, details.frameName),
+        details.features,
+      )
+      // 浮动小窗:Electron 自己建窗,建好发 `did-create-window`(下面那一口)。
+      if (route?.kind === 'window') return { action: 'allow', outlivesOpener: true, overrideBrowserWindowOptions: route.options }
       // 前台那一格:allow,但子窗口收进那一格 tab(判词在 `decideWindowOpen` 上)。
-      return { action: 'allow', outlivesOpener: true, createWindow: options => target.adopt(options.webContents) }
+      if (route?.kind === 'adopt') {
+        const target = route.tab
+        return { action: 'allow', outlivesOpener: true, createWindow: options => target.adopt(options.webContents) }
+      }
+      // 拒了、或者后台那种惰性 tab:deny,tab 由 service 自己建。
+      return { action: 'deny' }
     })
 
     // 只处理当前视图的事件:释放后,旧 webContents 在关闭过程中仍可能发出事件。
@@ -620,6 +654,9 @@ export class BrowserTab {
     on('destroyed', () => {
       if (this.adopted && !this.disposed) this.deps.observer.onClosedByPage(this)
     })
+    on('did-create-window', ((window: unknown, details: { url?: string; frameName?: string } | undefined) => {
+      this.deps.observer.onPopupWindow?.(this, window, details ?? {})
+    }) as never)
     on('render-process-gone', () => {
       this.patch({ loading: false, error: 'The page crashed' })
     })
