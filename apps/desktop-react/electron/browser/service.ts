@@ -32,11 +32,13 @@ import fs from 'node:fs'
 import { resolveStoreRoot } from '../discovery.js'
 import type { BrowserTabPatch, BrowserTabState, PersistedTabTable } from './tab-state.js'
 import { EMPTY_TAB_TABLE, parseTabTable, persistTab } from './tab-state.js'
-import type { BrowserViewAdopter, BrowserViewFactory } from './tab.js'
+import type { BrowserViewAdopter, BrowserViewFactory, WindowOpenRoute } from './tab.js'
 import { BrowserTab } from './tab.js'
 import type { BrowserFindReadout } from './find.js'
 import type { WindowOpenDecision } from './session-policy.js'
 import { BrowserSessionPolicy, DEFAULT_BROWSER_PROFILE } from './session-policy.js'
+import { BROWSER_AGENT_PROFILE } from './agent-bridge.js'
+import type { PopupWindowLike, PopupWindows } from './popup-window.js'
 
 /** 攒够这么久再写一次盘。与 sessions 仓库的 300ms 节流同一个量级、同一条理由。 */
 export const PERSIST_DELAY_MS = 300
@@ -118,6 +120,14 @@ export interface BrowserServiceOptions {
    * 缺席 = 前台开的那一格也自己建视图加载,opener 照旧会断(单测与老装配点)。
    */
   readonly adoptView?: BrowserViewAdopter
+  /**
+   * 浮动小窗(12-31,`popup-window.ts`)。带尺寸开的弹窗交给它,开它的页面留在原地。
+   * 缺席 = 这台宿主没有小窗,那种弹窗也收进 tab(单测与老装配点)。agent 身份的弹窗
+   * 永远进 tab:agent 只看得见、操作得了 tab。
+   */
+  readonly popupWindows?: PopupWindows
+  /** 日志(同名弹窗合并那一下要记得住,排障靠它)。缺席 = 不记。 */
+  readonly log?: { info(msg: string, fields?: Record<string, unknown>): void }
   readonly observer: BrowserServiceObserver
   /** 落盘路径。缺席 = 按当前 store 解析。测试传临时目录。 */
   readonly tabsPath?: string
@@ -148,6 +158,8 @@ export class BrowserService {
   private readonly spawnLog = new Map<string, number[]>()
   /** 收下来的子窗口那一格 → 开它的那一格。只为「弹窗自己关了,活动位回到谁」而存在。 */
   private readonly openerOf = new Map<string, string>()
+  /** 收进 tab 的同名弹窗:开它的那一格 + 窗口名 → 那一格。同名再开时新的顶替旧的。 */
+  private readonly popupTabByName = new Map<string, string>()
   private readonly tabsPath: string
   private disposed = false
 
@@ -240,6 +252,7 @@ export class BrowserService {
     this.tabs.delete(tabId)
     this.spawnLog.delete(tabId)
     this.openerOf.delete(tabId)
+    for (const [key, id] of this.popupTabByName) if (id === tabId) this.popupTabByName.delete(key)
     this.order = this.order.filter(id => id !== tabId)
     if (tab.materialized) this.options.observer.onDematerialized(tabId)
     tab.dispose()
@@ -277,6 +290,7 @@ export class BrowserService {
     this.tabs.clear()
     this.spawnLog.clear()
     this.openerOf.clear()
+    this.popupTabByName.clear()
     this.order = []
     this.active = null
   }
@@ -295,7 +309,8 @@ export class BrowserService {
           // 释放后重建的标签页需要重新注册视图,但不再发送「已打开」事件。
           if (!info?.reopened) this.options.observer.onOpened(tab)
         },
-        onWindowOpen: (tab, decision) => this.onWindowOpen(tab, decision),
+        onWindowOpen: (tab, decision, features) => this.onWindowOpen(tab, decision, features),
+        onPopupWindow: (tab, window, details) => { this.onPopupWindow(tab, window, details) },
         onClosedByPage: tab => { this.onClosedByPage(tab) },
         onFind: (tab, readout) => { this.options.observer.onFind(tab, readout) },
       },
@@ -317,11 +332,19 @@ export class BrowserService {
    * 壳只有靠这条事实才知道该为它摆一片叶。不说 = 这一格 tab 在表里活着、在屏幕上
    * 不存在、关不掉 —— 2026-09-12 的报障就是这一格。
    */
-  private onWindowOpen(tab: BrowserTab, decision: WindowOpenDecision): BrowserTab | undefined {
-    if (decision.kind !== 'tab') return undefined
+  private onWindowOpen(tab: BrowserTab, decision: WindowOpenDecision, features?: string): WindowOpenRoute {
+    if (decision.kind !== 'tab') return { kind: 'deny' }
     if (!this.admitSpawn(tab.id)) {
       this.options.observer.onSpawnBlocked(tab.id, decision.url)
-      return undefined
+      return { kind: 'deny' }
+    }
+    /*
+     * 带尺寸开的登录弹窗:一扇浮动小窗(判词在 `popup-window.ts` 的文件头)。
+     * agent 身份不走这条:agent 只看得见 tab。
+     */
+    const popups = this.options.popupWindows
+    if (decision.keepOpener && decision.popup && popups && tab.state.profile !== BROWSER_AGENT_PROFILE) {
+      return { kind: 'window', options: popups.windowOptions(features) }
     }
     /*
      * 前台开、要 opener 的那一格(判词在 `decideWindowOpen` 上):**先不建视图**,
@@ -337,15 +360,56 @@ export class BrowserService {
       spawned.expectGuest()
       this.schedulePersist()
       this.options.observer.onSpawned(spawned.state, tab.id)
-      return spawned
+      this.mergeNamedPopupTab(tab.id, decision.name, spawned.id)
+      return { kind: 'adopt', tab: spawned }
     }
-    const spawned = this.open({
-      url: decision.url,
-      background: decision.background,
+    this.spawnFrom(tab.id, decision.url, decision.background, tab.state.profile)
+    return { kind: 'deny' }
+  }
+
+  /**
+   * 同名弹窗(收进 tab 的那一支,agent 身份或没有小窗的宿主):同一格开的、同一个窗口名的
+   * 第二扇顶替第一扇。真浏览器里那是「同一扇换了一页」;被 COOP 切开之后 Chromium 找不到
+   * 第一扇,才会多出来一扇(判词在 `popup-window.ts` 的文件头)。
+   */
+  private mergeNamedPopupTab(openerId: string, name: string | undefined, newId: string): void {
+    if (!name) return
+    const key = `${openerId}\u0000${name}`
+    const previous = this.popupTabByName.get(key)
+    this.popupTabByName.set(key, newId)
+    if (!previous || previous === newId || !this.tabs.has(previous)) return
+    this.options.log?.info('browser popup tab merged', { closed: previous, kept: newId, openerTabId: openerId })
+    this.close(previous)
+    this.active = newId
+    this.schedulePersist()
+  }
+
+  /** Electron 建好了浮动小窗:交给小窗那一块登记、接线、同名合并。 */
+  private onPopupWindow(tab: BrowserTab, window: unknown, details: { readonly frameName?: string }): void {
+    const popups = this.options.popupWindows
+    if (!popups) return
+    popups.adopt(window as PopupWindowLike, {
+      openerTabId: tab.id,
+      openerKey: tab.id,
+      ...(details.frameName ? { frameName: details.frameName } : {}),
       profile: tab.state.profile,
     })
-    this.options.observer.onSpawned(spawned, tab.id)
-    return undefined
+  }
+
+  /**
+   * 网页开出来的一格普通 tab(没有 opener 的老路),**并且当场说出「它是谁开的」**。
+   * 浮动小窗里点出来的普通链接也走这里,记在最初开小窗的那一格名下。
+   */
+  spawnFrom(openerId: string, url: string, background: boolean, profile: string): void {
+    const spawned = this.open({ url, background, profile })
+    this.options.observer.onSpawned(spawned, openerId)
+  }
+
+  /** 弹窗配额(与 tab 同一个滑动窗)。浮动小窗那一块按「开它的人」来问。 */
+  admitPopup(openerKey: string, url: string): boolean {
+    if (this.admitSpawn(openerKey)) return true
+    this.options.log?.info('browser popup refused (rate)', { openerKey, host: URL.canParse(url) ? new URL(url).host : '' })
+    return false
   }
 
   /**
