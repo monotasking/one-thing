@@ -320,6 +320,11 @@
   transition: transform var(--dur-settle) var(--ease);
 }
 
+.tab:has([data-tab-attention]) {
+  outline: var(--bw-1) dashed var(--accent);
+  outline-offset: calc(-1 * var(--bw-1));
+}
+
 .tab[data-land] {
   outline: var(--bw-3) solid var(--accent);
   outline-offset: calc(-1 * var(--bw-3));

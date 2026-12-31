@@ -7,6 +7,7 @@ import {
   browserTabsQuery,
   openBrowserTab,
   setBrowserTabAdopter,
+  useAgentFreshTabs,
 } from '../data/browser-source'
 import { browserSettingsQuery } from '../data/browser-settings-source'
 import { profileDisplayName } from './settings/BrowserSettings'
@@ -15,7 +16,7 @@ import { placeEntryRef } from '../stage/entries'
 import { useStageStore } from '../stage/store'
 import { seatInLeaf } from '../workbench/new-tab'
 import { refId } from '../workbench/kinds'
-import { findLeaf, firstRefOfKindIn, locateRef } from '../workbench/tree'
+import { findLeaf, firstRefOfKindIn, locateRef, seatOfRefIn } from '../workbench/tree'
 import { regionOfLeafIn, useWorkbenchStore } from '../workbench/store'
 import { focusTree } from '../focus/registry'
 import { BROWSER_KIND, browserRef } from './browser/browser-ref'
@@ -79,11 +80,28 @@ export function placeBrowserTabNear(openerId: string, tabId: string, background 
 }
 
 setBrowserTabAdopter((spawn) => {
+  if (spawn.agent) useAgentFreshTabs.getState().mark(spawn.id)
   placeBrowserTabNear(spawn.openerId, spawn.id, spawn.background)
 })
 
+/*
+ * 虚线什么时候拿掉(第二期 ①):这一格成了某片叶的活动格(用户点开了它),或者它已经不在任何
+ * 一片叶上(关掉了)。判据读树,不读主进程的活动格 —— agent 自己也会在主进程里激活它。
+ */
+const stopFreshWatch = useWorkbenchStore.subscribe((st) => {
+  const fresh = useAgentFreshTabs.getState()
+  if (fresh.ids.size === 0) return
+  for (const id of fresh.ids) {
+    const at = seatOfRefIn(st.regions, refId(browserRef(id)))
+    if (!at || at.active) fresh.seen(id)
+  }
+})
+
 if (import.meta.hot) {
-  import.meta.hot.dispose(() => setBrowserTabAdopter(null))
+  import.meta.hot.dispose(() => {
+    setBrowserTabAdopter(null)
+    stopFreshWatch()
+  })
 }
 
 export async function createBrowserTab(

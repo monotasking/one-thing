@@ -363,6 +363,10 @@ export const browserResourceSpec: SerializedResourceSpec = {
             type: 'boolean',
             description: 'True when the page asked for a background tab (⌘-click).',
           },
+          agent: {
+            type: 'boolean',
+            description: 'True when the agent opened this tab with the browser tool, not a page.',
+          },
         },
         required: ['id', 'url', 'openerId', 'background'],
       },

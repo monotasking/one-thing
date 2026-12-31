@@ -172,12 +172,13 @@ export class BrowserResourceProvider {
    * `service.open` 那一刻就成了活动 tab(那正是「前台」的定义),所以这两个词
    * 说的是同一件事,而多存一格就是多一个会对不上的产地。
    */
-  emitSpawned(tab: BrowserTabView, openerId: string): void {
+  emitSpawned(tab: BrowserTabView, openerId: string, by: { agent?: boolean } = {}): void {
     this.emit(tab.id, 'spawned', {
       id: tab.id,
       url: tab.url,
       openerId,
       background: !tab.active,
+      ...(by.agent ? { agent: true } : {}),
     })
   }
 

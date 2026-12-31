@@ -364,7 +364,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
       const state = service.open({ url })
       const tab = service.get(state.id)
       if (!tab) throw new Error(`browser tab ${state.id} vanished right after open`)
-      provider?.emitSpawned({ ...viewOf(tab), active: false }, openerId)
+      provider?.emitSpawned({ ...viewOf(tab), active: false }, openerId, { agent: true })
       return factsOf(tab)
     },
     navigate: (tabId, url) => { service.get(tabId)?.navigate(url) },

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { create } from 'zustand'
 import type { ResourceOutcomeView, ResourceReadView } from '@shared/ipc/resources'
 import { createMutation, createQuery } from './kernel'
 import type { Mutation, Rollback } from './kernel'
@@ -261,7 +262,33 @@ export interface BrowserTabSpawn {
   id: string
   openerId: string
   background: boolean
+  /** agent 用 browser 工具开的(12-31 第二期):壳给它画虚线,用户点过一次就消失。 */
+  agent?: boolean
 }
+
+/**
+ * **agent 开的、用户还没点开过的那几格**(12-31 标签整理第二期 ①)。标签上画一圈虚线,用户把它
+ * 点成活动格(或关掉)就从表里拿掉。只是这台壳的记忆,不落盘:重启之后它们就是普通标签。
+ */
+interface AgentFreshTabs {
+  readonly ids: ReadonlySet<string>
+  mark(id: string): void
+  seen(id: string): void
+}
+
+export const useAgentFreshTabs = create<AgentFreshTabs>()((set, get) => ({
+  ids: new Set<string>(),
+  mark: (id) => {
+    if (get().ids.has(id)) return
+    set({ ids: new Set([...get().ids, id]) })
+  },
+  seen: (id) => {
+    if (!get().ids.has(id)) return
+    const next = new Set(get().ids)
+    next.delete(id)
+    set({ ids: next })
+  },
+}))
 
 export type BrowserTabAdopter = (spawn: BrowserTabSpawn) => void
 
@@ -273,12 +300,13 @@ export function setBrowserTabAdopter(next: BrowserTabAdopter | null): void {
 
 const EVENT_NOTICES: Readonly<Record<string, (payload: unknown) => void>> = {
   spawned: (payload) => {
-    const row = payload as { id?: unknown; openerId?: unknown; background?: unknown }
+    const row = payload as { id?: unknown; openerId?: unknown; background?: unknown; agent?: unknown }
     if (typeof row?.id !== 'string' || typeof row?.openerId !== 'string') return
     const spawn: BrowserTabSpawn = {
       id: row.id,
       openerId: row.openerId,
       background: row.background === true,
+      ...(row.agent === true ? { agent: true } : {}),
     }
     void browserTabsQuery.refetch().then(
       () => adoptSpawnedTab?.(spawn),

@@ -16,3 +16,7 @@
   display: block;
   opacity: var(--tab-sleeping-opacity);
 }
+
+.attention {
+  display: block;
+}
