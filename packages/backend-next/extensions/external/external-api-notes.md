@@ -5,6 +5,9 @@
 - `stages` only sets the order between extensions. It is not needed to use a moment.
 - Every setting needs `.default(...)` or `.optional()`. `.meta({ title, description })` gives the words the user sees.
 - `provides` is for an extension that adds a provider and only has to run while it is used. See `extension api providers`.
+- `replaces` turns a whole built-in extension off and does its work here instead. The user is asked first, and it comes back when this extension is turned off. Until the user agrees nothing in `extension.ts` runs. It cannot be used together with `provides`.
+- Can be replaced: `auto-title` (names new conversations), `project-instructions` (reads `AGENTS.md` of the project), `tool-review` (lets a model check commands before they run). What the interface of onething depends on cannot, enabling says why. To compact the history another way use `api.stages.answer('compact', …)`, not `replaces`.
+- When two extensions replace the same one, the one enabled last wins and the other one stops.
 - `api.settings` throws when the manifest has no `settings`. `api.secrets.get` throws for a name that is not in `secrets`.
 
 # moments
@@ -101,6 +104,7 @@ The turn is over, however it ended.
 - A wrong provider stops the extension from loading, throws at `register` or shows up in `extension log <id>`, and is not in the menu.
 - `messages` in `stream` is the whole conversation, so it can hold `reasoning`, `image`, `document` and `tool_result` with `media`. A call and its result are in the same `assistant` message, several rounds one after another. A `system` message can stand between the others: send it as `user` when the provider takes it only at the start.
 - `stream` yields `text` and `thinking` in pieces, a `toolCall` whole, and `end` last. Without `end` it counts as `finish: 'stop'` with no tokens. Events after `end` are ignored. When there was a `toolCall`, `stop` is read as `tool_calls`.
+- A service that runs tools by itself reports each one with `toolRan`, after it has finished and in the order of the texts around it. It is shown to the user as run by this provider and kept in the conversation. onething does not run it, ask the user or call `toolCall.before` for it, and it is not in later `messages`. A tool reported as `toolCall` is really run by onething.
 - Throw to fail: `throw Object.assign(new Error(text), { status: response.status })`. `status` is how a bad key (401) or an empty balance (402) is recognised, and how another key of the user is tried.
 - A service that keeps the conversation itself recognises it by `sessionId` and `branchId`. After "edit and send" or "try again" the messages are no longer the ones it saw before: compare the ids in `messages` with what it has, and start over from the first one that differs. `messages` is always complete.
 
@@ -128,6 +132,23 @@ export default defineExtension({
       if (!isFirstInSession || !remind) return
       const key = await api.secrets.get('RAIN_KEY')
       return { promptEphemeral: [{ key: 'rain', text: key === null ? 'The weather key is missing.' : `City: ${city}` }] }
+    })
+  },
+})
+```
+
+Names conversations another way. The built-in one is off while this runs:
+
+```ts
+import { defineExtension } from '@onething/extension-sdk'
+
+export default defineExtension({
+  manifest: { id: 'my-title', name: 'My titles', version: '1.0.0', description: 'Names a conversation after the first line of its first message', replaces: ['auto-title'] },
+  activate(api) {
+    api.stages.transform('turnSetup', async ({ isFirstInSession, userMessage }, { sessionId }) => {
+      if (!isFirstInSession) return
+      const title = (await api.sessions.textOf(sessionId, userMessage.content)).split('\n')[0].slice(0, 30).trim()
+      if (title !== '') await api.sessions.rename(sessionId, title)
     })
   },
 })
@@ -328,6 +349,7 @@ export default defineExtension({
 - `secrets`: Keys the user fills in, shown in Settings.
 - `provides`: What is there also while the extension is stopped.
 - `provides.provider`: A provider for the model menu, answered with `api.provider.answer`.
+- `replaces`: Ids of built-in extensions that stop while this one is enabled.
 - plain: version, stages.contribute, stages.turnSetup, stages.compact, stages.view, stages.request.before, stages.request.after, stages.part.chunk, stages.part.end, stages.toolCall.before, stages.toolCall.after, stages.settle
 
 ## ExtensionSettings
@@ -743,6 +765,7 @@ compose: the texts of onething and the extensions together. replace: only `text`
 - `truncated`: true when the answer broke off here.
 - `id`: The id of the call.
 - `args`: What the model gave.
+- `ranBy`: Name of the provider that ran this tool by itself. Missing when onething ran it.
 - `endedAt`: Missing while it runs.
 - `status`: `pending` while it runs.
 - `ok`: false when it failed.
@@ -829,6 +852,8 @@ compose: the texts of onething and the extensions together. replace: only `text`
 - `text`: Only the new text, not everything so far.
 - `id`: Use it as `toolUseId` in the result.
 - `args`: Whole, as an object.
+- `result`: What the tool gave back. `toolRan` only comes from a provider, `api.models.stream` never gives it.
+- `ok`: false when the tool failed.
 - `finish`: `tool_calls` when it wants a result, `length` when the limit was reached.
 - plain: type, name, usage, usage.inputTokens, usage.outputTokens, usage.cachedInputTokens, usage.cacheWriteInputTokens, usage.reasoningTokens
 
@@ -896,6 +921,8 @@ compose: the texts of onething and the extensions together. replace: only `text`
 - `text`: Only the new text, not everything so far.
 - `id`: Any unique string, the result comes back with it as `toolUseId`.
 - `args`: Whole, as an object. Collect the pieces first.
+- `result`: What the tool gave back.
+- `ok`: false when the tool failed. Default true.
 - `finish`: `length` when the limit was reached.
 - `usage`: Leave it out when the provider does not tell, it counts as 0. Whole numbers.
 - `usage.inputTokens`: All input, the cached part included.

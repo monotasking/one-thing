@@ -11,6 +11,8 @@ const REAL_PROCESS_FILES = [
   'packages/backend-next/extensions/external/__tests__/external-extension.test.ts',
   'packages/backend-next/extensions/external/__tests__/external-takeover.test.ts',
   'packages/backend-next/extensions/external/__tests__/external-on-demand.test.ts',
+  'packages/backend-next/extensions/external/__tests__/external-replace.test.ts',
+  'packages/backend-next/extensions/external/__tests__/external-tool-ran.test.ts',
   'packages/backend-next/extensions/mcp/__tests__/mcp-stdio.test.ts',
   'packages/backend-next/extensions/terminal/__tests__/terminal-extension.test.ts',
   'packages/backend-next/process/__tests__/process-pty.test.ts',

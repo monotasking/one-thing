@@ -32,6 +32,10 @@ Extension {{id}} is still running the previous version, because the new one fail
 Extension {{id}} is not running:
 {{problem}}
 
+# not-replaced
+
+It wants to replace the built-in {{targets}}, so these files do not run until the user allows it. `extension enable {{id}}` asks the user.
+
 # not-taken-over-compact
 
 Its `answer('compact')` for every conversation is not in effect: the user has not allowed it. `extension enable {{id}}` asks the user. With `when: { provider }` it needs no permission.

@@ -109,6 +109,7 @@ export interface ToolCall {
   id: string                 // Unique ID for this tool call
   toolId: string             // ID of the tool being called
   toolName: string           // Name of the tool
+  ranBy?: string
   arguments: JsonObject      // Arguments passed to the tool
   status: 'pending' | 'queued' | 'received' | 'executing' | 'completed' | 'failed' | 'cancelled' | 'input-streaming'
   result?: JsonValue         // Result of the tool execution

@@ -135,10 +135,19 @@ export interface Tokenizer {
   count(text: string): number
 }
 
+export interface ToolRanElsewhere {
+  readonly name: string
+  readonly args: Readonly<Record<string, unknown>>
+  readonly result: string
+  readonly ok: boolean
+  readonly by: string
+}
+
 export interface ProviderSink {
   partStart(partIndex: number, kind: PartKind, tool?: ToolInputPart): void
   chunk(partIndex: number, text: string): void
   partEnd(partIndex: number, content: string, annotations?: Readonly<Record<string, unknown>>): void
+  toolRan?(tool: ToolRanElsewhere): void
 }
 
 export type ProviderBilling = 'metered' | 'plan' | 'unpriced'

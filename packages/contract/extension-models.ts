@@ -19,6 +19,7 @@ export const modelEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('text'), text: z.string() }),
   z.strictObject({ type: z.literal('thinking'), text: z.string() }),
   z.strictObject({ type: z.literal('toolCall'), id: z.string().min(1), name: z.string().min(1), args: z.record(z.string(), z.unknown()) }),
+  z.strictObject({ type: z.literal('toolRan'), name: z.string().min(1), args: z.record(z.string(), z.unknown()).default({}), result: z.string(), ok: z.boolean().default(true) }),
   z.strictObject({ type: z.literal('end'), finish: z.enum(['stop', 'tool_calls', 'length', 'error']), usage: usageSchema.default({ inputTokens: 0, outputTokens: 0 }) }),
 ])
 

@@ -11,6 +11,8 @@ const TAKEOVER_TITLES: { readonly [S in AnswerStage]: (id: string) => string } =
   compact: (id) => `让扩展 ${id} 接管所有对话的历史压缩。长对话压缩成什么样、什么时候压,都由它决定`,
 }
 
+const replaceTitle = (id: string, targets: FleetRow['wantsToReplace']): string => `让扩展 ${id} 换掉自带的${targets.map(({ name }) => `「${name}」`).join('')}。自带的会停用,关掉 ${id} 它就回来`
+
 export interface ExternalCommandDeps {
   readonly fleet: ExternalFleet
   readonly api: Pick<ExternalApiPages, 'page'>
@@ -62,9 +64,10 @@ export class ExternalCommand implements AnsweringCommand {
       if (!await this.agrees(ctx, await this.titleOf(id))) return refused(texts.section(EXTERNAL_TEXT, 'denied', { id }))
     }
     await fleet.enable(id)
-    const wanted = await this.rowOf(id)
-    for (const stage of wanted?.wantsToTakeOver ?? []) {
-      if (await this.agrees(ctx, TAKEOVER_TITLES[stage](id))) await fleet.allowTakeover(id, [stage])
+    const replacing = (await this.rowOf(id))?.wantsToReplace ?? []
+    if (replacing.length > 0 && await this.agrees(ctx, replaceTitle(id, replacing))) await fleet.allow(id, { stages: [], replaces: replacing.map((target) => target.id) })
+    for (const stage of (await this.rowOf(id))?.wantsToTakeOver ?? []) {
+      if (await this.agrees(ctx, TAKEOVER_TITLES[stage](id))) await fleet.allow(id, { stages: [stage], replaces: [] })
     }
     await this.deps.told()
     const row = await this.rowOf(id)
@@ -113,9 +116,10 @@ export class ExternalCommand implements AnsweringCommand {
   }
 }
 
-export function statusText(texts: Pick<ExtensionTexts, 'section'>, { id, state, problem, wantsToTakeOver }: FleetRow): string {
+export function statusText(texts: Pick<ExtensionTexts, 'section'>, { id, state, problem, wantsToTakeOver, wantsToReplace }: FleetRow): string {
   const status = texts.section(EXTERNAL_TEXT, state, { id, ...(state === 'kept-old' || state === 'stopped' ? { problem: problem ?? 'unknown' } : {}) })
-  return [status, ...wantsToTakeOver.map((stage) => texts.section(EXTERNAL_TEXT, `not-taken-over-${stage}`, { id }))].join('\n\n')
+  const replacing = wantsToReplace.length === 0 ? [] : [texts.section(EXTERNAL_TEXT, 'not-replaced', { id, targets: wantsToReplace.map((target) => target.id).join(', ') })]
+  return [status, ...replacing, ...wantsToTakeOver.map((stage) => texts.section(EXTERNAL_TEXT, `not-taken-over-${stage}`, { id }))].join('\n\n')
 }
 
 const isLoaded = ({ state }: FleetRow): boolean => state === 'running' || state === 'resting'

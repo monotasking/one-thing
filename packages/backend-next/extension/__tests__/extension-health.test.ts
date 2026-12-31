@@ -63,7 +63,7 @@ describe('熔断账:builtin', () => {
     calls.failing = false
     expect((await host.transform('turnSetup', setup(), ctx())).askPolicy).toEqual({ wait: 1, unanswered: 'reject' })
     expect(calls.count).toBe(4)
-    expect(host.list()[0]).toMatchObject({ status: 'active', health: { state: 'ok', surfaces: [], reason: null } })
+    expect(host.list()[0]).toMatchObject({ status: 'active', health: { state: 'ok', surfaces: [], reason: null }, replacedBy: null })
     expect(signals).toEqual([
       { id: 'flaky', tier: 'builtin', change: 'shorted', surface: 'transform:turnSetup', until: 60_000, reason: expect.stringMatching(/坏了/) },
       { id: 'flaky', tier: 'builtin', change: 'recovered', surface: 'transform:turnSetup', until: null, reason: null },
@@ -208,7 +208,7 @@ describe('熔断账:user / dev', () => {
     await host.settled()
     expect(host.list()[0]?.status).toBe('inactive')
     state.failing = false
-    expect(await host.enable('plugin')).toEqual({ id: 'plugin', name: 'plugin', provider: false, tier: 'user', status: 'active', reason: null, health: { state: 'ok', surfaces: [], reason: null } })
+    expect(await host.enable('plugin')).toEqual({ id: 'plugin', name: 'plugin', provider: false, tier: 'user', status: 'active', reason: null, health: { state: 'ok', surfaces: [], reason: null }, replacedBy: null })
     expect(await healthBook()).toEqual({ version: 1, disabled: {} })
     host.observe('settle', settle(), ctx())
     await host.settled()

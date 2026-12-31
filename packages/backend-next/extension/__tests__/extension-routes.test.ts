@@ -25,7 +25,7 @@ describe('extensions 契约', () => {
     const client = new Client(new Transport({ baseUrl: backend.address()!.baseUrl, token: backend.address()!.token }))
     const extensions = client.of(extensionsContract)
     const rows = await extensions.queries.list({})
-    expect(rows).toEqual([{ id: 'fake-provider', name: '假服务商', provider: true, tier: 'builtin', status: 'active', reason: null, health: { state: 'ok', surfaces: [], reason: null } }])
+    expect(rows).toEqual([{ id: 'fake-provider', name: '假服务商', provider: true, tier: 'builtin', status: 'active', reason: null, health: { state: 'ok', surfaces: [], reason: null }, replacedBy: null }])
     expect((await client.of(backendContract).queries.status({})).extensions).toEqual(rows)
     await expect(extensions.commands.enable({ id: 'fake-provider' })).rejects.toMatchObject({ code: 'EXTENSION_NOT_DISABLED' })
     await expect(extensions.commands.enable({ id: 'ghost' })).rejects.toMatchObject({ code: 'EXTENSION_NOT_FOUND' })

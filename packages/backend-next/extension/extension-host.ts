@@ -17,6 +17,7 @@ import { ExtensionHealth, parseHealthBook, type DisabledRecord, type ExtensionHe
 import { ExtensionConflictError, mergePatch, type WrittenBy } from './extension-merge.js'
 import { OnDemandExtension } from './extension-on-demand.js'
 import { orderByDependencies } from './extension-order.js'
+import { ExtensionReplacements, type NamedExtension } from './extension-replace.js'
 import { ChangeCount, StageRoster, isGlobal, type SignedAnswer, type SignedObserve, type SignedTransform } from './extension-roster.js'
 import { defaultTextsRoot, extensionTextsDir, loadTexts, type LoadedTexts } from './extension-texts.js'
 import { ExtensionTimings, roundMs, slowThresholdMs, type ExtensionTimingRow, type ExtensionTimingSample } from './extension-timings.js'
@@ -46,6 +47,7 @@ export interface LaunchRequest {
 export interface LaunchedExtension {
   readonly manifest: ExtensionManifest
   readonly onWire: ManifestOnWire
+  readonly replaces: readonly NamedExtension[]
   readonly ended: Promise<ExtensionEnd>
   isRunning(): boolean
   hold(): Promise<() => void>
@@ -127,6 +129,7 @@ export interface ExtensionListRow {
   readonly status: ExtensionStatus
   readonly reason: string | null
   readonly health: ExtensionHealthRow
+  readonly replacedBy: NamedExtension | null
   readonly memory?: ExtensionManifest['memory']
 }
 
@@ -137,6 +140,7 @@ interface LoadedExtension {
   readonly changes: ChangeCount
   status: ExtensionStatus
   reason: string | null
+  hasRoutes: boolean
   exports: ExtensionExports
   readonly mayTakeOver: (stage: AnswerStage) => boolean
   readonly transforms: Map<Stage, SignedTransform[]>
@@ -168,6 +172,7 @@ export class ExtensionHost {
   private readonly extensions = new Map<string, LoadedExtension>()
   private activationOrder: string[] = []
   private readonly roster = new StageRoster<LoadedExtension>((id) => this.extensions.get(id))
+  private readonly replacements: ExtensionReplacements
   private readonly clock: Clock
   private readonly log: Logger
   private readonly activateBudgetMs: number
@@ -192,6 +197,7 @@ export class ExtensionHost {
     this.files = options.files ?? nodeFileAccess
     this.capabilities = new Set(options.capabilities ?? [])
     this.health = new ExtensionHealth(options.clock)
+    this.replacements = new ExtensionReplacements({ members: this.extensions, isArriving: (id) => [...this.arrivals.values()].includes(id), activate: (id) => this.activate(id), deactivate: (id) => this.deactivate(id), log: this.log })
     this.signals = options.signals ?? null
     this.store = options.store ?? null
     this.textsRoot = options.textsRoot ?? defaultTextsRoot()
@@ -228,7 +234,7 @@ export class ExtensionHost {
     this.activationOrder = activationOrder
     for (const definition of definitions) {
       this.extensions.set(definition.manifest.id, {
-        definition, tier, seat, mayTakeOver, changes: new ChangeCount(), status: 'loaded', reason: null, exports: {}, transforms: new Map(), observes: new Map(), answers: new Map(), disposers: [], queue: Promise.resolve(), stopping: Promise.resolve(),
+        definition, tier, seat, mayTakeOver, changes: new ChangeCount(), status: 'loaded', reason: null, hasRoutes: false, exports: {}, transforms: new Map(), observes: new Map(), answers: new Map(), disposers: [], queue: Promise.resolve(), stopping: Promise.resolve(),
       })
     }
   }
@@ -254,14 +260,16 @@ export class ExtensionHost {
     return new ExtensionChild({ id, file, manifestInFull, clock: this.clock, log: this.log.child(id), trackGroup: (pgid) => processes.trackGroup(pgid) })
   }
 
-  async launch({ id, file, seat, mayTakeOver, known, onChange = () => undefined }: LaunchRequest): Promise<LaunchedExtension> {
+  async launch({ id, file, seat, mayTakeOver, known, onChange = () => undefined }: LaunchRequest, launchedBy: string): Promise<LaunchedExtension> {
     const first = known === undefined ? this.childOf(id, file, false) : null
     const landed = this.expectArrival(id)
-    const { onWire, manifest } = await (async () => {
+    const { onWire, manifest, replaces } = await (async () => {
       const onWire = known ?? await first!.manifest()
-      return { onWire, manifest: manifestFrom(onWire) }
-    })().catch((err: unknown) => {
+      const manifest = manifestFrom(onWire)
+      return { onWire, manifest, replaces: this.replacements.check(manifest, launchedBy) }
+    })().catch(async (err: unknown) => {
       landed()
+      await first?.close()
       throw err
     })
     const children = { waiting: first, last: first }
@@ -280,16 +288,21 @@ export class ExtensionHost {
     return {
       manifest,
       onWire,
+      replaces,
       ended: onDemand?.ended ?? first!.ended,
       isRunning: () => onDemand?.isRunning() ?? true,
       hold: () => onDemand?.hold() ?? Promise.resolve(() => undefined),
       output: () => children.last?.output() ?? '',
       fault: () => mine()?.reason ?? null,
       takesOver: () => [...(mine()?.answers ?? [])].flatMap(([stage, signed]) => (signed.some(isGlobal) ? [stage as AnswerStage] : [])),
-      install: () => this.install(definition, { seat, mayTakeOver }).finally(landed),
+      install: () => this.install(definition, { seat, mayTakeOver }).finally(async () => {
+        landed()
+        await this.replacements.settle()
+      }),
       stop: async () => {
         landed()
         if (mine() !== undefined) await this.uninstall(id)
+        await this.replacements.settle()
         await onDemand?.close()
         await children.last?.close()
       },
@@ -314,6 +327,7 @@ export class ExtensionHost {
     try {
       if (unmet !== null) throw new ExtensionLoadError(unmet)
       if (definition.manifest.settings !== undefined) extension.disposers.push(this.requireCollections().settings.register(id, definition.manifest.settings))
+      await this.replacements.take(definition.manifest)
       await this.activate(id)
     } catch (err) {
       await this.uninstall(id)
@@ -360,6 +374,7 @@ export class ExtensionHost {
         continue
       }
       await this.activate(id)
+      await this.replacements.started(id)
     }
   }
 
@@ -397,7 +412,7 @@ export class ExtensionHost {
       noteChanged: (sessionId) => { extension.changes.add(sessionId) },
       isActive: (other) => this.extensions.get(other)?.status === 'active',
       exportsOf: (other) => this.exportsOf(other),
-      launch: (input) => this.launch(input),
+      launch: (input) => this.launch(input, id),
       onDispose: (fn) => { extension.disposers.push(fn) },
       guardRoutes: (routes) => this.guardRoutes(extension, routes),
       collections: () => this.requireCollections(),
@@ -449,6 +464,7 @@ export class ExtensionHost {
   }
 
   async dispose(): Promise<void> {
+    this.replacements.close()
     for (const id of [...this.activationOrder].reverse()) await this.deactivate(id)
   }
 
@@ -666,6 +682,7 @@ export class ExtensionHost {
 
   private guardRoutes(extension: LoadedExtension, routes: Hono): Hono {
     const id = extension.definition.manifest.id
+    extension.hasRoutes = true
     const guarded = new Hono()
     for (const path of new Set(routes.routes.map((route) => route.path))) {
       guarded.use(path, async (c, next) => {
@@ -745,7 +762,7 @@ export class ExtensionHost {
 
   private rowOf(extension: LoadedExtension): ExtensionListRow {
     const manifest = extension.definition.manifest
-    return { id: manifest.id, name: manifest.name, provider: manifest.provider === true, tier: extension.tier, status: extension.status, reason: extension.reason, health: this.health.row(manifest.id), ...(manifest.memory === undefined ? {} : { memory: manifest.memory }) }
+    return { id: manifest.id, name: manifest.name, provider: manifest.provider === true, tier: extension.tier, status: extension.status, reason: extension.reason, health: this.health.row(manifest.id), replacedBy: this.replacements.holderOf(manifest.id), ...(manifest.memory === undefined ? {} : { memory: manifest.memory }) }
   }
 
   private applyPatch<S extends Stage>(stage: S, current: StageData[S], patch: Patch<S> | undefined, writtenBy: WrittenBy, extension: LoadedExtension, ctx: StageContext): StageData[S] {

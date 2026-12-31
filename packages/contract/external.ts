@@ -15,6 +15,7 @@ export const externalCardSchema = z.object({
   problem: z.string().nullable(),
   folder: z.string(),
   wantsToTakeOver: z.array(z.enum(ANSWER_STAGES)),
+  wantsToReplace: z.array(z.object({ id: z.string(), name: z.string() })),
   files: z.array(z.string()),
   fileCount: z.number().int(),
   secrets: z.array(externalSecretSchema),
@@ -41,8 +42,8 @@ export const externalContract = defineContract('external', '用户放在 <store>
       output: externalListingSchema,
     },
     allowTakeover: {
-      description: '准许一只启用着的扩展接管所有对话的某一步(stages 是 list 里那张卡的 wantsToTakeOver;现在只有 compact,压缩历史)。没准许时它别的部分照跑,这一步仍归原来的。只给界面用:先让用户点头。停用就忘掉。没启用的答 EXTERNAL_NOT_ENABLED。答的同 list',
-      input: z.object({ ...extensionInput, stages: z.array(z.enum(ANSWER_STAGES)).min(1) }),
+      description: '准许一只启用着的扩展两件事。stages:接管所有对话的某一步(list 里那张卡的 wantsToTakeOver;现在只有 compact,压缩历史),没准许时它别的部分照跑,这一步仍归原来的。replaces:换掉哪几只自带扩展(wantsToReplace 的 id),没准许时这一版文件不跑,准许了当场起。只给界面用:先让用户点头。停用就忘掉。没启用的答 EXTERNAL_NOT_ENABLED。答的同 list',
+      input: z.object({ ...extensionInput, stages: z.array(z.enum(ANSWER_STAGES)).default([]), replaces: z.array(z.string()).default([]) }),
       output: externalListingSchema,
     },
     setSecret: {
@@ -58,7 +59,7 @@ export const externalContract = defineContract('external', '用户放在 <store>
   },
   queries: {
     list: {
-      description: '文件夹里的每一只,按 id 排。state:not-enabled 没启用、running 跑着现在的文件、kept-old 新的没加载起来所以旧的还在跑、stopped 启用了但没在跑;后两种的 problem 是原因。name、description、secrets 来自它上次加载时交的清单,从没加载过的 name 是 null、secrets 是空的。wantsToTakeOver 是它想接管所有对话、用户还没准许的那几步,没有就是空的。files 是文件夹里的前 12 个文件,fileCount 是总数。switchedOff 是环境变量 ONETHING_NEXT_NO_EXTERNAL_EXTENSIONS 把它们整个关掉了。设置不在这里,在 settings 里 id 相同的那一节,跑着的才有',
+      description: '文件夹里的每一只,按 id 排。state:not-enabled 没启用、running 跑着现在的文件、kept-old 新的没加载起来所以旧的还在跑、stopped 启用了但没在跑;后两种的 problem 是原因。name、description、secrets 来自它上次加载时交的清单,从没加载过的 name 是 null、secrets 是空的。wantsToTakeOver 是它想接管所有对话、用户还没准许的那几步,没有就是空的。wantsToReplace 是它的清单要换掉、用户还没准许的自带扩展。files 是文件夹里的前 12 个文件,fileCount 是总数。switchedOff 是环境变量 ONETHING_NEXT_NO_EXTERNAL_EXTENSIONS 把它们整个关掉了。设置不在这里,在 settings 里 id 相同的那一节,跑着的才有',
       input: z.object({}),
       output: externalListingSchema,
     },

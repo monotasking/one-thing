@@ -10,6 +10,7 @@ import { externalContract, type ExternalListing } from '@onething/contract/exter
 import { REMOTE_STAGES } from '@onething/contract/extension-protocol'
 import { settingsContract } from '@onething/contract/settings'
 import { Client, Transport } from '@onething/client-next/client-next'
+import { autoTitleExtension } from '../../auto-title/auto-title-extension.js'
 import { skillsExtension } from '../../skills/skills-extension.js'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { EXTERNAL_API_TOPICS } from '../external-api.js'
@@ -19,8 +20,8 @@ import { bash, examples, folder, processesOf, put, SKILL, source, textAt, until 
 const worlds: World[] = []
 afterEach(async () => { for (const world of worlds.splice(0)) await world.dispose() })
 
-const open = async (): Promise<World> => {
-  const world = await buildWorld({ extensions: [externalExtension], clock: systemClock as never })
+const open = async (more: NonNullable<Parameters<typeof buildWorld>[0]>['extensions'] = []): Promise<World> => {
+  const world = await buildWorld({ extensions: [externalExtension, ...more], clock: systemClock as never })
   worlds.push(world)
   return world
 }
@@ -70,9 +71,9 @@ describe('外部扩展', () => {
   }, 60_000)
 
   it('说明和接口文档里的每段例子照抄都起得来', async () => {
-    const world = await open()
+    const world = await open([autoTitleExtension])
     const all = await examples()
-    expect([...all.keys()].sort()).toEqual(['acme', 'delegate', 'lend', 'my-api', 'no-force-push', 'odd', 'rain', 'read-only', 'snap', 'terms'])
+    expect([...all.keys()].sort()).toEqual(['acme', 'delegate', 'lend', 'my-api', 'my-title', 'no-force-push', 'odd', 'rain', 'read-only', 'snap', 'terms'])
     for (const [id, code] of all) {
       await put(world, id, { 'extension.ts': code })
       expect((await bash(world, `extension enable ${id}`, 'allow')).text).toContain(`Extension ${id} is ${code.includes('provides:') ? 'enabled and loads without errors' : 'running'}`)

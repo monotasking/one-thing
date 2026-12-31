@@ -752,16 +752,24 @@ function projectAssistant(message: FoldedAssistantMessage, live: readonly LivePa
   const steps: Step[] = []
   const settledTools = new Set<string>()
   let text = ''
+  let ranRequest: number | null = null
+  let extraTurns = 0
+  const turnOf = (requestIndex: number): number => {
+    if (ranRequest === requestIndex) extraTurns += 1
+    ranRequest = null
+    return requestIndex + extraTurns
+  }
 
   for (const part of parts) {
     if (part.kind === 'tool') {
-      const { call, step } = projectTool(part, message, asks, extras)
+      if (part.ranBy !== undefined) ranRequest = part.requestIndex
+      const { call, step } = projectTool(part, message, asks, extras, part.requestIndex + extraTurns)
       settledTools.add(part.id)
       toolCalls.push(call)
       steps.push(step)
       continue
     }
-    const piece = settledPart(part, extras)
+    const piece = settledPart(part, extras, turnOf(part.requestIndex))
     if (!piece) continue
     contentParts.push(piece)
     if (piece.type === 'text') text += piece.content
@@ -769,7 +777,7 @@ function projectAssistant(message: FoldedAssistantMessage, live: readonly LivePa
 
   for (const part of live) {
     if (part.kind === 'text' || part.kind === 'reasoning') {
-      contentParts.push({ type: part.kind, content: part.text, turnIndex: part.requestIndex })
+      contentParts.push({ type: part.kind, content: part.text, turnIndex: turnOf(part.requestIndex) })
       if (part.kind === 'text') text += part.text
     } else if (part.kind === 'tool_input' && part.tool && !settledTools.has(part.tool.id)) {
       const call: ToolCall = {
@@ -783,7 +791,7 @@ function projectAssistant(message: FoldedAssistantMessage, live: readonly LivePa
         ...(part.at !== undefined ? { liveAt: part.at } : {}),
       }
       toolCalls.push(call)
-      steps.push(stepOf(call, part.requestIndex, 'running'))
+      steps.push(stepOf(call, part.requestIndex + extraTurns, 'running'))
     }
   }
 
@@ -833,13 +841,13 @@ function stopOf(message: FoldedAssistantMessage): { stop?: ProjectedMessageStop 
   }
 }
 
-function settledPart(part: FoldedPart, extras: ViewExtras): ContentPart | undefined {
+function settledPart(part: FoldedPart, extras: ViewExtras, turnIndex: number): ContentPart | undefined {
   if (part.kind === 'text' || part.kind === 'reasoning') {
-    return { type: part.kind, content: textOf(part.content, extras), turnIndex: part.requestIndex }
+    return { type: part.kind, content: textOf(part.content, extras), turnIndex }
   }
   if (part.kind === 'image') {
     const ref = refOf(part.content)
-    return ref ? { type: 'image', blob: { hash: ref.hash, bytes: ref.bytes, ...(ref.mime ? { mime: ref.mime } : {}) }, turnIndex: part.requestIndex } : undefined
+    return ref ? { type: 'image', blob: { hash: ref.hash, bytes: ref.bytes, ...(ref.mime ? { mime: ref.mime } : {}) }, turnIndex } : undefined
   }
   return undefined
 }
@@ -860,10 +868,10 @@ function toolStatus(part: ToolPart, message: FoldedAssistantMessage, asks: Asks)
   return { call: 'failed', step: 'failed' }
 }
 
-function projectTool(part: ToolPart, message: FoldedAssistantMessage, asks: Asks, extras: ViewExtras): { call: ToolCall; step: Step } {
+function projectTool(part: ToolPart, message: FoldedAssistantMessage, asks: Asks, extras: ViewExtras, turnIndex: number): { call: ToolCall; step: Step } {
   const status = toolStatus(part, message, asks)
   const tail = status.call === 'executing' ? extras.tails?.get(part.id) : undefined
-  const key = `${status.call}|${status.step}|${tail?.seq ?? ''}|${resultMark(part, extras)}`
+  const key = `${status.call}|${status.step}|${tail?.seq ?? ''}|${turnIndex}|${resultMark(part, extras)}`
   const hit = toolCache.get(part)
   if (hit && hit.key === key) return hit
   const result = part.status === 'done' && part.result ? part.result : undefined
@@ -872,18 +880,19 @@ function projectTool(part: ToolPart, message: FoldedAssistantMessage, asks: Asks
     id: part.id,
     toolId: part.toolId,
     toolName: part.toolId,
+    ...(part.ranBy === undefined ? {} : { ranBy: part.ranBy }),
     arguments: argumentsOf(part.args),
     status: status.call,
     timestamp: part.startedAt,
     startTime: part.startedAt,
-    ...(part.endedAt !== undefined ? { endTime: part.endedAt, durationMs: Math.max(0, part.endedAt - part.startedAt) } : {}),
+    ...(part.endedAt !== undefined ? { endTime: part.endedAt, ...(part.ranBy === undefined ? { durationMs: Math.max(0, part.endedAt - part.startedAt) } : {}) } : {}),
     ...(status.step === 'awaiting-confirmation' ? { requiresConfirmation: true } : part.status === 'done' ? { requiresConfirmation: false } : {}),
     ...(result && status.call === 'completed' ? { result: shapedResult(part, result, extras) } : {}),
     ...(body !== undefined && status.call !== 'completed' ? { error: body } : {}),
     ...(status.rejected && body !== undefined ? { rejected: true as const, rejectionReason: body } : {}),
     ...(tail ? { progress: { outputTail: tail.outputTail }, liveAt: tail.at } : {}),
   }
-  const projected = { key, call, step: stepOf(call, part.requestIndex, status.step) }
+  const projected = { key, call, step: stepOf(call, turnIndex, status.step) }
   toolCache.set(part, projected)
   return projected
 }
@@ -919,7 +928,7 @@ function shapedResult(part: ToolPart, result: ToolResult, extras: ViewExtras): u
   const ref = shownRefOf(result)
   if (ref) {
     const body = extras.blobs?.get(ref.hash)
-    if (body && 'text' in body) return withFacts(part.toolId, body.text)
+    if (body && 'text' in body) return withFacts(part, body.text)
     if (body && 'base64' in body && body.mime?.startsWith('image/')) {
       const said = 'text' in result && typeof result.text === 'string' && result.text !== '' ? [{ type: 'text', text: result.text }] : []
       return { content: [...said, { type: 'image', data: body.base64, mimeType: body.mime }] }
@@ -928,19 +937,23 @@ function shapedResult(part: ToolPart, result: ToolResult, extras: ViewExtras): u
   }
   if (!('text' in result)) return undefined
   const text = typeof result.text === 'string' ? result.text : ''
-  if (result.fullBytes === undefined) return withFacts(part.toolId, text)
+  if (result.fullBytes === undefined) return withFacts(part, text)
   const full = extras.fullOutputs?.get(part.id)
-  if (full && 'text' in full) return withFacts(part.toolId, full.text)
-  if (full) return withFacts(part.toolId, `${text}\n\n${t('chat.tool.nextFullOutputCleared')}`)
-  const facts = RESULT_FACTS[part.toolId]?.(text)
+  if (full && 'text' in full) return withFacts(part, full.text)
+  if (full) return withFacts(part, `${text}\n\n${t('chat.tool.nextFullOutputCleared')}`)
+  const facts = factsOf(part, text)
   return {
     ...deferredResult(part.id, result.fullBytes, `toolOutput:${part.id}`, text.slice(0, RESULT_PREVIEW_CHARS)),
     ...(facts ? { metadata: facts } : {}),
   }
 }
 
-function withFacts(toolId: string, text: string): { output: string; metadata?: Record<string, unknown> } {
-  const facts = RESULT_FACTS[toolId]?.(text)
+function factsOf(part: ToolPart, text: string): Record<string, unknown> | undefined {
+  return part.ranBy === undefined ? RESULT_FACTS[part.toolId]?.(text) : undefined
+}
+
+function withFacts(part: ToolPart, text: string): { output: string; metadata?: Record<string, unknown> } {
+  const facts = factsOf(part, text)
   return facts ? { output: text, metadata: facts } : { output: text }
 }
 

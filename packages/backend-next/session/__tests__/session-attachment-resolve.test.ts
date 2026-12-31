@@ -401,7 +401,7 @@ describe('附件:压缩在解析之后,看到真正文,字节段按名字渲染'
     await world.settings.patch('history-compact', { threshold: 0.5 })
     const long = `开头${'长'.repeat(INLINE_LIMIT_BYTES / 3 + 10)}结尾`
     const reply = (text: string, inputTokens = 1) => ({ parts: [{ kind: 'text' as const, text }], usage: { inputTokens, outputTokens: 1 } })
-    world.fake.script([reply('ok1'), reply('ok2'), reply('ok3'), reply('ok4'), reply('ok5', 20_000), reply('S1'), reply('ok6')])
+    world.fake.script([reply('ok1'), reply('ok2'), reply('ok3'), reply('ok4'), reply('ok5', 5_000), reply('S1'), reply('ok6')])
     const session = await world.sessions.create({})
     for (const text of ['先说一句', long, '三', '四', '五', '六']) {
       await session.send({ text })

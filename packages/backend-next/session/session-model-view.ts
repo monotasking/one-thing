@@ -191,7 +191,7 @@ function userHistoryMessage(message: FoldedUserMessage): HistoryMessage {
 
 function assistantHistoryMessage(id: string, parts: readonly FoldedPart[]): HistoryMessage {
   const content: HistoryPart[] = []
-  for (const response of byRequest(parts)) {
+  for (const response of byRequest(parts.filter((part) => part.kind !== 'tool' || part.ranBy === undefined))) {
     const said = response.map(saidPart)
     if (said.some((part) => part.kind !== 'reasoning' && part.kind !== 'reasoning_blob')) content.push(...said, ...response.flatMap(toolResultsOf))
   }

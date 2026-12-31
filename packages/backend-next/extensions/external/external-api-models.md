@@ -76,6 +76,13 @@ type ModelEvent =
       name: string
       args: Record<string, unknown> // Whole, as an object.
     }
+  | {
+      type: 'toolRan'
+      name: string
+      args: Record<string, unknown> // Whole, as an object.
+      result: string // What the tool gave back. `toolRan` only comes from a provider, `api.models.stream` never gives it.
+      ok: boolean // false when the tool failed.
+    }
 
 interface UsableModelOnWire {
   providerId: string

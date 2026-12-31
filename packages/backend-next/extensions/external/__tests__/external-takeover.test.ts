@@ -195,7 +195,7 @@ describe('外部扩展负责压缩', () => {
     const world = await open({ http: true })
     const panel = new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(externalContract)
     await put(world, 'squeeze', { 'extension.ts': source('squeeze', '') })
-    await expect(panel.commands.allowTakeover({ id: 'squeeze', stages: ['compact'] })).rejects.toMatchObject({ code: 'EXTERNAL_NOT_ENABLED' })
+    await expect(panel.commands.allowTakeover({ id: 'squeeze', stages: ['compact'], replaces: [] })).rejects.toMatchObject({ code: 'EXTERNAL_NOT_ENABLED' })
     await panel.commands.setEnabled({ id: 'squeeze', enabled: true })
     const wanted = async () => (await panel.queries.list({})).extensions[0].wantsToTakeOver
     expect(await wanted()).toEqual([])
@@ -204,7 +204,7 @@ describe('外部扩展负责压缩', () => {
     const session = await chat(world, OTHER)
     await talk(session, '一', '二')
     expect(await compactions(session)).toEqual([])
-    expect((await panel.commands.allowTakeover({ id: 'squeeze', stages: ['compact'] })).extensions[0].wantsToTakeOver).toEqual([])
+    expect((await panel.commands.allowTakeover({ id: 'squeeze', stages: ['compact'], replaces: [] })).extensions[0].wantsToTakeOver).toEqual([])
     await say(session, '三')
     expect(await compactions(session)).toMatchObject([{ by: 'ext:squeeze' }])
   }, 40_000)

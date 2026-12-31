@@ -47,7 +47,7 @@ function finalReply(run: FoldedAssistantMessage): readonly Inline[] {
 }
 
 function exitStep(run: FoldedAssistantMessage): number | null {
-  return run.parts.find((part) => part.kind === 'tool' && part.toolId === 'exit' && part.ok === true)?.requestIndex ?? null
+  return run.parts.find((part) => part.kind === 'tool' && part.toolId === 'exit' && part.ranBy === undefined && part.ok === true)?.requestIndex ?? null
 }
 
 function hasWords(content: Inline): boolean {

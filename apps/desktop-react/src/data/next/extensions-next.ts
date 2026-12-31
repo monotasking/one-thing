@@ -34,6 +34,7 @@ const DEFAULT_DEPS: NextExtensionsDeps = {
 }
 
 export function conditionOf(row: ExtensionRow): ExtensionCondition {
+  if (row.replacedBy !== null) return { kind: 'replaced', by: row.replacedBy.name, reason: null }
   if (row.status === 'unmet') return { kind: 'unavailable', reason: row.reason }
   if (row.health.state === 'disabled') return { kind: 'stopped', reason: row.health.reason ?? row.reason }
   if (row.status !== 'active') return { kind: 'notRunning', reason: row.reason }

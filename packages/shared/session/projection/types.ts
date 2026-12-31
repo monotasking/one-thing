@@ -24,6 +24,7 @@ export interface ProjectedToolCall {
   id: string
   toolId: string
   toolName: string
+  ranBy?: string
   arguments: Record<string, unknown>
   status: ProjectedToolCallStatus
   result?: unknown

@@ -46,7 +46,7 @@ describe('HTTP 面', () => {
     expect(catalog.providers).toEqual([{ id: 'fake', name: '假服务商', family: 'fake', balance: false, billing: 'metered', settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true }])
     expect(catalog.models.map((m) => [m.id, m.tokenizer, m.contextWindow])).toEqual([['fake-1', null, 8_000], ['fake-counted', 'fake-words', 8_000]])
     expect((await client.of(modelsContract).queries.list({ providerId: 'nope' })).models).toEqual([])
-    expect(status.extensions).toEqual([{ id: 'fake-provider', name: '假服务商', provider: true, tier: 'builtin', status: 'active', reason: null, health: { state: 'ok', surfaces: [], reason: null } }])
+    expect(status.extensions).toEqual([{ id: 'fake-provider', name: '假服务商', provider: true, tier: 'builtin', status: 'active', reason: null, health: { state: 'ok', surfaces: [], reason: null }, replacedBy: null }])
     const bad = new Client(new Transport({ baseUrl: backend.address()!.baseUrl, token: 'nope' }))
     await expect(bad.of(backendContract).queries.status({})).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     await backend.dispose()

@@ -13,6 +13,7 @@ const holdNothing: HoldOpen = () => Promise.resolve(() => undefined)
 
 interface Offered {
   readonly id: string
+  readonly name: string
   readonly capabilities: ProviderCapabilities
   readonly billing: ProviderBilling
   readonly models: readonly ModelInfo[]
@@ -32,9 +33,10 @@ export function providerFrom(offered: OfferedProvider, key: string, baseUrlOverr
   }
 }
 
-function factsOf({ id, models }: OfferedProvider): Offered {
+function factsOf({ id, name, models }: OfferedProvider): Offered {
   return {
     id,
+    name,
     capabilities: { tools: true, reasoning: models.some(({ thinking }) => thinking?.levels.some((level) => level !== 'off') === true), imageOutput: false },
     billing: models.length > 0 && models.every(({ price }) => price !== undefined) ? 'metered' : 'unpriced',
     models: models.map(modelOf),
@@ -170,7 +172,7 @@ class AnsweringProvider extends Provider {
   async streamTurn({ modelId, system, messages, tools, params, signal, origin = UNTOLD_ORIGIN }: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
     if (this.keyMissing()) throw new ProviderHttpError(this.id, 401, '没有配置这家服务商的 API 钥匙')
     if (signal.aborted) throw abortError()
-    const answer = new AnswerParts(sink)
+    const answer = new AnswerParts(sink, this.offered.name)
     const leaving: { stop: () => void } = { stop: () => undefined }
     const left = new Promise<never>((_, reject) => { leaving.stop = () => { reject(abortError()) } })
     signal.addEventListener('abort', leaving.stop, { once: true })
@@ -192,12 +194,13 @@ class AnswerParts {
   private index = 0
   private ended: Extract<ModelEvent, { type: 'end' }> | null = null
 
-  constructor(private readonly sink: ProviderSink) {}
+  constructor(private readonly sink: ProviderSink, private readonly providerName: string) {}
 
   take(event: ModelEvent): void {
     if (this.ended !== null) return
     if (event.type === 'end') this.ended = event
     else if (event.type === 'toolCall') this.takeCall(event)
+    else if (event.type === 'toolRan') this.takeRan(event)
     else this.takeText(event.type === 'text' ? 'text' : 'reasoning', event.text)
   }
 
@@ -230,6 +233,11 @@ class AnswerParts {
     this.sink.partEnd(this.index, text)
     this.index += 1
     this.toolCalls.push({ id, name, args })
+  }
+
+  private takeRan({ name, args, result, ok }: Extract<ModelEvent, { type: 'toolRan' }>): void {
+    this.closeText()
+    this.sink.toolRan?.({ name, args, result, ok, by: this.providerName })
   }
 
   private closeText(): void {

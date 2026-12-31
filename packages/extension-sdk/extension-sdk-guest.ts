@@ -311,9 +311,9 @@ function requireRemoteManifest(manifest: ExtensionManifest): void {
 }
 
 function onWire(manifest: ExtensionManifest): ManifestOnWire {
-  const { id, name, version, description, dependencies, requires, storage, stages, texts, secrets, provides } = manifest
+  const { id, name, version, description, dependencies, requires, storage, stages, texts, secrets, provides, replaces } = manifest
   const settings = manifest.settings === undefined ? undefined : { version: manifest.settings.version, schema: z.toJSONSchema(manifest.settings.schema, { io: 'input' }) }
-  return JSON.parse(JSON.stringify({ id, name, version, description, dependencies, requires, storage, stages, texts, secrets, provides, settings })) as ManifestOnWire
+  return JSON.parse(JSON.stringify({ id, name, version, description, dependencies, requires, storage, stages, texts, secrets, provides, replaces, settings })) as ManifestOnWire
 }
 
 function remoteLog(peer: ProtocolPeer): ExtensionLog {

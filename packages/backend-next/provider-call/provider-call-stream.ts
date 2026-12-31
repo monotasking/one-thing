@@ -4,7 +4,7 @@ import { CHARS_PER_TOKEN, countRequestTokens, mediaIn, mediaTokensOf, messageTex
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
-import { ProviderHttpError, type ModelInfo, type ProviderStreamResult, type ProviderToolCall, type Tokenizer, type ToolInputPart } from '@onething/backend-next/provider'
+import { ProviderHttpError, type ModelInfo, type ProviderStreamResult, type ProviderToolCall, type Tokenizer, type ToolInputPart, type ToolRanElsewhere } from '@onething/backend-next/provider'
 import { SignalBatch, type SignalBus } from '@onething/backend-next/signal'
 import { ContextProjection, type ProjectionInput } from './provider-call-projection.js'
 import type { ProviderRegistry } from './provider-call-registry.js'
@@ -42,6 +42,7 @@ export function isModelGone(err: unknown): err is ProviderHttpError {
 export interface ModelStreamRecorder {
   recipe(request: RequestBefore, budget: RequestBudget): Promise<void>
   partEnd(part: { requestIndex: number; partIndex: number; kind: Exclude<PartKind, 'tool_input'>; raw: string; content: string; annotations: Readonly<Record<string, unknown>>; startedAt: number; endedAt: number; truncated: boolean }): Promise<void>
+  toolRan(requestIndex: number, tool: ToolRanElsewhere): Promise<void>
   response(index: number, usage: Usage, finish: RequestAfter['finish']): Promise<void>
   error(index: number, error: { name: string; message: string; status?: number }): Promise<void>
 }
@@ -162,7 +163,7 @@ export class ModelCalls {
         signals.emit(name, frame)
       },
     }
-    const endPart = async (partIndex: number, content: string, truncated: boolean, annotations: Readonly<Record<string, unknown>> = {}): Promise<void> => {
+    const endPart = async (partIndex: number, content: string, truncated: boolean, annotations: Readonly<Record<string, unknown>> = {}, after: Promise<void> | null = null): Promise<void> => {
       const part = openParts.get(partIndex)
       if (!part) return
       part.batch.flush()
@@ -170,11 +171,13 @@ export class ModelCalls {
       inFlight.delete(keyOf(partIndex))
       const kind = part.kind
       if (kind === 'tool_input') return
+      if (after !== null) await after
       const base = { runId: input.runId, requestIndex: input.index, partIndex, kind, raw: content, content, annotations }
       const final = await stages.transform('part.end', base, ctx)
       await recorder.partEnd({ requestIndex: input.index, partIndex, kind, raw: content, content: typeof final.content === 'string' ? final.content : content, annotations: final.annotations, startedAt: part.startedAt, endedAt: now(), truncated })
     }
     const pendingEnds: Promise<void>[] = []
+    let toolLanded: Promise<void> | null = null
     const sink = {
       partStart: (partIndex: number, kind: PartKind, tool?: ToolInputPart) => {
         const source: PartChunkSource = { sessionId: ctx.sessionId, runId: input.runId, requestIndex: input.index, partIndex, kind, ...(tool === undefined ? {} : { tool }) }
@@ -188,13 +191,17 @@ export class ModelCalls {
         part.batch.write(text)
         stages.observe('part.chunk', { runId: input.runId, requestIndex: input.index, partIndex, kind: part.kind, text, seq: part.chunks }, ctx)
       },
-      partEnd: (partIndex: number, content: string, annotations?: Readonly<Record<string, unknown>>) => { pendingEnds.push(endPart(partIndex, content, false, annotations)) },
+      partEnd: (partIndex: number, content: string, annotations?: Readonly<Record<string, unknown>>) => { pendingEnds.push(endPart(partIndex, content, false, annotations, toolLanded)) },
+      toolRan: (tool: ToolRanElsewhere) => {
+        toolLanded = Promise.all(pendingEnds).then(() => recorder.toolRan(input.index, tool))
+        pendingEnds.push(toolLanded)
+      },
     }
     let result: ProviderStreamResult
     try {
       result = await provider.streamTurn({ modelId: request.modelId, system: request.system, messages: request.messages, tools: request.tools, params: request.params, signal: input.signal, origin: { sessionId: ctx.sessionId, branchId: input.branchId, purpose: TURN_PURPOSE } }, sink)
     } catch (err) {
-      for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, true))
+      for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, true, {}, toolLanded))
       await Promise.all(pendingEnds)
       this.inFlightByRun.delete(input.runId)
       const error = err instanceof Error ? { name: err.name, message: err.message, ...(hasStatus(err) ? { status: err.status } : {}) } : { name: 'Error', message: String(err) }
@@ -202,7 +209,7 @@ export class ModelCalls {
       stages.observe('request.after', { ...request, purpose: TURN_PURPOSE, usage: { inputTokens: 0, outputTokens: 0 }, finish: 'error', error: { name: error.name, message: error.message } }, ctx)
       throw this.explained(err, ctx.spaceId, request.providerId, request.modelId)
     }
-    for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, false))
+    for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, false, {}, toolLanded))
     await Promise.all(pendingEnds)
     this.inFlightByRun.delete(input.runId)
     if (result.usage.inputTokens > 0 && counted.rawTokens > 0) this.calibrations.set(modelKey, Math.min(5, Math.max(0.2, result.usage.inputTokens / counted.rawTokens)))

@@ -32,7 +32,8 @@ export type Answer = 'allow' | 'deny'
 export async function bash(world: World, command: string, answer?: Answer, yolo = true): Promise<{ text: string; asked: string[] }> {
   const session = await world.sessions.create({ workdir: world.workdir })
   await session.configure({ set: { yolo } })
-  world.fake.script([{ toolCalls: [{ id: 'c', name: 'bash', args: { command, desc: command } }] }, { parts: [{ kind: 'text', text: '好' }] }])
+  await session.rename('跑命令', 'user')
+  world.fake.respond(({ messages, tools }) => (tools.length === 0 || JSON.stringify(messages).includes('"tool_result"') ? { parts: [{ kind: 'text', text: '好' }] } : { toolCalls: [{ id: 'c', name: 'bash', args: { command, desc: command } }] }))
   const asked: string[] = []
   await session.send({ text: '跑' })
   const done = session.idle()
@@ -47,6 +48,7 @@ export async function bash(world: World, command: string, answer?: Answer, yolo 
     }
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
+  world.fake.respond(null)
   const call = session.fold().messages.flatMap((m) => (m.role === 'assistant' ? m.parts : [])).find((p) => p.kind === 'tool')
   return { text: JSON.stringify(call), asked }
 }

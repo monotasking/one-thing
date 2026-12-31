@@ -6,14 +6,19 @@ import type { ExtensionApi } from '@onething/backend-next/extension'
 
 const BOOK_FILE = 'enabled.json'
 
-const stoppedSchema = z.object({ fingerprint: z.string().nullable(), reason: z.string() })
-const recordSchema = z.object({ stopped: stoppedSchema.nullable(), mayTakeOver: z.array(z.string()).default([]) })
+const stoppedSchema = z.object({ fingerprint: z.string().nullable(), reason: z.string(), yielded: z.boolean().optional() })
+const recordSchema = z.object({ stopped: stoppedSchema.nullable(), mayTakeOver: z.array(z.string()).default([]), mayReplace: z.array(z.string()).default([]) })
 const faceSchema = z.object({ name: z.string(), description: z.string(), secrets: z.array(extensionSecretSchema), resting: z.object({ version: z.string(), manifest: manifestOnWireSchema }).optional() })
 const bookSchema = z.object({ version: z.literal(1), enabled: z.record(z.string(), recordSchema), faces: z.record(z.string(), faceSchema).default({}) })
 
 export type Stopped = z.infer<typeof stoppedSchema>
 
 export type Face = z.infer<typeof faceSchema>
+
+export interface Permitted {
+  readonly stages: readonly AnswerStage[]
+  readonly replaces: readonly string[]
+}
 
 type EnabledRecord = z.infer<typeof recordSchema>
 
@@ -65,7 +70,7 @@ export class EnabledBook {
   }
 
   async put(id: string, stopped: Stopped | null): Promise<void> {
-    this.keep(id, { stopped, mayTakeOver: this.records.get(id)?.mayTakeOver ?? [] })
+    this.keep(id, { mayTakeOver: [], mayReplace: [], ...this.records.get(id), stopped })
     await this.write()
   }
 
@@ -73,10 +78,14 @@ export class EnabledBook {
     return this.records.get(id)?.mayTakeOver.includes(stage) === true
   }
 
-  async allowTakeover(id: string, stages: readonly AnswerStage[]): Promise<void> {
+  mayReplace(id: string, target: string): boolean {
+    return this.records.get(id)?.mayReplace.includes(target) === true
+  }
+
+  async allow(id: string, { stages, replaces }: Permitted): Promise<void> {
     const record = this.records.get(id)
     if (record === undefined) return
-    this.keep(id, { ...record, mayTakeOver: [...new Set([...record.mayTakeOver, ...stages])] })
+    this.keep(id, { ...record, mayTakeOver: [...new Set([...record.mayTakeOver, ...stages])], mayReplace: [...new Set([...record.mayReplace, ...replaces])] })
     await this.write()
   }
 

@@ -50,6 +50,7 @@ export const manifestOnWireSchema = z.object({
   settings: z.object({ version: z.number().int(), schema: jsonSchema }).optional(),
   secrets: z.array(extensionSecretSchema).optional(),
   provides: z.strictObject({ provider: providedProviderSchema }).optional(),
+  replaces: z.array(z.string()).optional(),
 })
 
 export type ManifestOnWire = z.infer<typeof manifestOnWireSchema>

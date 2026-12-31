@@ -39,6 +39,7 @@ export interface ExtensionManifest {
   readonly settings?: ExtensionSettingsSpec
   readonly secrets?: readonly ExtensionSecretSpec[]
   readonly provides?: { readonly provider: ProvidedProviderGiven }
+  readonly replaces?: readonly string[]
   readonly channels?: readonly string[]
   readonly texts?: readonly string[]
   readonly memory?: { readonly system?: Readonly<Record<string, string>>; readonly turn?: Readonly<Record<string, string>> }

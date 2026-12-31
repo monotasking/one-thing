@@ -31,7 +31,7 @@ export const historyCompactExtension = defineExtension({
     name: '上下文压缩',
     version: '0.0.0',
     texts: ['history-compact-summary-system.md'],
-    description: '两件事。① 压缩(登记 answer compact,自动与手动走同一条):历史快占满模型窗口时(线是设置里的 threshold,缺省 80%)由核心叫到;enabled 关着就从不自动压,手动照样能压。原样保留最近 4 轮,之前的压掉。压法按会话种类在设置 strategy 里配:summary(chat / coding 缺省)请正在用的模型写四节摘要,上一份摘要、工具调用与结果、环境块都写进转录;index(project 缺省)由程序写目录、不请模型,每轮一行、最多 50 行,自动压时从最旧的轮滚起、滚到 target(缺省 50%,不低于 threshold 时取 max(0.3, threshold − 0.2))以下为止,手动压时一次滚到只剩 4 轮。压完仍不低于 threshold、摘要请求失败或回空都算没压成:自动压时这一轮停下,手动压时只有这次点击失败。扩展停用时还在飞的摘要请求中止。② 限制单次输出长度(request.before):没人给 maxTokens 时预留 min(64K, 模型输出上限, 窗口 × (1 − threshold)),再按核心算好的 inputTokens 把窗口余量留够;给了就照给,同样按余量收小。',
+    description: '两件事。① 压缩(登记 answer compact,自动与手动走同一条):历史快占满模型窗口时(线是设置里的 threshold,缺省 80%)由核心叫到;enabled 关着就从不自动压,手动照样能压。原样保留最近 4 轮,之前的压掉。压法按会话种类在设置 strategy 里配:summary(chat / coding 缺省)请正在用的模型写四节摘要,上一份摘要、工具调用与结果、环境块都写进转录;一次装不下模型窗口就分几段依次请,后一段接着前一段的摘要写,单独一条就超长的消息也切开;index(project 缺省)由程序写目录、不请模型,每轮一行、最多 50 行,自动压时从最旧的轮滚起、滚到 target(缺省 50%,不低于 threshold 时取 max(0.3, threshold − 0.2))以下为止,手动压时一次滚到只剩 4 轮。压完仍不低于 threshold、摘要请求失败或回空都算没压成:自动压时这一轮停下,手动压时只有这次点击失败。扩展停用时还在飞的摘要请求中止。② 限制单次输出长度(request.before):没人给 maxTokens 时预留 min(64K, 模型输出上限, 窗口 × (1 − threshold)),再按核心算好的 inputTokens 把窗口余量留够;给了就照给,同样按余量收小。',
     settings: { version: HISTORY_COMPACT_SETTINGS_VERSION, schema: historyCompactSettingsSchema, migrate: migrateHistoryCompactSettings },
   },
   activate(api) {

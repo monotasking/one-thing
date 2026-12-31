@@ -272,6 +272,7 @@ type FoldedPart =
       id: string // The id of the call.
       toolId: string
       args: unknown // What the model gave.
+      ranBy?: string // Name of the provider that ran this tool by itself. Missing when onething ran it.
       startedAt: number
       endedAt?: number // Missing while it runs.
       status: 'pending' | 'done' // `pending` while it runs.

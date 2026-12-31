@@ -7,11 +7,11 @@ export function isWebToolName(name: string): boolean {
 }
 
 export function isWebCall(call: ProjectedToolCall): boolean {
-  return isWebToolName(call.toolName || call.toolId)
+  return call.ranBy === undefined && isWebToolName(call.toolName || call.toolId)
 }
 
 export function isSearchCall(call: ProjectedToolCall): boolean {
-  return (call.toolName || call.toolId) === 'web_search'
+  return call.ranBy === undefined && (call.toolName || call.toolId) === 'web_search'
 }
 
 export function domainOf(url: string | undefined): string | undefined {

@@ -51,10 +51,10 @@ export class ExternalPanel {
       return c.json(await this.afterwards())
     })
     routes.post('/api/external/allowTakeover', zValidator('json', commands.allowTakeover.input, invalidInput), async (c) => {
-      const { id, stages } = c.req.valid('json')
+      const { id, stages, replaces } = c.req.valid('json')
       this.requireSwitchedOn()
       if (!this.deps.fleet.isEnabled(id)) throw new ContractError('EXTERNAL_NOT_ENABLED', `${id} 没有启用`)
-      await this.deps.fleet.allowTakeover(id, stages)
+      await this.deps.fleet.allow(id, { stages, replaces })
       return c.json(await this.afterwards())
     })
     routes.post('/api/external/setSecret', zValidator('json', commands.setSecret.input, invalidInput), async (c) => {
@@ -102,13 +102,13 @@ export class ExternalPanel {
     return this.listing()
   }
 
-  private async cardOf({ id, state, version, problem, wantsToTakeOver }: FleetRow): Promise<ExternalCard> {
+  private async cardOf({ id, state, version, problem, wantsToTakeOver, wantsToReplace }: FleetRow): Promise<ExternalCard> {
     const { api, fleet } = this.deps
     const face = fleet.faceOf(id)
     const secrets = api.extensions.secretsOf(id)
     const files = await fleet.library.filesIn(id)
     return {
-      id, state, version, problem, wantsToTakeOver: [...wantsToTakeOver], name: face?.name ?? null, description: face?.description ?? null, folder: fleet.library.folderOf(id), files: files.slice(0, FILES_SHOWN), fileCount: files.length,
+      id, state, version, problem, wantsToTakeOver: [...wantsToTakeOver], wantsToReplace: [...wantsToReplace], name: face?.name ?? null, description: face?.description ?? null, folder: fleet.library.folderOf(id), files: files.slice(0, FILES_SHOWN), fileCount: files.length,
       secrets: await Promise.all((face?.secrets ?? []).map(async ({ name, title, description }) => ({ name, title: title ?? null, description: description ?? null, filled: await secrets.get(name) !== null }))),
     }
   }

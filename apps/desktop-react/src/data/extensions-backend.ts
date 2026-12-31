@@ -7,6 +7,7 @@ export type ExtensionCondition =
   | { readonly kind: 'ok' }
   | { readonly kind: 'paused'; readonly until: number | null; readonly reason: string | null }
   | { readonly kind: 'stopped'; readonly reason: string | null }
+  | { readonly kind: 'replaced'; readonly by: string; readonly reason: null }
   | { readonly kind: 'unavailable'; readonly reason: string | null }
   | { readonly kind: 'notRunning'; readonly reason: string | null }
 

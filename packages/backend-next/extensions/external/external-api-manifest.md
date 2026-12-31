@@ -7,6 +7,9 @@ The manifest, settings the user can change, keys.
 - `stages` only sets the order between extensions. It is not needed to use a moment.
 - Every setting needs `.default(...)` or `.optional()`. `.meta({ title, description })` gives the words the user sees.
 - `provides` is for an extension that adds a provider and only has to run while it is used. See `extension api providers`.
+- `replaces` turns a whole built-in extension off and does its work here instead. The user is asked first, and it comes back when this extension is turned off. Until the user agrees nothing in `extension.ts` runs. It cannot be used together with `provides`.
+- Can be replaced: `auto-title` (names new conversations), `project-instructions` (reads `AGENTS.md` of the project), `tool-review` (lets a model check commands before they run). What the interface of onething depends on cannot, enabling says why. To compact the history another way use `api.stages.answer('compact', …)`, not `replaces`.
+- When two extensions replace the same one, the one enabled last wins and the other one stops.
 - `api.settings` throws when the manifest has no `settings`. `api.secrets.get` throws for a name that is not in `secrets`.
 
 `ProvidedProviderGiven`: see `extension api providers`.
@@ -56,6 +59,7 @@ interface ExtensionManifest {
   provides?: {
     provider: ProvidedProviderGiven // A provider for the model menu, answered with `api.provider.answer`.
   }
+  replaces?: string[] // Ids of built-in extensions that stop while this one is enabled.
 }
 
 interface ExtensionSettings {
@@ -109,6 +113,23 @@ export default defineExtension({
       if (!isFirstInSession || !remind) return
       const key = await api.secrets.get('RAIN_KEY')
       return { promptEphemeral: [{ key: 'rain', text: key === null ? 'The weather key is missing.' : `City: ${city}` }] }
+    })
+  },
+})
+```
+
+Names conversations another way. The built-in one is off while this runs:
+
+```ts
+import { defineExtension } from '@onething/extension-sdk'
+
+export default defineExtension({
+  manifest: { id: 'my-title', name: 'My titles', version: '1.0.0', description: 'Names a conversation after the first line of its first message', replaces: ['auto-title'] },
+  activate(api) {
+    api.stages.transform('turnSetup', async ({ isFirstInSession, userMessage }, { sessionId }) => {
+      if (!isFirstInSession) return
+      const title = (await api.sessions.textOf(sessionId, userMessage.content)).split('\n')[0].slice(0, 30).trim()
+      if (title !== '') await api.sessions.rename(sessionId, title)
     })
   },
 })

@@ -12,6 +12,7 @@ Add a model provider.
 - A wrong provider stops the extension from loading, throws at `register` or shows up in `extension log <id>`, and is not in the menu.
 - `messages` in `stream` is the whole conversation, so it can hold `reasoning`, `image`, `document` and `tool_result` with `media`. A call and its result are in the same `assistant` message, several rounds one after another. A `system` message can stand between the others: send it as `user` when the provider takes it only at the start.
 - `stream` yields `text` and `thinking` in pieces, a `toolCall` whole, and `end` last. Without `end` it counts as `finish: 'stop'` with no tokens. Events after `end` are ignored. When there was a `toolCall`, `stop` is read as `tool_calls`.
+- A service that runs tools by itself reports each one with `toolRan`, after it has finished and in the order of the texts around it. It is shown to the user as run by this provider and kept in the conversation. onething does not run it, ask the user or call `toolCall.before` for it, and it is not in later `messages`. A tool reported as `toolCall` is really run by onething.
 - Throw to fail: `throw Object.assign(new Error(text), { status: response.status })`. `status` is how a bad key (401) or an empty balance (402) is recognised, and how another key of the user is tried.
 - A service that keeps the conversation itself recognises it by `sessionId` and `branchId`. After "edit and send" or "try again" the messages are no longer the ones it saw before: compare the ids in `messages` with what it has, and start over from the first one that differs. `messages` is always complete.
 
@@ -77,6 +78,13 @@ type ModelEventGiven =
       id: string // Any unique string, the result comes back with it as `toolUseId`.
       name: string
       args: Record<string, unknown> // Whole, as an object. Collect the pieces first.
+    }
+  | {
+      type: 'toolRan'
+      name: string
+      result: string // What the tool gave back.
+      args?: Record<string, unknown> // Whole, as an object. Collect the pieces first.
+      ok?: boolean // false when the tool failed. Default true.
     }
 
 interface ProvidedProviderGiven {
