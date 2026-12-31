@@ -343,7 +343,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
 
   const factsOf = (tab: BrowserTab): AgentTabFacts => {
     const { state } = tab
-    return { id: state.id, url: state.url, title: state.title, loading: state.loading, profile: state.profile, ...(state.error !== undefined ? { error: state.error } : {}) }
+    return { id: state.id, url: state.url, title: state.title, loading: state.loading, profile: state.profile, active: service.activeId === state.id, ...(state.error !== undefined ? { error: state.error } : {}) }
   }
   const agent: AgentTabOps = {
     list: () => service.list().flatMap(state => {
@@ -354,8 +354,8 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
       const tab = service.get(tabId)
       return tab ? factsOf(tab) : undefined
     },
-    open: (url, profile) => {
-      const state = service.open({ url, profile })
+    open: url => {
+      const state = service.open({ url })
       const tab = service.get(state.id)
       if (!tab) throw new Error(`browser tab ${state.id} vanished right after open`)
       return factsOf(tab)
@@ -370,7 +370,6 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     click: (tabId, x, y) => { service.get(tabId)?.agentClick(x, y) },
     insertText: (tabId, text) => service.get(tabId)?.agentInsertText(text) ?? Promise.resolve(),
     key: (tabId, chord) => { service.get(tabId)?.agentKey(chord.keyCode, chord.modifiers, chord.char) },
-    lastUserInputAt: tabId => service.get(tabId)?.lastUserInputAt,
   }
 
   const created = new BrowserResourceProvider(ops)

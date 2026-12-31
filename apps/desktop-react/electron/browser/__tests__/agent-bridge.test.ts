@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_USER_QUIET_MS, AgentBrowserBridge, type AgentTabFacts, type AgentTabOps, type BrowserRequest } from '../agent-bridge.js'
+import { AgentBrowserBridge, type AgentTabFacts, type AgentTabOps, type BrowserRequest } from '../agent-bridge.js'
 import { inspectedFrom, pageFrom } from '../agent-page.js'
 import { chordOf } from '../agent-keys.js'
 
@@ -10,19 +10,18 @@ type ScriptAnswer = (code: string) => unknown
 
 function rig(answer: ScriptAnswer = () => PAGE) {
   const tabs = new Map<string, AgentTabFacts>([
-    ['mine', { id: 'mine', url: 'https://mail.example.com/', title: '我的邮箱', loading: false, profile: 'default' }],
+    ['mine', { id: 'mine', url: 'https://mail.example.com/', title: '我的邮箱', loading: false, profile: 'default', active: true }],
   ])
   const calls: string[] = []
-  const touched = new Map<string, number>()
-  let now = 100_000
+  const now = 100_000
   let seq = 0
   const ops: AgentTabOps = {
     list: () => [...tabs.values()],
     get: (id) => tabs.get(id),
-    open: (url, profile) => {
-      const tab = { id: `t${++seq}`, url, title: '', loading: false, profile }
+    open: (url) => {
+      const tab = { id: `t${++seq}`, url, title: '', loading: false, profile: 'default', active: false }
       tabs.set(tab.id, tab)
-      calls.push(`open ${url} ${profile}`)
+      calls.push(`open ${url}`)
       return tab
     },
     navigate: (id, url) => { calls.push(`navigate ${id} ${url}`) },
@@ -35,7 +34,6 @@ function rig(answer: ScriptAnswer = () => PAGE) {
     click: (id, x, y) => { calls.push(`click ${id} ${x},${y}`) },
     insertText: (id, text) => { calls.push(`insert ${id} ${text}`); return Promise.resolve() },
     key: (id, chord) => { calls.push(`key ${id} ${[...chord.modifiers, chord.keyCode].join('+')}${chord.char === null ? '' : ` char=${JSON.stringify(chord.char)}`}`) },
-    lastUserInputAt: (id) => touched.get(id),
   }
   const bridge = new AgentBrowserBridge({
     link: { call: () => Promise.resolve({}), stream: async function* () { /* 不连 */ } },
@@ -48,31 +46,31 @@ function rig(answer: ScriptAnswer = () => PAGE) {
   const request = (patch: Partial<BrowserRequest>): BrowserRequest => ({
     requestId: 'r1', clientId: 'c1', sessionId: 's1', op: 'tabs', tabId: null, url: null, direction: null, ref: null, text: null, replace: null, submit: null, keys: null, ...patch,
   })
-  const agentTab = (): void => { tabs.set('a1', { id: 'a1', url: 'https://example.com/', title: 'Example', loading: false, profile: 'agent' }) }
-  return { bridge, calls, tabs, request, touched, agentTab, setNow: (value: number) => { now = value } }
+  const agentTab = (): void => { tabs.set('a1', { id: 'a1', url: 'https://example.com/', title: 'Example', loading: false, profile: 'default', active: false }) }
+  return { bridge, calls, tabs, request, agentTab }
 }
 
 describe('agent 浏览器的主进程应答方', () => {
-  it('open 用 agent 身份开在前台,并交回页面', async () => {
+  it('open 照用户新开标签的规矩开(不指定身份),开在前台,并交回页面', async () => {
     const { bridge, calls, request } = rig()
     const reply = await bridge.handle(request({ op: 'open', url: 'https://example.com/' }))
-    expect(calls).toEqual(['open https://example.com/ agent', 'activate t1', 'materialize t1'])
+    expect(calls).toEqual(['open https://example.com/', 'activate t1', 'materialize t1'])
     expect(reply.tab).toMatchObject({ id: 't1', url: 'https://example.com/' })
     expect(reply.page).toEqual(PAGE)
   })
 
-  it('tabs 只列 agent 身份的标签页', async () => {
-    const { bridge, request } = rig()
+  it('tabs 列出用户看得到的每一格(不分身份),标出用户正在看的那格', async () => {
+    const { bridge, request, tabs } = rig()
+    tabs.set('old', { id: 'old', url: 'https://x.test/', title: '从前 agent 身份开的', loading: false, profile: 'agent', active: false })
     await bridge.handle(request({ op: 'open', url: 'https://example.com/' }))
     const reply = await bridge.handle(request({ op: 'tabs' }))
-    expect(reply.tabs?.map((tab) => tab.id)).toEqual(['t1'])
+    expect(reply.tabs?.map((tab) => [tab.id, tab.active])).toEqual([['mine', true], ['old', false], ['t1', false]])
   })
 
-  it('用户自己身份的标签页 agent 碰不到', async () => {
-    const { bridge, request, calls } = rig()
-    await expect(bridge.handle(request({ op: 'read', tabId: 'mine' }))).rejects.toMatchObject({ problem: 'no-tab' })
-    await expect(bridge.handle(request({ op: 'close', tabId: 'mine' }))).rejects.toMatchObject({ problem: 'no-tab' })
-    expect(calls).toEqual([])
+  it('用户自己开的标签 agent 也读得到、操作得了;不存在的才答 no-tab', async () => {
+    const { bridge, request } = rig()
+    expect((await bridge.handle(request({ op: 'read', tabId: 'mine' }))).page).toEqual(PAGE)
+    await expect(bridge.handle(request({ op: 'read', tabId: 'gone' }))).rejects.toMatchObject({ problem: 'no-tab' })
   })
 
   it('页面加载失败答 load-failed,被拦的地址答 blocked', async () => {
@@ -88,13 +86,13 @@ describe('agent 浏览器的主进程应答方', () => {
 describe('agent 浏览器第二期:点击、输入、选择、按键', () => {
   const ELEMENT = { ref: 'e2', tag: 'button', role: 'button', name: '发布', inputType: '', href: null, editable: false, secret: false, submits: false, inForm: false, pressed: null, disabled: false, options: [], paymentPage: false }
 
-  it('inspect 交回元素事实;按编号找不到答 stale-ref;用户自己的标签页碰不到', async () => {
+  it('inspect 交回元素事实;按编号找不到答 stale-ref;没有这格答 no-tab', async () => {
     const { bridge, request, agentTab } = rig((code) => (code.includes('"e2"') ? { element: ELEMENT, paymentPage: false } : { missing: true }))
     agentTab()
     const reply = await bridge.handle(request({ op: 'inspect', tabId: 'a1', ref: 'e2' }))
     expect(reply.element).toEqual(ELEMENT)
     await expect(bridge.handle(request({ op: 'inspect', tabId: 'a1', ref: 'e9' }))).rejects.toMatchObject({ problem: 'stale-ref' })
-    await expect(bridge.handle(request({ op: 'inspect', tabId: 'mine', ref: 'e2' }))).rejects.toMatchObject({ problem: 'no-tab' })
+    await expect(bridge.handle(request({ op: 'inspect', tabId: 'gone', ref: 'e2' }))).rejects.toMatchObject({ problem: 'no-tab' })
   })
 
   it('click:量出中心点发真鼠标事件,探针说点到了就不走兜底,然后交回页面', async () => {
@@ -130,17 +128,14 @@ describe('agent 浏览器第二期:点击、输入、选择、按键', () => {
     expect(calls).toEqual([])
   })
 
-  it('用户 10 秒内在标签页里动过手:点击、输入、inspect 都答 user-active;读照常', async () => {
-    const { bridge, request, agentTab, touched, setNow, calls } = rig((code) => (code.includes('elementFromPoint') ? { x: 1, y: 1 } : PAGE))
-    agentTab()
-    setNow(50_000)
-    touched.set('a1', 50_000 - 1_000)
-    await expect(bridge.handle(request({ op: 'click', tabId: 'a1', ref: 'e2' }))).rejects.toMatchObject({ problem: 'user-active' })
-    await expect(bridge.handle(request({ op: 'inspect', tabId: 'a1', ref: 'e2' }))).rejects.toMatchObject({ problem: 'user-active' })
-    expect((await bridge.handle(request({ op: 'read', tabId: 'a1' }))).page).toEqual(PAGE)
-    setNow(50_000 - 1_000 + AGENT_USER_QUIET_MS + 1)
-    await bridge.handle(request({ op: 'click', tabId: 'a1', ref: 'e2' }))
-    expect(calls.filter((line) => line.startsWith('click'))).toHaveLength(1)
+  it('用户同时在标签页里动鼠标键盘,agent 照样点(不暂停)', async () => {
+    const { bridge, request, calls } = rig((code) => {
+      if (code.includes('elementFromPoint')) return { x: 3, y: 4 }
+      if (code.includes('__onethingClicked === true')) return true
+      return PAGE
+    })
+    await bridge.handle(request({ op: 'click', tabId: 'mine', ref: 'e2' }))
+    expect(calls).toEqual(['click mine 3,4'])
   })
 
   it('type:聚焦后 insertText,值变了就不兜底;submit 再按回车', async () => {

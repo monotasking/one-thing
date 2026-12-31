@@ -2,8 +2,10 @@
  * agent 浏览器在桌面主进程这一侧的应答方(新后端的 `browser` 扩展,契约 `@onething/contract/browser`)。
  *
  * 主进程以一台客户端的身份连 backend-next:`hello` 报到、订 `GET /api/stream` 上的 `browser.requested`,
- * 在 agent 身份(分区 `persist:browser-agent`)的标签页上做完一步,再 `report` 回执。流断了就隔一会儿重连、重新报到。
- * 只认 agent 身份的标签页:用户自己那几格,agent 既看不到也碰不到。
+ * 在内置浏览器的标签页上做完一步,再 `report` 回执。流断了就隔一会儿重连、重新报到。
+ * 与用户共用同一组标签(12-31 用户拍定「不区分」):用户看得到的每一格 agent 都看得到、操作得了,agent 开的新标签
+ * 照用户新开标签的规矩落在当前身份里(登录状态与用户同一份),开在用户眼前。
+ * 用户在标签页里动鼠标键盘时 agent 不停(12-31 用户拍定);「替用户出声的每次问」照旧,在新后端的 `browser-sensitive.ts`。
  *
  * 零 electron import:标签页的操作经 `AgentTabOps` 注入(真实现在 `index.ts`),后端经 `AgentBridgeLink` 注入
  * (真实现是 `./agent-link.ts`),所以收发与判词在 vitest 里量得到。
@@ -17,7 +19,10 @@ import {
 import { chordOf, type KeyChord } from './agent-keys.js'
 import type { AgentStreamFrame } from './agent-link.js'
 
-/** agent 身份的名字。正本是 `packages/contract/browser.ts` 的 `BROWSER_AGENT_PROFILE`(旧世界不引新世界,所以抄一份)。 */
+/**
+ * 旧的 agent 身份名(分区 `persist:browser-agent`)。12-31 起 agent 不再自己开在这一格,这里留着名字只为认出
+ * 从前开的那几格(它们照旧是普通标签,用户与 agent 都看得到),那个分区的登录状态也原样留着、不删。
+ */
 export const BROWSER_AGENT_PROFILE = 'agent'
 
 /** 下面三个形状逐格对着 `packages/contract/browser.ts`(`browserTabSchema` / `browserRequestSchema` / `browserReplySchema`)。 */
@@ -26,6 +31,7 @@ export interface BrowserTab {
   readonly url: string
   readonly title: string
   readonly loading: boolean
+  readonly active: boolean
 }
 
 export interface BrowserRequest {
@@ -60,8 +66,6 @@ export const AGENT_RECONNECT_MS: readonly number[] = [500, 1_000, 2_000, 4_000, 
 export const AGENT_ACT_SETTLE_MS = 800
 /** 真鼠标事件发出去之后,隔这么久再问页面「点到了没有」。 */
 export const AGENT_CLICK_PROBE_MS = 150
-/** 用户在 agent 的标签页里动过鼠标键盘之后,这么久之内 agent 不点击、不输入(设计方案「你一动就暂停」)。 */
-export const AGENT_USER_QUIET_MS = 10_000
 
 export interface AgentTabFacts {
   readonly id: string
@@ -69,13 +73,16 @@ export interface AgentTabFacts {
   readonly title: string
   readonly loading: boolean
   readonly profile: string
+  /** 用户此刻在看的那一格。 */
+  readonly active: boolean
   readonly error?: string
 }
 
 export interface AgentTabOps {
   list(): AgentTabFacts[]
   get(tabId: string): AgentTabFacts | undefined
-  open(url: string, profile: string): AgentTabFacts
+  /** 照用户新开标签的规矩开(当前身份),不指定身份。 */
+  open(url: string): AgentTabFacts
   navigate(tabId: string, url: string): void
   back(tabId: string): void
   close(tabId: string): void
@@ -89,8 +96,6 @@ export interface AgentTabOps {
   insertText(tabId: string, text: string): Promise<void>
   /** 按一次键(keyDown、需要时 char、keyUp)。 */
   key(tabId: string, chord: KeyChord): void
-  /** 用户最后一次在这个标签页里按鼠标 / 键盘 / 滚轮的时刻(agent 自己发的不算);没有为 undefined。 */
-  lastUserInputAt(tabId: string): number | undefined
 }
 
 export interface AgentBridgeLink {
@@ -113,7 +118,7 @@ export interface AgentBridgeDeps {
   readonly now?: () => number
 }
 
-type Problem = 'no-tab' | 'blocked' | 'load-failed' | 'timeout' | 'no-view' | 'stale-ref' | 'covered' | 'user-active' | 'no-option' | 'no-effect' | 'bad-key' | 'payment'
+type Problem = 'no-tab' | 'blocked' | 'load-failed' | 'timeout' | 'no-view' | 'stale-ref' | 'covered' | 'no-option' | 'no-effect' | 'bad-key' | 'payment'
 
 class AgentProblem extends Error {
   constructor(readonly problem: Problem) {
@@ -196,9 +201,9 @@ export class AgentBrowserBridge {
     const { ops } = this.#deps
     switch (request.op) {
       case 'tabs':
-        return { ...EMPTY_REPLY, tabs: ops.list().filter(isAgentTab).map(tabOf) }
+        return { ...EMPTY_REPLY, tabs: ops.list().map(tabOf) }
       case 'open': {
-        const opened = ops.open(request.url ?? 'about:blank', BROWSER_AGENT_PROFILE)
+        const opened = ops.open(request.url ?? 'about:blank')
         ops.activate(opened.id)
         return this.#loaded(opened.id)
       }
@@ -280,12 +285,9 @@ export class AgentBrowserBridge {
     }
   }
 
-  /** 会改页面的动作的门:必须是 agent 的标签页,而且用户这会儿没在里面动手。 */
+  /** 会改页面的动作的门:那一格还在就行(用户同时在动鼠标键盘也不停,12-31 用户拍定)。 */
   #actable(tabId: string | null): AgentTabFacts {
-    const tab = this.#agentTab(tabId)
-    const touched = this.#deps.ops.lastUserInputAt(tab.id)
-    if (touched !== undefined && this.#now() - touched < AGENT_USER_QUIET_MS) throw new AgentProblem('user-active')
-    return tab
+    return this.#agentTab(tabId)
   }
 
   #ref(request: BrowserRequest): string {
@@ -357,7 +359,7 @@ export class AgentBrowserBridge {
 
   #agentTab(tabId: string | null): AgentTabFacts {
     const tab = tabId === null ? undefined : this.#deps.ops.get(tabId)
-    if (!tab || !isAgentTab(tab)) throw new AgentProblem('no-tab')
+    if (!tab) throw new AgentProblem('no-tab')
     return tab
   }
 
@@ -387,10 +389,6 @@ export class AgentBrowserBridge {
   }
 }
 
-function isAgentTab(tab: AgentTabFacts): boolean {
-  return tab.profile === BROWSER_AGENT_PROFILE
-}
-
 function tabOf(tab: AgentTabFacts): BrowserTab {
-  return { id: tab.id, url: tab.url, title: tab.title, loading: tab.loading }
+  return { id: tab.id, url: tab.url, title: tab.title, loading: tab.loading, active: tab.active }
 }

@@ -124,12 +124,6 @@ export type AgentInputEvent =
   | { readonly type: 'mouseMove' | 'mouseDown' | 'mouseUp'; readonly x: number; readonly y: number; readonly button?: 'left'; readonly clickCount?: number }
   | { readonly type: 'keyDown' | 'char' | 'keyUp'; readonly keyCode: string; readonly modifiers?: ('shift' | 'control' | 'alt' | 'meta')[] }
 
-/** agent 自己发的输入事件之后这么久内的 `input-event` 算回声,不算用户动手。 */
-export const AGENT_INPUT_ECHO_MS = 400
-
-/** 算「用户动手了」的那几种输入(鼠标移过去不算,按下、按键、滚轮、触摸才算)。 */
-const USER_INPUT_TYPES = new Set(['mouseDown', 'rawKeyDown', 'keyDown', 'mouseWheel', 'touchStart', 'gestureScrollBegin'])
-
 /** `WebContentsView` 上这只文件用到的那一片。 */
 export interface NativeView {
   readonly webContents: NativeWebContents
@@ -237,9 +231,6 @@ export class BrowserTab {
   private findText: string | undefined
   private shownHost = ''
   private disposed = false
-  /** agent 浏览器:用户最后一次在这个标签页里按下 / 按键 / 滚轮的时刻;agent 自己发的事件不算。 */
-  private userInputAt: number | undefined
-  private agentInputUntil = 0
   /** 视图是否创建过;释放后再次创建时据此标记 `reopened`。 */
   private openedOnce = false
   /** 被释放的次数,用于内存报告。 */
@@ -452,18 +443,12 @@ export class BrowserTab {
     }
   }
 
-  /** agent 浏览器:用户最后一次在这一页动手的时刻。 */
-  get lastUserInputAt(): number | undefined {
-    return this.userInputAt
-  }
-
   /** agent 浏览器:在页面 CSS 像素坐标上点一下(乘缩放比换成视图坐标)。没有视图什么都不做。 */
   agentClick(x: number, y: number): void {
     const wc = this.alive()
     if (!wc?.sendInputEvent) return
     const zoom = wc.getZoomFactor?.() ?? 1
     const at = { x: Math.round(x * zoom), y: Math.round(y * zoom) }
-    this.markAgentInput()
     wc.focus()
     wc.sendInputEvent({ type: 'mouseMove', ...at })
     wc.sendInputEvent({ type: 'mouseDown', ...at, button: 'left', clickCount: 1 })
@@ -474,7 +459,6 @@ export class BrowserTab {
   async agentInsertText(text: string): Promise<void> {
     const wc = this.alive()
     if (!wc?.insertText) return
-    this.markAgentInput()
     wc.focus()
     await wc.insertText(text)
   }
@@ -483,15 +467,10 @@ export class BrowserTab {
   agentKey(keyCode: string, modifiers: ('shift' | 'control' | 'alt' | 'meta')[], char: string | null): void {
     const wc = this.alive()
     if (!wc?.sendInputEvent) return
-    this.markAgentInput()
     wc.focus()
     wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
     if (char !== null) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers })
     wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
-  }
-
-  private markAgentInput(): void {
-    this.agentInputUntil = Date.now() + AGENT_INPUT_ECHO_MS
   }
 
   async readText(maxChars = PAGE_TEXT_MAX_CHARS): Promise<string> {
@@ -664,12 +643,6 @@ export class BrowserTab {
       // `-3` = ERR_ABORTED,用户自己按了停 / 换了地址。那不是坏,是一次正常的取消。
       if (!isMainFrame || code === -3) return
       this.patch({ loading: false, error: description || `Load failed (${code})` })
-    }) as never)
-    // 「你一动就暂停」(agent 浏览器第二期):记下用户最后一次动手的时刻,agent 自己发的事件在回声窗口里不算。
-    on('input-event', ((_e: unknown, input: { type?: string } | undefined) => {
-      if (input?.type === undefined || !USER_INPUT_TYPES.has(input.type)) return
-      if (Date.now() <= this.agentInputUntil) return
-      this.userInputAt = Date.now()
     }) as never)
     /*
      * 页面自己 `window.close()`:Chromium 把 webContents 销毁了。我们自己摘视图时
