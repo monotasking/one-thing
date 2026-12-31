@@ -89,7 +89,8 @@ export function LeafActions({ leaf, reach = true, hostRows }: { leaf: PaneLeafNo
   return (
     <div className={s.actions} data-testid="leaf-actions" data-pane-actions={leaf.id}>
       {Accessory && activeRef && <Accessory contentRef={activeRef} />}
-      {reach && (
+      {/* 中间那条标签栏常驻这颗;架子与浮窗只在有收起来的格时才画,别的位置不多一颗钮。 */}
+      {reach && (region === CENTER_REGION || hidden.length > 0) && (
         <IconButton
           icon={ChevronDown}
           size="xs"
