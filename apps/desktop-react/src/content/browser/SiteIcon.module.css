@@ -11,3 +11,8 @@
   width: var(--tab-icon);
   height: var(--tab-icon);
 }
+
+.sleeping {
+  display: block;
+  opacity: var(--tab-sleeping-opacity);
+}

@@ -42,6 +42,7 @@ export interface BrowserTabRow {
   error?: string
   profile: string
   zoomLevel: number
+  sleeping?: boolean
 }
 
 export interface BrowserTabsView {

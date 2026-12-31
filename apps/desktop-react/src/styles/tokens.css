@@ -448,6 +448,7 @@
   --tab-min-w: 96px;
   --tab-on-min-w: 120px;
   --tab-max-w: 200px;
+  --tab-sleeping-opacity: 0.45;
   --tab-close-inset: 6px;
   --strip-grab-w: 0px;
   --dur-tab-close-in: 260ms;

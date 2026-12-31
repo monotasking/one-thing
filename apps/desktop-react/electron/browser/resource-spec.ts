@@ -68,6 +68,10 @@ const TAB_SCHEMA: JsonSchema = {
     active: { type: 'boolean', description: 'Whether this is the tab the user is looking at.' },
     error: { type: 'string', description: 'What went wrong last, if anything.' },
     profile: { type: 'string', description: 'Which isolated login partition this tab runs on.' },
+    sleeping: {
+      type: 'boolean',
+      description: 'The page was put to sleep to save memory; switching to it reloads it.',
+    },
     zoomLevel: {
       type: 'number',
       description: 'Page zoom level: 0 is 100%, each step of 0.5 is one notch (same scale Chrome uses).',
