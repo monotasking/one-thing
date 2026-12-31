@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { activateScopeAfterCommit } from '../focus/after-commit'
-import type { SidebarMode } from './sidebar-model'
+import { CODING_ORDERS, type CodingOrder, type SidebarMode } from './sidebar-model'
 
 /**
  * **新会话列表的界面状态**(S4-b 笔 5)。两半:
@@ -21,6 +21,7 @@ interface SidebarFurniture {
   collapsed: Record<string, true>
   /** 空间 id → 目录组的先后(绝对路径)。 */
   dirOrder: Record<string, readonly string[]>
+  codingOrder: CodingOrder
 }
 
 /**
@@ -49,6 +50,7 @@ export interface SessionSidebarUi extends SidebarFurniture, SidebarCollapsedKeep
   /** 键盘位的环此刻该不该亮(用键盘走过才亮,指针一点就收)。 */
   focusVisible: boolean
   setMode: (mode: SidebarMode) => void
+  setCodingOrder: (order: CodingOrder) => void
   rememberOpen: (mode: SidebarMode, sessionId: string) => void
   forgetOpen: (sessionId: string) => void
   /**
@@ -96,6 +98,7 @@ export const useSessionSidebarUi = create<SessionSidebarUi>()(
       lastOpen: { chat: null, coding: null },
       collapsed: {},
       dirOrder: {},
+      codingOrder: 'dir',
       query: '',
       searching: false,
       renamingId: null,
@@ -104,6 +107,9 @@ export const useSessionSidebarUi = create<SessionSidebarUi>()(
       previewCloseToken: 0,
       setMode: (mode) => {
         if (get().mode !== mode) set({ mode, activeId: null, focusVisible: false })
+      },
+      setCodingOrder: (codingOrder) => {
+        if (get().codingOrder !== codingOrder) set({ codingOrder, activeId: null, focusVisible: false })
       },
       rememberOpen: (mode, sessionId) => {
         if (get().lastOpen[mode] !== sessionId) set({ lastOpen: { ...get().lastOpen, [mode]: sessionId } })
@@ -196,6 +202,7 @@ export const useSessionSidebarUi = create<SessionSidebarUi>()(
         lastOpen: s.lastOpen,
         collapsed: s.collapsed,
         dirOrder: s.dirOrder,
+        codingOrder: s.codingOrder,
       }),
       // 存档是不可信输入:按形状归一,认不出的格回缺省。
       merge: (persisted, current) => {
@@ -216,6 +223,7 @@ export const useSessionSidebarUi = create<SessionSidebarUi>()(
           },
           collapsed,
           dirOrder,
+          codingOrder: CODING_ORDERS.find((one) => one === p.codingOrder) ?? 'dir',
         }
       },
     },

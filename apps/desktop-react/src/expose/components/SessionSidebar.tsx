@@ -45,6 +45,7 @@ import {
   chatHeadId,
   chatSections,
   codingGroups,
+  codingRecentRows,
   dirHeadId,
   dirHeadOf,
   dirsByRecentUse,
@@ -54,10 +55,11 @@ import {
   projectRows,
   threadLights,
   PROJECTS_HEAD_ID,
+  RECENT_LIST_ID,
+  rowCapOf,
   rowContainsSession,
   rowMembersOf,
   rowTimeLabel,
-  SECTION_ROWS,
   newSessionDirOf,
   shownRows,
   sidebarModeOf,
@@ -75,6 +77,7 @@ import {
 import { useSessionSidebarUi } from '../sidebar-store'
 import { useExposeStore } from '../store'
 import { CodingDirDialog } from './CodingDirDialog'
+import { CodingOrderMenu } from './CodingOrderMenu'
 import { DirPreview } from './DirPreview'
 import { NavFilter, NavRow } from './NavRows'
 import { ListErrorLine } from './Overview'
@@ -111,6 +114,8 @@ const LIGHT_LABEL: Readonly<Record<ProjectLight, MessageKey>> = {
 const noop = () => undefined
 
 const NO_ROWS: readonly SidebarRow[] = []
+
+const NO_GROUPS: readonly DirGroup[] = []
 
 const NO_ROWS_KEPT: ReadonlySet<string> = new Set()
 
@@ -173,6 +178,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const lights = useStore(backend.store, useShallow((st) => threadLights(st.threads)))
 
   const mode = useSessionSidebarUi((st) => st.mode)
+  const codingOrder = useSessionSidebarUi((st) => st.codingOrder)
   const query = useSessionSidebarUi((st) => st.query)
   const searching = useSessionSidebarUi((st) => st.searching)
   const collapsed = useSessionSidebarUi((st) => st.collapsed)
@@ -219,10 +225,17 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     () => (listedDirs ? orderDirs(listedDirs, remembered, cards.values()) : []),
     [listedDirs, remembered, cards],
   )
-  const projects = useMemo(() => projectRows(listedCards.values(), { spaceId, query, threads }), [listedCards, spaceId, query, threads])
+  const projects = useMemo(
+    () => (codingOrder === 'dir' ? projectRows(listedCards.values(), { spaceId, query, threads }) : NO_ROWS),
+    [codingOrder, listedCards, spaceId, query, threads],
+  )
   const coding = useMemo(
-    () => codingGroups(listedCards.values(), dirOrder, { spaceId, query, lights, pairs: pairsByMember }),
-    [listedCards, dirOrder, spaceId, query, lights, pairsByMember],
+    () => (codingOrder === 'dir' ? codingGroups(listedCards.values(), dirOrder, { spaceId, query, lights, pairs: pairsByMember }) : NO_GROUPS),
+    [codingOrder, listedCards, dirOrder, spaceId, query, lights, pairsByMember],
+  )
+  const recent = useMemo(
+    () => (codingOrder === 'activity' ? codingRecentRows(listedCards.values(), dirOrder, { spaceId, query, threads, lights, pairs: pairsByMember }) : NO_ROWS),
+    [codingOrder, listedCards, dirOrder, spaceId, query, threads, lights, pairsByMember],
   )
 
   useEffect(() => {
@@ -274,10 +287,11 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     const map = new Map<string, readonly SidebarRow[]>()
     for (const section of chat) map.set(chatHeadId(section.id), section.rows)
     map.set(PROJECTS_HEAD_ID, projects)
+    map.set(RECENT_LIST_ID, recent)
     for (const group of coding) map.set(dirHeadId(group.dir), group.rows)
     if (automated.kind === 'rows') map.set(AUTOMATIONS_HEAD_ID, automated.rows)
     return map
-  }, [chat, projects, coding, automated])
+  }, [chat, projects, recent, coding, automated])
 
   const keptStore = useSessionSidebarUi((st) => st.kept)
   const collapsedAt = useSessionSidebarUi((st) => st.collapsedAt)
@@ -288,7 +302,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     return map
   }, [keptStore])
   const keptOf = (head: string): ReadonlySet<string> => keptSets.get(head) ?? NO_ROWS_KEPT
-  const capOf = (head: string) => SECTION_ROWS * (1 + (more[head] ?? 0))
+  const capOf = (head: string) => rowCapOf(head, more[head] ?? 0)
   const windowOf = (head: string): SectionWindow => ({ cap: capOf(head), kept: keptOf(head), selected: selectedId })
 
   const runningIdsOf = useCallback(
@@ -339,9 +353,9 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     [chat, projects, coding, automated, collapsed, keptSets, more],
   )
   const codingNodes = useMemo(
-    () => visibleNodes('coding', chat, projects, coding, automated, collapsed, windowOf),
+    () => visibleNodes('coding', chat, projects, coding, automated, collapsed, windowOf, recent),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chat, projects, coding, automated, collapsed, keptSets, more],
+    [chat, projects, recent, coding, automated, collapsed, keptSets, more],
   )
   const nodes = mode === 'chat' ? chatNodes : codingNodes
   const chatOrderKey = useMemo(() => nodeOrderKey(chatNodes), [chatNodes])
@@ -475,7 +489,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     if (intent === 'collapse') {
       e.preventDefault()
       if (activeNode.kind === 'head') collapseHead(activeNode.id)
-      else ui.setActive(activeNode.head, true)
+      else if (nodes.some((node) => node.id === activeNode.head)) ui.setActive(activeNode.head, true)
       return
     }
     if (intent === 'enter') {
@@ -544,13 +558,14 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     }
     for (const section of chat) for (const row of section.rows) put(row, chatHeadId(section.id))
     for (const row of projects) map.set(row.id, PROJECTS_HEAD_ID)
+    for (const row of recent) put(row, RECENT_LIST_ID)
     for (const group of coding) {
       const head = dirHeadId(group.dir)
       for (const row of group.rows) put(row, head)
     }
     if (automated.kind === 'rows') for (const row of automated.rows) put(row, AUTOMATIONS_HEAD_ID)
     return map
-  }, [chat, projects, coding, automated])
+  }, [chat, projects, recent, coding, automated])
   const flagsCache = useRef(new Map<string, RowFlags>())
   const flagsFor = (head: string): RowFlags => {
     const scoped = (id: string | null) => (id !== null && sectionOfRow.get(id) === head ? id : null)
@@ -570,7 +585,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const draggedDir = useRef(false)
   const dirReorder = useListReorder({
     ids: dirOrder,
-    disabled: query.trim() !== '' || dirOrder.length < 2,
+    disabled: codingOrder !== 'dir' || query.trim() !== '' || dirOrder.length < 2,
     onMove: (dir, to) => {
       const next = dirOrder.filter((path) => path !== dir)
       next.splice(to, 0, dir)
@@ -645,6 +660,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
           <SidebarRetract />
           <div className={s.toolbar} data-testid="session-toolbar">
             <WorkspaceTitle />
+            {mode === 'coding' && <CodingOrderMenu />}
             <SessionModeTabs />
           </div>
           <div
@@ -743,7 +759,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
               label={t('sessionSidebar.modeCoding')}
             >
               {automationList}
-              {projects.length > 0 || coding.length > 0 ? (
+              {projects.length > 0 || recent.length > 0 || coding.length > 0 ? (
                 <>
                   {projects.length > 0 && (
                     <ProjectSectionView
@@ -757,6 +773,15 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                       onToggle={onToggleHead}
                       hands={rowHands}
                       flags={flagsFor(PROJECTS_HEAD_ID)}
+                    />
+                  )}
+                  {recent.length > 0 && (
+                    <RecentListView
+                      rows={recent}
+                      cap={capOf(RECENT_LIST_ID)}
+                      onLoadMore={loadMore}
+                      hands={rowHands}
+                      flags={flagsFor(RECENT_LIST_ID)}
                     />
                   )}
                   {coding.map((group) => (
@@ -785,7 +810,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                   phase={listedDirs === null && phase === 'ready' ? 'initial' : phase}
                   error={error}
                   hasCards={cards.size > 0}
-                  empty={listQuery ? t('sessionSidebar.noMatchCoding', { query: listQuery }) : t('sessionSidebar.emptyCoding')}
+                  empty={listQuery ? t('sessionSidebar.noMatchCoding', { query: listQuery }) : t(codingOrder === 'dir' ? 'sessionSidebar.emptyCoding' : 'sessionSidebar.emptyCodingSessions')}
                 />
               )}
             </SidebarTree>
@@ -1131,9 +1156,10 @@ interface RowFlags {
   readonly menuRowId: string | null
 }
 
-function rowViewOf(row: SidebarRow, sectioned: boolean, hands: RowHands, flags: RowFlags) {
+function rowViewOf(row: SidebarRow, sectioned: boolean, hands: RowHands, flags: RowFlags, level: 1 | 2 = 2) {
   return (
     <SidebarRowView
+      level={level}
       key={row.id}
       rowId={row.id}
       card={row.card}
@@ -1185,6 +1211,28 @@ const ChatSectionView = memo(function ChatSectionView({
           )}
         </div>
       )}
+    </div>
+  )
+})
+
+const RecentListView = memo(function RecentListView({
+  rows,
+  cap,
+  onLoadMore,
+  hands,
+  flags,
+}: {
+  rows: readonly SidebarRow[]
+  cap: number
+  onLoadMore: (head: string) => void
+  hands: RowHands
+  flags: RowFlags
+}) {
+  const shown = rows.slice(0, cap)
+  return (
+    <div className={tree.section} role="none">
+      {shown.map((row) => rowViewOf(row, false, hands, flags, 1))}
+      {shown.length < rows.length && <MoreRow head={RECENT_LIST_ID} rest={rows.length - shown.length} onLoadMore={onLoadMore} />}
     </div>
   )
 })
@@ -1482,7 +1530,9 @@ const SidebarRowView = memo(function SidebarRowView({
   menuOpen,
   renaming,
   hands,
+  level = 2,
 }: {
+  level?: 1 | 2
   rowId: string
   card: SidebarCard
   pair?: { readonly refId: string; readonly other: SidebarCard }
@@ -1527,7 +1577,7 @@ const SidebarRowView = memo(function SidebarRowView({
       projectName={null}
       query={hands.query}
       depth={0}
-      level={2}
+      level={level}
       expandable={false}
       expanded={false}
       current={current}

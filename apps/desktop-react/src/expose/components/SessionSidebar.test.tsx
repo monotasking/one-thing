@@ -81,7 +81,7 @@ const CARDS = [
 ]
 
 beforeEach(() => {
-  useSessionSidebarUi.setState({ mode: 'chat', query: '', searching: false, collapsed: {}, activeId: null, focusVisible: false, renamingId: null })
+  useSessionSidebarUi.setState({ mode: 'chat', codingOrder: 'dir', query: '', searching: false, collapsed: {}, activeId: null, focusVisible: false, renamingId: null })
   useWorkbenchStore.getState().reset()
 })
 
@@ -127,6 +127,23 @@ describe('SessionSidebar', () => {
     await new Promise((resolve) => setTimeout(resolve, 5))
     spy.mockRestore()
     useSessionSidebarUi.setState({ dirOrder: {} })
+  })
+
+  it('编程列表能切成按活动时间排:项目和会话排成一列、没有节头,选择记在本机;聊天模式没有这颗钮', () => {
+    render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta'])} />)
+    expect(screen.queryByTestId('session-sidebar-order')).toBeNull()
+    act(() => useSessionSidebarUi.getState().setMode('coding'))
+    expect(document.querySelectorAll('[data-dir]')).toHaveLength(2)
+    fireEvent.click(screen.getByTestId('session-sidebar-order'))
+    expect(screen.getByTestId('session-sidebar-order-dir').getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByTestId('session-sidebar-order-activity'))
+    expect(screen.queryByTestId('session-sidebar-order-activity')).toBeNull()
+    expect(document.querySelectorAll('[data-dir]')).toHaveLength(0)
+    const list = screen.getByTestId('session-sidebar-list-coding')
+    const heads = [...list.querySelectorAll<HTMLElement>('[data-section-id]')].map((el) => el.dataset.sectionId)
+    expect(heads.filter((id) => id !== 'automations')).toEqual([])
+    expect([...list.querySelectorAll<HTMLElement>('[data-session-id]')].map((el) => el.dataset.sessionId)).toEqual(['code-2', 'code-1', 'proj'])
+    expect(JSON.parse(localStorage.getItem('onething.session-sidebar') ?? '{}').state.codingOrder).toBe('activity')
   })
 
   it('分屏的合并项:两条会话只占一行,行上写着两个名字(点它 = 切整格)', () => {

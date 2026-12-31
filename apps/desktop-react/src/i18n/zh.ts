@@ -648,6 +648,9 @@ export const zh = {
   'sessionSidebar.modeChat': '聊天',
   'sessionSidebar.modeCoding': '编程',
   'sessionSidebar.modeLabel': '会话类型',
+  'sessionSidebar.order': '排序',
+  'sessionSidebar.orderByDir': '按目录',
+  'sessionSidebar.orderByActivity': '按活动时间',
   'sessionSidebar.newChat': '新聊天',
   /* 悬停预览卡(2026-10-26):一行装不下的那些事实都在这儿。 */
   'sessionPreview.copyTitle': '复制标题',
@@ -701,6 +704,7 @@ export const zh = {
   'sessionSidebar.removeDirNote': '里面的会话不会删除。',
   'sessionSidebar.emptyChat': '还没有聊天',
   'sessionSidebar.emptyCoding': '还没有项目和目录',
+  'sessionSidebar.emptyCodingSessions': '还没有项目和会话',
   'sessionSidebar.noMatchChat': '没有名字里带「{query}」的聊天',
   'sessionSidebar.noMatchCoding': '没有名字里带「{query}」的会话或目录',
   'sessionSidebar.menuChangeWorkdir': '换工作目录…',
