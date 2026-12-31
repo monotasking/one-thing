@@ -57,6 +57,7 @@ import type { BrowserTab, NativeView } from './tab.js'
 import { WebPermissionBroker } from './permission.js'
 import type { AgentTabFacts, AgentTabOps } from './agent-bridge.js'
 import { installBrowserDownloads, resolveDownloadDirectory } from './download.js'
+import { PopupWindows, type PopupParentLike } from './popup-window.js'
 
 const log = getLogger('shell.browser')
 
@@ -242,8 +243,21 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
    */
   let profiles: BrowserProfileTable = { ids: [DEFAULT_BROWSER_PROFILE_ID], defaultProfile: DEFAULT_BROWSER_PROFILE_ID }
 
+  /*
+   * 登录弹窗 = 浮在这扇主窗口上方的小窗(判词在 `popup-window.ts` 的文件头)。
+   * 两只回调晚绑定 service(它在下一句才建,而它们只在弹窗真的开了之后才被调)。
+   */
+  const popupWindows = new PopupWindows({
+    parent: window as unknown as PopupParentLike & object,
+    log,
+    openTab: (openerTabId, url, background, profile) => { service.spawnFrom(openerTabId, url, background, profile) },
+    admit: (openerKey, url) => service.admitPopup(openerKey, url),
+  })
+
   const service = new BrowserService({
     sessionPolicy,
+    popupWindows,
+    log,
     createView: preferences =>
       new WebContentsView({ webPreferences: preferences as never }) as unknown as NativeView,
     // 登录弹窗要 opener:Chromium 建好的子窗口原样收进一片视图(判词在 `decideWindowOpen` 上)。
@@ -511,6 +525,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
       keymapOff.clear()
       tabIdByContents.clear()
       layout.clear()
+      popupWindows.dispose()
       service.dispose()
       log.info('browser host disposed')
     },
