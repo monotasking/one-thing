@@ -3,10 +3,10 @@ import { defineContract } from './contract-define.js'
 
 export const BROWSER_TIMEOUT_MS = 30_000
 
-export const browserOpSchema = z.enum(['tabs', 'open', 'navigate', 'back', 'read', 'scroll', 'screenshot', 'handoff', 'close', 'inspect', 'click', 'type', 'select', 'key'])
+export const browserOpSchema = z.enum(['tabs', 'open', 'navigate', 'back', 'read', 'scroll', 'screenshot', 'handoff', 'close', 'inspect', 'click', 'type', 'select', 'key', 'upload'])
 
-/** 第二期的动作(会改页面的那几样):做之前先 inspect 一次,判出声与拒绝。 */
-export const BROWSER_ACT_OPS = ['click', 'type', 'select', 'key'] as const
+/** 第二期的动作(会改页面的那几样):做之前先 inspect 一次,判出声与拒绝。upload 是 12-31 用户拍定放开的「传本地文件」。 */
+export const BROWSER_ACT_OPS = ['click', 'type', 'select', 'key', 'upload'] as const
 
 export const browserTabSchema = z.object({
   id: z.string(),
@@ -27,6 +27,8 @@ export const browserControlSchema = z.object({
   ref: z.string(),
   role: z.string(),
   name: z.string(),
+  /** 能往里输字(输入框、多行文本框、可编辑区)。旧桌面不报这一格,当作 false。 */
+  editable: z.boolean().optional(),
 })
 
 /** inspect 答的元素事实:后端按它判「替用户出声」与一律拒绝,桌面不判。 */
@@ -83,6 +85,8 @@ export const browserRequestSchema = z.object({
   submit: z.boolean().nullable(),
   /** key:按键组合,如 Enter、Escape、Tab、ArrowDown、PageDown、Control+A。 */
   keys: z.string().nullable(),
+  /** upload:要交给网页的本地文件(绝对路径,后端已核对过在会话工作目录里、是普通文件)。 */
+  files: z.array(z.string()).nullable(),
 }).strict()
 
 export const browserReplySchema = z.object({
@@ -111,7 +115,7 @@ export const browserContract = defineContract(
   'Agent 浏览器:模型的 browser 工具经这里操作桌面内置浏览器的标签页 —— 与用户同一组标签、同一份登录状态,用户看得到的它都看得到,它开的用户也看得到。桌面主进程报到(hello)后订 browser.requested,'
     + `在标签页上做完再 report 回执,最多等 ${BROWSER_TIMEOUT_MS} 毫秒。后端不存标签页、不碰浏览器;没有桌面连着答 BROWSER_NO_SHELL。`
     + '每一步另发 browser.activity,桌面据此画 agent 正在做什么。'
-    + '第二期加了 click / type / select / key:后端先请桌面 inspect 那个元素,按元素事实判「替用户出声」(每次问人,YOLO 也问)与一律拒绝(密码框、支付页),再请桌面去做。',
+    + '第二期加了 click / type / select / key / upload:后端先请桌面 inspect 那个元素,按元素事实判「替用户出声」(问人,YOLO 下不问,可以本会话不再问)与一律拒绝(密码框、支付页),再请桌面去做。',
   {
     commands: {
       hello: {

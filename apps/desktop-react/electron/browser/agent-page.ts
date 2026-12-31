@@ -3,6 +3,8 @@
  *
  * 第一期只读:正文按 `innerText` 分行(与 `readText` 同一条判据,看得见的才算,输入框里的值不读),
  * 链接与可操作元素各带一个编号(`data-onething-ref`,同一页上重读编号不变,第二期按编号点击)。
+ * 12-31 起可操作元素也找进打开着的 shadow DOM 与同源 iframe(编辑器常住在里面),名字补上 aria-labelledby、
+ * data-placeholder 与旁边挨着的字,能输字的标出来;跨源 iframe 页内脚本够不着,照旧看不到。
  * 零 electron import:脚本是字符串,收形是纯函数,单测量得到。
  */
 
@@ -12,7 +14,7 @@ export interface BrowserPage {
   readonly title: string
   readonly lines: string[]
   readonly links: { readonly ref: string; readonly text: string; readonly href: string }[]
-  readonly controls: { readonly ref: string; readonly role: string; readonly name: string }[]
+  readonly controls: { readonly ref: string; readonly role: string; readonly name: string; readonly editable: boolean }[]
   readonly atEnd: boolean
 }
 
@@ -20,10 +22,13 @@ export const AGENT_PAGE_MAX_CHARS = 400_000
 export const AGENT_LIST_MAX = 300
 export const AGENT_SCROLL_SETTLE_MS = 1_200
 
-export const READ_PAGE_SCRIPT = `(() => {
-  const MAX_CHARS = ${AGENT_PAGE_MAX_CHARS};
-  const LIST_MAX = ${AGENT_LIST_MAX};
+/** 往 shadow DOM 与同源 iframe 里找时最多看几处(防一页上几千个自定义元素拖慢一次读)。 */
+export const AGENT_ROOTS_MAX = 400
+
+/** 页内脚本共用的那一段:可见判据、编号、往深处找、真编辑区、名字。READ_PAGE_SCRIPT 与第二期的每段脚本都带它。 */
+const DOM_PRELUDE = `
   const visible = (el) => typeof el.checkVisibility === 'function' ? el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
+  const squeeze = (text) => String(text || '').replace(/\\s+/g, ' ').trim();
   const refOf = (el) => {
     let ref = el.getAttribute('data-onething-ref');
     if (!ref) {
@@ -33,39 +38,172 @@ export const READ_PAGE_SCRIPT = `(() => {
     }
     return ref;
   };
-  const squeeze = (text) => String(text || '').replace(/\\s+/g, ' ').trim();
-  const root = document.body || document.documentElement;
-  const raw = root ? (root.innerText || '') : '';
+  /* 要找的范围:主页面、打开着的 shadow DOM、同源的 iframe(跨源的 iframe 页内脚本够不着)。 */
+  const roots = () => {
+    const out = [document];
+    for (let i = 0; i < out.length && out.length < ${AGENT_ROOTS_MAX}; i++) {
+      for (const el of out[i].querySelectorAll('*')) {
+        if (el.shadowRoot) out.push(el.shadowRoot);
+        if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+          try { const doc = el.contentDocument; if (doc && doc.documentElement) out.push(doc); } catch (e) {}
+        }
+      }
+    }
+    return out;
+  };
+  const deepAll = (selector, from) => {
+    const list = [];
+    for (const root of from || roots()) for (const el of root.querySelectorAll(selector)) list.push(el);
+    return list;
+  };
+  /* iframe 里的元素:那扇 iframe 自己也得看得见。 */
+  const shown = (el) => {
+    if (!visible(el)) return false;
+    let win = el.ownerDocument.defaultView;
+    while (win && win !== window) {
+      const frame = win.frameElement;
+      if (!frame || !visible(frame)) return false;
+      win = win.parent;
+    }
+    return true;
+  };
+  const byRef = (ref) => {
+    const selector = '[data-onething-ref="' + String(ref).replace(/["\\\\]/g, '') + '"]';
+    const hit = document.querySelector(selector);
+    if (hit) return hit;
+    for (const root of roots()) { const el = root.querySelector(selector); if (el) return el; }
+    return null;
+  };
+  const TEXT_INPUT = /^(text|search|email|url|tel|number|password|date|datetime-local|month|week|time)$/i;
+  const editableSelf = (el) => {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'textarea') return !el.readOnly;
+    if (tag === 'input') return TEXT_INPUT.test(el.type || 'text') && !el.readOnly;
+    return el.isContentEditable === true;
+  };
+  const INNER_EDITOR = 'textarea, input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=number], input[type=password], [contenteditable]:not([contenteditable=false])';
+  /* 真正能写字的那一层:有的「输入框」(role=textbox 的外壳、编辑器的 iframe)真编辑区在里面一层。 */
+  const editTarget = (el) => {
+    if (editableSelf(el)) return el;
+    const inner = el.querySelector(INNER_EDITOR) || (el.shadowRoot ? el.shadowRoot.querySelector(INNER_EDITOR) : null);
+    if (inner) return inner;
+    if (el.tagName === 'IFRAME') {
+      try {
+        const doc = el.contentDocument;
+        if (doc && doc.body && (doc.designMode === 'on' || doc.body.isContentEditable)) return doc.body;
+        const found = doc ? doc.querySelector(INNER_EDITOR) : null;
+        if (found) return found;
+      } catch (e) {}
+    }
+    return el;
+  };
+  const isEditable = (el) => editableSelf(editTarget(el));
+  /* 焦点一路追进 shadow DOM 与同源 iframe。 */
+  const deepActive = () => {
+    let el = document.activeElement;
+    for (let i = 0; i < 20 && el; i++) {
+      if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }
+      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+        try { const doc = el.contentDocument; if (doc && doc.activeElement) { el = doc.activeElement; continue; } } catch (e) {}
+      }
+      break;
+    }
+    return el;
+  };
+  const textOf = (el) => squeeze(el ? (el.innerText || el.textContent) : '');
+  const labelledBy = (el) => {
+    const ids = String(el.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean);
+    const root = el.getRootNode();
+    return squeeze(ids.map((id) => { const target = (root.getElementById ? root.getElementById(id) : null) || el.ownerDocument.getElementById(id); return target ? textOf(target) : ''; }).join(' '));
+  };
+  /* 元素自己说的名字:aria-label、aria-labelledby、label、placeholder 一族、title、按钮或链接的字。 */
+  const ownName = (el) => {
+    const tag = el.tagName.toLowerCase();
+    const type = tag === 'input' ? String(el.type || 'text').toLowerCase() : '';
+    const field = tag === 'input' || tag === 'textarea' || tag === 'select';
+    const said = el.getAttribute('aria-label') || labelledBy(el)
+      || (field && el.labels && el.labels[0] ? textOf(el.labels[0]) : '')
+      || el.getAttribute('placeholder') || el.getAttribute('aria-placeholder') || el.getAttribute('data-placeholder') || el.title
+      || (tag === 'input' && /^(submit|button|reset)$/.test(type) ? el.value : '')
+      || (!field && !el.isContentEditable ? textOf(el) : '');
+    return squeeze(said);
+  };
+  /* 没有名字时看它前面挨着的几段字(表单里「字号」「标题」这类说明常常就写在旁边)。 */
+  const nearText = (el) => {
+    let node = el;
+    for (let depth = 0; depth < 4 && node && node !== el.ownerDocument.body; depth++) {
+      let sibling = node.previousElementSibling;
+      for (let n = 0; sibling && n < 3; n++, sibling = sibling.previousElementSibling) {
+        const text = textOf(sibling);
+        if (text && text.length <= 40) return text;
+      }
+      node = node.parentElement;
+    }
+    return '';
+  };
+`
+
+export const READ_PAGE_SCRIPT = `(() => {${DOM_PRELUDE}
+  const MAX_CHARS = ${AGENT_PAGE_MAX_CHARS};
+  const LIST_MAX = ${AGENT_LIST_MAX};
+  const all = roots();
   const lines = [];
   let chars = 0;
-  for (const line of raw.split('\\n')) {
-    const text = line.trim();
-    if (!text) continue;
-    chars += text.length + 1;
+  /* 正文:主页面,再加同源 iframe 里的(编辑器、嵌入的文章);shadow DOM 里的字 innerText 已经带上了。 */
+  for (const root of all) {
+    if (root.nodeType !== 9) continue;
+    const body = root.body || root.documentElement;
+    const raw = body ? (body.innerText || '') : '';
+    for (const line of raw.split('\n')) {
+      const text = line.trim();
+      if (!text) continue;
+      chars += text.length + 1;
+      if (chars > MAX_CHARS) break;
+      lines.push(text);
+    }
     if (chars > MAX_CHARS) break;
-    lines.push(text);
   }
   const links = [];
   const seenLinks = new Set();
-  for (const a of document.querySelectorAll('a[href]')) {
+  for (const a of deepAll('a[href]', all)) {
     if (links.length >= LIST_MAX) break;
     const href = a.href;
-    if (!/^https?:/i.test(href) || !visible(a)) continue;
+    if (!/^https?:/i.test(href) || !shown(a)) continue;
     const text = squeeze(a.innerText || a.getAttribute('aria-label') || a.title).slice(0, 120);
-    const key = href + '\\u0000' + text;
+    const key = href + '\u0000' + text;
     if (seenLinks.has(key)) continue;
     seenLinks.add(key);
     links.push({ ref: refOf(a), text, href });
   }
   const controls = [];
-  const selector = 'button, input:not([type=hidden]), textarea, select, [role=button], [role=textbox], [role=checkbox], [role=tab], [role=menuitem], [contenteditable=true]';
-  for (const el of document.querySelectorAll(selector)) {
+  const seen = new Set();
+  const selector = 'button, input:not([type=hidden]), textarea, select, [role=button], [role=textbox], [role=searchbox], [role=combobox], [role=checkbox], [role=switch], [role=radio], [role=tab], [role=menuitem], [role=option], [contenteditable]:not([contenteditable=false])';
+  const candidates = deepAll(selector, all);
+  /* 设计模式的 iframe(富文本编辑器的正文区)没有 contenteditable 属性,单独收它的 body。 */
+  for (const root of all) {
+    if (root.nodeType === 9 && root !== document && root.body && (root.designMode === 'on' || root.body.isContentEditable)) candidates.push(root.body);
+  }
+  for (const el of candidates) {
     if (controls.length >= LIST_MAX) break;
-    if (!visible(el)) continue;
+    if (seen.has(el)) continue;
+    seen.add(el);
     const tag = el.tagName.toLowerCase();
-    const role = el.getAttribute('role') || (tag === 'input' ? 'input:' + (el.getAttribute('type') || 'text') : tag);
-    const label = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.title || (tag === 'button' || role === 'button' ? el.innerText : '');
-    controls.push({ ref: refOf(el), role, name: squeeze(label).slice(0, 120) });
+    const isFile = tag === 'input' && String(el.type).toLowerCase() === 'file';
+    /* 选文件的框常常藏起来、由一个「上传」按钮代点;藏着也列出来,upload 可以直接对它。 */
+    if (!isFile && !shown(el)) continue;
+    /* 可编辑区里面一层又一层的 contenteditable 只列最外面那层。 */
+    if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;
+    const editable = isEditable(el);
+    const role = el.getAttribute('role') || (tag === 'input' ? 'input:' + (el.getAttribute('type') || 'text') : el.isContentEditable ? 'editor' : tag);
+    let name = ownName(el) || (editable || tag === 'select' ? nearText(el) : '');
+    const target = editTarget(el);
+    const secret = (target.tagName === 'INPUT' && String(target.type).toLowerCase() === 'password');
+    if (editable && !secret) {
+      const value = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' ? target.value : textOf(target);
+      if (squeeze(value)) name = (name ? name + ' ' : '') + '[已有内容:' + squeeze(value).slice(0, 40) + ']';
+    }
+    if (tag === 'select' && el.selectedOptions && el.selectedOptions[0]) name = (name ? name + ' ' : '') + '[当前:' + squeeze(el.selectedOptions[0].text).slice(0, 40) + ']';
+    controls.push({ ref: refOf(el), role, name: squeeze(name).slice(0, 160), editable });
   }
   const scroller = document.scrollingElement || document.documentElement;
   const atEnd = Math.ceil(window.scrollY + window.innerHeight) >= (scroller ? scroller.scrollHeight : 0) - 4;
@@ -95,7 +233,7 @@ export function pageFrom(value: unknown): BrowserPage | null {
     title: stringOf(raw.title),
     lines: raw.lines.filter((line): line is string => typeof line === 'string'),
     links: rowsOf(raw.links).slice(0, AGENT_LIST_MAX).map(row => ({ ref: stringOf(row.ref), text: stringOf(row.text), href: stringOf(row.href) })),
-    controls: rowsOf(raw.controls).slice(0, AGENT_LIST_MAX).map(row => ({ ref: stringOf(row.ref), role: stringOf(row.role), name: stringOf(row.name) })),
+    controls: rowsOf(raw.controls).slice(0, AGENT_LIST_MAX).map(row => ({ ref: stringOf(row.ref), role: stringOf(row.role), name: stringOf(row.name), editable: row.editable === true })),
     atEnd: raw.atEnd === true,
   }
 }
@@ -124,25 +262,8 @@ export interface BrowserElement {
   readonly paymentPage: boolean
 }
 
-/** 页内脚本共用的开头:按编号找元素、给元素编号。 */
-const FIND_PRELUDE = `
-  const byRef = (ref) => document.querySelector('[data-onething-ref="' + String(ref).replace(/["\\\\]/g, '') + '"]');
-  const refOf = (el) => {
-    let ref = el.getAttribute('data-onething-ref');
-    if (!ref) {
-      window.__onethingRefSeq = (window.__onethingRefSeq || 0) + 1;
-      ref = 'e' + window.__onethingRefSeq;
-      el.setAttribute('data-onething-ref', ref);
-    }
-    return ref;
-  };
-  const isEditable = (el) => {
-    const tag = el.tagName.toLowerCase();
-    if (tag === 'textarea') return true;
-    if (tag === 'input') return !/^(button|submit|reset|image|checkbox|radio|file|range|color|hidden)$/i.test(el.type || 'text');
-    return el.isContentEditable === true || el.getAttribute('role') === 'textbox';
-  };
-`
+/** 第二期每段脚本的开头:与读页面同一套找法(编号、shadow DOM、同源 iframe、真编辑区)。 */
+const FIND_PRELUDE = DOM_PRELUDE
 
 /** 认支付页的判据:看得见的卡号 / 有效期 / 安全码输入框,或支付服务商的嵌入框。 */
 export const PAYMENT_FIELD = /(card.?num|cardnumber|cc-?num|credit.?card|cvv|cvc|csc|security.?code|卡号|信用卡|安全码|有效期)/i
@@ -150,41 +271,41 @@ export const PAYMENT_FRAME = /(js\.stripe\.com|checkout\.stripe\.com|paypal\.com
 
 export function inspectScript(ref: string | null): string {
   return `(() => {${FIND_PRELUDE}
-  const visible = (el) => typeof el.checkVisibility === 'function' ? el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
-  const squeeze = (text) => String(text || '').replace(/\\s+/g, ' ').trim();
   const wanted = ${JSON.stringify(ref)};
-  let el = wanted === null ? document.activeElement : byRef(wanted);
+  let el = wanted === null ? deepActive() : byRef(wanted);
   if (wanted !== null && !el) return { missing: true };
   if (wanted === null && (!el || el === document.body || el === document.documentElement)) el = null;
   const payField = new RegExp(${JSON.stringify(PAYMENT_FIELD.source)}, 'i');
   const payFrame = new RegExp(${JSON.stringify(PAYMENT_FRAME.source)}, 'i');
+  const everywhere = roots();
   let paymentPage = false;
-  for (const input of document.querySelectorAll('input')) {
-    if (!visible(input)) continue;
+  for (const input of deepAll('input', everywhere)) {
+    if (!shown(input)) continue;
     const auto = (input.getAttribute('autocomplete') || '').toLowerCase();
     const said = [input.name, input.id, input.getAttribute('placeholder'), input.getAttribute('aria-label')].join(' ');
     if (/^cc-(number|csc|exp)/.test(auto) || payField.test(said)) { paymentPage = true; break; }
   }
-  if (!paymentPage) for (const frame of document.querySelectorAll('iframe[src]')) {
-    if (visible(frame) && payFrame.test(frame.src)) { paymentPage = true; break; }
+  if (!paymentPage) for (const frame of deepAll('iframe[src]', everywhere)) {
+    if (shown(frame) && payFrame.test(frame.src)) { paymentPage = true; break; }
   }
   if (el === null) return { element: null, paymentPage };
   const tag = el.tagName.toLowerCase();
   const inputType = tag === 'input' ? String(el.type || 'text').toLowerCase() : '';
   const role = el.getAttribute('role') || (tag === 'input' ? 'input:' + inputType : tag);
-  const label = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.title
-    || (tag === 'input' && /^(submit|button|reset)$/.test(inputType) ? el.value : '')
-    || (tag === 'input' || tag === 'textarea' || tag === 'select' ? (el.labels && el.labels[0] ? el.labels[0].innerText : '') : el.innerText);
   const form = el.form || el.closest('form');
   const buttonType = tag === 'button' ? String(el.getAttribute('type') || 'submit').toLowerCase() : '';
   const submits = (tag === 'button' && buttonType === 'submit' && !!form) || (tag === 'input' && /^(submit|image)$/.test(inputType));
-  const auto = (el.getAttribute('autocomplete') || '').toLowerCase();
-  const secret = inputType === 'password' || auto.includes('one-time-code') || auto.includes('current-password') || auto.includes('new-password');
+  const secretOf = (node) => {
+    const auto = (node.getAttribute('autocomplete') || '').toLowerCase();
+    return (node.tagName === 'INPUT' && String(node.type).toLowerCase() === 'password') || auto.includes('one-time-code') || auto.includes('current-password') || auto.includes('new-password');
+  };
+  const target = editTarget(el);
+  const secret = secretOf(el) || secretOf(target);
   const pressed = el.getAttribute('aria-pressed') ?? el.getAttribute('aria-checked');
   const disabled = el.disabled === true || el.getAttribute('aria-disabled') === 'true';
   const options = tag === 'select' ? Array.from(el.options).slice(0, 100).map((o) => squeeze(o.text)) : [];
   return { element: {
-    ref: refOf(el), tag, role, name: squeeze(label).slice(0, 200), inputType,
+    ref: refOf(el), tag, role, name: ownName(el).slice(0, 200), inputType,
     href: tag === 'a' && el.href ? el.href : null,
     editable: isEditable(el), secret, submits, inForm: !!form, pressed: pressed === null ? null : String(pressed),
     disabled, options, paymentPage,
@@ -203,23 +324,38 @@ export function prepareClickScript(ref: string): string {
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   const rect = el.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return { hidden: true };
-  const x = rect.left + rect.width / 2;
-  const y = rect.top + rect.height / 2;
-  const hit = document.elementFromPoint(x, y);
-  if (hit && hit !== el && !el.contains(hit) && !(el.tagName === 'INPUT' && el.labels && Array.from(el.labels).some((l) => l.contains(hit)))) {
+  let x = rect.left + rect.width / 2;
+  let y = rect.top + rect.height / 2;
+  /* 先在元素自己那一层(shadow DOM / iframe 的文档)里看这一点上是不是它。 */
+  const own = el.getRootNode();
+  const hitter = own && typeof own.elementFromPoint === 'function' ? own : el.ownerDocument;
+  const hit = hitter.elementFromPoint(x, y);
+  if (hit && hit !== el && !el.contains(hit) && !(hit.shadowRoot && hit.contains(el)) && !(el.tagName === 'INPUT' && el.labels && Array.from(el.labels).some((l) => l.contains(hit)))) {
     return { covered: true };
   }
+  /* iframe 里的坐标换成整页的:一层层加上 iframe 自己在外面那一页上的位置。 */
+  let win = el.ownerDocument.defaultView;
+  while (win && win !== window) {
+    const frame = win.frameElement;
+    if (!frame) break;
+    const box = frame.getBoundingClientRect();
+    x += box.left + frame.clientLeft;
+    y += box.top + frame.clientTop;
+    win = win.parent;
+  }
+  const home = el.ownerDocument.defaultView || window;
+  if (window.__onethingProbe) window.__onethingProbe.home.removeEventListener('click', window.__onethingProbe.fn, true);
   window.__onethingClicked = false;
-  if (window.__onethingProbe) window.removeEventListener('click', window.__onethingProbe, true);
-  window.__onethingProbe = (event) => { if (event.target === el || el.contains(event.target)) window.__onethingClicked = true; };
-  window.addEventListener('click', window.__onethingProbe, true);
+  const fn = (event) => { const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target]; if (path.includes(el)) window.__onethingClicked = true; };
+  home.addEventListener('click', fn, true);
+  window.__onethingProbe = { home, fn };
   return { x, y };
 })()`
 }
 
 export const CLICK_LANDED_SCRIPT = `(() => {
   const landed = window.__onethingClicked === true;
-  if (window.__onethingProbe) window.removeEventListener('click', window.__onethingProbe, true);
+  if (window.__onethingProbe) window.__onethingProbe.home.removeEventListener('click', window.__onethingProbe.fn, true);
   window.__onethingProbe = undefined;
   return landed;
 })()`
@@ -234,20 +370,30 @@ export function scriptClickScript(ref: string): string {
 })()`
 }
 
-/** 输入之前:滚过去、聚焦;replace 时把原有内容全选上(接着输入就替换掉它)。答输入前的值,用来核对输入生效没有。 */
+/**
+ * 输入之前:找到真正能写字的那一层(外壳里面的编辑区、编辑器 iframe 的正文),滚过去、聚焦;replace 时把原有内容全选上
+ * (接着输入就替换掉它)。答输入前的值,用来核对输入生效没有。
+ */
 export function focusScript(ref: string, replace: boolean): string {
   return `(() => {${FIND_PRELUDE}
-  const el = byRef(${JSON.stringify(ref)});
-  if (!el) return { missing: true };
+  const found = byRef(${JSON.stringify(ref)});
+  if (!found) return { missing: true };
+  const el = editTarget(found);
+  const doc = el.ownerDocument;
+  const win = doc.defaultView || window;
   el.scrollIntoView({ block: 'center', behavior: 'instant' });
+  if (win !== window) { try { win.focus(); } catch (e) {} }
   el.focus();
-  if (document.activeElement !== el && !el.contains(document.activeElement)) return { unfocused: true };
+  const active = deepActive();
+  if (active !== el && !el.contains(active)) return { unfocused: true };
   const tag = el.tagName.toLowerCase();
   if (${replace ? 'true' : 'false'}) {
     if (tag === 'input' || tag === 'textarea') { try { el.select(); } catch (e) {} }
-    else if (el.isContentEditable) { const range = document.createRange(); range.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range); }
+    else if (el.isContentEditable) { const range = doc.createRange(); range.selectNodeContents(el); const sel = win.getSelection(); sel.removeAllRanges(); sel.addRange(range); }
   } else if (tag === 'input' || tag === 'textarea') {
     try { const end = el.value.length; el.setSelectionRange(end, end); } catch (e) {}
+  } else if (el.isContentEditable) {
+    const range = doc.createRange(); range.selectNodeContents(el); range.collapse(false); const sel = win.getSelection(); sel.removeAllRanges(); sel.addRange(range);
   }
   return { value: tag === 'input' || tag === 'textarea' ? el.value : String(el.innerText || '') };
 })()`
@@ -255,8 +401,9 @@ export function focusScript(ref: string, replace: boolean): string {
 
 export function valueScript(ref: string): string {
   return `(() => {${FIND_PRELUDE}
-  const el = byRef(${JSON.stringify(ref)});
-  if (!el) return { missing: true };
+  const found = byRef(${JSON.stringify(ref)});
+  if (!found) return { missing: true };
+  const el = editTarget(found);
   const tag = el.tagName.toLowerCase();
   return { value: tag === 'input' || tag === 'textarea' ? el.value : String(el.innerText || '') };
 })()`
@@ -265,21 +412,38 @@ export function valueScript(ref: string): string {
 /** `insertText` 没落进去时的兜底:原生 setter + input / change 事件(React 这类受控输入框认这个);可编辑区用 execCommand。 */
 export function scriptTypeScript(ref: string, text: string, replace: boolean): string {
   return `(() => {${FIND_PRELUDE}
-  const el = byRef(${JSON.stringify(ref)});
-  if (!el) return { missing: true };
+  const found = byRef(${JSON.stringify(ref)});
+  if (!found) return { missing: true };
+  const el = editTarget(found);
   const text = ${JSON.stringify(text)};
+  const replace = ${replace ? 'true' : 'false'};
   const tag = el.tagName.toLowerCase();
+  const doc = el.ownerDocument;
+  const win = doc.defaultView || window;
   el.focus();
   if (tag === 'input' || tag === 'textarea') {
-    const proto = tag === 'input' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+    const proto = tag === 'input' ? win.HTMLInputElement.prototype : win.HTMLTextAreaElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
-    setter.call(el, (${replace ? 'true' : 'false'} ? '' : el.value) + text);
-    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+    setter.call(el, (replace ? '' : el.value) + text);
+    el.dispatchEvent(new win.InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+    el.dispatchEvent(new win.Event('change', { bubbles: true }));
     return { ok: true };
   }
-  document.execCommand('insertText', false, text);
+  const range = doc.createRange();
+  range.selectNodeContents(el);
+  if (!replace) range.collapse(false);
+  const sel = win.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  doc.execCommand('insertText', false, text);
   return { ok: true };
+})()`
+}
+
+/** upload 用:按编号找元素,原样交回(主进程经调试协议拿到它的对象句柄,再把文件交给它)。 */
+export function elementScript(ref: string): string {
+  return `(() => {${FIND_PRELUDE}
+  return byRef(${JSON.stringify(ref)});
 })()`
 }
 
@@ -290,9 +454,9 @@ export function selectScript(ref: string, wanted: string): string {
   if (!el) return { missing: true };
   if (el.tagName.toLowerCase() !== 'select') return { notSelect: true };
   const wanted = ${JSON.stringify(wanted)}.trim().toLowerCase();
-  const squeeze = (text) => String(text || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+  const norm = (text) => squeeze(text).toLowerCase();
   const options = Array.from(el.options);
-  const option = options.find((o) => squeeze(o.text) === wanted) || options.find((o) => String(o.value).toLowerCase() === wanted) || options.find((o) => squeeze(o.text).includes(wanted));
+  const option = options.find((o) => norm(o.text) === wanted) || options.find((o) => String(o.value).toLowerCase() === wanted) || options.find((o) => norm(o.text).includes(wanted));
   if (!option) return { noOption: true };
   el.focus();
   el.value = option.value;

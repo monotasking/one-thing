@@ -1,3 +1,5 @@
+import { realpath, stat } from 'node:fs/promises'
+import path from 'node:path'
 import type { ToolResultData } from '@onething/contract/stages'
 import type { BrowserActOp, BrowserOp, BrowserPage, BrowserReply, BrowserTab } from '@onething/contract/browser'
 import { READS_ANYTHING, Tool, type ToolContext, type ToolTouches } from '@onething/backend-next/extension'
@@ -10,22 +12,29 @@ export const BROWSER_TOOL_TEXT = 'browser-tool.md'
 
 export const BROWSER_NAVIGATE_ACTION = 'browser_navigate'
 
-/** 替用户出声的那一档(发帖、评论、私信、点赞、关注、提交):每次问,不带「以后不再问」,YOLO 也问。 */
+/**
+ * 替用户出声的那一档(发帖、评论、私信、点赞、关注、提交):不开 YOLO 时问;YOLO 下不问;
+ * 卡上可以选「这个会话里不再问」(12-31 用户拍定:YOLO 全放行,问得太多)。
+ */
 export const BROWSER_SPEAK_ACTION = 'browser_speak'
+
+/** upload 一次最多几个文件、每个最大多少。 */
+export const BROWSER_UPLOAD_MAX_FILES = 10
+export const BROWSER_UPLOAD_MAX_BYTES = 100 * 1024 * 1024
 
 export const BROWSER_PART_CHARS = 20_000
 
 export const BROWSER_LIST_LIMIT = 60
 
-const ACTIONS = ['tabs', 'open', 'navigate', 'back', 'read', 'scroll', 'find', 'screenshot', 'click', 'type', 'select', 'key', 'handoff', 'close'] as const
+const ACTIONS = ['tabs', 'open', 'navigate', 'back', 'read', 'scroll', 'find', 'screenshot', 'click', 'type', 'select', 'key', 'upload', 'handoff', 'close'] as const
 
 type BrowserAction = (typeof ACTIONS)[number]
 
-const ACTS: ReadonlySet<BrowserAction> = new Set<BrowserActOp>(['click', 'type', 'select', 'key'])
+const ACTS: ReadonlySet<BrowserAction> = new Set<BrowserActOp>(['click', 'type', 'select', 'key', 'upload'])
 
-const NEEDS_TAB: ReadonlySet<BrowserAction> = new Set(['navigate', 'back', 'read', 'scroll', 'find', 'screenshot', 'click', 'type', 'select', 'key', 'handoff', 'close'])
+const NEEDS_TAB: ReadonlySet<BrowserAction> = new Set(['navigate', 'back', 'read', 'scroll', 'find', 'screenshot', 'click', 'type', 'select', 'key', 'upload', 'handoff', 'close'])
 
-const NEEDS_REF: ReadonlySet<BrowserAction> = new Set(['click', 'type', 'select'])
+const NEEDS_REF: ReadonlySet<BrowserAction> = new Set(['click', 'type', 'select', 'upload'])
 
 const TEXT_LIMIT = 5_000
 
@@ -43,6 +52,7 @@ interface BrowserArgs {
   readonly replace?: boolean
   readonly submit?: boolean
   readonly consequential?: boolean
+  readonly files?: readonly string[]
 }
 
 export interface BrowserToolLease {
@@ -84,11 +94,16 @@ export class BrowserTool extends Tool<BrowserArgs> {
       replace: { type: 'boolean' },
       submit: { type: 'boolean' },
       consequential: { type: 'boolean' },
+      files: { type: 'array', items: { type: 'string' } },
     },
     required: ['action'],
   }
 
   private readonly pages = new Map<string, BrowserPage>()
+
+  /** 用户在卡上选了「这个会话里不再问」的会话:出声那一档 / 打开对话里没出现过的网址那一档。只记在内存里,后端重启就忘。 */
+  private readonly speakFree = new Set<string>()
+  private readonly navigateFree = new Set<string>()
 
   constructor(private readonly deps: BrowserToolDeps) {
     super()
@@ -118,6 +133,8 @@ export class BrowserTool extends Tool<BrowserArgs> {
     const replace = this.optionalBoolean(args, 'replace')
     const submit = this.optionalBoolean(args, 'submit')
     const consequential = this.optionalBoolean(args, 'consequential')
+    const files = this.optionalFiles(args)
+    if (action === 'upload' && files === undefined) throw this.argsError('upload 要给 files(会话工作目录里的文件路径,可以写相对路径)')
     return {
       action,
       part,
@@ -130,7 +147,17 @@ export class BrowserTool extends Tool<BrowserArgs> {
       ...(replace !== undefined ? { replace } : {}),
       ...(submit !== undefined ? { submit } : {}),
       ...(consequential !== undefined ? { consequential } : {}),
+      ...(files !== undefined ? { files } : {}),
     }
+  }
+
+  private optionalFiles(args: unknown): string[] | undefined {
+    const value = (args as Record<string, unknown> | null)?.['files']
+    if (value === undefined || value === null) return undefined
+    const list = typeof value === 'string' ? [value] : value
+    if (!Array.isArray(list) || list.length === 0 || !list.every((item): item is string => typeof item === 'string' && item.trim() !== '')) throw this.argsError('files 要是一组文件路径')
+    if (list.length > BROWSER_UPLOAD_MAX_FILES) throw this.argsError(`files 一次最多 ${BROWSER_UPLOAD_MAX_FILES} 个`)
+    return list.map((item) => item.trim())
   }
 
   private optionalBoolean(args: unknown, key: string): boolean | undefined {
@@ -180,12 +207,13 @@ export class BrowserTool extends Tool<BrowserArgs> {
 
   /**
    * 第二期的四个动作。先请桌面 inspect 那个元素(拿现场的事实,不信上一次快照),按元素事实判:
-   * 一律拒绝的直接报错;替用户出声的每次出卡问(waivable: false = YOLO 也问、不能记住);
+   * 一律拒绝的直接报错;替用户出声的出卡问(YOLO 下不问;卡上能选这个会话里不再问);upload 先核对文件在工作目录里;
    * 然后请桌面去做,交回做完之后的页面(同一页只交新出现的内容,换了页交整页第一段)。
    */
   private async act(args: BrowserArgs, ctx: ToolContext): Promise<string> {
     const kind = args.action as BrowserActOp
     const tabId = args.tab ?? ''
+    const files = kind === 'upload' ? await this.uploadable(args.files ?? [], ctx) : undefined
     this.deps.lease?.take(ctx.sessionId)
     const inspected = await this.deps.ask({ sessionId: ctx.sessionId, op: 'inspect', tabId, ...(args.ref !== undefined ? { ref: args.ref } : {}) })
     if (inspected.problem !== null) throw new Error(ctx.text(`result problem-${inspected.problem}`, { tab: tabId, ref: args.ref ?? '' }))
@@ -198,13 +226,18 @@ export class BrowserTool extends Tool<BrowserArgs> {
       ...(args.text !== undefined ? { text: args.text } : {}),
       ...(args.submit !== undefined ? { submit: args.submit } : {}),
       ...(args.keys !== undefined ? { keys: args.keys } : {}),
+      ...(files !== undefined ? { files } : {}),
     }
     const verdict = judgeBrowserAct(facts)
     if (verdict.kind === 'refused') throw new Error(ctx.text(`result refused-${verdict.why}`, { tab: tabId, ref: args.ref ?? '' }))
     const what = describeAct(facts)
     const where = hostOf(inspected.tab?.url ?? this.pages.get(this.keyOf(ctx.sessionId, tabId))?.url ?? '')
-    if (verdict.kind === 'speaks') {
-      await ctx.sys.ask({ kind: BROWSER_SPEAK_ACTION, title: ctx.text('result ask-speak', { where, what, why: verdict.why }), waivable: false })
+    if (verdict.kind === 'speaks' && !this.speakFree.has(ctx.sessionId)) {
+      await ctx.sys.ask({
+        kind: BROWSER_SPEAK_ACTION,
+        title: ctx.text('result ask-speak', { where, what, why: verdict.why }),
+        always: { label: ctx.text('result always-speak'), remember: () => { this.speakFree.add(ctx.sessionId); return Promise.resolve() } },
+      })
     }
     const before = this.pages.get(this.keyOf(ctx.sessionId, tabId))
     const activity = { sessionId: ctx.sessionId, op: kind, tabId, detail: what }
@@ -219,6 +252,7 @@ export class BrowserTool extends Tool<BrowserArgs> {
         ...(args.text !== undefined ? { text: args.text } : {}),
         ...(args.keys !== undefined ? { keys: args.keys } : {}),
         ...(kind === 'type' ? { replace: args.replace ?? true, submit: args.submit ?? false } : {}),
+        ...(files !== undefined ? { files } : {}),
       })
     } catch (error) {
       this.deps.activity({ ...activity, phase: 'failed', url: inspected.tab?.url ?? null, title: inspected.tab?.title ?? null })
@@ -238,8 +272,34 @@ export class BrowserTool extends Tool<BrowserArgs> {
 
   private async permitAddress(url: string, ctx: ToolContext): Promise<void> {
     const seen = seenTextOf(await this.deps.messages(ctx.sessionId))
-    if (urlSeenIn(seen, url)) return
-    await ctx.sys.ask({ kind: BROWSER_NAVIGATE_ACTION, title: ctx.text('result ask-open-unseen', { url }) })
+    if (urlSeenIn(seen, url) || this.navigateFree.has(ctx.sessionId)) return
+    await ctx.sys.ask({
+      kind: BROWSER_NAVIGATE_ACTION,
+      title: ctx.text('result ask-open-unseen', { url }),
+      always: { label: ctx.text('result always-open'), remember: () => { this.navigateFree.add(ctx.sessionId); return Promise.resolve() } },
+    })
+  }
+
+  /** upload 的文件:相对路径按会话工作目录解;解开链接后必须还在工作目录里、是普通文件、不超过上限。答绝对路径(解开链接后的)。 */
+  private async uploadable(files: readonly string[], ctx: ToolContext): Promise<string[]> {
+    if (ctx.workdir === null) throw new Error(ctx.text('result upload-no-workdir'))
+    const root = await realpath(ctx.workdir)
+    const out: string[] = []
+    for (const file of files) {
+      let real: string
+      try {
+        real = await realpath(path.resolve(ctx.workdir, file))
+      } catch {
+        throw new Error(ctx.text('result upload-missing', { file }))
+      }
+      const inside = path.relative(root, real)
+      if (inside === '' || inside.startsWith('..') || path.isAbsolute(inside)) throw new Error(ctx.text('result upload-outside', { file }))
+      const facts = await stat(real)
+      if (!facts.isFile()) throw new Error(ctx.text('result upload-not-file', { file }))
+      if (facts.size > BROWSER_UPLOAD_MAX_BYTES) throw new Error(ctx.text('result upload-too-big', { file, mb: BROWSER_UPLOAD_MAX_BYTES / 1024 / 1024 }))
+      out.push(real)
+    }
+    return out
   }
 
   private async answer(args: BrowserArgs, reply: BrowserReply, ctx: ToolContext): Promise<ToolResultData> {
@@ -311,10 +371,16 @@ export class BrowserTool extends Tool<BrowserArgs> {
       out.push(this.wrapped(page, `${ctx.text('result links', { shown: shown.length, total: page.links.length })}\n${shown.join('\n')}`, ctx))
     }
     if (page.controls.length > 0) {
-      const shown = page.controls.slice(0, BROWSER_LIST_LIMIT).map((control) => `[${control.ref}] ${control.role} ${control.name}`)
+      // 能输字的排在前面:重页面上输入框常常排在几百个按钮之后,被前 60 个挡掉。
+      const ordered = [...page.controls.filter((control) => control.editable === true), ...page.controls.filter((control) => control.editable !== true)]
+      const shown = ordered.slice(0, BROWSER_LIST_LIMIT).map((control) => this.controlLine(control, ctx))
       out.push(this.wrapped(page, `${ctx.text('result controls', { shown: shown.length, total: page.controls.length })}\n${shown.join('\n')}`, ctx))
     }
     return out
+  }
+
+  private controlLine(control: BrowserPage['controls'][number], ctx: ToolContext): string {
+    return `[${control.ref}] ${control.role}${control.editable === true ? ` ${ctx.text('result editable')}` : ''} ${control.name || ctx.text('result unnamed')}`.trimEnd()
   }
 
   private wrapped(page: BrowserPage, body: string, ctx: ToolContext): string {
@@ -327,7 +393,7 @@ export class BrowserTool extends Tool<BrowserArgs> {
     const needle = (args.text ?? '').toLowerCase()
     const lines = page.lines.filter((line) => line.toLowerCase().includes(needle)).slice(0, BROWSER_LIST_LIMIT)
     const links = page.links.filter((link) => `${link.text} ${link.href}`.toLowerCase().includes(needle)).map((link) => `[${link.ref}] ${link.text} → ${link.href}`)
-    const controls = page.controls.filter((control) => `${control.role} ${control.name}`.toLowerCase().includes(needle)).map((control) => `[${control.ref}] ${control.role} ${control.name}`)
+    const controls = page.controls.filter((control) => `${control.role} ${control.name}`.toLowerCase().includes(needle)).map((control) => this.controlLine(control, ctx))
     const found = [...lines, ...links, ...controls].slice(0, BROWSER_LIST_LIMIT)
     if (found.length === 0) return ctx.text('result not-found', { text: args.text ?? '' })
     return this.wrapped(page, found.join('\n'), ctx)

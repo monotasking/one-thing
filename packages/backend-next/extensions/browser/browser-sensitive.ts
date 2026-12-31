@@ -2,9 +2,11 @@ import type { BrowserElement } from '@onething/contract/browser'
 
 /**
  * agent 浏览器的「替用户出声」判别(设计方案第二期):照 computer 扩展的 computer-sensitive.ts 做一份浏览器版。
- * 判出声的动作每次出卡问人,不能记住,YOLO 下也问;模型可以把一步升成出声,不能降。
+ * 判出声的动作出卡问人;YOLO 下不问,卡上可以选「这个会话里不再问」(12-31 用户拍定:YOLO 全放行、问得太多)。
+ * 模型可以把一步升成出声,不能降。
  *
- * 另有一律拒绝(不问,直接不做):往密码框或验证码框里输字、操作支付页、往文件选择框里塞东西、点禁用的元素。
+ * 另有一律拒绝(不问,直接不做):往密码框或验证码框里输字、操作支付页、点禁用的元素。
+ * 选文件只经 upload(12-31 用户拍定放开、不问):click / type 落在文件框上照旧拒,提示改用 upload。
  */
 
 /** 元素文字里出现就判出声的词:发帖、评论、私信、点赞、关注、提交、购买、删除一族(含英文)。 */
@@ -22,7 +24,7 @@ const BARE_LIKE = /^赞\s*\d*$/
 
 const ENTER = /(^|\+)(enter|return|numpadenter)$/i
 
-export type BrowserActKind = 'click' | 'type' | 'select' | 'key'
+export type BrowserActKind = 'click' | 'type' | 'select' | 'key' | 'upload'
 
 export interface BrowserActFacts {
   readonly kind: BrowserActKind
@@ -34,6 +36,8 @@ export interface BrowserActFacts {
   readonly submit?: boolean
   /** key 的组合。 */
   readonly keys?: string
+  /** upload 要传的文件(绝对路径)。 */
+  readonly files?: readonly string[]
   /** 模型自己要求按出声处理。只能升,不能降。 */
   readonly modelAsked: boolean
 }
@@ -48,6 +52,7 @@ export type BrowserRefusal = 'secret' | 'payment' | 'file' | 'disabled' | 'not-e
 export function judgeBrowserAct(facts: BrowserActFacts): BrowserActVerdict {
   const { kind, element } = facts
   if (element?.paymentPage === true) return { kind: 'refused', why: 'payment' }
+  if (kind === 'upload') return element?.disabled === true ? { kind: 'refused', why: 'disabled' } : { kind: 'quiet' }
   if (element !== null && element.inputType === 'file') return { kind: 'refused', why: 'file' }
   if (kind === 'type') {
     if (element === null || !element.editable) return { kind: 'refused', why: 'not-editable' }
@@ -100,7 +105,7 @@ function clip(text: string): string {
 }
 
 /** 卡片标题里给人看的那一步:点了什么、输了什么(截短)、按了什么键。 */
-export function describeAct(facts: Pick<BrowserActFacts, 'kind' | 'element' | 'text' | 'keys' | 'submit'>): string {
+export function describeAct(facts: Pick<BrowserActFacts, 'kind' | 'element' | 'text' | 'keys' | 'submit' | 'files'>): string {
   const name = facts.element === null ? '' : clip(facts.element.name) || facts.element.role
   const ref = facts.element === null ? '' : `[${facts.element.ref}]`
   switch (facts.kind) {
@@ -112,5 +117,11 @@ export function describeAct(facts: Pick<BrowserActFacts, 'kind' | 'element' | 't
       return `在 ${ref}「${name}」里选「${clip(facts.text ?? '')}」`
     case 'key':
       return `按 ${facts.keys ?? ''}${ref === '' ? '' : `(焦点在 ${ref}「${name}」)`}`
+    case 'upload':
+      return `在 ${ref}「${name}」上传 ${facts.files?.map(fileName).join('、') ?? ''}`
   }
+}
+
+function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path
 }

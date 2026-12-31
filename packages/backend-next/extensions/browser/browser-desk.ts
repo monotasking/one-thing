@@ -45,6 +45,7 @@ export interface BrowserAsk {
   readonly replace?: boolean
   readonly submit?: boolean
   readonly keys?: string
+  readonly files?: readonly string[]
 }
 
 export interface BrowserClientRow {
@@ -123,6 +124,7 @@ export class BrowserDesk {
         replace: request.replace ?? null,
         submit: request.submit ?? null,
         keys: request.keys ?? null,
+        files: request.files === undefined ? null : [...request.files],
       })
     })
     if (settled.kind === 'timeout') throw new ContractError('BROWSER_TIMEOUT', `desktop ${clientId} did not report within ${this.timeoutMs}ms`)
