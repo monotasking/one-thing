@@ -354,7 +354,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
       const tab = service.get(tabId)
       return tab ? factsOf(tab) : undefined
     },
-    open: url => {
+    open: (url, sessionId) => {
       /*
        * agent 开的网页也要在界面上有一格(12-31 标签整理第一期):照「网页自己开的那一格」那条路
        * 报一声 `spawned`,壳把它排在用户正在看的那一格旁边、后台打开,不抢焦点。opener 记的是开之前
@@ -364,7 +364,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
       const state = service.open({ url })
       const tab = service.get(state.id)
       if (!tab) throw new Error(`browser tab ${state.id} vanished right after open`)
-      provider?.emitSpawned({ ...viewOf(tab), active: false }, openerId, { agent: true })
+      provider?.emitSpawned({ ...viewOf(tab), active: false }, openerId, { agent: true, sessionId })
       return factsOf(tab)
     },
     navigate: (tabId, url) => { service.get(tabId)?.navigate(url) },

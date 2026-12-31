@@ -264,6 +264,16 @@ export interface BrowserTabSpawn {
   background: boolean
   /** agent 用 browser 工具开的(12-31 第二期):壳给它画虚线,用户点过一次就消失。 */
   agent?: boolean
+  /** 和 `agent` 一起:哪条会话的 agent 开的。这一格归那条会话(第二期 ④)。 */
+  sessionId?: string
+}
+
+const closedListeners = new Set<(id: string) => void>()
+
+/** 一格网页在主进程里关掉了(谁关的都算)。交回取消订阅。 */
+export function onBrowserTabClosed(listener: (id: string) => void): () => void {
+  closedListeners.add(listener)
+  return () => closedListeners.delete(listener)
 }
 
 /**
@@ -300,13 +310,14 @@ export function setBrowserTabAdopter(next: BrowserTabAdopter | null): void {
 
 const EVENT_NOTICES: Readonly<Record<string, (payload: unknown) => void>> = {
   spawned: (payload) => {
-    const row = payload as { id?: unknown; openerId?: unknown; background?: unknown; agent?: unknown }
+    const row = payload as { id?: unknown; openerId?: unknown; background?: unknown; agent?: unknown; sessionId?: unknown }
     if (typeof row?.id !== 'string' || typeof row?.openerId !== 'string') return
     const spawn: BrowserTabSpawn = {
       id: row.id,
       openerId: row.openerId,
       background: row.background === true,
       ...(row.agent === true ? { agent: true } : {}),
+      ...(row.agent === true && typeof row.sessionId === 'string' && row.sessionId ? { sessionId: row.sessionId } : {}),
     }
     void browserTabsQuery.refetch().then(
       () => adoptSpawnedTab?.(spawn),
@@ -354,6 +365,7 @@ const EVENT_NOTICES: Readonly<Record<string, (payload: unknown) => void>> = {
     forgetBrowserNotices(id)
     forgetBrowserFind(id)
     forgetBrowserTabSettled(id)
+    for (const listener of closedListeners) listener(id)
   },
 }
 

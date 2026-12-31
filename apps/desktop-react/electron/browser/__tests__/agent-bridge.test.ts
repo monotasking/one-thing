@@ -19,7 +19,8 @@ function rig(answer: ScriptAnswer = () => PAGE) {
   const ops: AgentTabOps = {
     list: () => [...tabs.values()],
     get: (id) => tabs.get(id),
-    open: (url) => {
+    open: (url, sessionId) => {
+      calls.push(`open-by ${sessionId}`)
       const tab = { id: `t${++seq}`, url, title: '', loading: false, profile: 'default', active: false }
       tabs.set(tab.id, tab)
       calls.push(`open ${url}`)
@@ -56,7 +57,7 @@ describe('agent 浏览器的主进程应答方', () => {
   it('open 照用户新开标签的规矩开(不指定身份),开在前台,并交回页面', async () => {
     const { bridge, calls, request } = rig()
     const reply = await bridge.handle(request({ op: 'open', url: 'https://example.com/' }))
-    expect(calls).toEqual(['open https://example.com/', 'activate t1', 'materialize t1'])
+    expect(calls).toEqual(['open-by s1', 'open https://example.com/', 'activate t1', 'materialize t1'])
     expect(reply.tab).toMatchObject({ id: 't1', url: 'https://example.com/' })
     expect(reply.page).toEqual(PAGE)
   })

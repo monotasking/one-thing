@@ -367,6 +367,10 @@ export const browserResourceSpec: SerializedResourceSpec = {
             type: 'boolean',
             description: 'True when the agent opened this tab with the browser tool, not a page.',
           },
+          sessionId: {
+            type: 'string',
+            description: 'With agent: the conversation whose agent opened it; the tab belongs to that conversation.',
+          },
         },
         required: ['id', 'url', 'openerId', 'background'],
       },

@@ -81,8 +81,11 @@ export interface AgentTabFacts {
 export interface AgentTabOps {
   list(): AgentTabFacts[]
   get(tabId: string): AgentTabFacts | undefined
-  /** 照用户新开标签的规矩开(当前身份),不指定身份。 */
-  open(url: string): AgentTabFacts
+  /**
+   * 照用户新开标签的规矩开(当前身份),不指定身份。`sessionId` 是哪条会话的 agent 开的:
+   * 界面把这一格放进那条会话自己的标签里(第二期 ④)。
+   */
+  open(url: string, sessionId: string): AgentTabFacts
   navigate(tabId: string, url: string): void
   back(tabId: string): void
   close(tabId: string): void
@@ -226,7 +229,7 @@ export class AgentBrowserBridge {
         return { ...EMPTY_REPLY, tabs: ops.list().map(tabOf) }
       case 'open': {
         this.#trimUnseen(request.sessionId)
-        const opened = ops.open(request.url ?? 'about:blank')
+        const opened = ops.open(request.url ?? 'about:blank', request.sessionId)
         this.#openedBy.set(request.sessionId, [...(this.#openedBy.get(request.sessionId) ?? []), opened.id])
         ops.activate(opened.id)
         return this.#loaded(opened.id)

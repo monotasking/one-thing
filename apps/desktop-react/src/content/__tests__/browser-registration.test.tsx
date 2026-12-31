@@ -16,7 +16,7 @@ describe('内容种类', () => {
     const kind = contentKindOf(BROWSER_KIND)
     expect(kind).toBeTruthy()
     expect(isSingletonContent(browserRef('t1'))).toBe(true)
-    expect(residencyLevelOf(browserRef('t1'))).toBe('app')
+    expect(residencyLevelOf(browserRef('t1'))).toBe('space')
     expect(focusIntoScopeOf(browserRef('t1'))).toBe('browser')
     expect(kind?.fullable).toBe(true)
     expect(kind?.icon(browserRef('t1'))).toBe('Globe')

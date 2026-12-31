@@ -30,7 +30,13 @@ registerContentKind(
   {
     id: BROWSER_KIND,
     singleton: true,
-    level: 'app',
+    /*
+     * 12-31 标签整理第二期 ④:一格网页**归开它时在场的那条会话**,切会话时跟着收放(同一个
+     * 工作目录下的会话也各记各的)。所以它不再是「随人走」的 app 级家具:会话住在工作区里,
+     * 它的网页也住在那里。
+     */
+    level: 'space',
+    companion: { perSession: true },
     title: titleOf,
     icon: () => 'Globe',
     tabIcon: (ref) => <SiteIcon id={ref.key} />,

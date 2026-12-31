@@ -18,9 +18,11 @@ import '../kinds'
 import { dirRef } from '../kinds/dir-ref'
 import { diffRef } from '../kinds/diff-ref'
 import { fileRef } from '../viewer/open-target'
+import { browserRef } from '../browser/browser-ref'
 import {
   companionEnvOf,
   companionScopeOf,
+  ownCompanionScopeOf,
   scheduleCompanionSwap,
   startCompanionUpkeep,
   stopCompanionUpkeep,
@@ -80,11 +82,44 @@ describe('companionEnvOf:workdir 与作用域', () => {
       sessionId: A,
       workdir: ONETHING_DIR,
       scope: companionScopeOf(A, ONETHING_DIR),
+      ownScope: ownCompanionScopeOf(A),
     })
     expect(companionEnvOf(B).scope).toBe(companionEnvOf(A).scope)
     expect(companionEnvOf(OTHER).scope).toBe(companionScopeOf(OTHER, TRANSREADER_DIR))
-    expect(companionEnvOf('ghost')).toEqual({ sessionId: 'ghost', workdir: null, scope: 'session:ghost' })
+    expect(companionEnvOf('ghost')).toEqual({ sessionId: 'ghost', workdir: null, scope: 'session:ghost', ownScope: 'own:ghost' })
     expect(companionEnvOf('')).toEqual({ sessionId: '', workdir: null, scope: '' })
+  })
+})
+
+describe('网页归会话(标签整理第二期 ④)', () => {
+  it('同一个 workdir 的两条会话:目录原地不动,网页**各记各的**', async () => {
+    const host = leafIdOfSessionLeaf()
+    const store = useWorkbenchStore.getState()
+    store.openRef(dirRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
+    store.openRef(browserRef('page-a'), { region: CENTER_REGION, leafId: host })
+    const before = ids()
+
+    scheduleCompanionSwap(A, B)
+    await settle()
+    expect(ids()).toContain(refId(dirRef(ONETHING_DIR)))
+    expect(ids()).not.toContain(refId(browserRef('page-a')))
+    expect(useWorkbenchStore.getState().sessionCompanions[ownCompanionScopeOf(A)].seats.map((seat) => seat.ref))
+      .toEqual([browserRef('page-a')])
+
+    scheduleCompanionSwap(B, A)
+    await settle()
+    expect(ids()).toEqual(before)
+    expect(useWorkbenchStore.getState().sessionCompanions[ownCompanionScopeOf(A)]).toBeUndefined()
+  })
+
+  it('不在场的会话开的网页记进它名下;那一格关掉了就从账上划掉', () => {
+    const store = useWorkbenchStore.getState()
+    store.stashCompanionRef(ownCompanionScopeOf(OTHER), browserRef('page-o'))
+    expect(ids()).not.toContain(refId(browserRef('page-o')))
+    expect(useWorkbenchStore.getState().sessionCompanions[ownCompanionScopeOf(OTHER)].seats.map((seat) => seat.ref))
+      .toEqual([browserRef('page-o')])
+    useWorkbenchStore.getState().dropStashedRef(refId(browserRef('page-o')))
+    expect(useWorkbenchStore.getState().sessionCompanions[ownCompanionScopeOf(OTHER)].seats).toEqual([])
   })
 })
 
