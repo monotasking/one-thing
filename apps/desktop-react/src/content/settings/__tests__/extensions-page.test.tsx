@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeFeed, fakeSettings } from '../../../data/next/__fixtures__/settings-fakes'
 import { NextExtensionsBackend, type conditionOf, type NextExtensionsDeps } from '../../../data/next/extensions-next'
@@ -12,7 +12,7 @@ type Row = Parameters<typeof conditionOf>[0]
 type ExtensionsClient = Awaited<ReturnType<NextExtensionsDeps['extensions']>>
 
 const ok = { state: 'ok' as const, surfaces: [], reason: null }
-const row = (id: string, patch: Partial<Row> = {}): Row => ({ id, name: id, provider: false, tier: 'builtin', status: 'active', reason: null, health: ok, ...patch })
+const row = (id: string, patch: Partial<Row> = {}): Row => ({ id, name: id, provider: false, tier: 'builtin', status: 'active', reason: null, health: ok, replacedBy: null, ...patch })
 
 const holder = vi.hoisted(() => ({ backend: undefined as unknown }))
 vi.mock('../../../data/extensions-source', () => ({ extensionsBackend: () => holder.backend }))
@@ -33,6 +33,7 @@ function setup(cards: ExternalCard[] = []) {
     row('deepseek', { name: 'DeepSeek', provider: true }),
     row('auto-title', { health: { state: 'degraded', reason: '答不出', surfaces: [{ surface: 'observe:settle', failures: 3, openUntil: Date.now() + 60_000 }] } }),
     row('translate'),
+    row('tool-review', { status: 'inactive', replacedBy: { id: 'code-stats', name: '代码统计' } }),
     row('timer'),
     row('model-compare'),
     row('mcp'),
@@ -48,6 +49,7 @@ function setup(cards: ExternalCard[] = []) {
     queries: { list: async () => listing() },
     commands: {
       setEnabled: async (input: { id: string; enabled: boolean }) => { calls.push(input); change(input.id, { state: input.enabled ? 'running' : 'not-enabled' }); return listing() },
+      allowTakeover: async (input: { id: string; stages: string[]; replaces: string[] }) => { calls.push(input); change(input.id, input.replaces.length > 0 ? { wantsToReplace: [], state: 'running', problem: null } : { wantsToTakeOver: [] }); return listing() },
       reload: async (input: { id: string }) => { calls.push(input); return listing() },
       setSecret: async (input: { id: string; name: string; value: string }) => { calls.push(input); change(input.id, { secrets: [{ name: input.name, title: '天气密钥', description: null, filled: true }] }); return listing() },
     },
@@ -151,7 +153,7 @@ describe('ExtensionsPage', () => {
     await waitFor(() => expect(detail().textContent).toContain(t('extensions.nothingToSet')))
   })
 
-  const outsideCard = (patch: Partial<ExternalCard> = {}): ExternalCard => ({ id: 'code-stats', name: '代码统计', description: '数代码', state: 'running', version: '1', problem: null, folder: '/store/extensions/code-stats', files: ['extension.ts'], fileCount: 1, secrets: [], ...patch })
+  const outsideCard = (patch: Partial<ExternalCard> = {}): ExternalCard => ({ id: 'code-stats', name: '代码统计', description: '数代码', state: 'running', version: '1', problem: null, folder: '/store/extensions/code-stats', files: ['extension.ts'], fileCount: 1, secrets: [], wantsToTakeOver: [], wantsToReplace: [], ...patch })
 
   it('我的扩展:启用先问一遍,取消就不启用;关掉不问', async () => {
     const { calls } = setup([outsideCard({ state: 'not-enabled', name: null })])
@@ -168,6 +170,58 @@ describe('ExtensionsPage', () => {
     await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('true'))
     await act(async () => void fireEvent.click(toggle()))
     expect(calls).toEqual([{ id: 'code-stats', enabled: true }, { id: 'code-stats', enabled: false }])
+  })
+
+  it('我的扩展:要压缩所有对话的,启用后再问一次;没答应就留着一行可以再答应', async () => {
+    const { calls } = setup([outsideCard({ state: 'not-enabled', wantsToTakeOver: ['compact'] })])
+    await mount()
+    await openRow('code-stats')
+    const press = async (name: string) => void (await act(async () => void fireEvent.click(screen.getByRole('button', { name }))))
+    await act(async () => void fireEvent.click(screen.getByRole('switch', { name: t('extensions.toggleOf', { name: '代码统计' }) })))
+    await press(t('external.enable'))
+    await waitFor(() => expect(screen.getByRole('alertdialog').textContent).toContain(t('external.takeoverTitle', { name: '代码统计' })))
+    await press(t('common.cancel'))
+    expect(calls).toEqual([{ id: 'code-stats', enabled: true }])
+    await act(async () => void fireEvent.click(screen.getByTestId('external-takeover-allow')))
+    await act(async () => void fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('external.takeoverAllow') })))
+    await waitFor(() => expect(screen.queryByTestId('external-takeover')).toBeNull())
+    expect(calls.at(-1)).toEqual({ id: 'code-stats', stages: ['compact'], replaces: [] })
+  })
+
+  it('我的扩展:要换掉自带的,启用后先问换掉谁,再问压缩;没答应留着一行', async () => {
+    const { calls } = setup([outsideCard({ state: 'not-enabled', wantsToReplace: [{ id: 'auto-title', name: '自动标题' }], wantsToTakeOver: ['compact'] })])
+    await mount()
+    await openRow('code-stats')
+    const press = async (name: string) => void (await act(async () => void fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name }))))
+    await act(async () => void fireEvent.click(screen.getByRole('switch', { name: t('extensions.toggleOf', { name: '代码统计' }) })))
+    await press(t('external.enable'))
+    await waitFor(() => expect(screen.getByRole('alertdialog').textContent).toContain(t('external.replaceTitle', { name: '代码统计', targets: t('extension.auto-title.name') })))
+    await press(t('common.cancel'))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await act(async () => void fireEvent.click(screen.getByTestId('external-replace-allow')))
+    await press(t('external.takeoverAllow'))
+    await waitFor(() => expect(screen.queryByTestId('external-replace')).toBeNull())
+    expect(calls.at(-1)).toEqual({ id: 'code-stats', stages: [], replaces: ['auto-title'] })
+  })
+
+  it('被换掉的自带扩展:写明被谁替换,没有开关和设置', async () => {
+    setup()
+    await mount()
+    expect(rowOf('tool-review').textContent).toContain(t('extensions.briefReplaced'))
+    await openRow('tool-review')
+    const detail = screen.getByTestId('extension-detail')
+    expect(detail.textContent).toContain(t('extensions.replacedBy', { name: '代码统计' }))
+    expect(within(detail).queryByRole('switch')).toBeNull()
+    expect(detail.textContent).not.toContain(t('extensions.nothingToSet'))
+  })
+
+  it('我的扩展:选中才启动的,没人用时写「选中它的模型时启动」,不算出错', async () => {
+    setup([outsideCard({ state: 'resting' })])
+    await mount()
+    expect(rowOf('code-stats').textContent).not.toContain(t('extensions.notRunning'))
+    await openRow('code-stats')
+    expect(screen.getByTestId('extension-detail').textContent).toContain(t('external.resting'))
+    expect(screen.getByRole('switch', { name: t('extensions.toggleOf', { name: '代码统计' }) }).getAttribute('aria-checked')).toBe('true')
   })
 
   it('我的扩展:没跑的写出原因,能重新加载;同一只不列两遍', async () => {

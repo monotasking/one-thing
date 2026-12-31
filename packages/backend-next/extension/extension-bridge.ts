@@ -1,7 +1,7 @@
 import { EXTENSION_PROTOCOL_VERSION, FROM_EXTENSION, REMOTE_STAGES, TO_EXTENSION, type ProtocolRequest, type Registration } from '@onething/contract/extension-protocol'
-import type { ModelEvent } from '@onething/contract/extension-models'
+import type { ModelEvent, ModelRequestOnWire } from '@onething/contract/extension-models'
 import type { ExtensionManifest, ExtensionStorageKind } from '@onething/contract/extension-manifest'
-import type { Stage, StageData, TransformStage } from '@onething/contract/stages'
+import type { AnswerStage, Stage, StageAnswer, StageData, TransformStage } from '@onething/contract/stages'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { Clock } from '@onething/backend-next/clock'
 import { ToolDeniedError, outsideToolCall, type ShellCommandContext } from '@onething/backend-next/toolkit'
@@ -26,6 +26,8 @@ export function memoryLine(definition: ProtocolExtension): ExtensionLine {
   const [near, far] = memoryPipes()
   const extension = new ProtocolPeer(far)
   const peer = new ProtocolPeer(near)
+  const parting: { leave: (reason: string) => void } = { leave: () => undefined }
+  const left = new Promise<string>((resolve) => { parting.leave = resolve })
   serveExtension(extension, () => Promise.resolve(definition), { manifestInFull: true })
   return {
     peer,
@@ -37,9 +39,10 @@ export function memoryLine(definition: ProtocolExtension): ExtensionLine {
     close: async () => {
       peer.end('扩展停了')
       extension.end('扩展停了')
+      parting.leave('停掉了')
     },
     stuck: () => undefined,
-    farewell: () => Promise.resolve('停掉了'),
+    farewell: () => left,
   }
 }
 
@@ -54,11 +57,13 @@ export function overProtocol(manifest: ExtensionManifest, clock: Clock, open: ()
   }
 }
 
-class ExtensionBridge {
+export class ExtensionBridge {
   private readonly registered = new Map<number, Promise<() => void>>()
   private readonly running = new Set<Promise<unknown>>()
   private readonly commandCalls = new Map<number, ShellCommandContext>()
   private readonly answering = new Map<number, (event: ModelEvent) => void>()
+  private readonly watches: (() => void)[] = []
+  private answerer: number | null = null
   private nextCall = 1
 
   constructor(private readonly manifest: ExtensionManifest, private readonly api: ExtensionApi, private readonly clock: Clock, private readonly line: ExtensionLine) {}
@@ -68,8 +73,12 @@ class ExtensionBridge {
     await this.line.start()
     const settings = this.globalSettings()
     await this.line.peer.request(TO_EXTENSION.activate, { settings: settings?.get() ?? null, texts: this.api.texts.raw() })
-    settings?.onChange((value, keys) => { this.line.peer.notify(TO_EXTENSION.settingsChanged, { settings: value, keys: [...keys] }) })
-    this.api.onDispose(this.api.texts.onChange(() => { this.line.peer.notify(TO_EXTENSION.textsChanged, { texts: this.api.texts.raw() }) }))
+    if (settings !== null) this.watches.push(settings.onChange((value, keys) => { this.line.peer.notify(TO_EXTENSION.settingsChanged, { settings: value, keys: [...keys] }) }))
+    this.watches.push(this.api.texts.onChange(() => { this.line.peer.notify(TO_EXTENSION.textsChanged, { texts: this.api.texts.raw() }) }))
+  }
+
+  busy(): boolean {
+    return this.running.size > 0
   }
 
   async close(): Promise<void> {
@@ -80,6 +89,7 @@ class ExtensionBridge {
     await this.within(partings())
     for (const registered of await Promise.allSettled(this.registered.values())) if (registered.status === 'fulfilled') registered.value()
     this.registered.clear()
+    for (const unwatch of this.watches.splice(0)) unwatch()
     await this.line.close()
   }
 
@@ -133,7 +143,8 @@ class ExtensionBridge {
     switch (as.kind) {
       case 'transform':
       case 'observe':
-        return this.registerStage(registration, as.kind, as.stage)
+      case 'answer':
+        return this.registerStage(registration, as)
       case 'command':
         return this.api.commands.register({
           name: as.name,
@@ -150,21 +161,31 @@ class ExtensionBridge {
         })
       case 'provider':
         return this.registerProvider(registration, as.provider)
+      case 'modelAnswerer':
+        this.answerer = registration
+        return () => { this.answerer = null }
       case 'sessionRecords':
         return this.api.sessions.observe(({ sessionId, record }) => { this.line.peer.notify(TO_EXTENSION.sessionRecord, { registration, sessionId, record }) })
     }
   }
 
-  private registerProvider(registration: number, offered: Extract<Registration, { kind: 'provider' }>['provider']): Promise<() => void> {
-    const ask: AskForAnswer = async (request, signal, onEvent) => {
-      const call = this.nextCall++
-      this.answering.set(call, onEvent)
-      try {
-        await this.ask(TO_EXTENSION.providerStream, { registration, call, request }, signal)
-      } finally {
-        this.answering.delete(call)
-      }
+  async answerModel(request: ModelRequestOnWire, signal: AbortSignal, onEvent: (event: ModelEvent) => void): Promise<void> {
+    if (this.answerer === null) throw new Error(`扩展 ${this.manifest.id} 撤掉了 api.provider.answer`)
+    await this.askProvider(this.answerer, request, signal, onEvent)
+  }
+
+  private async askProvider(registration: number, request: ModelRequestOnWire, signal: AbortSignal, onEvent: (event: ModelEvent) => void): Promise<void> {
+    const call = this.nextCall++
+    this.answering.set(call, onEvent)
+    try {
+      await this.ask(TO_EXTENSION.providerStream, { registration, call, request }, signal)
+    } finally {
+      this.answering.delete(call)
     }
+  }
+
+  private registerProvider(registration: number, offered: Extract<Registration, { kind: 'provider' }>['provider']): Promise<() => void> {
+    const ask: AskForAnswer = (request, signal, onEvent) => this.askProvider(registration, request, signal, onEvent)
     return this.api.providers.registerWithApiKey({
       providerId: offered.id,
       name: offered.name,
@@ -173,11 +194,16 @@ class ExtensionBridge {
     })
   }
 
-  private registerStage(registration: number, kind: 'transform' | 'observe', stage: Stage): () => void {
+  private registerStage(registration: number, as: Extract<Registration, { stage: Stage }>): () => void {
+    const { stage } = as
+    const own = this.manifest.provides?.provider.id
+    if (own !== undefined && as.options.when !== undefined && as.options.when.provider !== own) throw new Error(`when 只能写 ${own}:清单里写了 provides.provider 的扩展,只在选了它自己的模型时才在跑`)
+    const options = own === undefined ? as.options : { ...as.options, when: { provider: own } }
     if (!REMOTE_STAGES.includes(stage)) throw new Error(`时机 ${stage} 还不能用,能用的是 ${REMOTE_STAGES.join('、')}`)
     const call = (data: StageData[Stage], { sessionId, spaceId, runId }: StageContext) => ({ registration, stage, data, context: { sessionId, spaceId, runId } })
-    if (kind === 'observe') return this.api.stages.observe(stage, async (data, ctx) => { await this.ask(TO_EXTENSION.observe, call(data, ctx), ctx.signal) })
-    return this.api.stages.transform(stage as TransformStage, async (data, ctx) => (await this.ask(TO_EXTENSION.transform, call(data, ctx), ctx.signal)).patch ?? undefined)
+    if (as.kind === 'answer') return this.api.stages.answer(stage as AnswerStage, options, async (data, ctx) => ((await this.ask(TO_EXTENSION.answer, call(data, ctx), ctx.signal)).answer as StageAnswer<AnswerStage> | null) ?? undefined)
+    if (as.kind === 'observe') return this.api.stages.observe(stage, options, async (data, ctx) => { await this.ask(TO_EXTENSION.observe, call(data, ctx), ctx.signal) })
+    return this.api.stages.transform(stage as TransformStage, options, async (data, ctx) => (await this.ask(TO_EXTENSION.transform, call(data, ctx), ctx.signal)).patch ?? undefined)
   }
 
   private answerExtension(): void {
@@ -205,6 +231,7 @@ class ExtensionBridge {
     answer(FROM_EXTENSION.sessionList, (filter) => api.sessions.list(filter))
     answer(FROM_EXTENSION.sessionSpaceOf, ({ sessionId }) => api.sessions.spaceOf(sessionId))
     answer(FROM_EXTENSION.sessionMessages, ({ sessionId, branchId }) => api.sessions.messagesOnBranch(sessionId, branchId))
+    answer(FROM_EXTENSION.sessionCountTokens, ({ sessionId, messages, model }) => api.sessions.countTokens(sessionId, messages, model))
     answer(FROM_EXTENSION.sessionTextOf, ({ sessionId, content }) => api.sessions.textOf(sessionId, content))
     answer(FROM_EXTENSION.sessionCreate, (input) => api.sessions.create(input))
     answer(FROM_EXTENSION.sessionSend, ({ sessionId, text, clipAs }) => api.sessions.send(sessionId, text, clipAs === undefined ? {} : { clipAs }))
@@ -266,7 +293,7 @@ class ExtensionBridge {
       if (typeof called !== 'function') throw new Error(`扩展 ${id} 没有 ${method} 可以叫`)
       const answered: unknown = await (called as (input: unknown, options: { signal: AbortSignal }) => unknown)(input, { signal })
       if (typeof answered !== 'function') return answered ?? null
-      api.onDispose(answered as () => void)
+      this.watches.push(answered as () => void)
       return null
     })
   }

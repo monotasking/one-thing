@@ -5,6 +5,10 @@ import {
   PROJECTS_HEAD_ID,
   chatSections,
   codingGroups,
+  codingRecentRows,
+  RECENT_LIST_ID,
+  RECENT_ROWS,
+  rowCapOf,
   dirHeadOf,
   dirsByRecentUse,
   isHeadId,
@@ -440,5 +444,63 @@ describe('自动化一节', () => {
       expect(visibleNodes(mode, [], [], [], { kind: 'empty' }, { [AUTOMATIONS_HEAD_ID]: true }).map((n) => n.id)).toEqual([AUTOMATIONS_HEAD_ID])
     }
     expect(isHeadId(AUTOMATIONS_HEAD_ID)).toBe(true)
+  })
+})
+
+describe('codingRecentRows —— 编程列表按活动时间排成一列', () => {
+  const options = { spaceId: 'default', query: '', threads: NO_THREADS }
+
+  it('不同目录的会话与项目混在一起,新的在前,置顶在最前', () => {
+    const cards = [
+      coding('old', '/a', { updatedAt: at(20) }),
+      coding('noon', '/b', { updatedAt: at(24, 12) }),
+      card('project', { kind: 'project', workdir: '/a', updatedAt: at(24, 10) }),
+      coding('morning', '/a', { updatedAt: at(24, 8) }),
+      coding('pin', '/a', { updatedAt: at(2), pinned: true }),
+    ]
+    expect(ids(codingRecentRows(cards, ['/a', '/b'], options))).toEqual(['pin', 'noon', 'project', 'morning', 'old'])
+  })
+
+  it('AI 回复推高 updatedAt 不改次序,只认用户最后发消息的时刻', () => {
+    const cards = [
+      coding('replying', '/a', { updatedAt: at(24, 15), lastUserMessageAt: at(24, 9) }),
+      coding('asked', '/b', { updatedAt: at(24, 10), lastUserMessageAt: at(24, 10) }),
+    ]
+    expect(ids(codingRecentRows(cards, ['/a', '/b'], options))).toEqual(['asked', 'replying'])
+  })
+
+  it('聊天、线程、归档、别的空间、移出列表的目录都不出现', () => {
+    const cards = [
+      card('chat'),
+      coding('thread', '/a', { parentId: 'project' }),
+      coding('archived', '/a', { archived: true }),
+      coding('elsewhere', '/a', { spaceId: 'other' }),
+      coding('hidden', '/hidden'),
+      coding('kept', '/a'),
+    ]
+    expect(ids(codingRecentRows(cards, ['/a'], options))).toEqual(['kept'])
+  })
+
+  it('搜索按标题或目录挑', () => {
+    const cards = [coding('login', '/alpha'), coding('other', '/beta')]
+    expect(ids(codingRecentRows(cards, ['/alpha', '/beta'], { ...options, query: 'LOGIN' }))).toEqual(['login'])
+    expect(ids(codingRecentRows(cards, ['/alpha', '/beta'], { ...options, query: 'beta' }))).toEqual(['other'])
+  })
+
+  it('不同目录的两条并排时折成一行', () => {
+    const pair = { refId: 'pair', ids: ['x', 'y'] as const }
+    const cards = [coding('x', '/a', { updatedAt: at(20) }), coding('y', '/b', { updatedAt: at(24) })]
+    const pairs = new Map([['x', pair], ['y', pair]])
+    expect(ids(codingRecentRows(cards, ['/a', '/b'], { ...options, pairs }))).toEqual(['pair'])
+  })
+
+  it('键盘走的节点没有节头;超过一批时最后一行是「显示更多」', () => {
+    const recent = codingRecentRows(Array.from({ length: RECENT_ROWS + 1 }, (_, i) => coding(`s${i}`, '/a')), ['/a'], options)
+    const nodes = visibleNodes('coding', [], [], [], NO_AUTOMATION_SECTION, {}, (head) => ({ cap: rowCapOf(head, 0), kept: new Set() }), recent)
+    expect(nodes).toHaveLength(RECENT_ROWS + 1)
+    expect(nodes.some((node) => node.kind === 'head')).toBe(false)
+    expect(nodes.at(-1)).toMatchObject({ kind: 'more', id: moreId(RECENT_LIST_ID) })
+    expect(rowCapOf(RECENT_LIST_ID, 1)).toBe(RECENT_ROWS * 2)
+    expect(rowCapOf('chat:today', 0)).toBe(SECTION_ROWS)
   })
 })

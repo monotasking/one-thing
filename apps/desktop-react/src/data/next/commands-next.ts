@@ -1,5 +1,4 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
-import { historyCompactContract, type HistoryCompactContract } from '@onething/contract/history-compact'
 import { sessionContract, type SessionContract } from '@onething/contract/session'
 import { SHARED_SLASH_COMMANDS } from '@shared/slash-commands'
 import { t } from '../../i18n'
@@ -14,7 +13,7 @@ import { nextApi } from './next-connection'
 const NEXT_BUILTIN_REQUIRES: Readonly<Record<string, string>> = {
   new: sessionContract.id,
   cd: sessionContract.id,
-  compact: historyCompactContract.id,
+  compact: sessionContract.id,
 }
 
 let nextBuiltin: readonly CommandEntry[] | undefined
@@ -47,6 +46,10 @@ export function compactFailureText(error: unknown): string {
       return t('command.nextCompactStale')
     case 'COMPACT_FAILED':
       return t('command.nextCompactFailed')
+    case 'HISTORY_KEPT_BY_EXTENSION':
+      return t('command.nextCompactKept', { name: (error as { details?: { name?: string } }).details?.name ?? '' })
+    case 'COMPACT_UNAVAILABLE':
+      return t('command.nextCompactUnavailable')
     default:
       return messageOf(error)
   }
@@ -71,12 +74,10 @@ export function workdirFailureText(error: unknown): string {
 
 export interface NextCommandsDeps {
   readonly session: () => Promise<ContractClient<SessionContract>>
-  readonly historyCompact: () => Promise<ContractClient<HistoryCompactContract>>
 }
 
 const DEFAULT_DEPS: NextCommandsDeps = {
   session: () => nextApi(sessionContract),
-  historyCompact: () => nextApi(historyCompactContract),
 }
 
 export class NextCommandsBackend implements CommandsBackend {
@@ -101,7 +102,7 @@ export class NextCommandsBackend implements CommandsBackend {
   async compact(sessionId: string): Promise<CommandOutcome> {
     const pending = notify({ level: 'info', source: 'composer.command', title: t('command.nextCompacting') })
     try {
-      const client = await this.#deps.historyCompact()
+      const client = await this.#deps.session()
       await client.commands.compact({ sessionId })
       return { kind: 'done', message: t('command.nextCompactDone') }
     } catch (error) {

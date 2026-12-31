@@ -5,7 +5,7 @@ import type { ToolResultData } from '@onething/contract/stages'
 import type { PermissionAnswer, PermissionRequest } from '@onething/backend-next/permission'
 import type { ModelStreamRecorder } from '@onething/backend-next/provider-call'
 import type { ToolCallInput, ToolkitRecorder } from '@onething/backend-next/toolkit'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { SessionLedger } from './session-ledger.js'
 import type { RunAbortedBy } from './session-run.js'
 
@@ -75,6 +75,11 @@ export class SessionRecorder implements RunRecorder {
           runId: this.runId, requestIndex: part.requestIndex, partIndex: part.partIndex, kind: part.kind,
           content: part.content, annotations: part.annotations, startedAt: part.startedAt, endedAt: part.endedAt, ...(part.truncated ? { truncated: true as const } : {}),
         } })
+      },
+      toolRan: async (requestIndex, { name, args, result, ok, by }) => {
+        const id = `ran-${randomUUID()}`
+        await this.append({ type: 'toolCall/call', data: { runId: this.runId, requestIndex, id, toolId: name, args, ranBy: by } })
+        await this.append({ type: 'toolCall/result', data: { runId: this.runId, id, result: { text: result }, ok } })
       },
       response: async (index: number, usage: Usage, finish: RequestAfter['finish']) => {
         await this.append({ type: 'request/response', data: { runId: this.runId, requestIndex: index, usage, finish } })

@@ -134,6 +134,19 @@ describe('contribute:次序,谁改的看得见', () => {
     expect(row(session, 'tools').source.label).toBe('名字-second')
   })
 
+  it('别的时机不是这样:两只给同一格不同的值,这一轮不跑、两只的名字都说出来;只许加的格都留下', async () => {
+    const both = (field: 'override' | 'promptEphemeral') => ['one', 'two'].map((id) => defineOutside({
+      manifest: { id, name: id, version: '1', description: id },
+      activate(api) { api.stages.transform('turnSetup', () => (field === 'override' ? { override: { modelId: id } } : { promptEphemeral: [{ key: id, text: `来自 ${id}` }] })) },
+    }) as unknown as ExtensionDefinition)
+    const clash = await open(...both('override'))
+    await expect(clash.session.send({ text: '说' })).rejects.toThrow(/override.*one.*two/)
+    expect(clash.world.fake.requests).toHaveLength(0)
+    const adds = await open(...both('promptEphemeral'))
+    const request = JSON.stringify(await say(adds.world, adds.session))
+    for (const text of ['来自 one', '来自 two']) expect(request).toContain(text)
+  })
+
   it('盖过用户亲手选的:设置那一行写明是谁、你选的是什么;回答记下来;停掉扩展就回到用户选的', async () => {
     const one = new Contributing('one', ({ own }) => (own.model === undefined ? undefined : { model: { providerId: 'fake', modelId: 'fake-1' } }))
     const { world, session } = await open(one)

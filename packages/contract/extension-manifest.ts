@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { ProvidedProviderGiven } from './extension-models.js'
 import type { SettingsScope } from './settings.js'
 import type { Stage } from './stages.js'
 
@@ -37,6 +38,8 @@ export interface ExtensionManifest {
   readonly storage?: ExtensionStorageSpec
   readonly settings?: ExtensionSettingsSpec
   readonly secrets?: readonly ExtensionSecretSpec[]
+  readonly provides?: { readonly provider: ProvidedProviderGiven }
+  readonly replaces?: readonly string[]
   readonly channels?: readonly string[]
   readonly texts?: readonly string[]
   readonly memory?: { readonly system?: Readonly<Record<string, string>>; readonly turn?: Readonly<Record<string, string>> }

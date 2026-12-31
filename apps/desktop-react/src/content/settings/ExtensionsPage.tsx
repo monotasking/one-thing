@@ -38,6 +38,7 @@ function conditionText(t: TFn, condition: ExtensionCondition, timeOf: (ms: numbe
     case 'ok': return ''
     case 'paused': return condition.until !== null && condition.until > now ? t('extensions.pausedUntil', { time: timeOf(condition.until) }) : t('extensions.pausedRetrying')
     case 'stopped': return t('extensions.stopped')
+    case 'replaced': return t('extensions.replacedBy', { name: condition.by })
     case 'unavailable': return t('extensions.unavailable')
     case 'notRunning': return t('extensions.notRunning')
   }
@@ -47,6 +48,7 @@ const CONDITION_TONES: Record<ExtensionCondition['kind'], RosterTone | undefined
   ok: undefined,
   paused: 'warn',
   stopped: 'danger',
+  replaced: undefined,
   unavailable: undefined,
   notRunning: undefined,
 }
@@ -54,6 +56,7 @@ const CONDITION_TONES: Record<ExtensionCondition['kind'], RosterTone | undefined
 const CONDITION_BRIEF = {
   paused: 'extensions.briefPaused',
   stopped: 'extensions.briefStopped',
+  replaced: 'extensions.briefReplaced',
   unavailable: 'extensions.briefUnavailable',
   notRunning: 'extensions.notRunning',
 } as const
@@ -146,11 +149,12 @@ function ExtensionDetail({ backend, row, spaceId }: { backend: ExtensionsBackend
   const face = extensionFaceOf(row)
   const name = extensionDisplayName(t, row)
   const help = [extensionSummary(t, row.id), row.settings?.scope === 'space' ? t('extensions.scopeSpace') : undefined].filter(Boolean).join(' ')
+  const replaced = row.condition.kind === 'replaced'
   const reason = row.condition.kind === 'ok' ? null : row.condition.reason
   return (
     <div className={s.stack} data-testid="extension-detail" data-extension-id={row.id}>
       <DetailHead title={name} {...(help ? { help } : {})}>
-        {row.enabled !== null && !face.ownsSwitch ? (
+        {row.enabled !== null && !face.ownsSwitch && !replaced ? (
           <Switch
             label={t('extensions.toggleOf', { name })}
             checked={row.enabled}
@@ -182,7 +186,7 @@ function ExtensionDetail({ backend, row, spaceId }: { backend: ExtensionsBackend
           </Row>
         </RowGroup>
       )}
-      {face.render ? face.render(row) : row.settings ? <ExtensionSectionForm backend={backend} id={row.id} /> : <NothingToSet />}
+      {replaced ? null : face.render ? face.render(row) : row.settings ? <ExtensionSectionForm backend={backend} id={row.id} /> : <NothingToSet />}
     </div>
   )
 }

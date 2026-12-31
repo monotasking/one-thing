@@ -4,7 +4,7 @@ import type { Clock } from '@onething/backend-next/clock'
 
 export type ExtensionTier = 'builtin' | 'user' | 'dev'
 
-export type ExtensionSurface = `transform:${Stage}` | `observe:${Stage}` | 'http'
+export type ExtensionSurface = `transform:${Stage}` | `observe:${Stage}` | `answer:${Stage}` | 'http'
 
 const HEALTH_STRIKES = 3
 const HEALTH_SHORT_MS = 60_000

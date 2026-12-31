@@ -1,13 +1,15 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
-import { fold, foldAll, type FoldedSession } from '@onething/contract/session-fold'
+import { fold, foldAll, type FoldedPart, type FoldedSession } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { describe, expect, it } from 'vitest'
 import { parseCompactMarker } from '../../content/compact/marker'
 import { bashPresenter } from '../../content/tools/presenters/bash'
 import { editPresenter } from '../../content/tools/presenters/edit'
 import { readPresenter } from '../../content/tools/presenters/read'
-import { defaultToolPresenter } from '../../content/tools/presenter'
+import { defaultToolPresenter, resolveToolPresenter } from '../../content/tools/presenter'
+import '../../content/tools/presenters'
+import { anchorMessage } from '../../content/assemble/anchor'
 import { toolResultReference } from '../../content/tools/result'
 import { formatBytes } from '../../format/quantity'
 import { t } from '../../i18n'
@@ -820,5 +822,30 @@ describe('folded-view:扩展在这一轮做了什么', () => {
     const swapped = replyOf(foldedView(started({ modelSwap: { by: '省钱', instead: { providerId: 'fake', modelId: '贵的' } }, withoutExtensions: ['慢的'] })))
     expect(swapped.extensionMarks).toEqual({ modelSwap: { model: swapped.model, by: '省钱', instead: '贵的' }, inactive: ['慢的'] })
     expect(replyOf(foldedView(started({})))).not.toHaveProperty('extensionMarks')
+  })
+})
+
+describe('folded-view:服务自己跑过的工具', () => {
+  const call = (id: string, toolId: string): FoldedPart => ({ kind: 'tool', requestIndex: 0, id, toolId, args: { command: 'ls' }, ranBy: 'My API', startedAt: 5, endedAt: 6, status: 'done', ok: true, result: { text: '有\n[exit 3]' } })
+  const text = (content: string, requestIndex = 0): FoldedPart => ({ kind: 'text', requestIndex, content, truncated: false })
+  const drawn = (parts: FoldedPart[], live: LivePart[] = []) => {
+    const base = folded('basic-turn').messages.find((m) => m.role === 'assistant')!
+    const session = folded('basic-turn')
+    const messages = session.messages.map((m) => (m.id === base.id ? { ...base, status: live.length > 0 ? 'streaming' : 'completed', parts } as typeof base : m))
+    return anchorMessage(foldedView({ ...session, messages }, live).messages.at(-1)! as never).map((node) => (node.node === 'tool' ? `[${node.call.toolName}]` : 'text' in node ? node.text : node.node))
+  }
+
+  it('同一次回答里,工具前后的文字各在各的位置,正在写的那段也是', () => {
+    expect(drawn([text('先查'), call('a', 'bash'), call('b', 'exit'), text('再查'), call('c', 'bash'), text('答案'), text('下一次', 1)])).toEqual(['先查', '[bash]', '[exit]', '再查', '[bash]', '答案下一次'])
+    expect(drawn([text('先查'), call('a', 'bash')], [{ runId: 'r1', requestIndex: 0, partIndex: 1, kind: 'text', text: '正在写', seq: 1 }])).toEqual(['先查', '[bash]', '正在写'])
+  })
+
+  it('不带用时,也不按同名的自带工具解读结果;卡片写明由谁执行', () => {
+    const base = folded('basic-turn').messages.find((m) => m.role === 'assistant')!
+    const shown = projectFoldedMessage({ ...base, parts: [call('a', 'bash')] } as typeof base).toolCalls![0]
+    expect(shown).toMatchObject({ ranBy: 'My API', result: { output: '有\n[exit 3]' } })
+    expect(shown).not.toHaveProperty('durationMs')
+    expect(shown.result).not.toHaveProperty('metadata')
+    expect(resolveToolPresenter(shown).row(shown)).toMatchObject({ name: 'bash', icon: 'Wrench', summary: t('chat.tool.ranBy', { name: 'My API' }) })
   })
 })

@@ -19,7 +19,7 @@ describe('辅助模型调用(complete)', () => {
         messages: [{ id: 'm', role: 'user', content: [{ kind: 'text', text: '起个标题' }] }],
         purpose: 'title',
       },
-      { sessionId: 's', spaceId: 'default', runId: null, signal: new AbortController().signal, log: world.host as never },
+      { sessionId: 's', spaceId: 'default', runId: null, providerId: 'fake', signal: new AbortController().signal, log: world.host as never },
     )
     expect(result.text).toBe('Hono 框架简介')
     expect(result.usage.reasoningTokens).toBeGreaterThan(0)

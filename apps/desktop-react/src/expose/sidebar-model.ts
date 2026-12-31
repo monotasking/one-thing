@@ -402,6 +402,40 @@ export function codingGroups(
   return groups
 }
 
+export type CodingOrder = 'dir' | 'activity'
+export const CODING_ORDERS: readonly CodingOrder[] = ['dir', 'activity']
+
+export function codingRecentRows(
+  cards: Iterable<SidebarCard>,
+  dirs: readonly string[],
+  options: {
+    readonly spaceId: string
+    readonly query: string
+    readonly threads: ReadonlyMap<string, ReadonlyMap<string, SidebarThreadRow>>
+    readonly lights?: ReadonlyMap<string, ProjectLight>
+    readonly pairs?: ReadonlyMap<string, SidebarPair>
+  },
+): SidebarRow[] {
+  const all = [...cards]
+  const listed = new Set(dirs)
+  const accepts = (card: SidebarCard) =>
+    card.kind === 'coding'
+    && sidebarModeOf(card) === 'coding'
+    && visibleIn(card, options.spaceId)
+    && card.workdir !== null
+    && listed.has(card.workdir)
+  const builds = pairBuilds(new Map(all.map((card) => [card.id, card])), options.pairs, (primary, other) => accepts(primary) && accepts(other))
+  const others = pairOtherIds(builds)
+  const sessions = all
+    .filter((card) => accepts(card) && !others.has(card.id))
+    .map((card): SidebarRow => {
+      const build = builds.get(card.id)
+      return build ? pairRowOf(build) : { id: card.id, card, at: activityOf(card), light: options.lights?.get(card.id) ?? null }
+    })
+    .filter((row) => rowMatches(row, options.query) || matchesQuery(row.card.workdir, options.query) || (row.pair !== undefined && matchesQuery(row.pair.other.workdir, options.query)))
+  return [...projectRows(all, options), ...sessions].sort(byPinnedThenActivity)
+}
+
 export type AutomationSection =
   | { readonly kind: 'hidden' }
   | { readonly kind: 'empty' }
@@ -539,6 +573,7 @@ export type SidebarNode =
  */
 export const chatHeadId = (id: ChatSectionId) => `chat:${id}`
 export const PROJECTS_HEAD_ID = 'coding:projects'
+export const RECENT_LIST_ID = 'coding:recent'
 export const dirHeadId = (dir: string) => `dir:${dir}`
 /** 一个节点身份是不是节头(会话 id 不带这三种前缀,「显示更多」行是 `more:` 开头)。 */
 export const AUTOMATIONS_HEAD_ID = 'automations'
@@ -550,6 +585,11 @@ export const isHeadId = (id: string) => id.startsWith('chat:') || id.startsWith(
  * 一个目录里堆了几十条会话时,整组铺满屏幕会把别的组顶出去;先摊一批,「显示更多」每次再多摊这么多。
  */
 export const SECTION_ROWS = 8
+export const RECENT_ROWS = 40
+
+export function rowCapOf(head: string, more: number): number {
+  return (head === RECENT_LIST_ID ? RECENT_ROWS : SECTION_ROWS) * (1 + more)
+}
 
 /**
  * 一节此刻摊哪几行、怎么摊。
@@ -606,6 +646,7 @@ export function visibleNodes(
   automations: AutomationSection,
   collapsed: Readonly<Record<string, true>>,
   windowOf: (head: string) => SectionWindow = () => DEFAULT_WINDOW,
+  recent: readonly SidebarRow[] = [],
 ): SidebarNode[] {
   const out: SidebarNode[] = []
   const section = (head: string, rows: readonly SidebarRow[]) => {
@@ -626,6 +667,9 @@ export function visibleNodes(
     return out
   }
   if (projects.length > 0) section(PROJECTS_HEAD_ID, projects)
+  const shownRecent = shownRows(recent, false, windowOf(RECENT_LIST_ID))
+  for (const row of shownRecent) out.push({ kind: 'row', id: row.id, head: RECENT_LIST_ID })
+  if (shownRecent.length < recent.length) out.push({ kind: 'more', id: moreId(RECENT_LIST_ID), head: RECENT_LIST_ID })
   for (const group of coding) section(dirHeadId(group.dir), group.rows)
   return out
 }

@@ -1,4 +1,3 @@
-import type { TimelineEntry } from '@onething/contract/session-branch'
 import { COMPACTED_MESSAGE_ID_PREFIX, type ModelContentPart, type ModelMessage } from '@onething/contract/stages'
 
 export const KEEP_LAST_TURNS = 4
@@ -27,27 +26,6 @@ export const compactedMessage = (summary: string): ModelMessage => ({ id: `${COM
 export interface Turn {
   readonly messages: readonly ModelMessage[]
   readonly throughMessageId: string
-}
-
-export interface Compaction {
-  readonly throughMessageId: string
-  readonly summary: string
-}
-
-export function landableOf(timeline: readonly TimelineEntry[]): ReadonlySet<string> {
-  const insideRuns = new Set<string>()
-  let lastRunId: string | null = null
-  let since: string[] = []
-  for (const entry of timeline) {
-    if (entry.kind === 'user') {
-      since.push(entry.message.id)
-      continue
-    }
-    if (entry.message.id === lastRunId) for (const id of since) insideRuns.add(id)
-    lastRunId = entry.message.id
-    since = []
-  }
-  return new Set(timeline.map((entry) => entry.message.id).filter((id) => !insideRuns.has(id)))
 }
 
 export function splitTurns(messages: readonly ModelMessage[], landable: ReadonlySet<string>): { readonly lead: readonly ModelMessage[]; readonly turns: readonly Turn[] } {

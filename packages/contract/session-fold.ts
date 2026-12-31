@@ -69,7 +69,7 @@ export interface FoldedBranch {
 export type FoldedPart =
   | { readonly kind: 'text' | 'reasoning'; readonly requestIndex: number; readonly content: Inline | Ref; readonly annotations?: Readonly<Record<string, unknown>>; readonly truncated: boolean }
   | { readonly kind: 'image'; readonly requestIndex: number; readonly content: Inline | Ref; readonly annotations?: Readonly<Record<string, unknown>>; readonly truncated: boolean }
-  | { readonly kind: 'tool'; readonly requestIndex: number; readonly id: string; readonly toolId: string; readonly args: unknown; readonly startedAt: number; readonly endedAt?: number; readonly status: 'pending' | 'done'; readonly ok?: boolean; readonly result?: ToolResult; readonly decision?: PermissionDecision }
+  | { readonly kind: 'tool'; readonly requestIndex: number; readonly id: string; readonly toolId: string; readonly args: unknown; readonly ranBy?: string; readonly startedAt: number; readonly endedAt?: number; readonly status: 'pending' | 'done'; readonly ok?: boolean; readonly result?: ToolResult; readonly decision?: PermissionDecision }
 
 export interface FoldedUserMessage {
   readonly role: 'user'
@@ -331,7 +331,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'part/end':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, contentPart(record.data.kind, record.data.requestIndex, record.data.content, record.data.annotations, record.data.truncated === true)] }))
     case 'toolCall/call':
-      return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, { kind: 'tool', requestIndex: record.data.requestIndex, id: record.data.id, toolId: record.data.toolId, args: record.data.args, startedAt: record.time, status: 'pending' }] }))
+      return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, { kind: 'tool', requestIndex: record.data.requestIndex, id: record.data.id, toolId: record.data.toolId, args: record.data.args, ...(record.data.ranBy === undefined ? {} : { ranBy: record.data.ranBy }), startedAt: record.time, status: 'pending' }] }))
     case 'toolCall/result': {
       const read = 'text' in record.data.result ? record.data.result.read : undefined
       const reading = read === undefined ? state : { ...state, readThrough: { ...state.readThrough, [read.handle]: read.through } }

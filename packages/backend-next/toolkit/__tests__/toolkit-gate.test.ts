@@ -78,7 +78,7 @@ function run(tools: readonly Tool[], toolCalls: ReadonlyArray<readonly [string, 
   })
   const context: ToolRunContext = {
     sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 's', messageId: 'm' }, detachable: true, workdir, tools: tools.map((tool) => tool.id),
-    fileWrites: true, fileReads: true, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal, stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo: () => false,
+    fileWrites: true, fileReads: true, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal, stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', providerId: 'p', signal, log: noopLogger }, yolo: () => false,
     keepBlob: () => Promise.reject(new Error('这里不存 blob')), exit: () => Promise.resolve(),
     handles: { open: (draft) => { draft(1); return Promise.resolve(1) }, read: () => Promise.resolve(null), take: () => Promise.reject(new Error('没有')), write: () => Promise.reject(new Error('这里不写名字')), stop: () => Promise.reject(new Error('这里不停名字')) },
     ...patch,

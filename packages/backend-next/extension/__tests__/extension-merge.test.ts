@@ -37,9 +37,10 @@ describe('mergePatch', () => {
   it('类型上没开放的字段、追加字段不给数组,都算补丁非法', () => {
     const setup = { runId: 'r' } as unknown as TurnSetup
     expect(() => mergePatch('turnSetup', setup, { runId: 'hack' } as never, new Map(), 'ext-a')).toThrow(ExtensionPatchError)
-    const view = { runId: 'r', messages: [], hide: appendable(), replace: {}, compact: null } as View
+    const view = { runId: 'r', messages: [], hide: appendable(), replace: {} } as View
     expect(() => mergePatch('view', view, { hide: 'm1' } as never, new Map(), 'ext-a')).toThrow(ExtensionPatchError)
-    expect(mergePatch('view', view, { hide: ['m1'], compact: { throughMessageId: 'm0', summary: 's' } }, new Map(), 'ext-a').data.hide).toEqual(['m1'])
+    expect(mergePatch('view', view, { hide: ['m1'] }, new Map(), 'ext-a').data.hide).toEqual(['m1'])
+    expect(() => mergePatch('view', view, { compact: { throughMessageId: 'm0', summary: 's' } } as never, new Map(), 'ext-a')).toThrow(/api\.stages\.answer\('compact'/)
   })
 
   it('undefined 的字段当没写;空数组不算改', () => {

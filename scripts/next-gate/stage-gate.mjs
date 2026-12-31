@@ -10,6 +10,7 @@ export const STAGE_HOME = {
   memory: 'session/session-task.ts',
   turnSetup: 'session/session-run.ts',
   settle: 'session/session-run.ts',
+  compact: 'session/session-compact.ts',
   view: 'session/session-model-view.ts',
   'request.before': 'provider-call/provider-call-stream.ts',
   'request.after': 'provider-call/provider-call-stream.ts',
@@ -19,7 +20,7 @@ export const STAGE_HOME = {
   'toolCall.after': 'toolkit/toolkit-runner.ts',
 }
 
-const CALL = /\bstages\.(transform|transformSync|observe)\(\s*(?:(['"`])([^'"`\n]*)\2|([^\s'"`)]))/g
+const CALL = /\bstages\.(transform|transformSync|observe|answerer)\(\s*(?:(['"`])([^'"`\n]*)\2|([^\s'"`)]))/g
 
 export function check(root = repoRoot) {
   const files = listSourceFiles(root, BACKEND_NEXT)

@@ -97,6 +97,12 @@ export interface ProviderCapabilities {
   readonly imageOutput: boolean
 }
 
+export interface RequestOrigin {
+  readonly sessionId: string | null
+  readonly branchId: string | null
+  readonly purpose: string
+}
+
 export interface ProviderStreamRequest {
   readonly modelId: string
   readonly system: string
@@ -104,6 +110,7 @@ export interface ProviderStreamRequest {
   readonly tools: readonly ToolSpec[]
   readonly params: RequestParams
   readonly signal: AbortSignal
+  readonly origin?: RequestOrigin
 }
 
 export interface ProviderToolCall {
@@ -128,10 +135,19 @@ export interface Tokenizer {
   count(text: string): number
 }
 
+export interface ToolRanElsewhere {
+  readonly name: string
+  readonly args: Readonly<Record<string, unknown>>
+  readonly result: string
+  readonly ok: boolean
+  readonly by: string
+}
+
 export interface ProviderSink {
   partStart(partIndex: number, kind: PartKind, tool?: ToolInputPart): void
   chunk(partIndex: number, text: string): void
   partEnd(partIndex: number, content: string, annotations?: Readonly<Record<string, unknown>>): void
+  toolRan?(tool: ToolRanElsewhere): void
 }
 
 export type ProviderBilling = 'metered' | 'plan' | 'unpriced'
@@ -163,6 +179,10 @@ export abstract class Provider {
 
   get endpoint(): ProviderEndpoint | null {
     return null
+  }
+
+  open(_signal: AbortSignal): Promise<() => void> {
+    return Promise.resolve(() => undefined)
   }
 
   keyMissing(): boolean {

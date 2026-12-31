@@ -16,20 +16,15 @@ function fakeClients() {
   let workdirError: unknown
   let seenPending = false
   const backend = new NextCommandsBackend({
-    historyCompact: async () =>
+    session: async () =>
       ({
         commands: {
           compact: async (input: unknown) => {
             compacted.push(input)
             seenPending = useNotifyStore.getState().items.some((item) => item.title === t('command.nextCompacting'))
             if (compactError) throw compactError
-            return { throughMessageId: 'r1', summary: '摘要', strategy: 'summary' }
+            return { throughMessageId: 'r1', summary: '摘要', by: 'ext:history-compact' }
           },
-        },
-      }) as never,
-    session: async () =>
-      ({
-        commands: {
           configure: async (input: { set: { workdir: string } }) => {
             workdirs.push(input)
             if (workdirError) throw workdirError
@@ -59,16 +54,16 @@ describe('commands-next:表', () => {
     expect(nextBuiltinCommands().map((entry) => [entry.name, entry.requires])).toEqual([
       ['/new', 'session'],
       ['/cd', 'session'],
-      ['/compact', 'historyCompact'],
+      ['/compact', 'session'],
     ])
     expect(nextBuiltinCommands().find((entry) => entry.id === 'cd')?.argHint).toBe('<path>')
   })
 
-  it('后端没挂那份契约就不列:没装压缩扩展时表里没有 /compact;旧后端那七条一条都不筛', () => {
+  it('后端没挂那份契约就不列;旧后端那七条一条都不筛', () => {
     settleBackendKind('next')
-    settleBackendContracts(['session', 'models'])
-    expect(builtinCommands().map((entry) => entry.name)).toEqual(['/new', '/cd'])
-    settleBackendContracts(['session', 'historyCompact'])
+    settleBackendContracts(['models'])
+    expect(builtinCommands()).toEqual([])
+    settleBackendContracts(['session'])
     expect(builtinCommands().map((entry) => entry.name)).toEqual(['/new', '/cd', '/compact'])
     settleBackendKind('legacy')
     settleBackendContracts('all')
@@ -106,6 +101,8 @@ describe('commands-next:/compact', () => {
     expect(compactFailureText({ code: 'SESSION_RUNNING' })).toBe(t('command.nextCompactRunning'))
     expect(compactFailureText({ code: 'COMPACT_STALE' })).toBe(t('command.nextCompactStale'))
     expect(compactFailureText({ code: 'COMPACT_FAILED' })).toBe(t('command.nextCompactFailed'))
+    expect(compactFailureText({ code: 'HISTORY_KEPT_BY_EXTENSION', details: { by: 'x', name: '某服务' } })).toBe(t('command.nextCompactKept', { name: '某服务' }))
+    expect(compactFailureText({ code: 'COMPACT_UNAVAILABLE' })).toBe(t('command.nextCompactUnavailable'))
     expect(compactFailureText(new Error('连不上后端'))).toBe('连不上后端')
   })
 

@@ -51,6 +51,10 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
     const session = await open(input.sessionId)
     return c.json(await starting(() => session.retry(input.messageId)))
   })
+  app.post('/api/session/compact', zValidator('json', commands.compact.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json(await (await open(input.sessionId)).compactNow(input.branchId))
+  })
   app.post('/api/session/abort', zValidator('json', commands.abort.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     return c.json({ aborted: (await open(input.sessionId)).abort('user', input.branchId) })

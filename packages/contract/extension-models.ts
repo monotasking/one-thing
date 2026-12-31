@@ -19,6 +19,7 @@ export const modelEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('text'), text: z.string() }),
   z.strictObject({ type: z.literal('thinking'), text: z.string() }),
   z.strictObject({ type: z.literal('toolCall'), id: z.string().min(1), name: z.string().min(1), args: z.record(z.string(), z.unknown()) }),
+  z.strictObject({ type: z.literal('toolRan'), name: z.string().min(1), args: z.record(z.string(), z.unknown()).default({}), result: z.string(), ok: z.boolean().default(true) }),
   z.strictObject({ type: z.literal('end'), finish: z.enum(['stop', 'tool_calls', 'length', 'error']), usage: usageSchema.default({ inputTokens: 0, outputTokens: 0 }) }),
 ])
 
@@ -37,11 +38,24 @@ export const offeredModelSchema = z.strictObject({
   tools: z.boolean().optional(),
 })
 
-export const offeredProviderSchema = z.strictObject({
+const providerIdentity = {
   id: z.string().regex(EXTENSION_ID_PATTERN, '只许小写字母开头,后面是小写字母、数字或连字符'),
   name: z.string().min(1),
-  models: z.array(offeredModelSchema).default([]),
   needsKey: z.boolean().default(true),
+}
+
+export const providedProviderSchema = z.strictObject({ ...providerIdentity, models: z.array(offeredModelSchema).min(1, '要写出有哪些模型') })
+
+export type ProvidedProvider = z.output<typeof providedProviderSchema>
+export interface OfferedModelGiven extends z.input<typeof offeredModelSchema> {}
+
+export interface ProvidedProviderGiven extends Omit<z.input<typeof providedProviderSchema>, 'models'> {
+  models: OfferedModelGiven[]
+}
+
+export const offeredProviderSchema = z.strictObject({
+  ...providerIdentity,
+  models: z.array(offeredModelSchema).default([]),
   baseUrl: z.url({ protocol: /^https?$/, error: '要是 http 或 https 网址' }).optional(),
   format: z.enum(PROVIDER_FORMATS).optional(),
   headers: z.record(z.string(), z.string()).optional(),
@@ -51,7 +65,9 @@ export const offeredProviderSchema = z.strictObject({
   .refine((provider) => provider.headers === undefined || provider.format === 'openai-chat' || provider.format === 'openai-responses', 'headers 只有 openai-chat 和 openai-responses 格式能给')
 
 export type OfferedProvider = z.output<typeof offeredProviderSchema>
-export type OfferedProviderGiven = z.input<typeof offeredProviderSchema>
+export interface OfferedProviderGiven extends Omit<z.input<typeof offeredProviderSchema>, 'models'> {
+  models?: OfferedModelGiven[]
+}
 export type OfferedModel = z.output<typeof offeredModelSchema>
 
 export interface ModelRequestOnWire {
@@ -61,6 +77,9 @@ export interface ModelRequestOnWire {
   readonly tools: readonly ToolSpec[]
   readonly params: RequestParams
   readonly apiKey: string
+  readonly sessionId: string | null
+  readonly branchId: string | null
+  readonly purpose: string
 }
 
 export type OfferedTool = Omit<ToolSpec, 'origin'>

@@ -1,21 +1,28 @@
 import type { ModelEvent, ModelRequestOnWire, OfferedModel, OfferedProvider } from '@onething/contract/extension-models'
-import { API_KEY_PLACEHOLDER, AnthropicMessagesProvider, GeminiProvider, NO_THINKING, OpenAIChatProvider, OpenAIResponsesProvider, Provider, ProviderHttpError, abortError, type ModelFact, type ModelInfo, type ProviderBilling, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall } from '@onething/backend-next/provider'
+import { API_KEY_PLACEHOLDER, AnthropicMessagesProvider, GeminiProvider, NO_THINKING, OpenAIChatProvider, OpenAIResponsesProvider, Provider, ProviderHttpError, abortError, type ModelFact, type ModelInfo, type ProviderBilling, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall, type RequestOrigin } from '@onething/backend-next/provider'
 
 const UNTOLD = { contextWindow: 128_000, maxOutputTokens: 8_192, price: { input: 0, output: 0 } } as const
 
+const UNTOLD_ORIGIN: RequestOrigin = { sessionId: null, branchId: null, purpose: '' }
+
 export type AskForAnswer = (request: ModelRequestOnWire, signal: AbortSignal, onEvent: (event: ModelEvent) => void) => Promise<unknown>
+
+export type HoldOpen = () => Promise<() => void>
+
+const holdNothing: HoldOpen = () => Promise.resolve(() => undefined)
 
 interface Offered {
   readonly id: string
+  readonly name: string
   readonly capabilities: ProviderCapabilities
   readonly billing: ProviderBilling
   readonly models: readonly ModelInfo[]
 }
 
-export function providerFrom(offered: OfferedProvider, key: string, baseUrlOverride: string | null, ask: AskForAnswer): Provider {
+export function providerFrom(offered: OfferedProvider, key: string, baseUrlOverride: string | null, ask: AskForAnswer, hold: HoldOpen = holdNothing): Provider {
   const facts = factsOf(offered)
   const apiKey = offered.needsKey ? key : API_KEY_PLACEHOLDER
-  if (offered.baseUrl === undefined) return new AnsweringProvider(facts, offered.needsKey ? key : '', offered.needsKey, ask)
+  if (offered.baseUrl === undefined) return new AnsweringProvider(facts, offered.needsKey ? key : '', offered.needsKey, ask, hold)
   const address = { baseUrl: offered.baseUrl, baseUrlOverride, apiKey }
   const headers = offered.headers === undefined ? {} : { defaultHeaders: offered.headers }
   switch (offered.format) {
@@ -26,9 +33,10 @@ export function providerFrom(offered: OfferedProvider, key: string, baseUrlOverr
   }
 }
 
-function factsOf({ id, models }: OfferedProvider): Offered {
+function factsOf({ id, name, models }: OfferedProvider): Offered {
   return {
     id,
+    name,
     capabilities: { tools: true, reasoning: models.some(({ thinking }) => thinking?.levels.some((level) => level !== 'off') === true), imageOutput: false },
     billing: models.length > 0 && models.every(({ price }) => price !== undefined) ? 'metered' : 'unpriced',
     models: models.map(modelOf),
@@ -130,7 +138,7 @@ class AnsweringProvider extends Provider {
   readonly capabilities: ProviderCapabilities
   override readonly billing: ProviderBilling
 
-  constructor(private readonly offered: Offered, private readonly apiKey: string, private readonly needsKey: boolean, private readonly ask: AskForAnswer) {
+  constructor(private readonly offered: Offered, private readonly apiKey: string, private readonly needsKey: boolean, private readonly ask: AskForAnswer, private readonly hold: HoldOpen) {
     super()
     this.id = offered.id
     this.capabilities = offered.capabilities
@@ -145,15 +153,31 @@ class AnsweringProvider extends Provider {
     return this.needsKey && this.apiKey === ''
   }
 
-  async streamTurn({ modelId, system, messages, tools, params, signal }: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
-    if (this.keyMissing()) throw new ProviderHttpError(this.id, 401, '没有配置这家服务商的 API 钥匙')
+  override async open(signal: AbortSignal): Promise<() => void> {
     if (signal.aborted) throw abortError()
-    const answer = new AnswerParts(sink)
+    const held = this.hold()
     const leaving: { stop: () => void } = { stop: () => undefined }
     const left = new Promise<never>((_, reject) => { leaving.stop = () => { reject(abortError()) } })
     signal.addEventListener('abort', leaving.stop, { once: true })
     try {
-      await Promise.race([this.ask({ modelId, system, messages, tools, params, apiKey: this.apiKey }, signal, (event) => { answer.take(event) }), left])
+      return await Promise.race([held, left])
+    } catch (err) {
+      void held.then((release) => { release() }, () => undefined)
+      throw err
+    } finally {
+      signal.removeEventListener('abort', leaving.stop)
+    }
+  }
+
+  async streamTurn({ modelId, system, messages, tools, params, signal, origin = UNTOLD_ORIGIN }: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
+    if (this.keyMissing()) throw new ProviderHttpError(this.id, 401, '没有配置这家服务商的 API 钥匙')
+    if (signal.aborted) throw abortError()
+    const answer = new AnswerParts(sink, this.offered.name)
+    const leaving: { stop: () => void } = { stop: () => undefined }
+    const left = new Promise<never>((_, reject) => { leaving.stop = () => { reject(abortError()) } })
+    signal.addEventListener('abort', leaving.stop, { once: true })
+    try {
+      await Promise.race([this.ask({ modelId, system, messages, tools, params, apiKey: this.apiKey, ...origin }, signal, (event) => { answer.take(event) }), left])
     } catch (err) {
       const { status } = err as { status?: unknown }
       throw typeof status === 'number' ? new ProviderHttpError(this.id, status, (err as Error).message) : err
@@ -170,12 +194,13 @@ class AnswerParts {
   private index = 0
   private ended: Extract<ModelEvent, { type: 'end' }> | null = null
 
-  constructor(private readonly sink: ProviderSink) {}
+  constructor(private readonly sink: ProviderSink, private readonly providerName: string) {}
 
   take(event: ModelEvent): void {
     if (this.ended !== null) return
     if (event.type === 'end') this.ended = event
     else if (event.type === 'toolCall') this.takeCall(event)
+    else if (event.type === 'toolRan') this.takeRan(event)
     else this.takeText(event.type === 'text' ? 'text' : 'reasoning', event.text)
   }
 
@@ -208,6 +233,11 @@ class AnswerParts {
     this.sink.partEnd(this.index, text)
     this.index += 1
     this.toolCalls.push({ id, name, args })
+  }
+
+  private takeRan({ name, args, result, ok }: Extract<ModelEvent, { type: 'toolRan' }>): void {
+    this.closeText()
+    this.sink.toolRan?.({ name, args, result, ok, by: this.providerName })
   }
 
   private closeText(): void {

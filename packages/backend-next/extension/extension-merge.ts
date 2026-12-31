@@ -1,4 +1,4 @@
-import { APPENDABLE_FIELDS, MUTABLE_FIELDS, RECORD_FIELDS, type Patch, type Stage, type StageData } from '@onething/contract/stages'
+import { APPENDABLE_FIELDS, MOVED_FIELDS, MUTABLE_FIELDS, RECORD_FIELDS, type Patch, type Stage, type StageData } from '@onething/contract/stages'
 
 export class ExtensionPatchError extends Error {
   constructor(readonly extensionId: string, readonly stage: Stage, readonly field: string, detail: string) {
@@ -32,7 +32,7 @@ export function mergePatch<S extends Stage>(
   const changed: string[] = []
   for (const [field, value] of Object.entries(patch as Record<string, unknown>)) {
     if (value === undefined) continue
-    if (!mutable.has(field)) throw new ExtensionPatchError(extensionId, stage, field, '类型上没有开放')
+    if (!mutable.has(field)) throw new ExtensionPatchError(extensionId, stage, field, MOVED_FIELDS[stage]?.[field] ?? '类型上没有开放')
     if (appendable.has(field)) {
       if (!Array.isArray(value)) throw new ExtensionPatchError(extensionId, stage, field, '只能追加,要给数组')
       if (value.length === 0) continue

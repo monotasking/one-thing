@@ -1,6 +1,6 @@
 import type { CredentialFault } from '@onething/contract/credentials'
 import type { Logger } from '@onething/backend-next/logging'
-import { Provider, type ModelInfo, type ProviderCapabilities, type ProviderConfiguration, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type Tokenizer } from '@onething/backend-next/provider'
+import { Provider, type ModelInfo, type ProviderCapabilities, type ProviderConfiguration, type ProviderSink, type ToolRanElsewhere, type ProviderStreamRequest, type ProviderStreamResult, type Tokenizer } from '@onething/backend-next/provider'
 
 type ModelList = Parameters<Provider['adoptModelList']>[0]
 
@@ -51,6 +51,10 @@ export class KeyFailoverProvider extends Provider {
 
   override get endpoint(): Provider['endpoint'] {
     return this.template.endpoint
+  }
+
+  override open(signal: AbortSignal): Promise<() => void> {
+    return this.template.open(signal)
   }
 
   override keyMissing(): boolean {
@@ -129,5 +133,10 @@ class WatchedSink implements ProviderSink {
   partEnd(...args: Parameters<ProviderSink['partEnd']>): void {
     this.started = true
     this.sink.partEnd(...args)
+  }
+
+  toolRan(tool: ToolRanElsewhere): void {
+    this.started = true
+    this.sink.toolRan?.(tool)
   }
 }

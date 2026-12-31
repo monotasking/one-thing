@@ -9,7 +9,7 @@ import { conditionOf, extensionRowsOf, NextExtensionsBackend } from './extension
 type Row = Awaited<ReturnType<ContractClient<ExtensionsContract>['queries']['list']>>[number]
 
 const ok = { state: 'ok' as const, surfaces: [], reason: null }
-const row = (id: string, patch: Partial<Row> = {}): Row => ({ id, name: id, provider: false, tier: 'builtin', status: 'active', reason: null, health: ok, ...patch })
+const row = (id: string, patch: Partial<Row> = {}): Row => ({ id, name: id, provider: false, tier: 'builtin', status: 'active', reason: null, health: ok, replacedBy: null, ...patch })
 
 function setup(rows: Row[]) {
   const store = fakeSettings({

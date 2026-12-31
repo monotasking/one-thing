@@ -1,7 +1,10 @@
+import { promises as fs } from 'node:fs'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineExtension, type ExtensionApi, type ModelProvider } from '@onething/extension-sdk'
+import type { ModelEventGiven } from '@onething/contract/extension-models'
+import { defineExtension, type ExtensionApi, type ModelProvider, type ModelRequest } from '@onething/extension-sdk'
 import { systemClock } from '@onething/backend-next/clock'
 import { modelListExtension } from '../../extensions/model-list/model-list-extension.js'
 import { buildWorld, type World } from '../../session/__tests__/session-world.js'
@@ -159,6 +162,49 @@ describe('扩展接服务商', () => {
     expect(asked[0].tools).toBeGreaterThan(0)
     expect(asked[1].messages).toContain('from-tool')
     expect(pieces.slice(0, 3)).toEqual(['reasoning:想', 'text:先', 'text:看'])
+  })
+
+  it('不用钥匙时交到扩展手里的钥匙是空字符串;不说用量按 0 算,连 end 都不给也算答完', async () => {
+    const { world, api } = await open()
+    const keys: string[] = []
+    const answering = (last: readonly ModelEventGiven[]): ModelProvider['stream'] => async function* ({ apiKey }) {
+      keys.push(apiKey)
+      yield { type: 'text', text: '答' }
+      yield* last
+    }
+    await register(world, api, { id: 'quiet', name: 'quiet', needsKey: false, models: [{ id: 'm' }], stream: answering([{ type: 'end', finish: 'stop' }]) })
+    await register(world, api, { id: 'silent', name: 'silent', needsKey: false, models: [{ id: 'm' }], stream: answering([]) })
+    for (const providerId of ['quiet', 'silent']) {
+      const answer = await api.models.complete({ providerId, modelId: 'm', purpose: 'test', messages: HELLO })
+      expect(answer).toEqual({ text: '答', toolCalls: [], finish: 'stop', usage: { inputTokens: 0, outputTokens: 0 } })
+    }
+    expect(keys).toEqual(['', ''])
+  })
+
+  it('交给扩展的消息里有思考、文档,也有工具读出来的图片', async () => {
+    const { world, api } = await open()
+    const [picture, paper] = ['dot.png', 'paper.pdf'].map((name) => path.join(world.workdir, name))
+    await fs.writeFile(picture, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+    await fs.writeFile(paper, '%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n')
+    const asked: ModelRequest['messages'][] = []
+    await register(world, api, {
+      id: 'sees', name: 'sees', needsKey: false, models: [{ id: 'm', images: true, documents: true }],
+      async *stream({ messages }) {
+        asked.push(messages)
+        yield { type: 'thinking', text: '想一想' }
+        yield asked.length === 1 ? { type: 'toolCall', id: 'c1', name: 'read', args: { path: picture } } : { type: 'text', text: '看到了' }
+        yield { type: 'end', finish: 'stop' }
+      },
+    })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.configure({ set: { model: { providerId: 'sees', modelId: 'm' }, yolo: true } })
+    await session.send({ text: '看看这两份', attachments: [{ path: paper }] })
+    await session.idle()
+    expect(asked).toHaveLength(2)
+    const parts = asked[1].flatMap(({ role, content }) => content.map((part) => ({ role, part })))
+    expect(parts).toContainEqual({ role: 'user', part: expect.objectContaining({ kind: 'document', mime: 'application/pdf' }) })
+    expect(parts).toContainEqual({ role: 'assistant', part: expect.objectContaining({ kind: 'reasoning', text: '想一想' }) })
+    expect(parts).toContainEqual({ role: 'assistant', part: expect.objectContaining({ kind: 'tool_result', toolUseId: 'c1', media: [expect.objectContaining({ kind: 'image', mime: 'image/png' })] }) })
   })
 
   it('答到一半坏了:这一轮报错,出来的字留着;交出不认识的东西说得出是哪一段;停止马上停', async () => {

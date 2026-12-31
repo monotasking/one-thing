@@ -1,20 +1,30 @@
 import { z } from 'zod'
 import { extensionSecretSchema } from '@onething/contract/extension-manifest'
+import { manifestOnWireSchema } from '@onething/contract/extension-protocol'
+import type { AnswerStage } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 
 const BOOK_FILE = 'enabled.json'
 
-const stoppedSchema = z.object({ fingerprint: z.string().nullable(), reason: z.string() })
-const faceSchema = z.object({ name: z.string(), description: z.string(), secrets: z.array(extensionSecretSchema) })
-const bookSchema = z.object({ version: z.literal(1), enabled: z.record(z.string(), z.object({ stopped: stoppedSchema.nullable() })), faces: z.record(z.string(), faceSchema).default({}) })
+const stoppedSchema = z.object({ fingerprint: z.string().nullable(), reason: z.string(), yielded: z.boolean().optional() })
+const recordSchema = z.object({ stopped: stoppedSchema.nullable(), mayTakeOver: z.array(z.string()).default([]), mayReplace: z.array(z.string()).default([]) })
+const faceSchema = z.object({ name: z.string(), description: z.string(), secrets: z.array(extensionSecretSchema), resting: z.object({ version: z.string(), manifest: manifestOnWireSchema }).optional() })
+const bookSchema = z.object({ version: z.literal(1), enabled: z.record(z.string(), recordSchema), faces: z.record(z.string(), faceSchema).default({}) })
 
 export type Stopped = z.infer<typeof stoppedSchema>
 
 export type Face = z.infer<typeof faceSchema>
 
+export interface Permitted {
+  readonly stages: readonly AnswerStage[]
+  readonly replaces: readonly string[]
+}
+
+type EnabledRecord = z.infer<typeof recordSchema>
+
 export class EnabledBook {
   private readonly faces = new Map<string, Face>()
-  private readonly records = new Map<string, { stopped: Stopped | null }>()
+  private readonly records = new Map<string, EnabledRecord>()
   private readonly seats = new Map<string, number>()
   private lastSeat = 0
 
@@ -60,7 +70,22 @@ export class EnabledBook {
   }
 
   async put(id: string, stopped: Stopped | null): Promise<void> {
-    this.keep(id, { stopped })
+    this.keep(id, { mayTakeOver: [], mayReplace: [], ...this.records.get(id), stopped })
+    await this.write()
+  }
+
+  mayTakeOver(id: string, stage: AnswerStage): boolean {
+    return this.records.get(id)?.mayTakeOver.includes(stage) === true
+  }
+
+  mayReplace(id: string, target: string): boolean {
+    return this.records.get(id)?.mayReplace.includes(target) === true
+  }
+
+  async allow(id: string, { stages, replaces }: Permitted): Promise<void> {
+    const record = this.records.get(id)
+    if (record === undefined) return
+    this.keep(id, { ...record, mayTakeOver: [...new Set([...record.mayTakeOver, ...stages])], mayReplace: [...new Set([...record.mayReplace, ...replaces])] })
     await this.write()
   }
 
@@ -73,7 +98,7 @@ export class EnabledBook {
     return this.seats.get(id) ?? this.lastSeat + 1
   }
 
-  private keep(id: string, record: { stopped: Stopped | null }): void {
+  private keep(id: string, record: EnabledRecord): void {
     this.records.set(id, record)
     if (!this.seats.has(id)) this.seats.set(id, ++this.lastSeat)
   }

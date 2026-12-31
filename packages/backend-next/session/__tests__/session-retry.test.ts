@@ -49,14 +49,13 @@ const landingPlan = new Map<string, LandingStep>()
 const landingProbe = defineExtension({
   manifest: { id: 'landing-probe', name: '落点探针', version: '0.0.0', description: '测试用:按分支交一个事先定好的压缩落点,可以先停在变换里等别处先压。' },
   activate(api) {
-    api.stages.transform('view', async (view, ctx) => {
-      const branchId = (await api.sessions.get(ctx.sessionId)).messages.find((m) => m.role === 'assistant' && m.id === view.runId)?.branchId
-      const step = branchId === undefined ? undefined : landingPlan.get(branchId)
-      if (branchId === undefined || step === undefined) return undefined
+    api.stages.answer('compact', { at: 0 }, async ({ branchId }) => {
+      const step = landingPlan.get(branchId)
+      if (step === undefined) return undefined
       landingPlan.delete(branchId)
       step.entered?.()
       await step.after
-      return { compact: { throughMessageId: step.through, summary: step.summary } }
+      return { throughMessageId: step.through, summary: step.summary }
     })
   },
 })

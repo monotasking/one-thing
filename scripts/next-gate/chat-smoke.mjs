@@ -610,20 +610,20 @@ try {
         && resent.code === 0 && resentAnswer?.branchId === fromStartId && resentAnswer.status === 'completed' && textOfParts(resentAnswer) === 'echo(1): 改过的第一句',
       `${fromStart.raw}\n${resent.raw}\n${JSON.stringify(resentAnswer)}`)
 
-    const manualCompact = cli('historyCompact', 'compact', `sessionId=${retrySessionId}`)
+    const manualCompact = cli('session', 'compact', `sessionId=${retrySessionId}`)
     const firstAnswer = retryBefore?.messages?.find((message) => message.role === 'assistant')
     const manualRecord = (cli('session', 'ledger', `sessionId=${retrySessionId}`).lines[0]?.records ?? []).filter((record) => record.type === 'session/compacted').at(-1)
-    const compactAgain = cli('historyCompact', 'compact', `sessionId=${retrySessionId}`)
-    check('⑳ CLI historyCompact compact(手动压一次,根分支 5 轮、不到阈值):退出码 0、strategy summary、落点是第一轮的回答、摘要带「[此前对话的摘要]」;账本 session/compacted by ext:history-compact、reason manual;再压一次退出码 1、NOTHING_TO_COMPACT(只剩最近 4 轮)',
-      manualCompact.code === 0 && manualCompact.lines[0]?.strategy === 'summary' && manualCompact.lines[0]?.throughMessageId === firstAnswer?.id && manualCompact.lines[0]?.summary?.startsWith('[此前对话的摘要]')
+    const compactAgain = cli('session', 'compact', `sessionId=${retrySessionId}`)
+    check('⑳ CLI session compact(手动压一次,根分支 5 轮、不到阈值):退出码 0、落点是第一轮的回答、摘要带「[此前对话的摘要]」;账本 session/compacted by ext:history-compact、reason manual;再压一次退出码 1、NOTHING_TO_COMPACT(只剩最近 4 轮)',
+      manualCompact.code === 0 && manualCompact.lines[0]?.by === 'ext:history-compact' && manualCompact.lines[0]?.throughMessageId === firstAnswer?.id && manualCompact.lines[0]?.summary?.startsWith('[此前对话的摘要]')
         && manualRecord?.data?.by === 'ext:history-compact' && manualRecord.data.reason === 'manual' && manualRecord.data.throughMessageId === firstAnswer?.id
         && compactAgain.code === 1 && compactAgain.lines[0]?.error?.code === 'NOTHING_TO_COMPACT',
       `${manualCompact.raw}\n${JSON.stringify(manualRecord)}\n${compactAgain.raw}`)
     const indexProjectId = cli('session', 'create', 'kind=project', `workdir=${workdir}`, 'title=手动目录冒烟').lines[0]?.id
     const indexChats = ['甲', '乙', '丙', '丁', '戊'].map((text) => cli('chat', '--session', indexProjectId, text).code)
-    const indexCompact = cli('historyCompact', 'compact', `sessionId=${indexProjectId}`)
-    check('⑳ project 会话手动压:按目录压(strategy index),目录头一行「此前 1 轮已滚出上下文。」',
-      indexChats.every((code) => code === 0) && indexCompact.code === 0 && indexCompact.lines[0]?.strategy === 'index' && indexCompact.lines[0]?.summary?.split('\n')[0] === '此前 1 轮已滚出上下文。',
+    const indexCompact = cli('session', 'compact', `sessionId=${indexProjectId}`)
+    check('⑳ project 会话手动压:按目录压,目录头一行「此前 1 轮已滚出上下文。」',
+      indexChats.every((code) => code === 0) && indexCompact.code === 0 && indexCompact.lines[0]?.summary?.split('\n')[0] === '此前 1 轮已滚出上下文。',
       indexCompact.raw)
 
     const credentialsBefore = cli('credentials', 'status')

@@ -94,6 +94,11 @@ export class OneShotRecorder implements RunRecorder {
           content: part.content, annotations: part.annotations, startedAt: part.startedAt, endedAt: part.endedAt, ...(part.truncated ? { truncated: true as const } : {}),
         } })
       },
+      toolRan: async (requestIndex, { name, args, result, ok, by }) => {
+        const id = `ran-${randomUUID()}`
+        await this.append({ type: 'toolCall/call', data: { runId: this.runId, requestIndex, id, toolId: name, args, ranBy: by } })
+        await this.append({ type: 'toolCall/result', data: { runId: this.runId, id, result: { text: result }, ok } })
+      },
       response: async (index: number, usage: Usage, finish: RequestAfter['finish']) => {
         await this.append({ type: 'request/response', data: { runId: this.runId, requestIndex: index, usage, finish } })
       },

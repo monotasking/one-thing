@@ -4,7 +4,7 @@ import { createManualClock, type ManualClock } from '@onething/backend-next/cloc
 import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
 import { ExtensionConflictError, ExtensionHost, ExtensionLoadError, StageTransformError, defineExtension, type ExtensionDefinition, type StageContext } from '../extension.js'
 
-const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
+const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', providerId: 'p', signal: new AbortController().signal, log: noopLogger })
 const identity: TaskIdentity = { id: 's', parentId: null, spaceId: 'default', kind: 'chat', ordinal: null, channel: null }
 const settings = (): SettingsStage => ({
   identity, ext: {}, own: {}, model: { providerId: 'p', modelId: 'm' }, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, presets: {}, requiredTools: appendable(),
@@ -71,7 +71,7 @@ describe('ExtensionHost 装载与激活', () => {
       ext('boom', (api) => { api.stages.transform('view', () => { throw new Error('坏了') }) }),
     ], clock)
     await h.activateAll()
-    const view = { runId: 'r', messages: [], hide: appendable<string>(), replace: {}, compact: null }
+    const view = { runId: 'r', messages: [], hide: appendable<string>(), replace: {} }
     await expect(h.transform('view', view, ctx())).rejects.toBeInstanceOf(StageTransformError)
     await expect(h.transform('view', view, ctx())).rejects.toMatchObject({ name: 'StageTransformError', extensionId: 'boom', stage: 'view', message: expect.stringMatching(/boom.*view.*坏了/) })
 
@@ -102,7 +102,7 @@ describe('ExtensionHost 装载与激活', () => {
     ])
     await h.activateAll()
     h.transformSync('settings', settings(), ctx())
-    await h.transform('request.before', { runId: 'r', index: 0, providerId: 'p', modelId: 'm', system: '', messages: [], tools: [], params: {} }, ctx())
+    await h.transform('request.before', { runId: 'r', index: 0, providerId: 'p', modelId: 'm', system: '', messages: [], tools: [], inputTokens: 0, params: {} }, ctx())
     await h.settled()
     expect(seen).toEqual(['env:changed', 'before:m:7'])
   })

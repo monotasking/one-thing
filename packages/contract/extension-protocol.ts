@@ -1,12 +1,12 @@
 import { z } from 'zod'
 import type { CommandInput, CommandOutput } from './contract-define.js'
-import { modelEventSchema, offeredProviderSchema, type ModelRequestOnWire, type OfferedTool, type UsableModelOnWire } from './extension-models.js'
+import { modelEventSchema, offeredProviderSchema, providedProviderSchema, type ModelRequestOnWire, type OfferedTool, type UsableModelOnWire } from './extension-models.js'
 import { EXTENSION_ID_PATTERN, extensionSecretSchema, type ExtensionManifest } from './extension-manifest.js'
 import type { FoldedMessage, FoldedSession } from './session-fold.js'
 import type { ExtRecord, NoticeAttachment, SealedSessionRecord, Usage } from './session-records.js'
 import type { SessionCard, SessionContract, SessionStatus } from './session.js'
 import type { Inline } from './shapes.js'
-import { STAGES, STAGE_NAMES, type ModelMessage, type RequestParams, type SessionTask, type Stage } from './stages.js'
+import { STAGES, STAGE_NAMES, type AnswerStage, type ModelMessage, type RequestParams, type SessionTask, type Stage, type StageAnswer } from './stages.js'
 
 export const EXTENSION_PROTOCOL_VERSION = 1
 
@@ -28,6 +28,7 @@ const notice = <Params>(method: string, params: z.ZodType<Params>): ProtocolNoti
 export const REMOTE_STAGES: readonly Stage[] = STAGE_NAMES.filter((stage) => !STAGES[stage].sync)
 
 const stageSchema = z.enum(STAGE_NAMES as readonly [Stage, ...Stage[]])
+const optionsSchema = z.strictObject({ when: z.strictObject({ provider: z.string().min(1) }).optional() })
 const nothing = z.object({})
 const jsonSchema = z.record(z.string(), z.unknown())
 const valuesSchema = z.record(z.string(), z.unknown())
@@ -48,6 +49,8 @@ export const manifestOnWireSchema = z.object({
   texts: z.array(z.string()).optional(),
   settings: z.object({ version: z.number().int(), schema: jsonSchema }).optional(),
   secrets: z.array(extensionSecretSchema).optional(),
+  provides: z.strictObject({ provider: providedProviderSchema }).optional(),
+  replaces: z.array(z.string()).optional(),
 })
 
 export type ManifestOnWire = z.infer<typeof manifestOnWireSchema>
@@ -59,6 +62,10 @@ const stageContextSchema = z.object({ sessionId: z.string(), spaceId: z.string()
 export type StageContextOnWire = z.infer<typeof stageContextSchema>
 
 const stageCallSchema = z.object({ registration: z.number(), stage: stageSchema, data: z.unknown(), context: stageContextSchema })
+
+export const STAGE_ANSWER_SCHEMAS: { readonly [S in AnswerStage]: z.ZodType<StageAnswer<S>> } = {
+  compact: z.strictObject({ throughMessageId: z.string().min(1), summary: z.string().min(1) }),
+}
 
 const commandCallSchema = z.object({
   registration: z.number(),
@@ -84,6 +91,7 @@ export const TO_EXTENSION = {
   dispose: request<object>()('dispose', nothing),
   transform: request<{ readonly patch: object | null }>()('stages/transform', stageCallSchema),
   observe: request<object>()('stages/observe', stageCallSchema),
+  answer: request<{ readonly answer: object | null }>()('stages/answer', stageCallSchema),
   command: request<CommandAnswerOnWire>()('commands/run', commandCallSchema),
   providerStream: request<object>()('providers/stream', z.object({ registration: z.number(), call: z.number(), request: z.custom<ModelRequestOnWire>((value) => typeof value === 'object' && value !== null) })),
   modelText: notice('models/text', z.object({ stream: z.number(), type: z.enum(['text', 'thinking']), text: z.string() })),
@@ -93,11 +101,13 @@ export const TO_EXTENSION = {
 } as const
 
 export const registrationSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('transform'), stage: stageSchema }),
-  z.object({ kind: z.literal('observe'), stage: stageSchema }),
+  z.object({ kind: z.literal('transform'), stage: stageSchema, options: optionsSchema }),
+  z.object({ kind: z.literal('observe'), stage: stageSchema, options: optionsSchema }),
+  z.object({ kind: z.literal('answer'), stage: stageSchema, options: optionsSchema.extend({ at: z.number().min(0).max(1).nullable().optional() }) }),
   z.object({ kind: z.literal('command'), name: z.string() }),
   z.object({ kind: z.literal('sessionRecords') }),
   z.object({ kind: z.literal('provider'), provider: offeredProviderSchema }),
+  z.object({ kind: z.literal('modelAnswerer') }),
 ])
 
 export type Registration = z.infer<typeof registrationSchema>
@@ -135,6 +145,7 @@ export const FROM_EXTENSION = {
   sessionList: request<readonly SessionCard[]>()('sessions/list', z.object({ spaceId: z.string().optional() })),
   sessionSpaceOf: request<string>()('sessions/spaceOf', sessionSchema),
   sessionMessages: request<readonly FoldedMessage[]>()('sessions/messagesOnBranch', sessionSchema.extend({ branchId: z.string().optional() })),
+  sessionCountTokens: request<number>()('sessions/countTokens', sessionSchema.extend({ messages: z.custom<readonly ModelMessage[]>((value) => Array.isArray(value)), model: z.object({ providerId: z.string(), modelId: z.string() }).optional() })),
   sessionTextOf: request<string>()('sessions/textOf', sessionSchema.extend({ content: z.custom<Inline>((value) => value !== undefined) })),
   sessionCreate: request<{ readonly id: string }>()('sessions/create', z.custom<CommandInput<SessionContract, 'create'>>((value) => typeof value === 'object' && value !== null)),
   sessionSend: request<SendResult>()('sessions/send', sessionSchema.extend({ text: z.string(), clipAs: z.string().optional() })),
