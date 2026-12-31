@@ -50,7 +50,18 @@ function rig(answer: ScriptAnswer = () => PAGE) {
     requestId: 'r1', clientId: 'c1', sessionId: 's1', op: 'tabs', tabId: null, url: null, direction: null, ref: null, text: null, replace: null, submit: null, keys: null, ...patch,
   })
   const agentTab = (): void => { tabs.set('a1', { id: 'a1', url: 'https://example.com/', title: 'Example', loading: false, profile: 'default', active: false }) }
-  return { bridge, calls, tabs, request, agentTab, shown }
+  return { bridge, calls, tabs, request, agentTab, shown, ops }
+}
+
+/** 换掉替身里的几口(evaluate 按脚本答整份结果,不只是 value)。 */
+function rigWith(patch: { evaluate?: (code: string) => { ok: true; value: unknown } | { ok: false }; materialize?: (id: string) => void; upload?: AgentTabOps['upload']; edit?: AgentTabOps['edit'] }) {
+  const made = rig()
+  const { ops } = made
+  if (patch.evaluate) { const evaluate = patch.evaluate; ops.evaluate = (_id, code) => Promise.resolve(evaluate(code)) }
+  if (patch.materialize) { const materialize = patch.materialize; const before = ops.materialize; ops.materialize = (id) => { before(id); materialize(id) } }
+  if (patch.upload) ops.upload = patch.upload
+  if (patch.edit) ops.edit = patch.edit
+  return made
 }
 
 describe('agent 浏览器的主进程应答方', () => {
@@ -168,18 +179,79 @@ describe('agent 浏览器第二期:点击、输入、选择、按键', () => {
     expect(calls).toEqual(['insert a1 你好', `key a1 Return char=${JSON.stringify('\r')}`])
   })
 
-  it('type:insertText 没进去(值没变)就退回页内脚本写值', async () => {
+  it('type:insertText 没进去(值没变)就退回页内脚本写值,写完再核对一次', async () => {
     const scripts: string[] = []
+    let written = ''
     const { bridge, request, agentTab } = rig((code) => {
       scripts.push(code)
+      if (code.includes('unfocused')) return { value: '' }
+      if (code.includes('getOwnPropertyDescriptor')) { written = '你好'; return { ok: true } }
+      if (code.includes('return { value:')) return { value: written }
+      return PAGE
+    })
+    agentTab()
+    await bridge.handle(request({ op: 'type', tabId: 'a1', ref: 'e3', text: '你好', replace: true, submit: false }))
+    expect(scripts.some((code) => code.includes('getOwnPropertyDescriptor'))).toBe(true)
+  })
+
+  it('type:兜底写完值还是没变,答 no-effect,不假报成功', async () => {
+    const { bridge, request, agentTab } = rig((code) => {
       if (code.includes('unfocused')) return { value: '' }
       if (code.includes('getOwnPropertyDescriptor')) return { ok: true }
       if (code.includes('return { value:')) return { value: '' }
       return PAGE
     })
     agentTab()
+    await expect(bridge.handle(request({ op: 'type', tabId: 'a1', ref: 'e3', text: '你好', replace: true, submit: false }))).rejects.toMatchObject({ problem: 'no-effect' })
+  })
+
+  it('type:替换成和原来一样的字,值没变也算生效', async () => {
+    const { bridge, request, agentTab, calls } = rig((code) => {
+      if (code.includes('unfocused') || code.includes('return { value:')) return { value: '你好' }
+      return PAGE
+    })
+    agentTab()
     await bridge.handle(request({ op: 'type', tabId: 'a1', ref: 'e3', text: '你好', replace: true, submit: false }))
-    expect(scripts.some((code) => code.includes('getOwnPropertyDescriptor'))).toBe(true)
+    expect(calls).toEqual(['insert a1 你好'])
+  })
+
+  it('inspect 时这一格还没建视图:先建出来、等加载完再看', async () => {
+    let built = false
+    const { bridge, request, agentTab, calls } = rigWith({
+      evaluate: (code) => {
+        if (!built) return { ok: false }
+        return { ok: true, value: code.includes('element: {') ? { element: { ref: 'e3', tag: 'input' }, paymentPage: false } : PAGE }
+      },
+      materialize: () => { built = true },
+    })
+    agentTab()
+    const reply = await bridge.handle(request({ op: 'inspect', tabId: 'a1', ref: 'e3' }))
+    expect(calls).toContain('materialize a1')
+    expect(reply.element).toMatchObject({ ref: 'e3' })
+  })
+
+  it('upload 交给桌面传文件,传完交回页面;没弹出选文件窗口答 no-chooser', async () => {
+    const uploads: string[] = []
+    let outcome: 'ok' | 'no-chooser' = 'ok'
+    const { bridge, request, agentTab } = rigWith({
+      upload: (tabId, ref, files) => { uploads.push(`${tabId} ${ref} ${files.join(',')}`); return Promise.resolve(outcome) },
+    })
+    agentTab()
+    const reply = await bridge.handle(request({ op: 'upload', tabId: 'a1', ref: 'e7', files: ['/work/a.png', '/work/b.png'] }))
+    expect(uploads).toEqual(['a1 e7 /work/a.png,/work/b.png'])
+    expect(reply.page).toEqual(PAGE)
+    outcome = 'no-chooser'
+    await expect(bridge.handle(request({ op: 'upload', tabId: 'a1', ref: 'e7', files: ['/work/a.png'] }))).rejects.toMatchObject({ problem: 'no-chooser' })
+    await expect(bridge.handle(request({ op: 'upload', tabId: 'a1', ref: 'e7', files: [] }))).rejects.toMatchObject({ problem: 'upload-failed' })
+  })
+
+  it('复制、粘贴、全选走浏览器自己的命令,不发合成按键', async () => {
+    const edits: string[] = []
+    const { bridge, request, agentTab, calls } = rigWith({ edit: (tabId, command) => { edits.push(`${tabId} ${command}`); return true } })
+    agentTab()
+    for (const keys of ['Meta+C', 'Meta+V', 'Control+A', 'Meta+Shift+Z', 'Meta+Enter']) await bridge.handle(request({ op: 'key', tabId: 'a1', keys }))
+    expect(edits).toEqual(['a1 copy', 'a1 paste', 'a1 selectAll', 'a1 redo'])
+    expect(calls).toEqual(['key a1 meta+Return'])
   })
 
   it('select:没有这个选项答 no-option', async () => {

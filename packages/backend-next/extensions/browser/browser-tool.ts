@@ -1,4 +1,3 @@
-import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { ToolResultData } from '@onething/contract/stages'
 import type { BrowserActOp, BrowserOp, BrowserPage, BrowserReply, BrowserTab } from '@onething/contract/browser'
@@ -280,24 +279,28 @@ export class BrowserTool extends Tool<BrowserArgs> {
     })
   }
 
-  /** upload 的文件:相对路径按会话工作目录解;解开链接后必须还在工作目录里、是普通文件、不超过上限。答绝对路径(解开链接后的)。 */
+  /**
+   * upload 的文件:相对路径按会话工作目录解;先按字面看在不在工作目录里(在外面的不去碰,免得先弹一张读文件的卡再拒),
+   * 再经 ctx.sys.open 解开链接,解开之后也必须还在工作目录里、是普通文件、不超过上限。答绝对路径(解开链接后的)。
+   */
   private async uploadable(files: readonly string[], ctx: ToolContext): Promise<string[]> {
-    if (ctx.workdir === null) throw new Error(ctx.text('result upload-no-workdir'))
-    const root = await realpath(ctx.workdir)
+    const workdir = ctx.workdir
+    if (workdir === null) throw new Error(ctx.text('result upload-no-workdir'))
+    const within = (root: string, target: string): boolean => {
+      const inside = path.relative(root, target)
+      return inside !== '' && !inside.startsWith('..') && !path.isAbsolute(inside)
+    }
+    const root = (await ctx.sys.open(workdir, 'read')).realPath
     const out: string[] = []
     for (const file of files) {
-      let real: string
-      try {
-        real = await realpath(path.resolve(ctx.workdir, file))
-      } catch {
-        throw new Error(ctx.text('result upload-missing', { file }))
-      }
-      const inside = path.relative(root, real)
-      if (inside === '' || inside.startsWith('..') || path.isAbsolute(inside)) throw new Error(ctx.text('result upload-outside', { file }))
-      const facts = await stat(real)
-      if (!facts.isFile()) throw new Error(ctx.text('result upload-not-file', { file }))
+      if (!within(path.resolve(workdir), path.resolve(workdir, file))) throw new Error(ctx.text('result upload-outside', { file }))
+      const opened = await ctx.sys.open(path.resolve(workdir, file), 'read')
+      if (!within(root, opened.realPath)) throw new Error(ctx.text('result upload-outside', { file }))
+      const facts = await opened.facts().catch(() => null)
+      if (facts === null) throw new Error(ctx.text('result upload-missing', { file }))
+      if (!facts.isFile) throw new Error(ctx.text('result upload-not-file', { file }))
       if (facts.size > BROWSER_UPLOAD_MAX_BYTES) throw new Error(ctx.text('result upload-too-big', { file, mb: BROWSER_UPLOAD_MAX_BYTES / 1024 / 1024 }))
-      out.push(real)
+      out.push(opened.realPath)
     }
     return out
   }

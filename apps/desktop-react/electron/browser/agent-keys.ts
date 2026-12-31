@@ -53,3 +53,24 @@ export function chordOf(keys: string): KeyChord | null {
   const printable = last.length === 1 ? (modifiers.includes('shift') ? last.toUpperCase() : last) : CHARS[keyCode] ?? null
   return { keyCode, modifiers, char: typing ? printable : null }
 }
+
+export type KeyEditCommand = 'copy' | 'cut' | 'paste' | 'selectAll' | 'undo' | 'redo'
+
+/**
+ * 复制、剪切、粘贴、全选、撤销、重做这几个组合(Control 或 Meta 加 C / X / V / A / Z / Y,⇧ 加 Z = 重做):
+ * 答对应的浏览器编辑命令;别的组合答 `null`,照普通按键发。
+ */
+export function editCommandOf(chord: KeyChord): KeyEditCommand | null {
+  const mods = chord.modifiers
+  if (!(mods.includes('control') || mods.includes('meta')) || mods.includes('alt')) return null
+  const shift = mods.includes('shift')
+  switch (chord.keyCode) {
+    case 'C': return shift ? null : 'copy'
+    case 'X': return shift ? null : 'cut'
+    case 'V': return shift ? null : 'paste'
+    case 'A': return shift ? null : 'selectAll'
+    case 'Z': return shift ? 'redo' : 'undo'
+    case 'Y': return shift ? null : 'redo'
+    default: return null
+  }
+}

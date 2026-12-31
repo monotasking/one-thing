@@ -16,7 +16,9 @@ import {
   focusScript, inspectScript, inspectedFrom, pageFrom, prepareClickScript, scriptClickScript, scriptTypeScript, scrollScript, selectScript, valueScript,
   type BrowserElement, type BrowserPage,
 } from './agent-page.js'
-import { chordOf, type KeyChord } from './agent-keys.js'
+import { chordOf, editCommandOf, type KeyChord } from './agent-keys.js'
+import type { AgentUploadOutcome } from './agent-upload.js'
+import type { AgentEditCommand } from './tab.js'
 import type { AgentStreamFrame } from './agent-link.js'
 
 /**
@@ -38,7 +40,7 @@ export interface BrowserRequest {
   readonly requestId: string
   readonly clientId: string
   readonly sessionId: string
-  readonly op: 'tabs' | 'open' | 'navigate' | 'back' | 'read' | 'scroll' | 'screenshot' | 'handoff' | 'close' | 'inspect' | 'click' | 'type' | 'select' | 'key'
+  readonly op: 'tabs' | 'open' | 'navigate' | 'back' | 'read' | 'scroll' | 'screenshot' | 'handoff' | 'close' | 'inspect' | 'click' | 'type' | 'select' | 'key' | 'upload'
   readonly tabId: string | null
   readonly url: string | null
   readonly direction: 'down' | 'up' | null
@@ -47,6 +49,8 @@ export interface BrowserRequest {
   readonly replace: boolean | null
   readonly submit: boolean | null
   readonly keys: string | null
+  /** upload 的文件(绝对路径);旧后端不带这一格。 */
+  readonly files?: string[] | null
 }
 
 export interface BrowserReply {
@@ -101,6 +105,10 @@ export interface AgentTabOps {
   key(tabId: string, chord: KeyChord): void
   /** 这一格有没有在用户屏幕上露过脸。测试替身可以不实现(当作露过)。 */
   wasShown?(tabId: string): boolean
+  /** 浏览器自己的编辑命令(复制、粘贴、全选……)。答有没有发出去;不实现 = 照普通按键发。 */
+  edit?(tabId: string, command: AgentEditCommand): boolean
+  /** 把本地文件交给网页(`agent-upload.ts`)。不实现 = 这台桌面不会传文件。 */
+  upload?(tabId: string, ref: string, files: readonly string[]): Promise<AgentUploadOutcome>
 }
 
 /**
@@ -129,7 +137,7 @@ export interface AgentBridgeDeps {
   readonly now?: () => number
 }
 
-type Problem = 'no-tab' | 'blocked' | 'load-failed' | 'timeout' | 'no-view' | 'stale-ref' | 'covered' | 'no-option' | 'no-effect' | 'bad-key' | 'payment'
+type Problem = 'no-tab' | 'blocked' | 'load-failed' | 'timeout' | 'no-view' | 'stale-ref' | 'covered' | 'no-option' | 'no-effect' | 'bad-key' | 'payment' | 'no-chooser' | 'upload-failed'
 
 class AgentProblem extends Error {
   constructor(readonly problem: Problem) {
@@ -273,7 +281,12 @@ export class AgentBrowserBridge {
       }
       case 'inspect': {
         const tab = this.#actable(request.tabId)
-        const read = await ops.evaluate(tab.id, inspectScript(request.ref))
+        let read = await ops.evaluate(tab.id, inspectScript(request.ref))
+        if (!read.ok) {
+          // 这一格还没建视图(没打开过,或者休眠了):先照 read 那样建出来、等加载完再看。休眠过的页面编号没了,会答 stale-ref。
+          await this.#loaded(tab.id)
+          read = await ops.evaluate(tab.id, inspectScript(request.ref))
+        }
         if (!read.ok) throw new AgentProblem('no-view')
         const inspected = inspectedFrom(read.value)
         if (inspected === null) throw new AgentProblem('no-view')
@@ -297,6 +310,16 @@ export class AgentBrowserBridge {
         const chosen = await this.#run(tab.id, selectScript(this.#ref(request), request.text ?? ''))
         if (chosen.noOption === true) throw new AgentProblem('no-option')
         if (chosen.notSelect === true) throw new AgentProblem('no-effect')
+        return this.#afterAct(tab.id)
+      }
+      case 'upload': {
+        const tab = this.#actable(request.tabId)
+        if (ops.upload === undefined) throw new AgentProblem('upload-failed')
+        const files = request.files ?? []
+        if (files.length === 0) throw new AgentProblem('upload-failed')
+        const outcome = await ops.upload(tab.id, this.#ref(request), files)
+        if (outcome !== 'ok') throw new AgentProblem(outcome)
+        this.#deps.log.info('agent browser uploaded files', { tabId: tab.id, files: files.length })
         return this.#afterAct(tab.id)
       }
       case 'key': {
@@ -363,16 +386,29 @@ export class AgentBrowserBridge {
       return
     }
     await this.#deps.ops.insertText(tab.id, text)
-    const after = await this.#run(tab.id, valueScript(ref))
-    const value = typeof after.value === 'string' ? after.value : ''
-    if (value !== before) return
+    if (await this.#landed(tab.id, ref, before, text, replace)) return
     this.#deps.log.info('agent browser typing fell back to script', { tabId: tab.id })
     await this.#run(tab.id, scriptTypeScript(ref, text, replace))
+    // 兜底写完再核对一次:从前兜底之后不看,可编辑的外壳里真编辑区在里面一层时会假报成功。
+    if (await this.#landed(tab.id, ref, before, text, replace)) return
+    this.#deps.log.info('agent browser typing had no effect', { tabId: tab.id })
+    throw new AgentProblem('no-effect')
+  }
+
+  /** 输入生效了没有:值变了;或者是替换、而替换后的值就是要输的字(原来就一样的那种)。 */
+  async #landed(tabId: string, ref: string, before: string, text: string, replace: boolean): Promise<boolean> {
+    const after = await this.#run(tabId, valueScript(ref))
+    const value = typeof after.value === 'string' ? after.value : ''
+    if (value !== before) return true
+    return replace && flat(value) === flat(text)
   }
 
   #press(tabId: string, keys: string): void {
     const chord = chordOf(keys)
     if (chord === null) throw new AgentProblem('bad-key')
+    // ⌘C / ⌘V / ⌘A 这一族在 Mac 上要经编辑菜单才生效,合成的按键不经过它;改调浏览器自己的命令。
+    const command = editCommandOf(chord)
+    if (command !== null && this.#deps.ops.edit?.(tabId, command) === true) return
     this.#deps.ops.key(tabId, chord)
   }
 
@@ -414,6 +450,10 @@ export class AgentBrowserBridge {
     if (page === null) throw new AgentProblem('no-view')
     return page
   }
+}
+
+function flat(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
 }
 
 function tabOf(tab: AgentTabFacts): BrowserTab {

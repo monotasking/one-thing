@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { READ_PAGE_SCRIPT, focusScript, inspectScript, inspectedFrom, prepareClickScript, scriptClickScript, scriptTypeScript, selectScript, valueScript } from '../agent-page.js'
+import { READ_PAGE_SCRIPT, elementScript, focusScript, pageFrom, inspectScript, inspectedFrom, prepareClickScript, scriptClickScript, scriptTypeScript, selectScript, valueScript } from '../agent-page.js'
 
 /** 真跑页内脚本(happy-dom 里):脚本是字符串,语法错、找错元素只有跑起来才看得出。 */
 const run = (code: string): unknown => (0, eval)(code)
@@ -80,5 +80,60 @@ describe('第二期的页内脚本', () => {
     document.getElementById('plain')?.addEventListener('click', () => { clicks += 1 })
     expect(run(scriptClickScript(refOf('plain')))).toEqual({ ok: true })
     expect(clicks).toBe(1)
+  })
+})
+
+describe('读页面找得更深、名字更全(12-31)', () => {
+  const controls = () => pageFrom(run(READ_PAGE_SCRIPT))?.controls ?? []
+  const byName = (name: string) => controls().find((control) => control.name.includes(name))
+
+  it('contenteditable 的几种写法都列出来,标成能输入', () => {
+    document.body.innerHTML = `
+      <div id="a" contenteditable="" aria-label="空值"></div>
+      <div id="b" contenteditable="plaintext-only" aria-label="纯文本"></div>
+      <div id="c" contenteditable="false" aria-label="不能编辑"></div>`
+    expect(byName('空值')).toMatchObject({ role: 'editor', editable: true })
+    expect(byName('纯文本')).toMatchObject({ editable: true })
+    expect(byName('不能编辑')).toBeUndefined()
+  })
+
+  it('打开着的 shadow DOM 里的输入框列得出、按编号找得到、写得进去', () => {
+    document.body.innerHTML = '<x-box id="host"></x-box>'
+    const host = document.getElementById('host') as HTMLElement
+    const shadow = host.attachShadow({ mode: 'open' })
+    shadow.innerHTML = '<input id="inner" placeholder="搜索">'
+    const control = byName('搜索')
+    expect(control).toMatchObject({ editable: true })
+    const input = shadow.getElementById('inner') as HTMLInputElement
+    expect(run(elementScript(control?.ref ?? ''))).toBe(input)
+    run(scriptTypeScript(control?.ref ?? '', '猫', true))
+    expect(input.value).toBe('猫')
+    expect(run(valueScript(control?.ref ?? ''))).toEqual({ value: '猫' })
+  })
+
+  it('role=textbox 的外壳:真编辑区在里面一层,写进里面那层', () => {
+    document.body.innerHTML = '<div id="shell" role="textbox" aria-label="标题"><span>外壳</span><div id="real" contenteditable="true"></div></div>'
+    const shell = byName('标题')
+    expect(shell).toMatchObject({ editable: true })
+    run(scriptTypeScript(shell?.ref ?? '', '新标题', true))
+    expect(run(valueScript(shell?.ref ?? ''))).toEqual({ value: (document.getElementById('real') as HTMLElement).innerText })
+    expect(inspectedFrom(run(inspectScript(shell?.ref ?? '')))).toMatchObject({ element: { editable: true } })
+  })
+
+  it('没有名字的输入框借旁边的字;已有内容写在后面;能输入的标出来', () => {
+    document.body.innerHTML = '<div><span>字号</span><input id="size" value="16"></div><button>保存</button>'
+    expect(byName('字号')).toMatchObject({ editable: true, name: '字号 [已有内容:16]' })
+    expect(byName('保存')).toMatchObject({ editable: false })
+  })
+
+  it('藏起来的选文件框也列出来(upload 直接对它)', () => {
+    document.body.innerHTML = '<input type="file" id="f" style="display:none" aria-label="选图片">'
+    expect(byName('选图片')).toMatchObject({ role: 'input:file' })
+  })
+
+  it('外壳里包着密码框,inspect 照样判成密码框', () => {
+    document.body.innerHTML = '<div id="w" role="textbox" aria-label="口令"><input type="password"></div>'
+    const ref = byName('口令')?.ref ?? ''
+    expect(inspectedFrom(run(inspectScript(ref)))).toMatchObject({ element: { secret: true } })
   })
 })

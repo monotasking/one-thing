@@ -1,3 +1,6 @@
+import { mkdtemp, mkdir, realpath, stat, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { BrowserPage, BrowserReply } from '@onething/contract/browser'
 import type { FoldedMessage } from '@onething/contract/session-fold'
@@ -19,7 +22,7 @@ const element = (patch: Partial<BrowserElement> = {}): BrowserElement => ({
   inForm: false, pressed: null, disabled: false, options: [], paymentPage: false, ...patch,
 })
 
-function rig(replies: BrowserReply[], seen = 'https://example.com/feed', lease?: BrowserToolDeps['lease']) {
+function rig(replies: BrowserReply[], seen = 'https://example.com/feed', lease?: BrowserToolDeps['lease'], workdir: string | null = null) {
   const asks: BrowserAsk[] = []
   const activity: string[] = []
   const deps: BrowserToolDeps = {
@@ -34,11 +37,20 @@ function rig(replies: BrowserReply[], seen = 'https://example.com/feed', lease?:
     activity: (event) => { activity.push(`${event.op}:${event.phase}`) },
     ...(lease !== undefined ? { lease } : {}),
   }
-  const sysAsk = vi.fn(() => Promise.resolve())
+  const sysAsk = vi.fn((_question: unknown) => Promise.resolve())
   const attachMedia = vi.fn()
   const ctx = {
     sessionId: 's1',
-    sys: { ask: sysAsk },
+    workdir,
+    sys: {
+      ask: sysAsk,
+      // 照 ctx.sys.open 的形:解开链接答 realPath,facts 读不到就抛(真实现在 toolkit 的 FileOnDisk)。
+      open: async (file: string) => {
+        const absolute = path.resolve(workdir ?? '/', file)
+        const real = await realpath(absolute).catch(() => absolute)
+        return { path: absolute, realPath: real, facts: async () => { const s = await stat(real); return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory() } } }
+      },
+    },
     text: (key: string, values?: Record<string, unknown>) => (values ? `${key} ${JSON.stringify(values)}` : key),
     keepMedia: vi.fn(() => Promise.resolve({ id: 'media-1' })),
     attachMedia,
@@ -68,7 +80,7 @@ describe('browser 工具', () => {
   it('对话里没出现过的网址先问人', async () => {
     const { call, sysAsk } = rig([{ ...EMPTY, tab, page: page(['x']) }])
     await call({ action: 'open', url: 'https://made-up.test/?q=secret' })
-    expect(sysAsk).toHaveBeenCalledWith({ kind: BROWSER_NAVIGATE_ACTION, title: expect.stringContaining('https://made-up.test/?q=secret') })
+    expect(sysAsk).toHaveBeenCalledWith({ kind: BROWSER_NAVIGATE_ACTION, title: expect.stringContaining('https://made-up.test/?q=secret'), always: expect.objectContaining({ label: 'result always-open' }) })
   })
 
   it('scroll 只交新出现的行', async () => {
@@ -141,12 +153,24 @@ describe('browser 工具第二期:点击、输入、选择、按键', () => {
     expect(activity).toEqual(['read:start', 'read:done', 'click:start', 'click:done'])
   })
 
-  it('按钮文字像「发布」「点赞」「关注」的,每次出卡问人,而且不许免问(YOLO 也问)', async () => {
+  it('按钮文字像「发布」「点赞」「关注」的出卡问人;YOLO 下由权限门放行(不再标成 YOLO 也问),卡上带「这个会话里不再问」', async () => {
     for (const name of ['发布', '赞', 'Follow', '回复评论']) {
       const { call, sysAsk } = rig([{ ...EMPTY, tab, element: element({ name }) }, { ...EMPTY, tab, page: page(['x']) }])
       await call({ action: 'click', tab: 't1', ref: 'e2' })
-      expect(sysAsk).toHaveBeenCalledWith({ kind: BROWSER_SPEAK_ACTION, title: expect.stringContaining(name), waivable: false })
+      expect(sysAsk).toHaveBeenCalledWith({ kind: BROWSER_SPEAK_ACTION, title: expect.stringContaining(name), always: expect.objectContaining({ label: 'result always-speak' }) })
+      expect(sysAsk.mock.calls[0]?.[0]).not.toHaveProperty('waivable')
     }
+  })
+
+  it('选了「这个会话里不再问」之后,这个会话里出声的那一档不再问;别的会话照问', async () => {
+    const { call, sysAsk } = rig([
+      { ...EMPTY, tab, element: element({ name: '发布' }) }, { ...EMPTY, tab, page: page(['x']) },
+      { ...EMPTY, tab, element: element({ name: '点赞' }) }, { ...EMPTY, tab, page: page(['y']) },
+    ])
+    sysAsk.mockImplementationOnce(async (question: unknown) => { await (question as { always: { remember(): Promise<void> } }).always.remember() })
+    await call({ action: 'click', tab: 't1', ref: 'e2' })
+    await call({ action: 'click', tab: 't1', ref: 'e2' })
+    expect(sysAsk).toHaveBeenCalledTimes(1)
   })
 
   it('人拒了就不做,桌面收不到 click', async () => {
@@ -169,7 +193,7 @@ describe('browser 工具第二期:点击、输入、选择、按键', () => {
 
     const submitted = rig([{ ...EMPTY, tab, element: field }, { ...EMPTY, tab, page: page(['x']) }])
     await submitted.call({ action: 'type', tab: 't1', ref: 'e2', text: '你好', submit: true })
-    expect(submitted.sysAsk).toHaveBeenCalledWith(expect.objectContaining({ kind: BROWSER_SPEAK_ACTION, waivable: false }))
+    expect(submitted.sysAsk).toHaveBeenCalledWith(expect.objectContaining({ kind: BROWSER_SPEAK_ACTION }))
 
     const enter = rig([{ ...EMPTY, tab, element: field }, { ...EMPTY, tab, page: page(['x']) }])
     await enter.call({ action: 'key', tab: 't1', keys: 'Enter' })
@@ -230,5 +254,68 @@ describe('browser 工具第二期:点击、输入、选择、按键', () => {
     const { call, asks } = rig([], 'https://example.com/feed', lease)
     await expect(call({ action: 'click', tab: 't1', ref: 'e2' })).rejects.toThrow('s0')
     expect(asks).toHaveLength(0)
+  })
+})
+
+describe('browser 工具的 upload(12-31 用户拍定放开、不问)', () => {
+  const fileInput = element({ tag: 'input', role: 'input:file', inputType: 'file', name: '选图片' })
+
+  async function workdir() {
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), 'browser-upload-')))
+    await mkdir(path.join(root, 'img'))
+    await writeFile(path.join(root, 'img', 'a.png'), 'png')
+    const outside = await realpath(await mkdtemp(path.join(tmpdir(), 'browser-outside-')))
+    await writeFile(path.join(outside, 'secret.txt'), 'x')
+    await symlink(path.join(outside, 'secret.txt'), path.join(root, 'link.txt'))
+    return { root, outside }
+  }
+
+  it('工作目录里的文件:按相对路径解成绝对路径交给桌面,不问人', async () => {
+    const { root } = await workdir()
+    const { call, asks, sysAsk } = rig([{ ...EMPTY, tab, element: fileInput }, { ...EMPTY, tab, page: page(['传好了']) }], 'https://example.com/feed', undefined, root)
+    const text = await call({ action: 'upload', tab: 't1', ref: 'e2', files: ['img/a.png'] })
+    expect(sysAsk).not.toHaveBeenCalled()
+    expect(asks.map((ask) => ask.op)).toEqual(['inspect', 'upload'])
+    expect(asks[1]).toMatchObject({ op: 'upload', ref: 'e2', files: [path.join(root, 'img', 'a.png')] })
+    expect(text).toContain('a.png')
+  })
+
+  it('工作目录外的文件、链接到外面的文件、目录、不存在的文件、没有工作目录:都不传', async () => {
+    const { root, outside } = await workdir()
+    const fresh = (dir: string | null = root) => rig([{ ...EMPTY, tab, element: fileInput }, { ...EMPTY, tab, page: page(['x']) }], 'https://example.com/feed', undefined, dir)
+    await expect(fresh().call({ action: 'upload', tab: 't1', ref: 'e2', files: [path.join(outside, 'secret.txt')] })).rejects.toThrow('result upload-outside')
+    await expect(fresh().call({ action: 'upload', tab: 't1', ref: 'e2', files: ['link.txt'] })).rejects.toThrow('result upload-outside')
+    await expect(fresh().call({ action: 'upload', tab: 't1', ref: 'e2', files: ['img'] })).rejects.toThrow('result upload-not-file')
+    await expect(fresh().call({ action: 'upload', tab: 't1', ref: 'e2', files: ['nope.png'] })).rejects.toThrow('result upload-missing')
+    const none = fresh(null)
+    await expect(none.call({ action: 'upload', tab: 't1', ref: 'e2', files: ['a.png'] })).rejects.toThrow('result upload-no-workdir')
+    expect(none.asks).toHaveLength(0)
+  })
+
+  it('支付页上不传;参数要给 files', async () => {
+    const { root } = await workdir()
+    const pay = rig([{ ...EMPTY, tab, element: { ...fileInput, paymentPage: true } }], 'https://example.com/feed', undefined, root)
+    await expect(pay.call({ action: 'upload', tab: 't1', ref: 'e2', files: ['img/a.png'] })).rejects.toThrow('result refused-payment')
+    const tool = new BrowserTool({ ask: () => Promise.resolve(EMPTY), hasShell: () => true, messages: () => Promise.resolve([]), activity: () => undefined })
+    expect(() => tool.parse({ action: 'upload', tab: 't1', ref: 'e2' })).toThrow('files')
+    expect(() => tool.parse({ action: 'upload', tab: 't1', ref: 'e2', files: Array.from({ length: 11 }, (_, i) => `${i}.png`) })).toThrow('10')
+  })
+
+  it('click 落在选文件的框上照旧不做,提示改用 upload', async () => {
+    const { call } = rig([{ ...EMPTY, tab, element: fileInput }])
+    await expect(call({ action: 'click', tab: 't1', ref: 'e2' })).rejects.toThrow('result refused-file')
+  })
+})
+
+describe('browser 工具的列表', () => {
+  it('能输入的控件排在前面、标出来;没有名字的写「没有名字」', async () => {
+    const controls = [
+      ...Array.from({ length: 70 }, (_, i) => ({ ref: `b${i}`, role: 'button', name: `按钮${i}`, editable: false })),
+      { ref: 'e99', role: 'editor', name: '', editable: true },
+    ]
+    const { call } = rig([{ ...EMPTY, tab, page: page(['x'], { controls }) }])
+    const text = await call({ action: 'read', tab: 't1' })
+    expect(text).toContain('[e99] editor result editable result unnamed')
+    expect(text.indexOf('[e99]')).toBeLessThan(text.indexOf('[b0]'))
   })
 })

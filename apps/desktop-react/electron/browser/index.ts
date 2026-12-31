@@ -56,6 +56,7 @@ import { BrowserService, getBrowserTabsPath } from './service.js'
 import type { BrowserTab, NativeView } from './tab.js'
 import { WebPermissionBroker } from './permission.js'
 import type { AgentTabFacts, AgentTabOps } from './agent-bridge.js'
+import { uploadFiles } from './agent-upload.js'
 import { installBrowserDownloads, resolveDownloadDirectory } from './download.js'
 import { PopupWindows, type PopupParentLike } from './popup-window.js'
 
@@ -373,8 +374,13 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     activate: tabId => { service.activate(tabId) },
     materialize: tabId => { service.materialize(tabId) },
     evaluate: (tabId, code) => service.get(tabId)?.evaluate(code) ?? Promise.resolve({ ok: false }),
-    capture: tabId => service.get(tabId)?.capture() ?? Promise.resolve(undefined),
+    capture: tabId => service.get(tabId)?.agentCapture() ?? Promise.resolve(undefined),
     click: (tabId, x, y) => { service.get(tabId)?.agentClick(x, y) },
+    edit: (tabId, command) => service.get(tabId)?.agentEdit(command) ?? false,
+    upload: (tabId, ref, files) => {
+      const debug = service.get(tabId)?.agentDebugger()
+      return debug === undefined ? Promise.resolve('upload-failed') : uploadFiles(debug, ref, files, log)
+    },
     insertText: (tabId, text) => service.get(tabId)?.agentInsertText(text) ?? Promise.resolve(),
     key: (tabId, chord) => { service.get(tabId)?.agentKey(chord.keyCode, chord.modifiers, chord.char) },
     wasShown: tabId => layout.wasShown(tabId),

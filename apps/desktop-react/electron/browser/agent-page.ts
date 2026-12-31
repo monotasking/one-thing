@@ -75,11 +75,17 @@ const DOM_PRELUDE = `
     return null;
   };
   const TEXT_INPUT = /^(text|search|email|url|tel|number|password|date|datetime-local|month|week|time)$/i;
+  /* contenteditable 写成 true、空值、plaintext-only 都算(属性在就算,写成 false 才不算)。 */
+  const editorOn = (el) => {
+    if (el.isContentEditable === true) return true;
+    const said = el.getAttribute('contenteditable');
+    return said !== null && said.toLowerCase() !== 'false';
+  };
   const editableSelf = (el) => {
     const tag = el.tagName.toLowerCase();
     if (tag === 'textarea') return !el.readOnly;
     if (tag === 'input') return TEXT_INPUT.test(el.type || 'text') && !el.readOnly;
-    return el.isContentEditable === true;
+    return editorOn(el);
   };
   const INNER_EDITOR = 'textarea, input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel], input[type=number], input[type=password], [contenteditable]:not([contenteditable=false])';
   /* 真正能写字的那一层:有的「输入框」(role=textbox 的外壳、编辑器的 iframe)真编辑区在里面一层。 */
@@ -131,7 +137,7 @@ const DOM_PRELUDE = `
   /* 没有名字时看它前面挨着的几段字(表单里「字号」「标题」这类说明常常就写在旁边)。 */
   const nearText = (el) => {
     let node = el;
-    for (let depth = 0; depth < 4 && node && node !== el.ownerDocument.body; depth++) {
+    for (let depth = 0; depth < 2 && node && node !== el.ownerDocument.body; depth++) {
       let sibling = node.previousElementSibling;
       for (let n = 0; sibling && n < 3; n++, sibling = sibling.previousElementSibling) {
         const text = textOf(sibling);
@@ -154,7 +160,7 @@ export const READ_PAGE_SCRIPT = `(() => {${DOM_PRELUDE}
     if (root.nodeType !== 9) continue;
     const body = root.body || root.documentElement;
     const raw = body ? (body.innerText || '') : '';
-    for (const line of raw.split('\n')) {
+    for (const line of raw.split('\\n')) {
       const text = line.trim();
       if (!text) continue;
       chars += text.length + 1;
@@ -170,7 +176,7 @@ export const READ_PAGE_SCRIPT = `(() => {${DOM_PRELUDE}
     const href = a.href;
     if (!/^https?:/i.test(href) || !shown(a)) continue;
     const text = squeeze(a.innerText || a.getAttribute('aria-label') || a.title).slice(0, 120);
-    const key = href + '\u0000' + text;
+    const key = href + '\\u0000' + text;
     if (seenLinks.has(key)) continue;
     seenLinks.add(key);
     links.push({ ref: refOf(a), text, href });
@@ -192,10 +198,14 @@ export const READ_PAGE_SCRIPT = `(() => {${DOM_PRELUDE}
     /* 选文件的框常常藏起来、由一个「上传」按钮代点;藏着也列出来,upload 可以直接对它。 */
     if (!isFile && !shown(el)) continue;
     /* 可编辑区里面一层又一层的 contenteditable 只列最外面那层。 */
-    if (el.isContentEditable && el.parentElement && el.parentElement.isContentEditable) continue;
+    const isBody = el === el.ownerDocument.body;
+    if (!isBody && el.isContentEditable && el.parentElement && el.parentElement.isContentEditable && el.parentElement !== el.ownerDocument.documentElement) continue;
+    /* role=textbox 外壳里的那层编辑区不另列:外壳已经列了,往外壳里输就写进这一层。 */
+    if (el.getAttribute('role') !== 'textbox' && el.parentElement && el.parentElement.closest('[role=textbox], [role=searchbox]')) continue;
     const editable = isEditable(el);
-    const role = el.getAttribute('role') || (tag === 'input' ? 'input:' + (el.getAttribute('type') || 'text') : el.isContentEditable ? 'editor' : tag);
-    let name = ownName(el) || (editable || tag === 'select' ? nearText(el) : '');
+    const role = el.getAttribute('role') || (tag === 'input' ? 'input:' + (el.getAttribute('type') || 'text') : editorOn(el) ? 'editor' : tag);
+    const frame = isBody ? el.ownerDocument.defaultView && el.ownerDocument.defaultView.frameElement : null;
+    let name = ownName(el) || (frame ? ownName(frame) || nearText(frame) : '') || (editable || tag === 'select' ? nearText(el) : '');
     const target = editTarget(el);
     const secret = (target.tagName === 'INPUT' && String(target.type).toLowerCase() === 'password');
     if (editable && !secret) {
@@ -389,10 +399,10 @@ export function focusScript(ref: string, replace: boolean): string {
   const tag = el.tagName.toLowerCase();
   if (${replace ? 'true' : 'false'}) {
     if (tag === 'input' || tag === 'textarea') { try { el.select(); } catch (e) {} }
-    else if (el.isContentEditable) { const range = doc.createRange(); range.selectNodeContents(el); const sel = win.getSelection(); sel.removeAllRanges(); sel.addRange(range); }
+    else if (editorOn(el)) { const range = doc.createRange(); range.selectNodeContents(el); const sel = win.getSelection(); sel.removeAllRanges(); sel.addRange(range); }
   } else if (tag === 'input' || tag === 'textarea') {
     try { const end = el.value.length; el.setSelectionRange(end, end); } catch (e) {}
-  } else if (el.isContentEditable) {
+  } else if (editorOn(el)) {
     const range = doc.createRange(); range.selectNodeContents(el); range.collapse(false); const sel = win.getSelection(); sel.removeAllRanges(); sel.addRange(range);
   }
   return { value: tag === 'input' || tag === 'textarea' ? el.value : String(el.innerText || '') };
@@ -435,7 +445,10 @@ export function scriptTypeScript(ref: string, text: string, replace: boolean): s
   const sel = win.getSelection();
   sel.removeAllRanges();
   sel.addRange(range);
-  doc.execCommand('insertText', false, text);
+  if (typeof doc.execCommand === 'function' && doc.execCommand('insertText', false, text)) return { ok: true };
+  /* execCommand 不在(或编辑器拦下了它):直接改字。富文本编辑器可能认不出这种改法,所以写完主进程还会核对。 */
+  el.textContent = (replace ? '' : el.textContent) + text;
+  el.dispatchEvent(new win.InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
   return { ok: true };
 })()`
 }
