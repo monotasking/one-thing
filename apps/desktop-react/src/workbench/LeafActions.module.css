@@ -58,3 +58,7 @@
 .allTabs {
   width: var(--all-tabs-menu-w);
 }
+
+.allTabsFind {
+  width: 100%;
+}

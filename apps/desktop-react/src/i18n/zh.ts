@@ -2007,6 +2007,8 @@ export const zh = {
   'workbench.hiddenTabs': '隐藏的标签',
   'workbench.allTabs': '全部标签',
   'workbench.allTabsHere': '这一栏',
+  'workbench.allTabsFind': '搜索标签',
+  'workbench.allTabsNone': '没有匹配的标签',
   'workbench.hiddenNote': '已隐藏',
   /* 一颗 ⋯、一张表、两节(W7-t / B1):滚出视野的与收起来的。
    * 两节答的是同一句话 —— 「这一格此刻点不到」。 */

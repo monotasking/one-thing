@@ -14,6 +14,7 @@ import {
   resolveIcon,
 } from '../components/icons'
 import { IconButton } from '../ui/IconButton'
+import { Input } from '../ui/Input'
 import { Menu, MenuItem, MenuSection, MenuSeparator, Submenu } from '../ui/Menu'
 import { announce } from '../ui/a11y/live-region'
 import { useT } from '../i18n'
@@ -367,7 +368,21 @@ function AllTabsMenu({
   const t = useT()
   const regions = useWorkbenchStore((st) => st.regions)
   const titles = useLiveTitleStore((st) => st.titles)
-  const { here, elsewhere } = useMemo(() => rowsOf(regions, leafId), [regions, leafId])
+  const [query, setQuery] = useState('')
+  const all = useMemo(() => rowsOf(regions, leafId), [regions, leafId])
+  /*
+   * 搜索(第二期 ②):按名字与附注筛,不分大小写。筛的是这一刻的名字(活标题优先),
+   * 所以网页按标题、文件按文件名都搜得到。
+   */
+  const words = query.trim().toLowerCase()
+  const matches = (ref: ContentRef): boolean => {
+    if (!words) return true
+    const spec = tabSpecOf(ref, titles)
+    return `${spec.label} ${spec.note ?? ''}`.toLowerCase().includes(words)
+  }
+  const here = all.here.filter((entry) => matches(entry.ref))
+  const elsewhere = all.elsewhere.filter((entry) => matches(entry.ref))
+  const hiddenShown = hidden.filter((entry) => matches(entry.ref))
   const placeLabel = (region: RegionId): string => {
     if (region === CENTER_REGION) return t('place.center')
     if (region === edgeRegion('left')) return t('place.left')
@@ -402,7 +417,33 @@ function AllTabsMenu({
     else groups.push({ region: entry.region, rows: [entry] })
   }
   return (
-    <Menu x={at.x} y={at.y} onClose={onClose} label={t('workbench.allTabs')} className={s.allTabs}>
+    <Menu
+      x={at.x}
+      y={at.y}
+      onClose={onClose}
+      label={t('workbench.allTabs')}
+      className={s.allTabs}
+      header={
+        <Input
+          size="sm"
+          className={s.allTabsFind}
+          value={query}
+          onValueChange={setQuery}
+          placeholder={t('workbench.allTabsFind')}
+          aria-label={t('workbench.allTabsFind')}
+        />
+      }
+      onEscape={() => {
+        if (!query) return false
+        setQuery('')
+        return true
+      }}
+    >
+      {here.length + elsewhere.length + hiddenShown.length === 0 && (
+        <MenuItem disabled onClick={() => {}}>
+          {t('workbench.allTabsNone')}
+        </MenuItem>
+      )}
       {here.length > 0 && (
         <>
           <MenuSection>{t('workbench.allTabsHere')}</MenuSection>
@@ -416,11 +457,11 @@ function AllTabsMenu({
           {group.rows.map(row)}
         </Fragment>
       ))}
-      {hidden.length > 0 && (
+      {hiddenShown.length > 0 && (
         <>
           <MenuSeparator />
           <MenuSection>{t('workbench.hiddenTabs')}</MenuSection>
-          {hidden.map((entry) => {
+          {hiddenShown.map((entry) => {
             const id = refId(entry.ref)
             const kind = contentKindOf(entry.ref.kind)
             const icon = kind?.icon(entry.ref)

@@ -1817,6 +1817,8 @@ export const en: Record<MessageKey, string> = {
   'workbench.hiddenTabs': 'Hidden tabs',
   'workbench.allTabs': 'All tabs',
   'workbench.allTabsHere': 'This bar',
+  'workbench.allTabsFind': 'Search tabs',
+  'workbench.allTabsNone': 'No matching tabs',
   'workbench.hiddenNote': 'hidden',
   /* One ⋯, one menu, one section: tabs put away. Tabs scrolled out of view are
    * reached by horizontal scroll (2026-12-03) — no overflow entry any more. */
