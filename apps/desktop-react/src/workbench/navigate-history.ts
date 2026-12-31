@@ -366,6 +366,18 @@ async function step(direction: -1 | 1): Promise<NavStep | null> {
   }
 }
 
+/**
+ * **把一格坐在别处的内容切到眼前**(12-31,「全部标签」面板点一行):点亮它所在那片叶的那一格,
+ * 再让那个区域露脸(架子收着就展开、浮窗压着就提上来)。露脸是形态机的事,由 `startNavigateHistory`
+ * 递进来的那只 `reveal` 做 —— 这里与走账用同一只,不另起一条路。
+ */
+export function showTabAt(seat: { region: RegionId; leafId: string; index: number }): void {
+  const st = useWorkbenchStore.getState()
+  st.activateTab(seat.leafId, seat.index)
+  st.setFocusLeaf(seat.leafId)
+  reveal(seat.region)
+}
+
 /** 后退一格。`null` = 没有可去的地方。 */
 export async function navigateBack(): Promise<NavStep | null> {
   return step(-1)

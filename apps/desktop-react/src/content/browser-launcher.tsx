@@ -153,41 +153,24 @@ function BrowserLauncherMenuRows({ onDone, leafId }: { onDone: () => void; leafI
   const offscreen = offscreenBrowserTabs(rows.map((row) => row.id))
   return (
     <>
-      {rows.length > 0 && (
+      {/*
+       * 开着的网页不在这里列(12-31 标签整理第一期):它们都在标签栏的「全部标签」里。
+       * 只留一行收拾旧账 —— 这一版之前 agent 开的网页只建在主进程、界面上没有格,关掉它们走这里。
+       */}
+      {offscreen.length > 0 && (
         <>
-          <MenuSection>{t('browser.openTabsSection')}</MenuSection>
-          {rows.map((row) => (
-            <MenuItem
-              key={row.id}
-              onClick={() => {
-                const ref = browserRef(row.id)
-                if (leafId) {
-                  requestBrowserFocus(row.id)
-                  seatInLeaf(leafId)(ref)
-                } else if (useStageStore.getState().summonRef(ref) === null) placeBrowserTab(row.id)
-                else focusTree.activateScope('browser', { owner: refId(ref), reason: 'open' })
-                void browserOps.activate.run({ tabId: row.id })
-                onDone()
-              }}
-            >
-              {row.title || row.url || t('browser.newTab')}
-            </MenuItem>
-          ))}
-          
-          {offscreen.length > 0 && (
-            <MenuItem
-              onClick={() => {
-                void closeOffscreenBrowserTabs(offscreen)
-                onDone()
-              }}
-            >
-              {t('browser.closeOffscreen', { count: String(offscreen.length) })}
-            </MenuItem>
-          )}
+          <MenuItem
+            onClick={() => {
+              void closeOffscreenBrowserTabs(offscreen)
+              onDone()
+            }}
+          >
+            {t('browser.closeOffscreen', { count: String(offscreen.length) })}
+          </MenuItem>
           <MenuSeparator />
         </>
       )}
-      
+
       {profiles.length > 1 ? (
         <>
           <MenuSection>{t('browser.profileSection')}</MenuSection>

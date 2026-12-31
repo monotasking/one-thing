@@ -515,7 +515,6 @@ export const zh = {
   'browser.reload': '刷新',
   'browser.stop': '停止',
   'browser.newTab': '新标签页',
-  'browser.openTabsSection': '开着的标签页',
   'browser.closeOffscreen': '关闭不在屏上的标签({count})',
   'browser.noHost': '此宿主没有内嵌浏览器,页开在桌面里。',
   'browser.gone': '这一页找不到了。',
@@ -2006,6 +2005,8 @@ export const zh = {
   'acpImport.alreadyDone': '之前导入过,打开的是那一条',
   'workbench.leafTabs': '标签',
   'workbench.hiddenTabs': '隐藏的标签',
+  'workbench.allTabs': '全部标签',
+  'workbench.allTabsHere': '这一栏',
   'workbench.hiddenNote': '已隐藏',
   /* 一颗 ⋯、一张表、两节(W7-t / B1):滚出视野的与收起来的。
    * 两节答的是同一句话 —— 「这一格此刻点不到」。 */
