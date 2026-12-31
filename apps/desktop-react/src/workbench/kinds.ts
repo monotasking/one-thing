@@ -386,13 +386,6 @@ export interface ContentKind {
    */
   tabIcon?(ref: ContentRef): ReactNode
   /**
-   * **这一种的标签不截断**(2026-11-25)。文件标签要看见完整文件名。
-   *
-   * 它经 `LeafStrip.tabSpecOf` 变成 `TabSpec.full`,样式表只认这一格事实。
-   */
-  tabFull?: boolean
-  tabShrink?: boolean
-  /**
    * **这一种的一格可以改名**(2026-10-09,用户「顶栏的 title 不要背景色、不要下拉,给他一个
    * ⋯ 可以重命名即可」;正本 `docs/session-strip-2026-10.md`)。
    *

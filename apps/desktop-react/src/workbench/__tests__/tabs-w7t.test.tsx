@@ -153,7 +153,7 @@ describe('B3:「激活这一格,焦点落哪儿」是内容自述', () => {
   })
 })
 
-describe('B6 / B8:能不能缩成图标、名字后面的附注都是内容自述', () => {
+describe('B6 / B8:名字后面的附注是内容自述,宽度规则全种类同一套', () => {
   it('`tabSpecOf` 照抄自述;活标题的附注盖过静态那一份', () => {
     registerContentKind({
       id: 'page',
@@ -161,19 +161,17 @@ describe('B6 / B8:能不能缩成图标、名字后面的附注都是内容自�
       title: () => ({ text: '网页' }),
       icon: () => 'Globe',
       tabNote: () => 'src',
-      tabShrink: true,
       render: () => null,
     })
     const ref: ContentRef = { kind: 'page', key: 'x' }
-    expect(tabSpecOf(ref, {})).toMatchObject({ shrink: true, note: 'src' })
-    expect(tabSpecOf(doc('a'), {}).shrink).toBe(false)
+    expect(tabSpecOf(ref, {})).toMatchObject({ note: 'src' })
     expect(tabSpecOf(ref, { [refId(ref)]: { text: '网页', note: 'test' } }).note).toBe('test')
   })
 
-  it('`ui/Tabs` 只认这一格布尔', () => {
-    render(<Tabs items={[{ id: 'x', label: 'x', shrink: true }, { id: 'y', label: 'y' }]} activeId="x" onSelect={() => {}} />)
+  it('`ui/Tabs` 文字档每一格都按同一套规则收窄', () => {
+    render(<Tabs items={[{ id: 'x', label: 'x' }, { id: 'y', label: 'y' }]} activeId="x" onSelect={() => {}} />)
     expect(document.querySelector('[data-tab-id="x"]')?.hasAttribute('data-tab-shrink')).toBe(true)
-    expect(document.querySelector('[data-tab-id="y"]')?.hasAttribute('data-tab-shrink')).toBe(false)
+    expect(document.querySelector('[data-tab-id="y"]')?.hasAttribute('data-tab-shrink')).toBe(true)
   })
 })
 

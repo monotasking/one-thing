@@ -14,8 +14,6 @@ export interface TabSpec {
   note?: string
   icon?: string
   iconNode?: ReactNode
-  full?: boolean
-  shrink?: boolean
   dirty?: boolean
   tip?: ReactNode
   closable?: boolean
@@ -92,14 +90,6 @@ function markEdges(row: HTMLElement, tab: HTMLElement | null): void {
   row.toggleAttribute('data-overflow-end', row.scrollLeft < max - EDGE_SLACK_PX && !holdsEnd)
 }
 
-function fitShrinkable(bar: HTMLElement, row: HTMLElement): void {
-  bar.removeAttribute('data-tight')
-  const tabs = [...row.querySelectorAll<HTMLElement>('[data-tab-shrink]:not([data-tab-untitled])')]
-  if (tabs.length === 0) return
-  const closeMin = Number.parseFloat(getComputedStyle(bar).getPropertyValue('--tab-shrink-close-min'))
-  if (tabs.some((tab) => tab.offsetWidth < closeMin)) bar.setAttribute('data-tight', '')
-}
-
 export function Tabs({
   items,
   activeId,
@@ -132,7 +122,6 @@ export function Tabs({
     const el = row.current
     if (!el || !bar.current) return
     const keep = shownId.current !== null && shownId.current === active.current
-    fitShrinkable(bar.current, el)
     const tab = active.current === null ? null : tabElementIn(el, active.current)
     const moving = performance.now() - revealedAt.current < REVEAL_SETTLE_MS
     if (tab && (keep || moving)) reveal(el, tab, moving)
@@ -214,18 +203,17 @@ export function Tabs({
         {tab.label}
       </span>
     )
-    const wholeTip = face === 'icon' ? tab.label : tab.shrink ? shrunkTip(tab) : null
+    const wholeTip = face === 'icon' ? tab.label : shrunkTip(tab)
     const tabEl = (
       <div
         key={tab.id}
         className={s.tab}
         role="tab"
         aria-selected={on}
-        aria-label={face === 'icon' || tab.shrink ? tab.label : undefined}
+        aria-label={tab.label}
         data-tab-id={tab.id}
         data-tab-slots={tab.slots && tab.slots > 1 ? String(tab.slots) : undefined}
-        data-tab-full={tab.full ? '' : undefined}
-        data-tab-shrink={tab.shrink && face === 'text' ? '' : undefined}
+        data-tab-shrink={face === 'text' ? '' : undefined}
         data-tab-untitled={untitled ? '' : undefined}
         data-tab-preview={tab.preview ? '' : undefined}
         data-tab-renamable={renamable ? '' : undefined}

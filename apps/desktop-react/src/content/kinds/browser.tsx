@@ -34,7 +34,6 @@ registerContentKind(
     title: titleOf,
     icon: () => 'Globe',
     tabIcon: (ref) => <SiteIcon id={ref.key} />,
-    tabShrink: true,
     render: (ref) => (
       <Suspense fallback={null}>
         <BrowserLeaf id={ref.key} />

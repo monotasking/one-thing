@@ -112,12 +112,6 @@
   line-height: var(--tab-name-line);
 }
 
-.tab[data-tab-full] .label {
-  max-width: none;
-  overflow: visible;
-  text-overflow: clip;
-}
-
 .note {
   flex: none;
   max-width: var(--tab-name-max);
@@ -140,8 +134,13 @@
 }
 
 .tab[data-tab-shrink] {
-  min-width: calc(var(--tab-pad-start) * 2 + var(--tab-icon));
+  min-width: var(--tab-min-w);
+  max-width: var(--tab-max-w);
   padding-inline-end: var(--sp-2);
+}
+
+.tab[data-tab-shrink][aria-selected='true']:not([data-tab-untitled], [data-torn]) {
+  min-width: var(--tab-on-min-w);
 }
 
 .tab[data-tab-shrink]::after {
@@ -150,7 +149,7 @@
   width: calc(var(--tab-pad-end) - var(--sp-2));
 }
 
-.bar:not([data-tight]) .tab[data-tab-shrink]:has(.close):is(:hover, :focus-visible)::after {
+.tab[data-tab-shrink]:has(.close):is(:hover, :focus-visible)::after {
   flex-shrink: 0;
 }
 
@@ -167,8 +166,10 @@
   margin-block: calc(-1 * var(--tab-name-underline-room));
 }
 
-.bar[data-tight] .tab[data-tab-shrink] .label {
-  opacity: 0;
+.tab[data-tab-shrink] .note {
+  flex: 0 100 auto;
+  min-width: 0;
+  max-width: none;
 }
 
 .close {
@@ -215,22 +216,6 @@
 
 .close:active .closeIcon {
   scale: 0.82;
-}
-
-.bar[data-tight] .tab[data-tab-shrink] .close {
-  inset-inline: calc(var(--tab-pad-start) + (var(--tab-icon) - var(--tab-close-hit)) / 2) auto;
-}
-
-.bar[data-tight] .tab[data-tab-shrink]:is([aria-selected='false'], [data-tab-fresh]) .close {
-  opacity: 0;
-  visibility: hidden;
-  scale: 0.5;
-  rotate: -45deg;
-}
-
-.bar[data-tight] .tab[data-tab-shrink][aria-selected='true']:not([data-tab-fresh]):has(.close):is(:hover, :focus-visible) .icon {
-  opacity: 0;
-  scale: 0.5;
 }
 
 .tip {
