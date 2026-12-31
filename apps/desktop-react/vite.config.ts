@@ -38,6 +38,14 @@ export default defineConfig(({ mode }) => {
     root: __dirname,
     plugins: [react(), ...(isWebShell ? [onethingDevApiProxy()] : [])],
     /*
+     * **依赖扫描只从真入口出发**(12-31)。不写 `entries` 时 vite 把 root 下所有 `.html` 都当入口扫,
+     * `docs/` 里那几十张设计样张也在内;有一张内联脚本被 HTML 转义过(`&amp;&amp;`),esbuild 解析不了,
+     * 整轮扫描就作废,vite 打一行「Skipping dependency pre-bundling」—— 页面照样起,但依赖不再预打包,
+     * 首次打开要边转边发现依赖、还会中途整页重载一次。壳的页面只有 `index.html` 一张(浮层层的子窗口是
+     * `window.open('about:blank')`,没有自己的 html;`__perm3.html` 走 `__perm3.build.mjs` 自己的配置)。
+     */
+    optimizeDeps: { entries: ['index.html'] },
+    /*
      * **浏览器壳连哪一种后端**(S4-b 笔 2,`src/platform/backend-kind.ts`)。桌面壳以 `host:connection`
      * 回执里的 `backend` 一格为准,这一格只给没有宿主的浏览器壳:web 模式下认同一个开关
      * `ONETHING_BACKEND_NEXT`(缺省新后端,`0` 是旧后端,12-18 起),桌面模式恒为 `legacy`。同一个开关下 dev 代理认的是新后端那一份 store(笔 12,`vite/dev-api-proxy.ts`)。
