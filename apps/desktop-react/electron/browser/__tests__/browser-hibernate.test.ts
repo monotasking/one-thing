@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BrowserSessionPolicy } from '../session-policy.js'
 import { BrowserService } from '../service.js'
 import { NativeViewLayout } from '../layout.js'
-import { BROWSER_HIBERNATE_AFTER_MS, createBrowserMemoryHolder, type HibernatableTab } from '../memory-holder.js'
+import { BROWSER_HIBERNATE_AFTER_MS, createBrowserMemoryHolder, resolveBrowserMemoryBudget, webPageBytesOf, type HibernatableTab } from '../memory-holder.js'
 
 describe('BrowserService.hibernate', () => {
   let store: string
@@ -143,7 +143,31 @@ describe('browser memory holder', () => {
     expect(hibernate.mock.calls.map(call => call[0])).toEqual(['old'])
     hibernate.mockClear()
     expect(holder.trim!('hard')).toEqual({ releasedEntries: 2 })
-    expect(hibernate.mock.calls.map(call => call[0])).toEqual(['recent', 'old'])
+    expect(hibernate.mock.calls.map(call => call[0])).toEqual(['old', 'recent'])
     expect(BROWSER_HIBERNATE_AFTER_MS.soft).toBeGreaterThan(BROWSER_HIBERNATE_AFTER_MS.hard)
+  })
+
+  it('第三期:soft 一拍只睡最久没看的那一格,hard 按多久没看从久到近全睡', () => {
+    const hidden: Record<string, number> = { a: 11 * 60_000, b: 40 * 60_000, c: 25 * 60_000 }
+    const hibernate = vi.fn((_tabId: string) => true)
+    const holder = createBrowserMemoryHolder({ tabs: () => [tab('a'), tab('b'), tab('c')], hiddenForMs: id => hidden[id], hibernate })
+    expect(holder.trim!('soft')).toEqual({ releasedEntries: 1 })
+    expect(hibernate.mock.calls.map(call => call[0])).toEqual(['b'])
+    hibernate.mockClear()
+    holder.trim!('hard')
+    expect(hibernate.mock.calls.map(call => call[0])).toEqual(['b', 'c', 'a'])
+  })
+
+  it('第三期:预算只量网页的渲染进程,缺省 1.5GB / 2.5GB,环境变量可改', () => {
+    const metrics = [
+      { pid: 1, type: 'Browser', memory: { workingSetSize: 500_000 } },
+      { pid: 2, type: 'Tab', memory: { workingSetSize: 300_000 } },
+      { pid: 3, type: 'Tab', memory: { workingSetSize: 200_000 } },
+      { pid: 4, type: 'GPU', memory: { workingSetSize: 100_000 } },
+    ]
+    expect(webPageBytesOf(metrics, new Set([2]))).toBe(200_000 * 1024)
+    expect(resolveBrowserMemoryBudget({})).toEqual({ softBytes: 1536 * 1024 * 1024, hardBytes: 2560 * 1024 * 1024 })
+    expect(resolveBrowserMemoryBudget({ ONETHING_BROWSER_MEMORY_SOFT_MB: '3000' }))
+      .toEqual({ softBytes: 3000 * 1024 * 1024, hardBytes: 3000 * 1024 * 1024 })
   })
 })
