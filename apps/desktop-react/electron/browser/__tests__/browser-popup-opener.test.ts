@@ -49,6 +49,15 @@ function fakeContents(name: string) {
 
 type FakeContents = ReturnType<typeof fakeContents>
 
+/**
+ * 收进 tab 的那一支答的是 `allow` + `createWindow`;浮动小窗那一支也是 `allow`,但带的是
+ * `overrideBrowserWindowOptions`。这里先断言是前一支,再把 `createWindow` 交出来。
+ */
+function createWindowOf(response: WindowOpenResponse): (options: { readonly webContents?: unknown }) => unknown {
+  if (!('createWindow' in response)) throw new Error(`expected a createWindow response, got ${JSON.stringify(response)}`)
+  return response.createWindow
+}
+
 describe('登录弹窗:前台开的那一格接住 Chromium 的子窗口,opener 不断', () => {
   let store: string
   let tabsPath: string
@@ -116,7 +125,7 @@ describe('登录弹窗:前台开的那一格接住 Chromium 的子窗口,opener 
     const guest = fakeContents('guest')
     observer.onMaterialized.mockClear()
 
-    const returned = (response as Extract<WindowOpenResponse, { action: 'allow' }>).createWindow({ webContents: guest })
+    const returned = createWindowOf(response)({ webContents: guest })
 
     expect(returned).toBe(guest)
     expect(adopted).toEqual([guest])
@@ -134,7 +143,7 @@ describe('登录弹窗:前台开的那一格接住 Chromium 的子窗口,opener 
     expect(created).toHaveLength(1)
 
     const guest = fakeContents('guest')
-    ;(response as Extract<WindowOpenResponse, { action: 'allow' }>).createWindow({ webContents: guest })
+    ;createWindowOf(response)({ webContents: guest })
     expect(adopted).toEqual([guest])
     expect(created).toHaveLength(1)
   })
@@ -155,7 +164,7 @@ describe('登录弹窗:前台开的那一格接住 Chromium 的子窗口,opener 
     const { response, service, observer, opener } = openPopup()
     const popupId = observer.onSpawned.mock.calls[0][0].id
     const guest = fakeContents('guest')
-    ;(response as Extract<WindowOpenResponse, { action: 'allow' }>).createWindow({ webContents: guest })
+    ;createWindowOf(response)({ webContents: guest })
 
     guest.destroyed = true
     guest.emit('destroyed')
@@ -178,7 +187,7 @@ describe('登录弹窗:前台开的那一格接住 Chromium 的子窗口,opener 
     const popupId = observer.onSpawned.mock.calls[0][0].id
     service.close(popupId)
     const guest = fakeContents('guest')
-    const returned = (response as Extract<WindowOpenResponse, { action: 'allow' }>).createWindow({ webContents: guest })
+    const returned = createWindowOf(response)({ webContents: guest })
     expect(returned).toBe(guest)
     expect(guest.close).toHaveBeenCalled()
   })
@@ -198,6 +207,6 @@ describe('登录弹窗:前台开的那一格接住 Chromium 的子窗口,opener 
     const response = built.created[0].handler!({ url: 'about:blank', disposition: 'new-window' })
     expect(response).toMatchObject({ action: 'allow' })
     const guest = fakeContents('guest')
-    expect((response as Extract<WindowOpenResponse, { action: 'allow' }>).createWindow({ webContents: guest })).toBe(guest)
+    expect(createWindowOf(response)({ webContents: guest })).toBe(guest)
   })
 })
