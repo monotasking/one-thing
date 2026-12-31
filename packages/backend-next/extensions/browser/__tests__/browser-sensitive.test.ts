@@ -57,4 +57,12 @@ describe('agent 浏览器的出声判别', () => {
     expect(describeAct({ kind: 'type', element: el({ ref: 'e3', name: '说点什么' }), text: 'a'.repeat(60), submit: true })).toMatch(/^在 \[e3\]「说点什么」里输入「a{39}…」并按回车$/)
     expect(describeAct({ kind: 'key', element: null, keys: 'Enter' })).toBe('按 Enter')
   })
+
+  it('upload 不问:选文件的框、上传按钮都放行;支付页、禁用的不做;模型说 consequential 也不问', () => {
+    expect(judgeBrowserAct({ kind: 'upload', element: el({ tag: 'input', inputType: 'file' }), files: ['/w/a.png'], modelAsked: false })).toEqual({ kind: 'quiet' })
+    expect(judgeBrowserAct({ kind: 'upload', element: el({ name: '上传图片' }), files: ['/w/a.png'], modelAsked: true })).toEqual({ kind: 'quiet' })
+    expect(judgeBrowserAct({ kind: 'upload', element: el({ paymentPage: true }), files: ['/w/a.png'], modelAsked: false })).toEqual({ kind: 'refused', why: 'payment' })
+    expect(judgeBrowserAct({ kind: 'upload', element: el({ disabled: true }), files: ['/w/a.png'], modelAsked: false })).toEqual({ kind: 'refused', why: 'disabled' })
+    expect(describeAct({ kind: 'upload', element: el({ ref: 'e4', name: '上传图片' }), files: ['/w/img/a.png', '/w/b.jpg'] })).toBe('在 [e4]「上传图片」上传 a.png、b.jpg')
+  })
 })

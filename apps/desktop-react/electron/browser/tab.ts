@@ -32,6 +32,12 @@ import type { BrowserViewPreferences, WindowOpenDecision } from './session-polic
 import { decideWindowOpen, isAllowedNavigation } from './session-policy.js'
 import type { BrowserFindReadout } from './find.js'
 import { beginsNewFindSession, foldFoundInPage } from './find.js'
+import type { AgentDebugger } from './agent-upload.js'
+
+/** agent 浏览器截图最多等多久;等不到就答拍不到,不让一次截图卡住整条队列。 */
+export const AGENT_CAPTURE_TIMEOUT_MS = 5_000
+
+export type AgentEditCommand = 'copy' | 'cut' | 'paste' | 'selectAll' | 'undo' | 'redo'
 
 /** `webContents.navigationHistory` 上用到的那几口。 */
 export interface NativeNavigationHistory {
@@ -76,6 +82,18 @@ export interface NativeWebContents {
   sendInputEvent?(event: AgentInputEvent): void
   insertText?(text: string): Promise<void>
   getZoomFactor?(): number
+  /** agent 浏览器:复制、粘贴这一族走浏览器自己的编辑命令(合成的 ⌘C / ⌘V 在 Mac 上不经过编辑菜单,不生效)。 */
+  copy?(): void
+  cut?(): void
+  paste?(): void
+  selectAll?(): void
+  undo?(): void
+  redo?(): void
+  /** agent 截图前临时关掉节流(窗口被挡住、藏起来时页面不出帧,capturePage 等不到)。 */
+  setBackgroundThrottling?(allowed: boolean): void
+  invalidate?(): void
+  /** agent 浏览器的 upload 经调试协议交文件(`agent-upload.ts`)。 */
+  readonly debugger?: AgentDebugger
   readonly navigationHistory: NativeNavigationHistory
 }
 
@@ -472,6 +490,47 @@ export class BrowserTab {
     wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
     if (char !== null) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers })
     wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+  }
+
+  /** agent 浏览器:浏览器自己的编辑命令(复制、剪切、粘贴、全选、撤销、重做)。答有没有发出去。 */
+  agentEdit(command: AgentEditCommand): boolean {
+    const wc = this.alive()
+    const run = wc?.[command]
+    if (!wc || typeof run !== 'function') return false
+    wc.focus()
+    run.call(wc)
+    return true
+  }
+
+  /** agent 浏览器 upload 用的调试器;没有视图答 `undefined`。 */
+  agentDebugger(): AgentDebugger | undefined {
+    return this.alive()?.debugger
+  }
+
+  /**
+   * agent 浏览器的截图。与 `capture` 不同的是:拍之前临时关掉这一格的后台节流 —— 窗口被挡住、藏起来、最小化时
+   * Chromium 不给它出帧,`capturePage` 会一直等下去(云端实测);拍完马上开回来(文件头那条「藏起来的那一格
+   * 节流到 1Hz」照旧成立,只在拍的那一下例外)。最多等 `AGENT_CAPTURE_TIMEOUT_MS`,等不到答 `undefined`。
+   */
+  async agentCapture(timeoutMs = AGENT_CAPTURE_TIMEOUT_MS): Promise<string | undefined> {
+    const wc = this.alive()
+    if (!wc) return undefined
+    const unthrottle = typeof wc.setBackgroundThrottling === 'function'
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      if (unthrottle) {
+        wc.setBackgroundThrottling?.(false)
+        wc.invalidate?.()
+      }
+      const late = new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), timeoutMs) })
+      const image = await Promise.race([wc.capturePage(), late])
+      return image === undefined || image.isEmpty() ? undefined : image.toDataURL()
+    } catch {
+      return undefined
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      if (unthrottle && !wc.isDestroyed()) wc.setBackgroundThrottling?.(true)
+    }
   }
 
   async readText(maxChars = PAGE_TEXT_MAX_CHARS): Promise<string> {
