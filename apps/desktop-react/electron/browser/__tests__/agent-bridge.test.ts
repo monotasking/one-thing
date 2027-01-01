@@ -145,7 +145,7 @@ describe('agent 浏览器第二期:点击、输入、选择、按键', () => {
   it('click:量出中心点发真鼠标事件,探针说点到了就不走兜底,然后交回页面', async () => {
     const { bridge, request, agentTab, calls } = rig((code) => {
       if (code.includes('elementFromPoint')) return { x: 40, y: 12 }
-      if (code.includes('__onethingClicked === true')) return true
+      if (code.includes('agentStore.clicked === true')) return true
       return PAGE
     })
     agentTab()
@@ -159,7 +159,7 @@ describe('agent 浏览器第二期:点击、输入、选择、按键', () => {
     const { bridge, request, agentTab } = rig((code) => {
       scripts.push(code)
       if (code.includes('elementFromPoint')) return { x: 1, y: 1 }
-      if (code.includes('__onethingClicked === true')) return false
+      if (code.includes('agentStore.clicked === true')) return false
       if (code.includes('el.click()')) return { ok: true }
       return PAGE
     })
@@ -178,7 +178,7 @@ describe('agent 浏览器第二期:点击、输入、选择、按键', () => {
   it('用户同时在标签页里动鼠标键盘,agent 照样点(不暂停)', async () => {
     const { bridge, request, calls } = rig((code) => {
       if (code.includes('elementFromPoint')) return { x: 3, y: 4 }
-      if (code.includes('__onethingClicked === true')) return true
+      if (code.includes('agentStore.clicked === true')) return true
       return PAGE
     })
     await bridge.handle(request({ op: 'click', tabId: 'mine', ref: 'e2' }))
