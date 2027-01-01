@@ -184,6 +184,13 @@ export class BrowserResourceProvider {
   }
 
   /**
+   * agent 又用上了一格已经开着的网页(2027-01-01)。壳把它翻到眼前;载荷逐格对着自述里那一条。
+   */
+  emitAgentShown(tabId: string, sessionId: string): void {
+    this.emit(tabId, 'agentShown', { id: tabId, ...(sessionId ? { sessionId } : {}) })
+  }
+
+  /**
    * 拦了一发(配额见 `service.ts` 的 `SPAWN_BURST`)。**发在 opener 的地址上** ——
    * 被拦的那一格根本不存在,没有自己的地址可言。
    */

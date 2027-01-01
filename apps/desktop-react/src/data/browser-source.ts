@@ -229,15 +229,34 @@ export const browserOps = Object.fromEntries(
   OP_NAMES.map((op) => [op, createBrowserOp(op)]),
 ) as Readonly<Record<BrowserOpName, Mutation<BrowserOpInput, void>>>
 
+/**
+ * 开一格网页,交回**它自己的 id**。
+ *
+ * 2027-01-01 标签整理:从前是「开之前记一份表、开之后再拉一份,多出来的那一行就是新开的」。
+ * 记的那份是界面缓存,而 agent 与网页随时在主进程里开格 —— 缓存没跟上时多出来的不止一行,
+ * 取到的第一行就是别人后台开的那一格:用户点「新标签」,看到的是一页不知从哪来的网页。
+ * 主进程答的那句话里就写着新格的 id(`browser:<id> → …`,`resource-provider.ts` 的 `open`),
+ * 照它拿,不再比表。
+ */
 export async function openBrowserTab(
   init: { url?: string; background?: boolean; profile?: string } = {},
 ): Promise<string | null> {
-  const before = new Set((browserTabsQuery.get().data?.tabs ?? []).map((row) => row.id))
-  await browserOps.open.run({ ...init })
+  const port = await browserPort()
+  const outcome = await port.do(BROWSER_COLLECTION_REF, 'open', OPS.open.params?.(init) ?? {})
+  if (outcome.kind !== 'ok') {
+    log.warn('browser tab did not open', { reason: outcomeFailureText(outcome) })
+    return null
+  }
+  const id = openedTabIdOf(outcome.text)
   await browserTabsQuery.refetch()
-  const table = browserTabsQuery.get().data
-  const fresh = table?.tabs.find((row) => !before.has(row.id))
-  return fresh?.id ?? null
+  if (!id) return null
+  return browserTabsQuery.get().data?.tabs.some((row) => row.id === id) ? id : null
+}
+
+/** `open` 那句回话里的新格 id(`browser:<id> → <url> [<profile>]`)。认不出 = `null`。 */
+export function openedTabIdOf(text: string): string | null {
+  const match = /^browser:([^\s]+)/.exec(text.trim())
+  return match?.[1] ?? null
 }
 
 export function readBrowserPage(tabId: string, maxChars?: number): Promise<BrowserPageView> {
@@ -302,6 +321,23 @@ export const useAgentFreshTabs = create<AgentFreshTabs>()((set, get) => ({
 
 export type BrowserTabAdopter = (spawn: BrowserTabSpawn) => void
 
+/**
+ * agent 又用上了一格已经开着的网页(换了地址、交给用户登录……)。壳把那一格翻到眼前
+ * (2027-01-01:「让 browser 的 open 也好,始终让用户可见」)。
+ */
+export interface BrowserTabShown {
+  id: string
+  sessionId?: string
+}
+
+export type BrowserTabRevealer = (shown: BrowserTabShown) => void
+
+let revealAgentTab: BrowserTabRevealer | null = null
+
+export function setBrowserTabRevealer(next: BrowserTabRevealer | null): void {
+  revealAgentTab = next
+}
+
 let adoptSpawnedTab: BrowserTabAdopter | null = null
 
 export function setBrowserTabAdopter(next: BrowserTabAdopter | null): void {
@@ -321,6 +357,18 @@ const EVENT_NOTICES: Readonly<Record<string, (payload: unknown) => void>> = {
     }
     void browserTabsQuery.refetch().then(
       () => adoptSpawnedTab?.(spawn),
+      () => {},
+    )
+  },
+  agentShown: (payload) => {
+    const row = payload as { id?: unknown; sessionId?: unknown }
+    if (typeof row?.id !== 'string') return
+    const shown: BrowserTabShown = {
+      id: row.id,
+      ...(typeof row.sessionId === 'string' && row.sessionId ? { sessionId: row.sessionId } : {}),
+    }
+    void browserTabsQuery.refetch().then(
+      () => revealAgentTab?.(shown),
       () => {},
     )
   },

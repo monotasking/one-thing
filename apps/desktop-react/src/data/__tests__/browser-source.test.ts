@@ -160,11 +160,25 @@ describe('做法:就地更新 + 失败回滚', () => {
   })
 })
 
-describe('开一格:靠表的前后差认新那一格,不解析那句人话', () => {
+/*
+ * 2027-01-01 改判据:从前「靠表的前后差认新那一格」,可记的那份是界面缓存,agent 与网页同时在主进程里
+ * 开格时差出来不止一行,取到的是别人后台开的那一格。主进程 `open` 的回话第一个词就是新格的地址,照它拿。
+ */
+describe('开一格:照主进程回话里的地址认新那一格', () => {
   it('答出新 tab 的 id', async () => {
     await browserTabsQuery.ensure()
+    port.outcome = { kind: 'ok', text: 'browser:t2 → https://x.test [default]' }
     port.nextTable = { tabs: [{ ...TAB }, { ...TAB, id: 't2', active: true }], activeId: 't2' }
     await expect(openBrowserTab({ url: 'https://x.test' })).resolves.toBe('t2')
+  })
+
+  it('回话里认不出地址、或那一格不在表上:答 null,不去猜表里多出来的哪一行', async () => {
+    await browserTabsQuery.ensure()
+    port.outcome = { kind: 'ok', text: 'done' }
+    port.nextTable = { tabs: [{ ...TAB }, { ...TAB, id: 't2' }], activeId: 't2' }
+    await expect(openBrowserTab()).resolves.toBeNull()
+    port.outcome = { kind: 'ok', text: 'browser:t9 (start page) [default]' }
+    await expect(openBrowserTab()).resolves.toBeNull()
   })
 
   it('开不出来答 null(表没变)', async () => {

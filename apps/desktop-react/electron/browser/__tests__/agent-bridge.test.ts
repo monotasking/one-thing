@@ -14,6 +14,7 @@ function rig(answer: ScriptAnswer = () => PAGE) {
   ])
   const calls: string[] = []
   const shown = new Set<string>()
+  const visible = new Set<string>()
   const now = 100_000
   let seq = 0
   const ops: AgentTabOps = {
@@ -37,6 +38,8 @@ function rig(answer: ScriptAnswer = () => PAGE) {
     insertText: (id, text) => { calls.push(`insert ${id} ${text}`); return Promise.resolve() },
     key: (id, chord) => { calls.push(`key ${id} ${[...chord.modifiers, chord.keyCode].join('+')}${chord.char === null ? '' : ` char=${JSON.stringify(chord.char)}`}`) },
     wasShown: (id) => shown.has(id),
+    visible: (id) => visible.has(id),
+    reveal: (id, sessionId) => { calls.push(`reveal ${id} ${sessionId}`) },
   }
   const bridge = new AgentBrowserBridge({
     link: { call: () => Promise.resolve({}), stream: async function* () { /* 不连 */ } },
@@ -50,7 +53,7 @@ function rig(answer: ScriptAnswer = () => PAGE) {
     requestId: 'r1', clientId: 'c1', sessionId: 's1', op: 'tabs', tabId: null, url: null, direction: null, ref: null, text: null, replace: null, submit: null, keys: null, ...patch,
   })
   const agentTab = (): void => { tabs.set('a1', { id: 'a1', url: 'https://example.com/', title: 'Example', loading: false, profile: 'default', active: false }) }
-  return { bridge, calls, tabs, request, agentTab, shown, ops }
+  return { bridge, calls, tabs, request, agentTab, shown, visible, ops }
 }
 
 /** 换掉替身里的几口(evaluate 按脚本答整份结果,不只是 value)。 */
@@ -98,17 +101,32 @@ describe('agent 浏览器的主进程应答方', () => {
 })
 
 describe('一条会话里没人看过的 agent 标签最多 5 格(标签整理第二期 ③)', () => {
-  it('第 6 格开之前关掉最早那一格没人看过的;用户看过的、别的会话开的都不动', async () => {
-    const { bridge, calls, tabs, request, shown } = rig()
+  it('一条会话里 agent 开着的格最多 5 格:第 6 格开之前关掉最早那一格用户此刻没在看的;别的会话开的不动', async () => {
+    const { bridge, calls, tabs, request, shown, visible } = rig()
     for (let i = 1; i <= 5; i += 1) await bridge.handle(request({ op: 'open', url: `https://a.test/${i}` }))
-    shown.add('t2')
+    // 看过不再算豁免(2027-01-01:agent 开的网页一开就摆在眼前,每一格都看过)。
+    shown.add('t1')
+    visible.add('t2')
     await bridge.handle(request({ op: 'open', url: 'https://b.test/', sessionId: 's2' }))
-    await bridge.handle(request({ op: 'open', url: 'https://a.test/6' }))
     expect(calls.filter((call) => call.startsWith('close'))).toEqual([])
-    await bridge.handle(request({ op: 'open', url: 'https://a.test/7' }))
+    await bridge.handle(request({ op: 'open', url: 'https://a.test/6' }))
     expect(calls.filter((call) => call.startsWith('close'))).toEqual(['close t1'])
+    await bridge.handle(request({ op: 'open', url: 'https://a.test/7' }))
+    // t2 用户正看着,跳过它关下一格。
+    expect(calls.filter((call) => call.startsWith('close'))).toEqual(['close t1', 'close t3'])
     expect(tabs.has('t2')).toBe(true)
     expect(tabs.has('t6')).toBe(true)
+    expect(tabs.has('t7')).toBe(true)
+  })
+
+  it('navigate / back / handoff 用上一格已经开着的网页时,告诉界面把它翻到眼前', async () => {
+    const { bridge, calls, request, agentTab } = rig()
+    agentTab()
+    await bridge.handle(request({ op: 'navigate', tabId: 'a1', url: 'https://example.com/2' }))
+    await bridge.handle(request({ op: 'back', tabId: 'a1' }))
+    await bridge.handle(request({ op: 'handoff', tabId: 'a1' }))
+    await bridge.handle(request({ op: 'read', tabId: 'a1' }))
+    expect(calls.filter((call) => call.startsWith('reveal'))).toEqual(['reveal a1 s1', 'reveal a1 s1', 'reveal a1 s1'])
   })
 })
 
