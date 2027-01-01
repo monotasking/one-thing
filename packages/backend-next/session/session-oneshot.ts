@@ -160,7 +160,7 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
   const sessionId = `oneshot-${randomUUID()}`
   const runId = `run-${randomUUID()}`
   const messageId = `msg-${randomUUID()}`
-  const origin: SessionOrigin = { sessionId, messageId }
+  const origin: SessionOrigin = input.origin ?? { sessionId, messageId }
   const source = input.source ?? 'ext:oneshot'
   const recorder = new OneShotRecorder(sessionId, runId, deps.clock)
 

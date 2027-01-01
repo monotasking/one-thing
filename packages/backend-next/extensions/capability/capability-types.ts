@@ -22,11 +22,25 @@ export type CapabilityCredential =
   /** 这个能力自己的钥匙放在本空间的设置里（`braveApiKey` 这类）。 */
   | { readonly kind: 'setting'; readonly key: string }
 
+/** 一页在浏览器里跑完脚本之后的样子(整页 HTML 与跳转之后的网址)。 */
+export interface ScriptedPage {
+  readonly url: string
+  readonly title: string
+  readonly html: string
+}
+
 export interface CapabilityPorts {
   credential(spaceId: string, credential: CapabilityCredential): Promise<string | undefined>
   fetch(policy: string): typeof fetch
   readonly publicFetch: typeof fetch
   requirePublic(url: string): Promise<void>
+  /**
+   * 能跑页面脚本的浏览器(桌面的内置浏览器)此刻在不在。不在 = 靠它的那几家不可用。
+   * 可选:只测纯抓取的替身可以不给。
+   */
+  hasScriptedPages?(): boolean
+  /** 在一块看不见、不带登录状态的页面里打开网址,跑完脚本交回整页;失败抛 `PageFetchError`。 */
+  scriptedPage?(url: string, signal: AbortSignal): Promise<ScriptedPage>
 }
 
 export interface CapabilityProvider<TImpl = unknown> {

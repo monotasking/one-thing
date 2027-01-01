@@ -764,10 +764,14 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         return from === undefined ? sessions.send(sessionId, input) : sessions.relay(from, sessionId, input)
       },
       textOf: (sessionId, content) => wiring.collections().sessions.textOf(sessionId, content),
-      runOneShot: (input) => wiring.collections().sessions.runOneShot({
-        ...input,
-        source: input.source ?? `ext:${wiring.id}`,
-      }),
+      runOneShot: ({ origin: _claimed, ...input }) => {
+        const call = currentToolCall()
+        return wiring.collections().sessions.runOneShot({
+          ...input,
+          source: input.source ?? `ext:${wiring.id}`,
+          ...(call === null ? {} : { origin: call.origin }),
+        })
+      },
       notify: async (sessionId, notice) => {
         const call = currentToolCall()
         await wiring.collections().sessions.postNotice({ sessionId }, {

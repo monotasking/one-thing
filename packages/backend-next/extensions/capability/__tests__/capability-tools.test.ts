@@ -4,6 +4,7 @@ import { CapabilityWebFetchTool, CapabilityWebSearchTool, type CapabilityToolDep
 import type { CapabilityPorts } from '../capability-types.js'
 import { createBuiltinCapabilityRegistry } from '../capability-providers.js'
 import { selectionOf } from '../capability-settings.js'
+import { SeenLog } from '../capability-seen.js'
 
 function textOf(result: { readonly text?: unknown; readonly ref?: unknown }): string {
   if (typeof result.text !== 'string') throw new Error('expected inline text')
@@ -75,5 +76,68 @@ describe('capability tools', () => {
     expect(selectionOf(undefined)).toEqual({ provider: 'auto' })
     expect(selectionOf('auto')).toEqual({ provider: 'auto' })
     expect(selectionOf(' deepseek ')).toEqual({ provider: 'deepseek' })
+  })
+})
+
+describe('web_fetch 的浏览器兜底(Agent 浏览器第三期)', () => {
+  const SHELL = `<html><head><title>应用</title></head><body><div id="root"></div>${'<script src="x.js"></script>'.repeat(5)}</body></html>`
+  const RENDERED = '<html><head><title>应用</title></head><body><main><h1>标题</h1><p>脚本跑完才出来的正文,写了好几句。第二句也在。</p></main></body></html>'
+
+  function fetchCtx() {
+    const asked: string[] = []
+    const context = {
+      spaceId: 's1',
+      sessionId: 'sess',
+      signal: new AbortController().signal,
+      log: { info: () => undefined },
+      text: (key: string) => key,
+      sys: {
+        ask: (question: { kind: string; title: string }) => { asked.push(`${question.kind} ${question.title}`); return Promise.resolve() },
+        fetch: (send: typeof fetch, ...request: Parameters<typeof fetch>) => send(...request),
+      },
+    } as unknown as ToolContext
+    return { context, asked }
+  }
+
+  it('本机抓回来是要跑脚本的空壳时,auto 换浏览器那一家,同样先过 net_fetch 那一问', async () => {
+    const scriptedPage = vi.fn(async (url: string) => ({ url, title: '应用', html: RENDERED }))
+    const seen = new SeenLog(() => 0)
+    const deps: CapabilityToolDeps = {
+      registry: createBuiltinCapabilityRegistry(),
+      ports: {
+        ...ports,
+        publicFetch: (async () => new Response(SHELL, { headers: { 'content-type': 'text/html' } })) as typeof fetch,
+        hasScriptedPages: () => true,
+        scriptedPage,
+      },
+      settings: () => ({ webSearch: 'auto', webFetch: 'auto', braveApiKey: '' }),
+      now: () => 0,
+      seen,
+    }
+    const { context, asked } = fetchCtx()
+    const tool = new CapabilityWebFetchTool(deps)
+    const text = textOf(await tool.run(tool.parse({ url: 'https://app.example.com/page' }), context))
+    expect(scriptedPage).toHaveBeenCalledWith('https://app.example.com/page', expect.any(AbortSignal))
+    expect(text).toContain('脚本跑完才出来的正文')
+    expect(asked).toContain('net_fetch fetch https://app.example.com/page')
+    expect(seen.textOf('sess')).toContain('脚本跑完才出来的正文')
+  })
+
+  it('没有桌面时不试浏览器那一家', async () => {
+    const scriptedPage = vi.fn()
+    const deps: CapabilityToolDeps = {
+      registry: createBuiltinCapabilityRegistry(),
+      ports: {
+        ...ports,
+        publicFetch: (async () => new Response(SHELL, { headers: { 'content-type': 'text/html' } })) as typeof fetch,
+        hasScriptedPages: () => false,
+        scriptedPage,
+      },
+      settings: () => ({ webSearch: 'auto', webFetch: 'auto', braveApiKey: '' }),
+      now: () => 0,
+    }
+    const tool = new CapabilityWebFetchTool(deps)
+    await tool.run(tool.parse({ url: 'https://app.example.com/page' }), fetchCtx().context).catch(() => undefined)
+    expect(scriptedPage).not.toHaveBeenCalled()
   })
 })

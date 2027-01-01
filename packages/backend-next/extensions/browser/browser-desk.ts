@@ -94,7 +94,7 @@ export class BrowserDesk {
     }
     this.pending.delete(input.requestId)
     pending.cancel()
-    pending.settle({ kind: 'reply', reply: { tab: input.tab, element: input.element, tabs: input.tabs, page: input.page, image: input.image, problem: input.problem } })
+    pending.settle({ kind: 'reply', reply: { tab: input.tab, element: input.element, tabs: input.tabs, page: input.page, image: input.image, problem: input.problem, ...(input.fetched == null ? {} : { fetched: input.fetched }) } })
     return { accepted: true }
   }
 
