@@ -40,7 +40,7 @@ import './references'
 import './content/files-launcher'
 /* T1:「终端」那块瓦也是启动瓦(方案 §2.1-6)。 */
 import './content/terminal-launcher'
-import './content/browser-launcher'
+import { startBrowserTabUpkeep } from './content/browser-launcher'
 /* 「改动」面:那块瓦也是启动瓦(正本 `docs/changes-panel-2026-09.md` §3.2)。 */
 import './content/diff-launcher'
 import './content/git-launcher'
@@ -175,6 +175,12 @@ void whenConnected().finally(() => {
    * 它仍然排在会话列表与其余启动项之前(首屏那两条边照旧先宣布)。
    */
   startSessionProjection()
+  /*
+   * 启动时把主进程里界面上哪儿都没有的网页关掉(2027-01-01 标签整理;判词在
+   * `content/browser-launcher.tsx` 的 `startBrowserTabUpkeep`)。自己等两秒、只跑一次;
+   * 浏览器壳没有内置浏览器,那一句读不到表就什么都不做。
+   */
+  startBrowserTabUpkeep()
   /*
    * **启动表**(S4-b 笔 12):一行一项,每行自述它要后端挂着哪份契约(`requires`,判据在
    * `platform/backend-capabilities.ts`),这里逐行问一句、挂着才起 —— 这只文件不读「连的是哪一种后端」。

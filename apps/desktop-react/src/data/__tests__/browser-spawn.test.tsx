@@ -10,7 +10,7 @@ import {
 } from '../browser-source'
 import { useWorkbenchStore } from '../../workbench/store'
 import { registerContentKind, resetContentKinds, refId } from '../../workbench/kinds'
-import { makeLeaf } from '../../workbench/tree'
+import { makeLeaf, seatOfRefIn } from '../../workbench/tree'
 import { CENTER_REGION } from '../../workbench/regions'
 import { BROWSER_KIND, browserRef } from '../../content/browser/browser-ref'
 
@@ -117,6 +117,20 @@ describe('`spawned`:页面自己开的那一格', () => {
   })
 })
 
+describe('新开一格:交回的就是它自己', () => {
+  it('照主进程那句回话里的 id 拿,不比表 —— 表里同时多出别人后台开的一格时也不会拿错', async () => {
+    const { openBrowserTab, openedTabIdOf } = await import('../browser-source')
+    expect(openedTabIdOf('browser:t9 → https://x.test/ [default]')).toBe('t9')
+    expect(openedTabIdOf('browser:t9 (start page) [default]')).toBe('t9')
+    expect(openedTabIdOf('done')).toBeNull()
+    await browserTabsQuery.ensure()
+    port.do = () => Promise.resolve({ kind: 'ok', text: 'browser:t9 (start page) [default]' })
+    // agent 刚开的 t8 还没进界面缓存,它排在新开的 t9 前面。
+    port.nextTable = { tabs: [{ ...TAB }, { ...TAB, id: 't8' }, { ...TAB, id: 't9' }], activeId: 't9' }
+    await expect(openBrowserTab()).resolves.toBe('t9')
+  })
+})
+
 describe('收养的落点:开它的那片叶的旁边', () => {
   beforeEach(() => {
     resetContentKinds()
@@ -162,7 +176,7 @@ describe('收养的落点:开它的那片叶的旁边', () => {
     expect(refId(leaf!.tabs[leaf!.active])).toBe(refId(browserRef('t1')))
   })
 
-  it('**开它的那一格不在屏上:照样摆**(后台档不激活、不抢焦点)—— 不摆就是本单在治的那个病', async () => {
+  it('**开它的那一格不在屏上:照样摆,而且摆在前台**(2027-01-01:没有后台标签,摆成后台用户不知道它在哪)', async () => {
     const other = browserRef('zzz')
     useWorkbenchStore.setState({
       regions: { [CENTER_REGION]: makeLeaf('leaf-1', [other], 0) },
@@ -171,10 +185,48 @@ describe('收养的落点:开它的那片叶的旁边', () => {
     })
     const { placeBrowserTabNear } = await import('../../content/browser-launcher')
     placeBrowserTabNear('t1', 't2', true)
-    const tree = useWorkbenchStore.getState().regions[CENTER_REGION]
-    const leaf = tree && 'tabs' in tree ? tree : null
-    expect(leaf?.tabs.map((r) => refId(r))).toContain(refId(browserRef('t2')))
-    expect(refId(leaf!.tabs[leaf!.active])).toBe(refId(other))
+    const seat = seatOfRefIn(useWorkbenchStore.getState().regions, refId(browserRef('t2')))
+    expect(seat).not.toBeNull()
+    expect(seat?.active).toBe(true)
+  })
+
+  it('开它的那一格收在一条不在场的会话名下:新开的这一格跟它记在一起,不摆到眼前', async () => {
+    useWorkbenchStore.setState({
+      regions: { [CENTER_REGION]: makeLeaf('leaf-1', [browserRef('zzz')], 0) },
+      hidden: [],
+      focusLeafId: 'leaf-1',
+    })
+    useWorkbenchStore.getState().stashCompanionRef('own:s9', browserRef('t1'))
+    const { placeBrowserTabNear } = await import('../../content/browser-launcher')
+    placeBrowserTabNear('t1', 't2', false)
+    expect(seatOfRefIn(useWorkbenchStore.getState().regions, refId(browserRef('t2')))).toBeNull()
+    const seats = useWorkbenchStore.getState().sessionCompanions['own:s9']?.seats ?? []
+    expect(seats.map((seat) => refId(seat.ref))).toEqual([refId(browserRef('t1')), refId(browserRef('t2'))])
+  })
+
+  it('agent 开的那一格:摆出来、点亮,焦点叶不挪(用户可能正在输入框里打字)', async () => {
+    useWorkbenchStore.setState({
+      regions: { [CENTER_REGION]: makeLeaf('leaf-1', [browserRef('zzz')], 0) },
+      hidden: [],
+      focusLeafId: 'leaf-1',
+    })
+    const { placeAgentTab } = await import('../../content/browser-launcher')
+    placeAgentTab('t2')
+    const seat = seatOfRefIn(useWorkbenchStore.getState().regions, refId(browserRef('t2')))
+    expect(seat?.active).toBe(true)
+    expect(useWorkbenchStore.getState().focusLeafId).toBe('leaf-1')
+  })
+
+  it('孤儿口径:别的会话名下收着的、全屏那一格都算有人要', async () => {
+    const { offscreenBrowserTabs } = await import('../../content/browser-launcher')
+    useWorkbenchStore.setState({
+      regions: { [CENTER_REGION]: makeLeaf('leaf-1', [browserRef('t1')], 0) },
+      hidden: [],
+      focusLeafId: 'leaf-1',
+    })
+    useWorkbenchStore.getState().stashCompanionRef('own:s9', browserRef('t2'))
+    useWorkbenchStore.setState({ full: { ref: browserRef('t3'), from: null } })
+    expect(offscreenBrowserTabs(['t1', 't2', 't3', 't4'])).toEqual(['t4'])
   })
 
   it('孤儿口径:表里有、树上没有的那几格 —— 右键那一行照它画', async () => {

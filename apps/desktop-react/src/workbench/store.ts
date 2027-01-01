@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import {
+  canHideContent,
   composeContent,
   contentFits,
   contentKindList,
@@ -30,6 +31,7 @@ import {
   EMPTY_COMPANION_RECORD,
   inheritedCompanionSeats,
   normalizeCompanionLedger,
+  stashedRefIds,
   withCompanionRecord,
   withCompanionSeats,
   withoutCompanionRecords,
@@ -55,6 +57,7 @@ import {
   type PerSpaceSpec,
   type PerSpaceState,
 } from '../workspace/per-space'
+import { currentSpaceId } from '../workspace/current'
 import type { ContentRef, ContentRefId } from './kinds'
 import type { ClosedTab } from './closed-tabs'
 import type { RegionId } from './regions'
@@ -1203,7 +1206,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(
             const regions = normalizeRegions(s.regions)
             return {
               regions,
-              hidden: normalizeHidden(s.hidden),
+              // 藏不起来的种类(`ContentKind.hideable`)在存量档案里的隐藏条目剔掉:它们从此没有「藏着」这一说。
+              hidden: normalizeHidden(s.hidden).filter((entry) => canHideContent(entry.ref)),
               pairRatios: normalizePairRatios(regions, s.pairRatios),
               recentRoots: normalizeRecentRoots(s.recentRoots),
               sessionCompanions: normalizeCompanionLedger(s.sessionCompanions),
@@ -1329,12 +1333,18 @@ export const useWorkbenchStore = create<WorkbenchState>()(
            * 藏起来再一个个请回来,三格会挤成一摞(与 `closeShelf` 那条判例同型)。
            */
           const entries: HiddenEntry[] = []
+          /*
+           * 藏不起来的那几格(`ContentKind.hideable === false`,今天是网页)不进隐藏表:
+           * 这一扇窗收起来 = 它们关掉。别处还开着同一格(另一个区域、别的会话名下)就不关。
+           */
+          const closing: ContentRef[] = []
           for (const leaf of T.leavesOf(tree)) {
             leaf.tabs.forEach((ref, index) => {
-              entries.push({ ref, returnTo: { region, leafId: leaf.id, index } })
+              if (canHideContent(ref)) entries.push({ ref, returnTo: { region, leafId: leaf.id, index } })
+              else closing.push(ref)
             })
           }
-          if (entries.length === 0) return
+          if (entries.length === 0 && closing.length === 0) return
           const fresh = new Set(entries.map((entry) => refId(entry.ref)))
           const regions = { ...s.regions }
           delete regions[region]
@@ -1344,6 +1354,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(
             regions: pruned,
             ...fullPatch(s, pruned),
           })
+          disposeUnheld(get(), closing)
         },
 
         closeRegion: (region) => {
@@ -1545,6 +1556,11 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           if (!canDetachTab(tree, leafId, index, region)) return
           const ref = T.findLeaf(tree, leafId)?.tabs[index]
           if (!ref) return
+          // 藏不起来的种类:「隐藏」就是关(`ContentKind.hideable`)。
+          if (!canHideContent(ref)) {
+            get().closeTab(leafId, index)
+            return
+          }
           const id = refId(ref)
           set({
             hidden: [
@@ -1911,11 +1927,19 @@ export const useWorkbenchStore = create<WorkbenchState>()(
             return next === s.sessionCompanions ? s : { sessionCompanions: next }
           }),
 
-        forgetCompanions: (scopes) =>
-          set((s) => {
-            const next = withoutCompanionRecords(s.sessionCompanions, scopes)
-            return next === s.sessionCompanions ? s : { sessionCompanions: next }
-          }),
+        forgetCompanions: (scopes) => {
+          const s = get()
+          const next = withoutCompanionRecords(s.sessionCompanions, scopes)
+          if (next === s.sessionCompanions) return
+          /*
+           * 会话删掉了,它名下收着的那几格也就没人要了:别处不再开着的,当场由种类自己清
+           * (网页在主进程里关掉)。从前只划账不清,删掉的会话开过的网页一直活在主进程里。
+           */
+          const dropped: ContentRef[] = []
+          for (const scope of scopes) for (const seat of s.sessionCompanions[scope]?.seats ?? []) dropped.push(seat.ref)
+          set({ sessionCompanions: next })
+          disposeUnheld(get(), dropped)
+        },
 
         rememberRoot: (path) =>
           set((s) => {
@@ -2201,6 +2225,46 @@ function locateRefIn(
  * 它套在**每一条会让内容离开树的路**上(关 / 藏 / 整区隐藏 / 摘掉),而不是让
  * 全屏层自己去发现「我要投影的那一格没了」——那时屏幕上已经是一块空白了。
  */
+/**
+ * **界面上有人拿着的每一格**:当前工作区与别的工作区账上的树、隐藏表、会话名下收着的,
+ * 加上全屏那一格;复合标签摊开算。主进程那一侧的实例(网页)拿它对账:不在这里的就是没人要的。
+ */
+export function heldContentRefIds(s: WorkbenchState): Set<ContentRefId> {
+  const held = new Set<ContentRefId>()
+  const addFurniture = (f: Partial<Pick<WorkbenchFurniture, 'regions' | 'hidden' | 'sessionCompanions'>> | undefined): void => {
+    if (!f) return
+    for (const tree of Object.values(f.regions ?? {})) {
+      for (const leaf of T.leavesOf(tree)) for (const tab of leaf.tabs) {
+        held.add(refId(tab))
+        for (const part of flattenContent(tab)) held.add(refId(part))
+      }
+    }
+    for (const entry of f.hidden ?? []) held.add(refId(entry.ref))
+    for (const id of stashedRefIds(f.sessionCompanions ?? {})) held.add(id)
+  }
+  addFurniture(s)
+  // 眼前这个工作区的账上那一份是上一次写盘时的影子,真相是活状态(上面那一句),跳过它。
+  const here = currentSpaceId()
+  for (const [space, furniture] of Object.entries(s.byWorkspace ?? {})) if (space !== here) addFurniture(furniture)
+  if (s.full) held.add(refId(s.full.ref))
+  return held
+}
+
+/**
+ * **这几格此刻还有人拿着吗**:任何区域的树、隐藏表、全屏那一格、任何会话名下收着的。
+ * 谁都不拿着的才交给种类去清(`dispose`)。同一格只清一遍。
+ */
+function disposeUnheld(s: WorkbenchState, refs: readonly ContentRef[]): void {
+  if (refs.length === 0) return
+  const held = heldContentRefIds(s)
+  for (const ref of refs) {
+    const id = refId(ref)
+    if (held.has(id)) continue
+    held.add(id)
+    contentKindOf(ref.kind)?.dispose?.(ref)
+  }
+}
+
 function fullPatch(
   s: Pick<WorkbenchState, 'full'>,
   regions: Record<string, PaneNode>,

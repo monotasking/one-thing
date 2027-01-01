@@ -105,6 +105,13 @@ export interface AgentTabOps {
   key(tabId: string, chord: KeyChord): void
   /** 这一格有没有在用户屏幕上露过脸。测试替身可以不实现(当作露过)。 */
   wasShown?(tabId: string): boolean
+  /** 用户此刻看得见这一格吗(视图可见且没被盖住)。不实现 = 当作看不见。 */
+  visible?(tabId: string): boolean
+  /**
+   * agent 又用上了一格已经开着的网页(换地址、后退、交给用户):告诉界面把它翻到眼前
+   * (2027-01-01:「始终让用户可见」)。不实现 = 这台桌面不翻。
+   */
+  reveal?(tabId: string, sessionId: string): void
   /** 浏览器自己的编辑命令(复制、粘贴、全选……)。答有没有发出去;不实现 = 照普通按键发。 */
   edit?(tabId: string, command: AgentEditCommand): boolean
   /** 把本地文件交给网页(`agent-upload.ts`)。不实现 = 这台桌面不会传文件。 */
@@ -112,8 +119,11 @@ export interface AgentTabOps {
 }
 
 /**
- * 一条会话里 agent 开了、用户还没看过的格最多几格(12-31 标签整理第二期 ③)。再开一格就关掉
- * 最早那一格 —— 一次调研开十几页不会把标签栏堆满,用户看过的那几格永远不动。
+ * 一条会话里 agent 开着的格最多几格(12-31 标签整理第二期 ③;2027-01-01 改判据)。再开一格就关掉
+ * 最早那一格**用户此刻没在看的** —— 一次调研开十几页不会把右架堆满。
+ *
+ * 从前的判据是「用户还没看过的」:那时 agent 的网页开在后台,看没看过分得清。2027-01-01 起它一开
+ * 就摆在眼前,每一格都「看过」,旧判据等于没有上限;所以改成数 agent 开着的全部,只放过正在眼前的。
  */
 export const AGENT_UNSEEN_TAB_LIMIT = 5
 
@@ -160,12 +170,12 @@ export class AgentBrowserBridge {
   /** 每条会话里 agent 开过的格,按开的先后。 */
   readonly #openedBy = new Map<string, string[]>()
 
-  /** 这条会话里 agent 开了、用户没看过、还开着的格到了上限 → 关掉最早那几格,给新的一格腾位置。 */
+  /** 这条会话里 agent 开着的格到了上限 → 关掉最早那几格用户此刻没在看的,给新的一格腾位置。 */
   #trimUnseen(sessionId: string): void {
     const { ops } = this.#deps
     const alive = (this.#openedBy.get(sessionId) ?? []).filter(id => ops.get(id) !== undefined)
-    const unseen = alive.filter(id => !(ops.wasShown?.(id) ?? true))
-    const drop = unseen.slice(0, Math.max(0, unseen.length - AGENT_UNSEEN_TAB_LIMIT + 1))
+    const closable = alive.filter(id => !(ops.visible?.(id) ?? false))
+    const drop = closable.slice(0, Math.max(0, alive.length - AGENT_UNSEEN_TAB_LIMIT + 1))
     for (const id of drop) ops.close(id)
     this.#openedBy.set(sessionId, alive.filter(id => !drop.includes(id)))
     if (drop.length > 0) this.#deps.log.info('agent browser closed unseen tabs', { sessionId, closed: drop.length })
@@ -246,11 +256,13 @@ export class AgentBrowserBridge {
         const tabId = this.#agentTab(request.tabId).id
         ops.navigate(tabId, request.url ?? '')
         ops.activate(tabId)
+        ops.reveal?.(tabId, request.sessionId)
         return this.#loaded(tabId)
       }
       case 'back': {
         const tabId = this.#agentTab(request.tabId).id
         ops.back(tabId)
+        ops.reveal?.(tabId, request.sessionId)
         return this.#loaded(tabId)
       }
       case 'read': {
@@ -272,6 +284,7 @@ export class AgentBrowserBridge {
       case 'handoff': {
         const tab = this.#agentTab(request.tabId)
         ops.activate(tab.id)
+        ops.reveal?.(tab.id, request.sessionId)
         return { ...EMPTY_REPLY, tab: tabOf(tab) }
       }
       case 'close': {

@@ -319,7 +319,7 @@ export const browserResourceSpec: SerializedResourceSpec = {
     },
   },
   /**
-   * 九条事实(2026-09-12 加 `spawned` / `spawnBlocked`;B3-a 起七条,原来四条)(§10.3 的通用名
+   * 十条事实(2027-01-01 加 `agentShown`;2026-09-12 加 `spawned` / `spawnBlocked`;B3-a 起七条,原来四条)(§10.3 的通用名
    * 在这一 scheme 上的填法)。
    *
    * `opened` 由「视图真的建起来了」那一刻发,不是「表里多了一行」——一格惰性的 tab
@@ -373,6 +373,21 @@ export const browserResourceSpec: SerializedResourceSpec = {
           },
         },
         required: ['id', 'url', 'openerId', 'background'],
+      },
+    },
+    /**
+     * **agent 又用上了一格已经开着的网页**(换地址、后退、交给用户;2027-01-01)。收到它的人把
+     * 那一格翻到用户眼前 —— 用户要求 agent 用到的网页始终看得见。
+     */
+    agentShown: {
+      title: 'The agent is using an open tab again (navigated, went back or handed it over)',
+      payload: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          sessionId: { type: 'string', description: 'The conversation whose agent used it.' },
+        },
+        required: ['id'],
       },
     },
     /**

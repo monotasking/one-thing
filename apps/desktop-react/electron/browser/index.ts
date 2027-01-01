@@ -358,14 +358,14 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     open: (url, sessionId) => {
       /*
        * agent 开的网页也要在界面上有一格(12-31 标签整理第一期):照「网页自己开的那一格」那条路
-       * 报一声 `spawned`,壳把它排在用户正在看的那一格旁边、后台打开,不抢焦点。opener 记的是开之前
-       * 主进程的活动格;它不在界面上时壳退回浏览器入口的落位。
+       * 报一声 `spawned`。2027-01-01 起壳把它摆进右架、点亮、架子展开,不再后台开在用户那一格旁边
+       * (用户原话「让browser的open也好,始终让用户可见,在右架子打开浏览器」);不挪用户的焦点。
        */
       const openerId = service.activeId ?? ''
       const state = service.open({ url })
       const tab = service.get(state.id)
       if (!tab) throw new Error(`browser tab ${state.id} vanished right after open`)
-      provider?.emitSpawned({ ...viewOf(tab), active: false }, openerId, { agent: true, sessionId })
+      provider?.emitSpawned({ ...viewOf(tab), active: true }, openerId, { agent: true, sessionId })
       return factsOf(tab)
     },
     navigate: (tabId, url) => { service.get(tabId)?.navigate(url) },
@@ -384,6 +384,11 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     insertText: (tabId, text) => service.get(tabId)?.agentInsertText(text) ?? Promise.resolve(),
     key: (tabId, chord) => { service.get(tabId)?.agentKey(chord.keyCode, chord.modifiers, chord.char) },
     wasShown: tabId => layout.wasShown(tabId),
+    visible: tabId => layout.isVisible(tabId),
+    reveal: (tabId, sessionId) => {
+      const tab = service.get(tabId)
+      if (tab) provider?.emitAgentShown(tab.id, sessionId)
+    },
   }
 
   const created = new BrowserResourceProvider(ops)

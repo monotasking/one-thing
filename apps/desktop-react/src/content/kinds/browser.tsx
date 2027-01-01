@@ -1,7 +1,7 @@
 import { Suspense, lazy } from 'react'
 import { registerContentKind } from '../../workbench/kinds'
 import { t } from '../../i18n'
-import { browserOps, browserTabOf } from '../../data/browser-source'
+import { browserOps, browserTabOf, browserTabsQuery } from '../../data/browser-source'
 import { BROWSER_KIND, browserRef } from '../browser/browser-ref'
 import { requestBrowserFocus } from '../browser/focus-request'
 import { SiteIcon } from '../browser/SiteIcon'
@@ -37,6 +37,19 @@ registerContentKind(
      */
     level: 'space',
     companion: { perSession: true },
+    /*
+     * 2027-01-01 标签整理:网页没有「藏起来」。关浮窗、收区域、「隐藏标签」落到它身上 = 关掉它,
+     * 不会在主进程里接着活(用户原话「tab没有后台的」)。
+     */
+    hideable: false,
+    /*
+     * 主进程里已经没有这一格了(agent 关的、上次退出前关的)= 认不得。表还没读到时一律认,
+     * 水合那一刻主进程的表必然还没到,那时拿它去筛会把整张布局里的网页清光。
+     */
+    exists: (ref) => {
+      const table = browserTabsQuery.get().data
+      return !table || table.tabs.some((row) => row.id === ref.key)
+    },
     title: titleOf,
     icon: () => 'Globe',
     tabIcon: (ref) => <SiteIcon id={ref.key} />,

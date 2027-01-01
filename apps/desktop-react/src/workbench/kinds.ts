@@ -336,6 +336,15 @@ export interface ContentKind {
    */
   companion?: ContentCompanion
   /**
+   * **这一种没有「藏起来」这个状态**(2027-01-01 标签整理,用户原话「tab没有后台的,不能有关闭了
+   * 浏览器tab还在的问题」)。缺席 = 藏得起来(隐藏表记位置、实例留着)。
+   *
+   * 说 `false` 的种类:关浮窗、收一整个区域、「隐藏标签」落到它身上时,**它被关掉**(`dispose`),
+   * 不进隐藏表;档案里存量的隐藏条目在水合时剔掉。今天只有网页一种说 false —— 一格藏起来的
+   * 网页在主进程里照样活着、照样放声音、照样被「打开浏览器」那一下翻出来,而用户以为它关了。
+   */
+  hideable?: boolean
+  /**
    * **同类再开一格**(K2,方案 §4 ④)。缺席 = 这一种开不出第二格
    * (查看器 / 面板:⌘T 在它们身上就是一个**不响**的键)。
    *
@@ -644,6 +653,11 @@ export function isKnownContent(ref: ContentRef): boolean {
  */
 export function focusIntoScopeOf(ref: ContentRef): FocusScopeId | undefined {
   return REGISTRY.get(ref.kind)?.focusInto
+}
+
+/** 这一格藏得起来吗(`ContentKind.hideable`,缺席 = 藏得起来;认不得的种类也算藏得起来)。 */
+export function canHideContent(ref: ContentRef): boolean {
+  return REGISTRY.get(ref.kind)?.hideable !== false
 }
 
 /**
