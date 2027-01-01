@@ -243,7 +243,10 @@ export async function openBrowserTab(
 ): Promise<string | null> {
   const port = await browserPort()
   const outcome = await port.do(BROWSER_COLLECTION_REF, 'open', OPS.open.params?.(init) ?? {})
-  if (outcome.kind !== 'ok') throw new Error(outcomeFailureText(outcome))
+  if (outcome.kind !== 'ok') {
+    log.warn('browser tab did not open', { reason: outcomeFailureText(outcome) })
+    return null
+  }
   const id = openedTabIdOf(outcome.text)
   await browserTabsQuery.refetch()
   if (!id) return null
