@@ -4,6 +4,7 @@
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none;
   scrollbar-gutter: stable both-edges;
   padding-block-end: var(--chat-bottom-inset);
   scroll-padding-block-end: var(--chat-bottom-inset);
@@ -20,7 +21,6 @@
 
 .following[data-edges] {
   --edge-rest: var(--follow-edge-rest);
-  overflow-anchor: none;
 }
 .columnGeometry {
   width: 100%;

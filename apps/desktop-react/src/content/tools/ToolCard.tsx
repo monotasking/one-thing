@@ -36,7 +36,7 @@ import { PermissionSlot } from '../permission/PermissionSlot'
 import { PermissionWatch } from '../permission/PermissionWatch'
 import { ToolDrawer } from './ToolDrawer'
 import { resolveToolPresenter } from './presenter'
-import { toolOutputText, toolResultReference } from './result'
+import { toolFaultText, toolOutputText, toolResultReference } from './result'
 import { ToolStepFoot } from './ToolStepFoot'
 import { EXPANDABLE_STATUSES, toolStatusLabel, toolTone, type ToolTone } from './status'
 import s from './ToolCard.module.css'
@@ -598,7 +598,7 @@ function StepFold({ open, children }: { open: boolean; children: ReactNode }) {
 
 function isSilentOutput(call: ToolStepModel['call']): boolean {
   if (resolveToolPresenter(call).drawer?.(call) !== 'output') return false
-  return !toolOutputText(call)?.trim() && toolResultReference(call) === undefined
+  return !toolOutputText(call)?.trim() && toolResultReference(call) === undefined && toolFaultText(call) === undefined
 }
 
 function ToolRowFace({
@@ -698,7 +698,7 @@ function ToolRightText({
   return (
     <span className={s.failMark} data-tool-fail="true">
       <FailIcon className={s.failIcon} strokeWidth={2.25} aria-hidden="true" />
-      {text}
+      <span className={s.failText}>{text}</span>
     </span>
   )
 }

@@ -176,6 +176,10 @@ button.row:not([aria-disabled]) {
   margin-inline-start: auto;
   flex: none;
 }
+.toolRight:has([data-tool-fail]) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 
 .toolOutcome {
   font-size: var(--fs-meta);
@@ -474,12 +478,19 @@ button.row:not([aria-disabled]) {
 
 .failMark {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--sp-1);
+  min-width: 0;
   color: var(--danger);
   font-size: var(--fs-micro);
   white-space: nowrap;
+}
+
+.failText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .failIcon {

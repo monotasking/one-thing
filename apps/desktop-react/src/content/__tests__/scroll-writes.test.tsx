@@ -381,25 +381,43 @@ describe('停靠', () => {
 })
 
 describe('展开意图', () => {
-  it('窗口内长高:一次 `scrollTop` 都不写;窗口过期之后照旧贴底', async () => {
+  it('贴底展开:长高那一拍写的就是新的底', async () => {
     const { el, view } = await mount()
     const fold = view.container.querySelector('[data-testid="compact-seam-label"]')
     if (!fold) throw new Error('这一屏上没有可展开的折 —— 夹具里那条 session/compacted 没画出折痕')
     const log = recordScrollWrites(el, () => CONTENT_H - VIEWPORT)
     log.step('expand')
     await act(async () => void fireEvent.click(fold))
+    log.step('grew:stick')
+    await fireColumn(el, 900)
+    expect(log.seq().filter((row) => row.step === 'grew:stick')).toEqual([
+      { step: 'grew:stick', value: CONTENT_H },
+    ])
+    log.restore()
+  })
+
+  it('离底展开:窗口内长高一次 `scrollTop` 都不写;窗口过了也不把人拽到底', async () => {
+    const { el, view } = await mount()
+    const fold = view.container.querySelector('[data-testid="compact-seam-label"]')
+    if (!fold) throw new Error('这一屏上没有可展开的折 —— 夹具里那条 session/compacted 没画出折痕')
+    const log = recordScrollWrites(el, () => CONTENT_H - VIEWPORT)
+    log.step('harness:scroll-up')
+    await act(async () => {
+      el.scrollTop = 120
+      fireEvent.scroll(el)
+    })
+    log.step('expand')
+    await act(async () => void fireEvent.click(fold))
     log.step('grew:in-window')
     await fireColumn(el, 900)
-    expect(log.seq()).toEqual([])
+    expect(log.seq().filter((row) => row.step !== 'harness:scroll-up')).toEqual([])
     log.step('grew:after-window')
     const realNow = performance.now.bind(performance)
     const shifted = realNow() + EXPAND_HOLD_MS + 50
     Object.defineProperty(performance, 'now', { configurable: true, value: () => shifted })
     await fireColumn(el, 920)
     Object.defineProperty(performance, 'now', { configurable: true, value: realNow })
-    expect(log.seq().filter((row) => row.step === 'grew:after-window')).toEqual([
-      { step: 'grew:after-window', value: CONTENT_H },
-    ])
+    expect(log.seq().filter((row) => row.step === 'grew:after-window')).toEqual([])
     log.restore()
   })
 })

@@ -99,7 +99,11 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
   const { window } = options
 
   const push = (message: NativeViewPush): void => {
-    if (window.isDestroyed()) return
+    /*
+     * 壳的页面所在的渲染进程没了(崩了 / 被系统杀了)时不推:推了 Electron 只报一句「Render frame was disposed」,
+     * 什么都送不到。页面重新载入后(`../renderer-watch.ts`)`webContents` 还是这一份,推送照常。
+     */
+    if (window.isDestroyed() || window.webContents.isDestroyed() || window.webContents.isCrashed()) return
     if (message.kind === 'focus') {
       if (popup.open || !window.isFocused()) return
       message = { ...message, revision: nativeFocus.revision }

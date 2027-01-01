@@ -259,6 +259,8 @@ export class ViewportAnchor {
     const block = change.block
     this.#glide.stop()
     this.#intents.clear()
+    // 贴底时开、合都跟着底部走(长高贴底、变矮让浏览器收起并贴底),不钉被点的那一块也不垫空白
+    if (followShouldStick(this.#follow) && this.#port.gapNow() <= AT_BOTTOM_EPS) return
     this.#settleToggleAfter(this.#holdMsOf(change) + 1)
     if (!block) {
       this.#intents.open(

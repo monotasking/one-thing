@@ -151,7 +151,10 @@ export function useViewportAnchor(options: {
       block = {
         height: change.height ?? rect.height,
         top: rect.top,
-        anchor: { alive: () => el.isConnected, top: () => el.getBoundingClientRect().top },
+        anchor: {
+          alive: () => el.isConnected && el.getClientRects().length > 0,
+          top: () => el.getBoundingClientRect().top,
+        },
       }
     }
     anchor.reportUserToggle({ open: change.open, durationMs: change.durationMs, block })
