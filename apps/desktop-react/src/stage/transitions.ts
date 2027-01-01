@@ -571,8 +571,10 @@ function fitShelfThickness(shelf: ShelfState, side: ShelfSide, viewport: Viewpor
   return { ...shelf, thickness, wantedThickness }
 }
 
-export function reclampShelves<S extends StageState>(state: S, viewport: Viewport): S {
-  const byNail = [...SHELF_SIDES].sort((a, b) => nailRank(state, a) - nailRank(state, b))
+export function reclampShelves<S extends StageState>(state: S, viewport: Viewport, keep?: ShelfSide): S {
+  // `keep` 是刚被用户摊开的那条:让位轮不到它(排在最后处理),对边先收。
+  const rank = (side: ShelfSide) => (side === keep ? -2 : nailRank(state, side))
+  const byNail = [...SHELF_SIDES].sort((a, b) => rank(a) - rank(b))
   let shelves: Record<ShelfSide, ShelfState> | null = null
   const read = (side: ShelfSide): ShelfState => (shelves ?? state.shelves)[side]
   const write = (side: ShelfSide, next: ShelfState): void => {

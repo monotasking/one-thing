@@ -151,6 +151,36 @@ describe('中央区最小身量优先:装不下就把架子收成细梁(修一�
   })
 })
 
+describe('摊开一条架子,对边让地(右架子檐上的钮被挤出窗右边)', () => {
+  /**
+   * 病历:左架子收着的时候把右架子拖到 704,再摊开左架子 —— 展开只翻 collapsed,
+   * 重钳只挂在 resize 上,于是两条加起来 960 > 1280 − 400,右架子比网格给它的那格
+   * 还宽 80px,檐上那排钮(全部标签 / 更多 / 收起)被挤出窗右边只剩一截。
+   *
+   * 反证:把 `commitResidency` 里那句重钳抽掉 → 右架子停在 704,下面那条当场红。
+   */
+  it('收着左架子时右拖到 704,再摊开左架子:右自己收到放得下', () => {
+    setViewport(1280, 860)
+    seedStage({
+      shelves: {
+        ...shelvesWith({ right: 704 }),
+        left: { ...shelvesWith({ left: 256 }).left, collapsed: true },
+      },
+      shelfNailOrder: ['right', 'left'] as ShelfSide[],
+    })
+    useStageStore.getState().toggleShelfCollapsed('left')
+    const st = useStageStore.getState()
+    // 摊开的那条不让位(哪怕它是后重的),对边收。
+    expect(st.shelves.left.collapsed).toBe(false)
+    expect(st.shelves.left.thickness).toBe(256)
+    expect(st.shelves.right.thickness).toBe(1280 - CENTER_MIN_W - 256)
+    expect(1280 - st.shelves.left.thickness - st.shelves.right.thickness).toBeGreaterThanOrEqual(CENTER_MIN_W)
+    // 再收起来,让出去的地原样还给对边。
+    useStageStore.getState().toggleShelfCollapsed('left')
+    expect(useStageStore.getState().shelves.right.thickness).toBe(704)
+  })
+})
+
 describe('窗口缩窄再拉宽:用户拖出来的宽度原样回来', () => {
   const WIDE = { w: 1600, h: 1000 }
   const NARROW = { w: 800, h: 1000 }

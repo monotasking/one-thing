@@ -105,10 +105,17 @@ function orchestrate<T>(fn: () => T): T {
 }
 
 function commitResidency(patch: P.StagePatch): void {
-  const base = { ...useStageStore.getState(), ...patch } as StageState
-  const next = projectionOf(base)
-  if (Object.keys(patch).length === 0 && sameProjection(next, base)) return
-  useStageStore.setState({ ...patch, ...next } as Partial<StageStore>)
+  const before = useStageStore.getState()
+  const base = { ...before, ...patch } as StageState
+  const projected = projectionOf(base)
+  // 摊开一条架子时对边要让出地来:不然两条加起来的厚度超过窗宽,架子比网格给它的那格还宽,
+  // 檐上的按钮就被挤出窗右边(展开这条路只翻 collapsed,重钳只挂在 resize 上)。
+  const keep = T.SHELF_SIDES.find(
+    (side) => before.shelves[side].collapsed && !projected.shelves[side].collapsed,
+  )
+  const shelves = T.reclampShelves({ ...base, ...projected }, viewport(), keep).shelves
+  if (Object.keys(patch).length === 0 && sameProjection({ ...projected, shelves }, base)) return
+  useStageStore.setState({ ...patch, ...projected, shelves } as Partial<StageStore>)
 }
 
 export const stagePlacementDeps: P.PlacementDeps = {

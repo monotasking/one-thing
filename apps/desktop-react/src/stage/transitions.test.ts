@@ -1214,6 +1214,22 @@ describe('架子共同预算(W7-p 裁定 3)', () => {
     expect(1344 - next.shelves.left.thickness - next.shelves.right.thickness).toBe(CENTER_MIN_W)
   })
 
+  it('keep 那条不让位:刚被摊开的那条保住自己的厚度,对边先收', () => {
+    const st: StageState = {
+      ...initialStageState,
+      shelves: shelvesOf({ left: { thickness: 256 }, right: { thickness: 704 } }),
+      shelfNailOrder: ['right', 'left'],
+    }
+    // 没有 keep:左边后钉,让路的是它(预算 1280 − 400 − 704 = 176 < 240 → 收成细梁)。
+    expect(reclampShelves(st, { w: 1280, h: 860 }).shelves.left.collapsed).toBe(true)
+    // 摊开的是左:左不动,右边收到放得下(1280 − 400 − 256),想要的 704 留着给下次。
+    const next = reclampShelves(st, { w: 1280, h: 860 }, 'left')
+    expect(next.shelves.left.collapsed).toBe(false)
+    expect(next.shelves.left.thickness).toBe(256)
+    expect(next.shelves.right.thickness).toBe(1280 - 400 - 256)
+    expect(next.shelves.right.wantedThickness).toBe(704)
+  })
+
   it('一条都没动就交回同一个对象(与 reclampAll 逐字同一条纪律)', () => {
     const st: StageState = {
       ...initialStageState,
