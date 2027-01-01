@@ -9,7 +9,7 @@ import { pageResultKey, type PageResultReference } from '../../data/page-results
 import type { ProjectedToolCall } from '../model/segments'
 import type { ToolProgress } from './card'
 import { resolveToolPresenter } from './presenter'
-import { toolOutputText, toolResultReference } from './result'
+import { toolFaultText, toolOutputText, toolResultReference } from './result'
 import s from './ToolDrawer.module.css'
 
 export function ToolDrawer({
@@ -37,20 +37,24 @@ export function ToolDrawer({
   const bare = mode !== undefined
   const args = useMemo(() => (bare ? [] : argumentRows(call)), [bare, call])
   const deferred = toolResultReference(call)
+  const fault = toolFaultText(call)
 
   const keyBase = `tool:${call.id}`
 
   const tail = live ? progress?.outputTail : undefined
 
   if (mode === 'output') {
+    const body = fault ?? output
     return (
       <div className={s.drawer} data-bare="true" data-output="true">
         {deferred ? (
           <DeferredSlot ctx={ctx} reference={deferred} />
         ) : tail ? (
           <LiveOutput text={tail} className={s.well} />
-        ) : output ? (
-          <pre className={s.well}>{output}</pre>
+        ) : body ? (
+          <pre className={s.well} data-tool-fault={fault !== undefined ? 'true' : undefined}>
+            {body}
+          </pre>
         ) : null}
       </div>
     )
@@ -76,6 +80,15 @@ export function ToolDrawer({
         <section className={s.section}>
           <h4 className={s.label}>{t('chat.tool.liveOutput')}</h4>
           <LiveOutput text={tail} />
+        </section>
+      )}
+
+      {fault !== undefined && (
+        <section className={s.section}>
+          <h4 className={s.label}>{t('chat.tool.fault')}</h4>
+          <pre className={s.well} data-tool-fault="true">
+            {fault}
+          </pre>
         </section>
       )}
 

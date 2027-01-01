@@ -1150,6 +1150,7 @@ export const en: Record<MessageKey, string> = {
    * readout, not the result — it is replaced wholesale by each new snapshot and
    * never lands in the ledger. */
   'chat.tool.liveOutput': 'Live output',
+  'chat.tool.fault': 'Error',
   /* Liveness readouts (§6.6). The shell only ever states how long the silence has
    * lasted; "stuck" is never the shell's verdict — that is the engine's timeout. */
   'chat.tool.stallArgs': 'no new characters for {n}s',

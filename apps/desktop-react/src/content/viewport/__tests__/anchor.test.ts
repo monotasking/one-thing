@@ -434,23 +434,44 @@ describe('人亲手开合了一块东西', () => {
     return { height, top, anchor: fakeAnchorEl(tops) }
   }
 
-  it('贴底收起:垫块同步补上缩掉的高,而且**在报返回之前**就写好了', () => {
+  it('贴底收起:不垫空白、不钉顶边;内容变矮后照旧贴底,视图回到原处', () => {
     const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
+    anchor.beginObserving()
     anchor.reportUserToggle({ open: false, durationMs: 180, block: block(120, 40, [40]) })
-    expect(port.padHeights).toEqual([120])
+    expect(port.padHeights).toEqual([])
+    expect(port.writes).toEqual([])
+    port.geometry.scrollHeight = 880
+    anchor.onResize(grew(880), 's1')
+    expect(port.writes).toEqual([{ top: 580, cause: 'tail-growth' }])
+    expect(anchor.follow.mode).toBe('pinned')
   })
 
   it('收起之后那一段:每一帧把**被点的那一块**的顶边按回去', () => {
-    const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
+    const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 300 } })
     anchor.reportUserToggle({ open: false, durationMs: 180, block: block(120, 40, [10]) })
     port.writes.length = 0
     port.geometry.columnHeight = 880
     anchor.onResize(grew(880), 's1')
-    expect(port.writes).toEqual([{ top: 670, cause: 'user-toggle' }])
+    expect(port.writes).toEqual([{ top: 270, cause: 'user-toggle' }])
+  })
+
+  it('锚点此刻测不到盒(被藏起来/没排版)时,不拿它的 0 当位移把人拽走,改钉现选的那一块', () => {
+    const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 300 } })
+    port.foldAnchor = fakeAnchorEl([342, 342])
+    anchor.reportUserToggle({
+      open: false,
+      durationMs: 180,
+      block: { height: 120, top: 342, anchor: { alive: () => false, top: () => 0 } },
+    })
+    port.writes.length = 0
+    port.geometry.columnHeight = 880
+    anchor.onResize(grew(880), 's1')
+    expect(port.writes).toEqual([])
+    expect(port.top).toBe(300)
   })
 
   it('**它不问 `pickFoldAnchor`** —— 报的人点过名了', () => {
-    const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
+    const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 300 } })
     let asked = 0
     port.pickFoldAnchor = () => { asked += 1; return undefined }
     anchor.reportUserToggle({ open: false, durationMs: 180, block: block(120, 40, [40]) })
@@ -459,7 +480,7 @@ describe('人亲手开合了一块东西', () => {
   })
 
   it('没点名(重试那一路 / 样例页):退回下一帧现选,垫块一格不动', () => {
-    const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
+    const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 300 } })
     let asked = 0
     port.pickFoldAnchor = () => { asked += 1; return fakeAnchorEl([50, 50]) }
     anchor.reportUserToggle({ open: false, durationMs: 180 })
@@ -468,54 +489,67 @@ describe('人亲手开合了一块东西', () => {
     expect(asked).toBe(1)
   })
 
-  it('展开:不垫,但钉住顶边;窗口一过按离底多远重判档', () => {
-    const { port, anchor, follows, state } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
+  it('贴底展开:不垫、不钉顶边,长出来的那一截跟着贴底,窗口过后仍贴着', () => {
+    const { port, anchor, state } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
+    anchor.beginObserving()
     anchor.reportUserToggle({ open: true, durationMs: 180, block: block(120, 40, [10]) })
     expect(port.padHeights).toEqual([])
     port.geometry.scrollHeight = 1400
     anchor.onResize(grew(1400), 's1')
-    expect(port.writes).toEqual([{ top: 670, cause: 'user-toggle' }])
+    expect(port.writes).toEqual([{ top: 1100, cause: 'tail-growth' }])
     port.writes.length = 0
     state.now += 221
-    anchor.onResize(grew(1400), 's1')
-    expect(follows.at(-1)?.mode).toBe('browsing')
+    port.geometry.scrollHeight = 1500
+    anchor.onResize(grew(1500), 's1')
+    expect(anchor.follow.mode).toBe('pinned')
+    expect(port.writes).toEqual([{ top: 1200, cause: 'tail-growth' }])
+  })
+
+  it('离底展开:不垫,把被点的那一块钉在原处', () => {
+    const { port, anchor } = setup({ geometry: { scrollHeight: 3000, clientHeight: 300, scrollTop: 300 } })
+    anchor.beginObserving()
+    anchor.reportUserToggle({ open: true, durationMs: 180, block: block(120, 60, [60, 60]) })
+    port.geometry.scrollHeight = 3200
+    anchor.onResize(grew(3200), 's1')
     expect(port.writes).toEqual([])
+    expect(anchor.follow.mode).toBe('browsing')
+    expect(port.top).toBe(300)
   })
 
   it('顶边在视口里 → 它一像素不动,位置一格不写(与 09-21 那一档逐字相同)', () => {
-    const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
+    const { port, anchor } = setup({ geometry: { scrollHeight: 500, clientHeight: 300, scrollTop: 100 } })
     anchor.reportUserToggle({ open: false, durationMs: 180, block: block(120, 40, [40]) })
     expect(port.writes).toEqual([])
-    expect(port.padHeights).toEqual([120])
+    expect(port.padHeights).toEqual([20])
   })
 
   it('顶边在视口上方 → `scrollTop` 同帧往回收到「那一行落在视口上缘」', () => {
-    const { port, anchor } = setup({ geometry: { scrollHeight: 4000, clientHeight: 300, scrollTop: 3700 } })
+    const { port, anchor } = setup({ geometry: { scrollHeight: 4400, clientHeight: 300, scrollTop: 3700 } })
     anchor.reportUserToggle({ open: false, durationMs: 180, block: block(2000, -1500, [0]) })
     expect(port.writes).toEqual([{ top: 2200, cause: 'user-toggle' }])
     expect(port.padHeights?.length).toBe(1)
   })
 
   it('上内衬不为 0 时落点跟着往下挪(哪天上面多一条带子)', () => {
-    const { port, anchor } = setup({ geometry: { scrollHeight: 4000, clientHeight: 300, scrollTop: 3700 } })
+    const { port, anchor } = setup({ geometry: { scrollHeight: 4400, clientHeight: 300, scrollTop: 3700 } })
     port.inset = 24
     anchor.reportUserToggle({ open: false, durationMs: 180, block: block(2000, -1500, [0]) })
     expect(port.writes).toEqual([{ top: 2176, cause: 'user-toggle' }])
   })
 
   it('垫块按落点算,而且夹进一屏(真值必然 ≤ 一屏,夹的只是上界那截富余)', () => {
-    const { port, anchor } = setup({ geometry: { scrollHeight: 4000, clientHeight: 300, scrollTop: 3700 } })
+    const { port, anchor } = setup({ geometry: { scrollHeight: 4400, clientHeight: 300, scrollTop: 3700 } })
     anchor.reportUserToggle({ open: false, durationMs: 180, block: block(2000, -1500, [0]) })
     expect(anchor.pad.absorbed).toBeLessThanOrEqual(300)
     expect(anchor.pad.absorbed).toBeGreaterThan(0)
   })
 
   it('动效档「无」(`durationMs: 0`)照报:窗口是那 40ms 余量,补偿照做', () => {
-    const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
+    const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 300 } })
     anchor.reportUserToggle({ open: false, durationMs: 0, block: block(120, 40, [10]) })
     port.writes.length = 0
     anchor.onResize(grew(880), 's1')
-    expect(port.writes).toEqual([{ top: 670, cause: 'user-toggle' }])
+    expect(port.writes).toEqual([{ top: 270, cause: 'user-toggle' }])
   })
 })
 
@@ -567,7 +601,7 @@ describe('收起到一半被打断', () => {
   }
 
   it('中途再点一次(又展开):后到的那一句说了算,折叠窗被展开窗接替', () => {
-    const { port, anchor, state } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
+    const { port, anchor, state } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 300 } })
     anchor.reportUserToggle({ open: false, durationMs: 180, block: block(120, 40, [10]) })
     state.now += 50
     anchor.reportUserToggle({ open: true, durationMs: 180, block: block(20, 40, [40]) })
@@ -590,25 +624,25 @@ describe('收起到一半被打断', () => {
   })
 
   it('发送:新行先长进空白里,只收掉多出来的那一截', () => {
-    const { port, anchor } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
-    anchor.reportUserToggle({ open: false, durationMs: 180, block: block(120, 40, [40]) })
-    expect(port.padHeights).toEqual([120])
-    port.geometry.scrollHeight = 1050
+    const { port, anchor } = setup({ geometry: { scrollHeight: 450, clientHeight: 300, scrollTop: 100 } })
+    anchor.reportUserToggle({ open: false, durationMs: 180, block: block(200, 40, [40]) })
+    expect(port.padHeights).toEqual([150])
+    port.geometry.scrollHeight = 500
     anchor.landOnSendLine()
-    expect(anchor.pad.absorbed).toBe(70)
-    expect(port.top).toBe(700)
+    expect(anchor.pad.absorbed).toBe(50)
+    expect(port.top).toBe(100)
   })
 
   it('中途人滚动:折叠窗里一格不收,窗口过了才按「此刻还需要多少」往下收', () => {
-    const { port, anchor, state } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 } })
-    anchor.reportUserToggle({ open: false, durationMs: 180, block: block(120, 40, [40]) })
-    expect(anchor.pad.absorbed).toBe(120)
-    port.scrollTo(650)
+    const { port, anchor, state } = setup({ geometry: { scrollHeight: 450, clientHeight: 300, scrollTop: 100 } })
+    anchor.reportUserToggle({ open: false, durationMs: 180, block: block(200, 40, [40]) })
+    expect(anchor.pad.absorbed).toBe(150)
+    port.scrollTo(50)
     anchor.onScroll('s1', true)
-    expect(anchor.pad.absorbed).toBe(120)
+    expect(anchor.pad.absorbed).toBe(150)
     state.now += 221
     anchor.onScroll('s1', true)
-    expect(anchor.pad.absorbed).toBe(70)
+    expect(anchor.pad.absorbed).toBe(50)
   })
 })
 
@@ -754,21 +788,22 @@ describe('开合之后没有后续尺寸变化也要收尾', () => {
   }
   const atBottom = { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 }
 
-  it('收起时按上限垫,窗口一过就收掉多垫的,人仍算在底部', () => {
-    const { port, anchor, state, timers } = setup({ geometry: atBottom })
-    anchor.reportUserToggle({ open: false, durationMs: 180, block: { height: 250, top: 40, anchor: pinnedAt(port, 40, 700) } })
-    expect(anchor.pad.absorbed).toBe(250)
-    port.geometry.scrollHeight = 1000 + 250 - 100
+  it('离底收起按上限垫,窗口一过就收掉多垫的', () => {
+    const { port, anchor, state, timers } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 600 } })
+    anchor.reportUserToggle({ open: false, durationMs: 180, block: { height: 250, top: 40, anchor: pinnedAt(port, 40, 600) } })
+    expect(anchor.pad.absorbed).toBe(150)
+    port.geometry.scrollHeight = 1040
     state.now += 221
     timers.advance(221)
-    expect(anchor.pad.absorbed).toBe(100)
-    expect(port.padHeights?.at(-1)).toBe(100)
+    expect(anchor.pad.absorbed).toBe(10)
+    expect(port.padHeights?.at(-1)).toBe(10)
   })
 
-  it('开合之后滚回底,再长出来的内容继续跟', () => {
-    const { port, anchor, state, timers } = setup({ geometry: atBottom })
+  it('离底展开之后再滚回底,再长出来的内容继续跟', () => {
+    const { port, anchor, state, timers } = setup({ geometry: { scrollHeight: 1000, clientHeight: 300, scrollTop: 400 } })
     anchor.beginObserving()
-    anchor.reportUserToggle({ open: true, durationMs: 180, block: { height: 100, top: 40, anchor: pinnedAt(port, 40, 700) } })
+    anchor.dispatch({ type: 'scrolled', gap: 300, view: 300 })
+    anchor.reportUserToggle({ open: true, durationMs: 180, block: { height: 100, top: 40, anchor: pinnedAt(port, 40, 400) } })
     port.geometry.scrollHeight = 1100
     anchor.onResize(grew(1100), 's1')
     state.now += 500
