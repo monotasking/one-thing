@@ -117,6 +117,15 @@ describe('`spawned`:页面自己开的那一格', () => {
   })
 })
 
+describe('启动就接上浏览器的事实流', () => {
+  it('眼前一格网页都没有时也听得到 `spawned`(从前要等一片网页叶挂上才接,agent 开的网页没人摆)', async () => {
+    const { startBrowserTabUpkeep } = await import('../../content/browser-launcher')
+    expect(port.facts).toHaveLength(0)
+    startBrowserTabUpkeep()
+    await vi.waitFor(() => expect(port.facts).toHaveLength(1))
+  })
+})
+
 describe('新开一格:交回的就是它自己', () => {
   it('照主进程那句回话里的 id 拿,不比表 —— 表里同时多出别人后台开的一格时也不会拿错', async () => {
     const { openBrowserTab, openedTabIdOf } = await import('../browser-source')
