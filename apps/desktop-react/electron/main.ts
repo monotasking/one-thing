@@ -76,7 +76,7 @@ import { createCoreClientGetter, createSettingsFeed } from './core-client.js'
 import { readLegacySafeStorageForHandOver, type LegacyHandOverEntry } from './legacy-credentials.js'
 import { MainShellResources } from './shell-resources.js'
 import { AgentBrowserBridge } from './browser/agent-bridge.js'
-import { AgentLink } from './browser/agent-link.js'
+import { AgentLink, agentLinkFetch } from './browser/agent-link.js'
 import { randomUUID } from 'node:crypto'
 import { createDesktopShutdownRequest } from './shutdown.js'
 // 「连接」是开窗之前就存在的承诺(整段判词在那只文件的文件头)。
@@ -86,6 +86,7 @@ import { OverlayLayer } from './overlay-layer.js'
 import type { OverlayHost, OverlayView } from './overlay-layer.js'
 // T2:页面重载时把「消费者走了」当场说给终端服务听(判词在那只文件的文件头)。
 import { installTerminalReloadDetach } from './terminal-reload.js'
+import { watchChildProcesses, watchShellRenderer } from './renderer-watch.js'
 /*
  * ── 内嵌浏览器(整块的判词在 `electron/browser/index.ts` 的文件头)──
  * 两段,次序是硬的:①两句旗子必须在 app `ready` 之前(`appendSwitch` 之后 Chromium 才读命令行);
@@ -441,6 +442,12 @@ function createWindow(): BrowserWindow {
    */
   installTerminalReloadDetach(window.webContents, detachTerminalsOverRpc)
 
+  /*
+   * 壳的页面死了 / 卡住了:记进 shell.jsonl,死了就重新载入(一分钟最多三次)。2027-01-01 真机报障「切会话一点就卡死」
+   * 那一刻,壳的渲染进程已经没了却没人知道,窗口停在最后一帧。判词在 `./renderer-watch.ts`。
+   */
+  watchShellRenderer(window.webContents as never, getLogger('shell.renderer'))
+
   // 后端状态:页面每次加载完都对齐一次(推送可能早于页面订上)。
   window.webContents.on('did-finish-load', () => {
     if (!window.isDestroyed()) window.webContents.send(BACKEND_STATE_CHANNEL, hostStateOf(backendProcess.state))
@@ -487,7 +494,7 @@ function startWindowServices(window: BrowserWindow): () => Promise<void> {
       void connection.promise.then(result => {
         if (stopped || !result.ok || result.backend !== 'next') return
         agentBridge = new AgentBrowserBridge({
-          link: new AgentLink(() => backendProcess.connection ?? { baseUrl: result.baseUrl, ...(result.token !== undefined ? { token: result.token } : {}) }),
+          link: new AgentLink(() => backendProcess.connection ?? { baseUrl: result.baseUrl, ...(result.token !== undefined ? { token: result.token } : {}) }, agentLinkFetch),
           ops: agentOps,
           clientId: randomUUID(),
           name: 'onething desktop',
@@ -706,6 +713,8 @@ void app.whenReady().then(async () => {
   // K1:壳自己设菜单,把 Electron 默认那张没人审过的键表拿掉(判词在 `app-menu.ts`
   // 的文件头)。**必须在第一扇窗之前**,否则窗已经在那张默认表底下站了一会儿。
   installAppMenu()
+  // GPU 进程这类子进程没了,整扇窗也会停画;记一行,卡住的时候日志里看得出是哪一种(`./renderer-watch.ts`)。
+  watchChildProcesses(app as never, getLogger('shell.renderer'))
 
   if (quitting) return
   createWindow()

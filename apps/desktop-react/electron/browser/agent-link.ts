@@ -7,6 +7,7 @@
  */
 
 import { EventSourceParserStream } from 'eventsource-parser/stream'
+import { Agent, fetch as undiciFetch } from 'undici'
 
 export type AgentStreamFrame =
   | { readonly kind: 'record'; readonly sessionId: string; readonly record: unknown }
@@ -18,6 +19,17 @@ export interface AgentLinkAddress {
   readonly baseUrl: string
   readonly token?: string
 }
+
+/**
+ * 连新后端用的 fetch:**读应答体不设超时**(2027-01-01)。Node 自带的 fetch 读应答体默认 5 分钟没有新字节就掐断
+ * (undici 的 `bodyTimeout`),而 `GET /api/stream` 闲着的时候本来就可以很久不来一帧 —— 用户的 shell.jsonl 里
+ * 每 5 分钟整一句「agent browser stream dropped」(BodyTimeoutError)就是它。掐断后会重连,但重连那一下之间发来的
+ * 浏览器请求没人收,agent 那一步只能等到超时。本机回环连接,不走代理,所以单给它一只不设读超时的连接池。
+ */
+const streamAgent = new Agent({ bodyTimeout: 0 })
+
+export const agentLinkFetch: typeof fetch = ((input: string | URL, init?: RequestInit) =>
+  undiciFetch(input, { ...(init as object), dispatcher: streamAgent } as never)) as unknown as typeof fetch
 
 export class AgentLink {
   readonly #address: () => AgentLinkAddress
