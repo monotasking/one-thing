@@ -31,7 +31,7 @@
 
 import fs from 'node:fs'
 import nodePath from 'node:path'
-import { Menu, WebContentsView, app, ipcMain, session, type BrowserWindow } from 'electron'
+import { BrowserWindow as ElectronWindow, Menu, WebContentsView, app, ipcMain, session, type BrowserWindow, type Session } from 'electron'
 import { getLogger } from '@onething/backend/logging'
 import { DEFAULT_BROWSER_PROFILE_ID } from '@shared/ipc/settings.js'
 import { NATIVE_VIEW_CHANNEL, type NativeViewPush } from '../native-view-protocol.js'
@@ -56,6 +56,8 @@ import { BrowserService, getBrowserTabsPath } from './service.js'
 import type { BrowserTab, NativeView } from './tab.js'
 import { WebPermissionBroker } from './permission.js'
 import type { AgentTabFacts, AgentTabOps } from './agent-bridge.js'
+import { AgentRenderer, namesInternalHost, type RenderSurface } from './agent-render.js'
+import { userAgentPolicy } from './user-agent.js'
 import { uploadFiles } from './agent-upload.js'
 import { installBrowserDownloads, resolveDownloadDirectory } from './download.js'
 import { PopupWindows, type PopupParentLike } from './popup-window.js'
@@ -346,6 +348,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     const { state } = tab
     return { id: state.id, url: state.url, title: state.title, loading: state.loading, profile: state.profile, active: service.activeId === state.id, ...(state.error !== undefined ? { error: state.error } : {}) }
   }
+  const fetchPages = createFetchSurfaces(proxyOff)
   const agent: AgentTabOps = {
     list: () => service.list().flatMap(state => {
       const tab = service.get(state.id)
@@ -389,6 +392,7 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
       const tab = service.get(tabId)
       if (tab) provider?.emitAgentShown(tab.id, sessionId)
     },
+    fetchPage: url => fetchPages.fetchPage(url),
   }
 
   const created = new BrowserResourceProvider(ops)
@@ -549,4 +553,78 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
       log.info('browser host disposed')
     },
   }
+}
+
+/** 替 web_fetch 抓页的那块看不见的页面用的分区:不带 `persist:`,只在内存里,与用户的每一格身份都不相干(Agent 浏览器第三期)。 */
+const FETCH_PARTITION = 'onething-web-fetch'
+
+/**
+ * `agent-render.ts` 要的那块看不见的页面:一扇不显示的离屏窗口(`offscreen: true` 才照常排版、跑 `requestAnimationFrame`,
+ * 懒加载的内容才出得来),开在匿名分区里,不弹窗、不下载、不要任何权限、静音、帧率压到最低。用完就关。
+ * 分区第一次用到时才建:UA 与用户的标签同一份判据,代理跟着设置走(与每一格身份同一个登记口,退订记进 `proxyOff`)。
+ *
+ * 防内网只按主机名拦(每一个请求,含跳转):不看响应的对端 IP —— 开着本机代理时每个响应的对端都是 127.0.0.1,按 IP 拦
+ * 会把所有网页都拦掉。主机名是公网、DNS 却解到内网的那一种,由后端按最终网址再判一次(`capability-browser-web-fetch.ts`)。
+ */
+function createFetchSurfaces(proxyOff: (() => void)[]): AgentRenderer {
+  let prepared: Session | undefined
+  const blockedContents = new Set<number>()
+  const partition = (): Session => {
+    if (prepared) return prepared
+    const created = session.fromPartition(FETCH_PARTITION)
+    created.setUserAgent(userAgentPolicy.apply(created.getUserAgent()))
+    created.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false) })
+    created.setPermissionCheckHandler(() => false)
+    created.on('will-download', (event) => { event.preventDefault() })
+    created.webRequest.onBeforeRequest((details, callback) => {
+      const url = URL.parse(details.url)
+      const allowed = url !== null && (url.protocol === 'data:' || url.protocol === 'blob:' || ((url.protocol === 'http:' || url.protocol === 'https:') && !namesInternalHost(url.hostname)))
+      // 页里的子请求拦下就算了;主页面(含它自己的跳转)被拦 = 这一页整个不交回。
+      if (!allowed && details.resourceType === 'mainFrame' && details.webContentsId !== undefined) blockedContents.add(details.webContentsId)
+      callback({ cancel: !allowed })
+    })
+    const registration = shellProxyPolicy.register(created as unknown as ElectronProxySessionLike)
+    proxyOff.push(() => { registration.unregister() })
+    prepared = created
+    return created
+  }
+  const surface = (): RenderSurface => {
+    const window = new ElectronWindow({
+      show: false,
+      width: 1280,
+      height: 900,
+      webPreferences: { session: partition(), offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
+    })
+    const contents = window.webContents
+    const id = contents.id
+    contents.setAudioMuted(true)
+    contents.setFrameRate(4)
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    return {
+      load: async (url) => {
+        try {
+          await contents.loadURL(url)
+          return { ok: true }
+        } catch (error) {
+          return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+      },
+      url: () => (contents.isDestroyed() ? '' : contents.getURL()),
+      title: () => (contents.isDestroyed() ? '' : contents.getTitle()),
+      evaluate: async (code) => {
+        if (contents.isDestroyed() || blockedContents.has(id)) return { ok: false }
+        try {
+          return { ok: true, value: await contents.executeJavaScript(code, false) as unknown }
+        } catch {
+          return { ok: false }
+        }
+      },
+      blocked: () => blockedContents.has(id),
+      destroy: () => {
+        blockedContents.delete(id)
+        if (!window.isDestroyed()) window.destroy()
+      },
+    }
+  }
+  return new AgentRenderer({ surface })
 }

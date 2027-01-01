@@ -1,9 +1,29 @@
 import { browserContract } from '@onething/contract/browser'
-import { defineExtension } from '@onething/backend-next/extension'
+import { defineExtension, type ExtensionApi } from '@onething/backend-next/extension'
+import type { CapabilityExports } from '../capability/capability-extension.js'
 import { BrowserDesk } from './browser-desk.js'
+import { fetchThroughBrowser, type BrowserFetchOutcome } from './browser-fetch.js'
 import { BrowserLease } from './browser-lease.js'
 import { browserRoutes } from './browser-routes.js'
 import { BROWSER_TOOL_TEXT, BrowserTool } from './browser-tool.js'
+
+export interface BrowserExports extends Record<string, unknown> {
+  /** 此刻有没有桌面连着(agent 浏览器住在桌面的内置浏览器里)。 */
+  online(): boolean
+  /**
+   * 第三期:替 web_fetch 抓一页要跑脚本的网页 —— 桌面在一块看不见、不进标签栏、不带登录状态的页面里打开它,跑完脚本交回整页 HTML,
+   * 用完就关。不碰用户的标签。地址是不是公网由调用方先判。
+   */
+  fetchPage(url: string): Promise<BrowserFetchOutcome>
+}
+
+function seenByCapability(api: ExtensionApi, sessionId: string): string {
+  try {
+    return api.extensions.has('capability') ? api.extensions.use<CapabilityExports>('capability').seenText(sessionId) : ''
+  } catch {
+    return ''
+  }
+}
 
 export const browserExtension = defineExtension({
   manifest: {
@@ -16,9 +36,11 @@ export const browserExtension = defineExtension({
       + '打开或跳转到对话里没出现过的网址(用户消息与工具结果里都没有)先问人,防止模型把数据拼进网址带出去。页面内容一律包成外部内容。每一步发信号 browser.activity。'
       + '第二期:按读到的元素编号点击、输入、选择、按键。每一步先请桌面 inspect 那个元素拿现场事实;替用户出声的动作(元素文字像发帖、评论、私信、点赞、关注、提交、购买、删除,'
       + '表单的提交按钮,输完按回车,按回车键)每次出卡问人(browser_speak,不能记住,YOLO 也问);密码框、验证码框、支付页、文件选择框一律不做。'
-      + '点击输入同一时间只许一个会话(租约,这一轮结束或空闲 60 秒还);用户同时在动鼠标键盘时 agent 不停。',
+      + '点击输入同一时间只许一个会话(租约,这一轮结束或空闲 60 秒还);用户同时在动鼠标键盘时 agent 不停。'
+      + '第三期:深搜(一次性 run,没有账本、没人答卡)里只许看 —— 开、跳转、后退、读、滚动、找、截图、关,不点不输、不交给用户,来源规则照发起它的会话与 web_search / web_fetch 交回的文字判,'
+      + '标签记在发起它的会话名下;另外交出 fetchPage,替 web_fetch 在看不见、不进标签栏、不带登录状态的页面里跑完脚本抓一页(不发 browser.activity、不占租约)。',
   },
-  activate(api) {
+  activate(api): BrowserExports {
     const desk = new BrowserDesk({
       clock: api.clock,
       log: api.log,
@@ -32,6 +54,7 @@ export const browserExtension = defineExtension({
       ask: (request) => desk.ask(request),
       hasShell: () => desk.hasShell(),
       messages: (sessionId) => api.sessions.messagesOnBranch(sessionId),
+      seenElsewhere: (sessionId) => seenByCapability(api, sessionId),
       activity: (event) => api.signals.emit('browser.activity', { ...event, at: api.clock.now() }),
     }))
     api.onDispose(() => {
@@ -39,5 +62,9 @@ export const browserExtension = defineExtension({
       lease.dispose()
       desk.dispose()
     })
+    return {
+      online: () => desk.hasShell(),
+      fetchPage: (url) => fetchThroughBrowser({ ask: (request) => desk.ask(request) }, url),
+    }
   },
 })

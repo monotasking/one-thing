@@ -132,7 +132,7 @@ Use the agent browser inside the user's onething desktop app: the same tabs the 
 
 ── deep_search ──
 
-让一个研究子循环多轮调用 web_search / web_fetch 收集证据，返回来源与摘录。它不写最终答案；用于需要多页核验的问题。
+让一个研究子循环多轮调用 web_search / web_fetch 收集证据（用户桌面开着时还能用内置浏览器看要登录或要跑脚本的页面），返回来源与摘录。它不写最终答案；用于需要多页核验的问题。
 
 {
   "type": "object",

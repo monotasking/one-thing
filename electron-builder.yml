@@ -26,6 +26,19 @@ productName: onething
 # castlabs 那份逐字相同),它在官方下载源里有,`electronDist: node_modules/electron/dist`
 # 那条变通随之退役。
 npmRebuild: false
+# Electron 熔丝(Agent 浏览器第三期,2027-01-01):打包那一刻改进 Electron 二进制,签名之前翻。
+#  · enableCookieEncryption:内置浏览器每一格身份的 cookie 落盘时用系统钥匙加密(macOS 钥匙串里的「onething Safe Storage」,
+#    与 safeStorage 同一把),不再是 SQLite 里的明文 —— agent 与用户共用这份登录状态,明文 cookie 等于谁拿到 userData 谁就登着你的号。
+#    **单向**:开了之后旧的明文 cookie 照常读、写的时候改成密文;再关掉这根熔丝,已经加密的 cookie 就读不出来了(相当于所有网站都退出登录)。
+#    所以别拿关了它的旧包去开同一份 userData。dev(`bun run dev`)用的是 node_modules 里没翻熔丝的 Electron,userData 也是另一个目录
+#    (按 `@onething/desktop-react` 算),两边互不影响。
+#  · runAsNode 显式写 true:桌面用自己的二进制 + `ELECTRON_RUN_AS_NODE=1` 拉起后端子进程,这根关了后端就起不来。
+#  · resetAdHocDarwinSignature:没有开发者证书、只做 ad-hoc 签名的包翻完熔丝要重签,否则 Apple Silicon 上起不来。
+# 翻没翻由 `gate:packaged` ⓪ 读二进制判,不靠这段注释。
+electronFuses:
+  runAsNode: true
+  enableCookieEncryption: true
+  resetAdHocDarwinSignature: true
 directories:
   buildResources: build
   output: release

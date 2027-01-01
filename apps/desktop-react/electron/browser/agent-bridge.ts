@@ -18,6 +18,7 @@ import {
 } from './agent-page.js'
 import { chordOf, editCommandOf, type KeyChord } from './agent-keys.js'
 import type { AgentUploadOutcome } from './agent-upload.js'
+import type { AgentFetched, AgentFetchOutcome } from './agent-render.js'
 import type { AgentEditCommand } from './tab.js'
 import type { AgentStreamFrame } from './agent-link.js'
 
@@ -40,7 +41,7 @@ export interface BrowserRequest {
   readonly requestId: string
   readonly clientId: string
   readonly sessionId: string
-  readonly op: 'tabs' | 'open' | 'navigate' | 'back' | 'read' | 'scroll' | 'screenshot' | 'handoff' | 'close' | 'inspect' | 'click' | 'type' | 'select' | 'key' | 'upload'
+  readonly op: 'tabs' | 'open' | 'navigate' | 'back' | 'read' | 'scroll' | 'screenshot' | 'handoff' | 'close' | 'inspect' | 'click' | 'type' | 'select' | 'key' | 'upload' | 'fetch'
   readonly tabId: string | null
   readonly url: string | null
   readonly direction: 'down' | 'up' | null
@@ -60,6 +61,8 @@ export interface BrowserReply {
   readonly page: BrowserPage | null
   readonly image: string | null
   readonly problem: string | null
+  /** 只有 `fetch` 答这一格(第三期)。 */
+  readonly fetched?: AgentFetched | null
 }
 
 export const AGENT_LOAD_WAIT_MS = 20_000
@@ -116,6 +119,11 @@ export interface AgentTabOps {
   edit?(tabId: string, command: AgentEditCommand): boolean
   /** 把本地文件交给网页(`agent-upload.ts`)。不实现 = 这台桌面不会传文件。 */
   upload?(tabId: string, ref: string, files: readonly string[]): Promise<AgentUploadOutcome>
+  /**
+   * 第三期:替 web_fetch 在一块看不见、不进标签栏、不带登录状态的页面里跑完脚本抓一页(`agent-render.ts`)。
+   * 不是标签操作,放在这里只因为它经同一条请求 / 回执的线。不实现 = 这台桌面不替 web_fetch 抓。
+   */
+  fetchPage?(url: string): Promise<AgentFetchOutcome>
 }
 
 /**
@@ -147,7 +155,7 @@ export interface AgentBridgeDeps {
   readonly now?: () => number
 }
 
-type Problem = 'no-tab' | 'blocked' | 'load-failed' | 'timeout' | 'no-view' | 'stale-ref' | 'covered' | 'no-option' | 'no-effect' | 'bad-key' | 'payment' | 'no-chooser' | 'upload-failed'
+type Problem = 'no-tab' | 'blocked' | 'load-failed' | 'timeout' | 'no-view' | 'stale-ref' | 'covered' | 'no-option' | 'no-effect' | 'bad-key' | 'payment' | 'no-chooser' | 'upload-failed' | 'bad-url'
 
 class AgentProblem extends Error {
   constructor(readonly problem: Problem) {
@@ -215,6 +223,11 @@ export class AgentBrowserBridge {
           if (frame.kind !== 'signal' || frame.name !== 'browser.requested') continue
           const request = frame.payload as BrowserRequest
           if (request.clientId !== this.#deps.clientId) continue
+          // 替 web_fetch 抓页不碰标签,不排在标签操作的队里(一页要等十几秒,不该挡住 agent 在标签上的下一步)。
+          if (request.op === 'fetch') {
+            void this.#answer(request)
+            continue
+          }
           this.#queue = this.#queue.then(() => this.#answer(request))
         }
       } catch (error) {
@@ -334,6 +347,12 @@ export class AgentBrowserBridge {
         if (outcome !== 'ok') throw new AgentProblem(outcome)
         this.#deps.log.info('agent browser uploaded files', { tabId: tab.id, files: files.length })
         return this.#afterAct(tab.id)
+      }
+      case 'fetch': {
+        if (ops.fetchPage === undefined) throw new AgentProblem('load-failed')
+        const outcome = await ops.fetchPage(request.url ?? '')
+        if (outcome.kind === 'problem') throw new AgentProblem(outcome.problem)
+        return { ...EMPTY_REPLY, fetched: outcome.page }
       }
       case 'key': {
         const tab = this.#actable(request.tabId)

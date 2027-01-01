@@ -148,6 +148,10 @@ agent 浏览器截图
 
 [标签页 {{tab}}]
 
+# result research-look-only
+
+在深搜里 agent 浏览器只能看(open、navigate、back、read、scroll、find、screenshot、close),不能 {{action}}:这里没有人在看、也没有人能答确认卡。读不到的内容就如实写进证据,交回主模型。
+
 # result no-shell
 
 agent 浏览器不可用:onething 桌面没开,或者还没连上。请用户打开桌面后再试,或改用 web_fetch。
