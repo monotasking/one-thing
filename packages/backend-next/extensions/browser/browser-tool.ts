@@ -33,6 +33,12 @@ const ACTS: ReadonlySet<BrowserAction> = new Set<BrowserActOp>(['click', 'type',
 
 const NEEDS_TAB: ReadonlySet<BrowserAction> = new Set(['navigate', 'back', 'read', 'scroll', 'find', 'screenshot', 'click', 'type', 'select', 'key', 'upload', 'handoff', 'close'])
 
+/**
+ * 深搜那种一次性 run 里不许的动作:点击、输入、选择、按键、上传会改页面,交给用户登录要有人在看 —— 那里没有人在看这条对话,
+ * 卡也没人答。第三期只让深搜用 agent 浏览器看(开、跳转、读、滚动、找、截图、关)。
+ */
+const RESEARCH_REFUSED: ReadonlySet<BrowserAction> = new Set(['click', 'type', 'select', 'key', 'upload', 'handoff'])
+
 const NEEDS_REF: ReadonlySet<BrowserAction> = new Set(['click', 'type', 'select', 'upload'])
 
 const TEXT_LIMIT = 5_000
@@ -62,6 +68,11 @@ export interface BrowserToolDeps {
   ask(request: BrowserAsk): Promise<BrowserReply>
   hasShell(): boolean
   messages(sessionId: string): Promise<readonly FoldedMessage[]>
+  /**
+   * 没有账本可读的会话(深搜的一次性 run)里,联网工具交给它的文字(web_search / web_fetch 另记的那一份)。
+   * 不给 = 这种会话里只认 agent 浏览器自己读到的链接。
+   */
+  seenElsewhere?(sessionId: string): string
   activity(event: BrowserActivityEvent): void
   readonly lease?: BrowserToolLease
 }
@@ -178,29 +189,33 @@ export class BrowserTool extends Tool<BrowserArgs> {
     if (!this.deps.hasShell()) throw new Error(ctx.text('result no-shell'))
     if (args.action === 'find') return { text: this.find(args, ctx) }
     if (args.action === 'read' && args.part > 1) return { text: this.pageText(this.kept(ctx.sessionId, args.tab ?? '', ctx), args.part, ctx) }
+    const record = await this.recordOf(ctx)
+    if (record.research && RESEARCH_REFUSED.has(args.action)) throw new Error(ctx.text('result research-look-only', { action: args.action }))
     if (ACTS.has(args.action)) return { text: await this.act(args, ctx) }
-    if (args.url !== undefined) await this.permitAddress(args.url, ctx)
+    if (args.url !== undefined) await this.permitAddress(args.url, record.seen, ctx)
     const op: BrowserOp = args.action as BrowserOp
-    this.deps.activity({ sessionId: ctx.sessionId, op, phase: 'start', tabId: args.tab ?? null, url: args.url ?? null, title: null, detail: null })
+    // 一次性 run 开的标签、画的进度记在发起它的那条会话名下(桌面按它把标签放进那条会话),不记在一个界面上不存在的会话下。
+    const owner = record.research ? ctx.origin.sessionId : ctx.sessionId
+    this.deps.activity({ sessionId: owner, op, phase: 'start', tabId: args.tab ?? null, url: args.url ?? null, title: null, detail: null })
     let reply: BrowserReply
     try {
       reply = await this.deps.ask({
-        sessionId: ctx.sessionId,
+        sessionId: owner,
         op,
         ...(args.tab !== undefined ? { tabId: args.tab } : {}),
         ...(args.url !== undefined ? { url: args.url } : {}),
         ...(args.direction !== undefined ? { direction: args.direction } : {}),
       })
     } catch (error) {
-      this.deps.activity({ sessionId: ctx.sessionId, op, phase: 'failed', tabId: args.tab ?? null, url: args.url ?? null, title: null, detail: null })
+      this.deps.activity({ sessionId: owner, op, phase: 'failed', tabId: args.tab ?? null, url: args.url ?? null, title: null, detail: null })
       throw error
     }
     const tabId = reply.tab?.id ?? args.tab ?? null
     if (reply.problem !== null) {
-      this.deps.activity({ sessionId: ctx.sessionId, op, phase: 'failed', tabId, url: reply.tab?.url ?? args.url ?? null, title: reply.tab?.title ?? null, detail: null })
+      this.deps.activity({ sessionId: owner, op, phase: 'failed', tabId, url: reply.tab?.url ?? args.url ?? null, title: reply.tab?.title ?? null, detail: null })
       throw new Error(ctx.text(`result problem-${reply.problem}`, { tab: tabId ?? '' }))
     }
-    this.deps.activity({ sessionId: ctx.sessionId, op, phase: 'done', tabId, url: reply.page?.url ?? reply.tab?.url ?? null, title: reply.page?.title ?? reply.tab?.title ?? null, detail: null })
+    this.deps.activity({ sessionId: owner, op, phase: 'done', tabId, url: reply.page?.url ?? reply.tab?.url ?? null, title: reply.page?.title ?? reply.tab?.title ?? null, detail: null })
     return this.answer(args, reply, ctx)
   }
 
@@ -269,8 +284,22 @@ export class BrowserTool extends Tool<BrowserArgs> {
     return `${header}\n${ctx.text('result moved', { url: reply.page.url })}\n${this.pageText(reply.page, 1, ctx)}`
   }
 
-  private async permitAddress(url: string, ctx: ToolContext): Promise<void> {
-    const seen = seenTextOf(await this.deps.messages(ctx.sessionId))
+  /**
+   * 这个会话有没有账本,以及对话里出现过的文字(来源规则照它判)。读不到账本的是深搜那种一次性 run:没有人在看这条对话,
+   * 也没有人能答卡,所以那里只许看(见 `RESEARCH_REFUSED`);出现过的文字取发起它的会话、联网工具另记的那一份,
+   * 和 agent 浏览器自己在这个 run 里读到的链接。
+   */
+  private async recordOf(ctx: ToolContext): Promise<{ readonly research: boolean; readonly seen: string }> {
+    try {
+      return { research: false, seen: seenTextOf(await this.deps.messages(ctx.sessionId)) }
+    } catch {
+      const origin = ctx.origin.sessionId === ctx.sessionId ? '' : seenTextOf(await this.deps.messages(ctx.origin.sessionId).catch(() => []))
+      const own = [...this.pages.entries()].filter(([key]) => key.startsWith(this.keyOf(ctx.sessionId, ''))).flatMap(([, page]) => [page.url, ...page.links.map((link) => link.href)])
+      return { research: true, seen: [origin, this.deps.seenElsewhere?.(ctx.sessionId) ?? '', ...own].join('\n') }
+    }
+  }
+
+  private async permitAddress(url: string, seen: string, ctx: ToolContext): Promise<void> {
     if (urlSeenIn(seen, url) || this.navigateFree.has(ctx.sessionId)) return
     await ctx.sys.ask({
       kind: BROWSER_NAVIGATE_ACTION,

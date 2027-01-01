@@ -44,4 +44,17 @@ describe('一次性 run', () => {
     expect(result.outcome).toBe('aborted')
     expect(result.records.at(-1)?.type).toBe('run/end')
   })
+
+  it('给了来处(在一次工具调用里被叫)就记成那个来处,不自己当来处', async () => {
+    world.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
+    const own = await world.sessions.runOneShot({ spaceId: 'default', system: 's', user: 'u', tools: [] })
+    const ownUser = own.records.find((record) => record.type === 'message/user')
+    expect(ownUser?.type === 'message/user' ? ownUser.data.origin?.sessionId : undefined).toMatch(/^oneshot-/)
+
+    world.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
+    const inherited = await world.sessions.runOneShot({ spaceId: 'default', system: 's', user: 'u', tools: [], origin: { sessionId: 'parent', messageId: 'm1' } })
+    const inheritedUser = inherited.records.find((record) => record.type === 'message/user')
+    expect(inheritedUser?.type === 'message/user' ? inheritedUser.data.origin : undefined).toEqual({ sessionId: 'parent', messageId: 'm1' })
+    expect(inherited.outcome).toBe('completed')
+  })
 })

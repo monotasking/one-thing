@@ -1,5 +1,6 @@
 import { ownModel } from '@onething/contract/session-fold'
 import { READS_ANYTHING, Tool, ToolArgsError, type ExtensionApi, type ToolContext, type ToolTouches } from '@onething/backend-next/extension'
+import type { BrowserExports } from '../browser/browser-extension.js'
 import type { ToolCallModelExports } from '../tool-call/tool-call-extension.js'
 import { collectEvidence } from './deep-search-evidence.js'
 import { DEEP_SEARCH_CONSUMER } from './deep-search-prompt.js'
@@ -45,11 +46,13 @@ export class DeepSearchTool extends Tool<DeepSearchArgs> {
     const providerId = effective.providerId || chosen.providerId || ''
     const modelId = effective.modelId || chosen.modelId || ''
 
+    const browser = this.browserOnline()
+    const system = this.deps.api.texts.get('deep-search-system.md')
     const result = await this.deps.api.sessions.runOneShot({
       spaceId: ctx.spaceId,
-      system: this.deps.api.texts.get('deep-search-system.md'),
+      system: browser ? `${system}\n\n${this.deps.api.texts.get('deep-search-browser.md')}` : system,
       user: args.question,
-      tools: ['web_search', 'web_fetch'],
+      tools: browser ? ['web_search', 'web_fetch', 'browser'] : ['web_search', 'web_fetch'],
       ...(providerId ? { providerId } : {}),
       ...(modelId ? { modelId } : {}),
       source: 'ext:deep-search',
@@ -58,6 +61,15 @@ export class DeepSearchTool extends Tool<DeepSearchArgs> {
     const evidence = collectEvidence(result.messages)
     const note = result.outcome === 'completed' ? '' : `\n\n（研究循环结束状态：${result.outcome}）`
     return { text: `${evidence.text}${note}` }
+  }
+
+  /** 桌面开着、agent 浏览器连得上,才把 browser 交给研究循环(Agent 浏览器第三期);在研究循环里它只能看。 */
+  private browserOnline(): boolean {
+    try {
+      return this.deps.api.extensions.has('browser') && this.deps.api.extensions.use<BrowserExports>('browser').online()
+    } catch {
+      return false
+    }
   }
 
   private effectiveModel(spaceId: string): { providerId: string; modelId: string } {

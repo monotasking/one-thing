@@ -7,12 +7,15 @@ import type { WebSearchProvider, WebSearchRequest, WebSearchResult } from './cap
 import { firstPage, type PageFailure } from './capability-first-page.js'
 import { PageShelf, type PagedPage } from './capability-page-parts.js'
 import type { WebFetchProvider } from './capability-web-fetch.js'
+import type { SeenLog } from './capability-seen.js'
 
 export interface CapabilityToolDeps {
   readonly registry: CapabilityRegistry
   readonly ports: CapabilityPorts
   readonly settings: (spaceId: string) => CapabilitySettings
   readonly now: () => number
+  /** 交回去的结果另记一份(一次性 run 没有账本,agent 浏览器照它判来源规则)。 */
+  readonly seen?: SeenLog
 }
 
 interface WebSearchArgs {
@@ -67,7 +70,9 @@ export class CapabilityWebSearchTool extends Tool<WebSearchArgs> {
       signal: ctx.signal,
     }
     const results = await resolved.impl.search(request)
-    return { text: renderSearchResults(results) }
+    const text = renderSearchResults(results)
+    this.deps.seen?.note(ctx.sessionId, text)
+    return { text }
   }
 }
 
@@ -108,7 +113,7 @@ export class CapabilityWebFetchTool extends Tool<WebFetchArgs> {
 
   async run({ url, part }: WebFetchArgs, ctx: ToolContext): Promise<ToolResultData> {
     const kept = part > 1 ? this.shelf.find(ctx.sessionId, url) : null
-    if (kept !== null) return { text: this.partText(kept, part, ctx) }
+    if (kept !== null) return { text: this.noted(this.partText(kept, part, ctx), ctx) }
     const sources = await this.deps.registry.resolveAll<WebFetchProvider>({
       capabilityId: 'web_fetch',
       spaceId: ctx.spaceId,
@@ -118,8 +123,13 @@ export class CapabilityWebFetchTool extends Tool<WebFetchArgs> {
     const found = await firstPage(sources.map(({ provider, impl }) => ({ providerId: provider.providerId, impl })), { url, signal: ctx.signal })
     if (found.failures.length > 0) ctx.log.info('page source failed', { outcome: found.kind, failures: found.failures.map(({ providerId, error }) => `${providerId}:${error.problem}`) })
     if (found.kind === 'none') throw new Error(failureText(found.failures, ctx))
-    const text = this.partText(this.shelf.put(ctx.sessionId, url, found.page), part, ctx)
+    const text = this.noted(this.partText(this.shelf.put(ctx.sessionId, url, found.page), part, ctx), ctx)
     return { text: found.kind === 'partial' ? `${text}\n${ctx.text('result partial')}` : text }
+  }
+
+  private noted(text: string, ctx: ToolContext): string {
+    this.deps.seen?.note(ctx.sessionId, text)
+    return text
   }
 
   private partText({ page, parts }: PagedPage, part: number, ctx: ToolContext): string {
@@ -150,6 +160,17 @@ function gatedPorts(ports: CapabilityPorts, ctx: ToolContext): CapabilityPorts {
     fetch: (policy) => (...request) => ctx.sys.fetch(ports.fetch(policy), ...request),
     publicFetch: (...request) => ctx.sys.fetch(ports.publicFetch, ...request),
     requirePublic: (url) => ports.requirePublic(url),
+    ...(ports.hasScriptedPages === undefined ? {} : { hasScriptedPages: ports.hasScriptedPages }),
+    ...(ports.scriptedPage === undefined ? {} : { scriptedPage: scriptedThroughGate(ports.scriptedPage, ctx) }),
+  }
+}
+
+/** 浏览器那一家不在这个进程里发请求(交给桌面去开),照样先过 `net_fetch` 那一问,与 `ctx.sys.fetch` 同一个标题。 */
+function scriptedThroughGate(open: NonNullable<CapabilityPorts['scriptedPage']>, ctx: ToolContext): NonNullable<CapabilityPorts['scriptedPage']> {
+  return async (url, signal) => {
+    const { origin, pathname } = new URL(url)
+    await ctx.sys.ask({ kind: 'net_fetch', title: `fetch ${origin}${pathname}` })
+    return open(url, signal)
   }
 }
 

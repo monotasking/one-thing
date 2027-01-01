@@ -3,7 +3,19 @@ import { defineContract } from './contract-define.js'
 
 export const BROWSER_TIMEOUT_MS = 30_000
 
-export const browserOpSchema = z.enum(['tabs', 'open', 'navigate', 'back', 'read', 'scroll', 'screenshot', 'handoff', 'close', 'inspect', 'click', 'type', 'select', 'key', 'upload'])
+export const browserOpSchema = z.enum(['tabs', 'open', 'navigate', 'back', 'read', 'scroll', 'screenshot', 'handoff', 'close', 'inspect', 'click', 'type', 'select', 'key', 'upload', 'fetch'])
+
+/**
+ * 第三期 `fetch`:替 web_fetch 用浏览器抓一页要跑脚本才出内容的网页。不是标签页 —— 桌面在一块看不见、不进标签栏的
+ * 页面里打开它(匿名的内存分区,不带用户的登录状态,不存 cookie),等页面跑完脚本,交回整页 HTML,用完就关。
+ */
+export const browserFetchedSchema = z.object({
+  /** 跳转之后最终落在的网址。 */
+  url: z.string(),
+  title: z.string(),
+  /** 跑完脚本之后的整页 HTML(`document.documentElement.outerHTML`),桌面截到上限。 */
+  html: z.string(),
+})
 
 /** 第二期的动作(会改页面的那几样):做之前先 inspect 一次,判出声与拒绝。upload 是 12-31 用户拍定放开的「传本地文件」。 */
 export const BROWSER_ACT_OPS = ['click', 'type', 'select', 'key', 'upload'] as const
@@ -96,6 +108,8 @@ export const browserReplySchema = z.object({
   page: browserPageSchema.nullable(),
   image: z.string().nullable(),
   problem: z.string().nullable(),
+  /** 只有 `fetch` 答这一格;旧桌面不报,当作 null。 */
+  fetched: browserFetchedSchema.nullable().optional(),
 })
 
 export const browserActivitySchema = z.object({
@@ -115,7 +129,8 @@ export const browserContract = defineContract(
   'Agent 浏览器:模型的 browser 工具经这里操作桌面内置浏览器的标签页 —— 与用户同一组标签、同一份登录状态,用户看得到的它都看得到,它开的用户也看得到。桌面主进程报到(hello)后订 browser.requested,'
     + `在标签页上做完再 report 回执,最多等 ${BROWSER_TIMEOUT_MS} 毫秒。后端不存标签页、不碰浏览器;没有桌面连着答 BROWSER_NO_SHELL。`
     + '每一步另发 browser.activity,桌面据此画 agent 正在做什么。'
-    + '第二期加了 click / type / select / key / upload:后端先请桌面 inspect 那个元素,按元素事实判「替用户出声」(问人,YOLO 下不问,可以本会话不再问)与一律拒绝(密码框、支付页),再请桌面去做。',
+    + '第二期加了 click / type / select / key / upload:后端先请桌面 inspect 那个元素,按元素事实判「替用户出声」(问人,YOLO 下不问,可以本会话不再问)与一律拒绝(密码框、支付页),再请桌面去做。'
+    + '第三期加了 fetch:替 web_fetch 在一块看不见、不进标签栏的匿名页面里跑完脚本,交回整页 HTML,用完就关;不碰用户的标签和登录状态。',
   {
     commands: {
       hello: {
@@ -176,4 +191,5 @@ export type BrowserRequest = z.infer<typeof browserRequestSchema>
 export type BrowserReply = z.infer<typeof browserReplySchema>
 export type BrowserActivity = z.infer<typeof browserActivitySchema>
 export type BrowserElement = z.infer<typeof browserElementSchema>
+export type BrowserFetched = z.infer<typeof browserFetchedSchema>
 export type BrowserActOp = (typeof BROWSER_ACT_OPS)[number]

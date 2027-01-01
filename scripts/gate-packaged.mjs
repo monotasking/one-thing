@@ -8,6 +8,7 @@
  *
  * 步骤:
  *   ① `npm run build:unpack`(除非 `--no-build`,那就直接用 release/ 里现有的包)
+ *   ⓪ 读包里 Electron 二进制的熔丝:cookie 加密开着、RunAsNode 开着(electron-builder.yml 的 electronFuses)
  *   ② 起 `release/<platform>/onething.app/Contents/MacOS/onething`
  *        env ONETHING_STORE_PATH = 临时目录(**禁碰 ~/.onething**),
  *        `--user-data-dir=<临时>`,`--remote-debugging-port=<随机>`
@@ -35,8 +36,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const require_ = createRequire(import.meta.url)
 const noBuild = process.argv.includes('--no-build')
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
@@ -148,6 +151,20 @@ async function keepRunningLeg({ binary, store, userData, headers }) {
   log('⑦ 门 SIGTERM 后端收尾,发现文件已删 ✓')
 }
 
+/** 读打包产物的熔丝;@electron/fuses 是 electron-builder 自带的那一份(从 app-builder-lib 旁边解析,不另装)。 */
+async function checkFuses(binary) {
+  const requireFromBuilder = createRequire(require_.resolve('app-builder-lib/package.json'))
+  const { getCurrentFuseWire, FuseV1Options } = requireFromBuilder('@electron/fuses')
+  // 熔丝线上每一格是一个字节:'1'(49)开、'0'(48)关(@electron/fuses 的 FuseState,它没从入口导出)。
+  const ENABLE = 49
+  const wire = await getCurrentFuseWire(binary)
+  const cookie = wire[FuseV1Options.EnableCookieEncryption]
+  const runAsNode = wire[FuseV1Options.RunAsNode]
+  if (cookie !== ENABLE) fail(`⓪ cookie 加密熔丝没开(EnableCookieEncryption = ${cookie});看 electron-builder.yml 的 electronFuses`)
+  if (runAsNode !== ENABLE) fail(`⓪ RunAsNode 熔丝被关了(= ${runAsNode}),后端子进程会起不来`)
+  log('⓪ 熔丝:cookie 加密开着、RunAsNode 开着 ✓')
+}
+
 async function main() {
 // ① 打包
 if (!noBuild) {
@@ -157,6 +174,9 @@ if (!noBuild) {
 }
 const binary = packagedBinary()
 log(`包:${binary}`)
+
+// ⓪ 熔丝(Agent 浏览器第三期):cookie 加密开着、RunAsNode 开着(后端子进程要它)。读的是打出来的那只二进制。
+await checkFuses(binary)
 
 // ② 起包
 const store = mkdtempSync(path.join(tmpdir(), 'onething-gate-packaged-store-'))
