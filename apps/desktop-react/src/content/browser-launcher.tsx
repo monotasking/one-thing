@@ -5,6 +5,7 @@ import { useQuery } from '../data/kernel'
 import {
   browserOps,
   browserTabsQuery,
+  openBrowserSource,
   openBrowserTab,
   setBrowserTabAdopter,
   setBrowserTabRevealer,
@@ -291,28 +292,36 @@ export async function summonBrowser(region?: RegionId): Promise<void> {
 }
 
 /**
- * **启动时把没人要的网页关掉**(2027-01-01)。主进程把全部网页记在盘上、重启全部恢复;界面的
- * 布局也记在盘上。两本账对不上的那几格 —— 界面上哪儿都没有、也不记在哪条会话名下(这一版之前
- * agent 在后台开下的、浮窗关掉时藏起来的、放不下被拒的)—— 在主进程里一直活着、看不见也关不掉。
+ * **启动时接上浏览器的事实流,并把没人要的网页关掉**(2027-01-01)。
  *
- * 只跑一次,等两秒:让启动那一拍里网页自己开的格、会话切换的收放都先落定。
+ * ① 事实流从前只在界面上有一格网页时才接(`BrowserLeaf` 里的 `useBrowserLive`)。眼前一格网页都没有时
+ *   (刚切到一条没开网页的会话、刚启动),agent 开网页、网页自己开新格报来的 `spawned` 没人听,那一格在主进程里
+ *   开着、界面上哪儿都不摆 —— 用户看不到 agent 开的网页,之后又被当成没人要的关掉。所以启动时就接上,一直接着。
+ * ② 主进程把全部网页记在盘上、重启全部恢复;界面的布局也记在盘上。两本账对不上的那几格 —— 界面上哪儿都没有、
+ *   也不记在哪条会话名下(这一版之前 agent 在后台开下的、浮窗关掉时藏起来的、放不下被拒的)—— 在主进程里一直
+ *   活着、看不见也关不掉。等两秒(让启动那一拍里的摆放、会话切换的收放先落定)关一次,**只关启动那一刻就在的**:
+ *   那之后才开的格正在被摆,不能当成没人要的。
  */
 const BOOT_SWEEP_DELAY_MS = 2_000
-let bootSweepStarted = false
+let upkeepStarted = false
 
 export function startBrowserTabUpkeep(): void {
-  if (bootSweepStarted) return
-  bootSweepStarted = true
-  setTimeout(() => {
-    void browserTabsQuery.refetch().then(
-      () => {
-        const rows = browserTabsQuery.get().data?.tabs ?? []
-        const leftovers = offscreenBrowserTabs(rows.map((row) => row.id))
-        if (leftovers.length > 0) void closeOffscreenBrowserTabs(leftovers)
-      },
-      () => {},
-    )
-  }, BOOT_SWEEP_DELAY_MS)
+  if (upkeepStarted) return
+  upkeepStarted = true
+  void openBrowserSource().then(() => browserTabsQuery.ensure()).then(() => {
+    const atBoot = new Set((browserTabsQuery.get().data?.tabs ?? []).map((row) => row.id))
+    if (atBoot.size === 0) return
+    setTimeout(() => {
+      void browserTabsQuery.refetch().then(
+        () => {
+          const rows = browserTabsQuery.get().data?.tabs ?? []
+          const leftovers = offscreenBrowserTabs(rows.map((row) => row.id)).filter((id) => atBoot.has(id))
+          if (leftovers.length > 0) void closeOffscreenBrowserTabs(leftovers)
+        },
+        () => {},
+      )
+    }, BOOT_SWEEP_DELAY_MS)
+  }, () => {})
 }
 
 function BrowserLauncherMenuRows({ onDone, leafId }: { onDone: () => void; leafId?: string }) {
