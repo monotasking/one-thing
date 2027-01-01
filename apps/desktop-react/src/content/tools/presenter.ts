@@ -63,7 +63,6 @@ function stringifyToolPayload(call: ProjectedToolCall): string {
   const payload = {
     arguments: call.arguments,
     ...(call.result === undefined ? {} : { result: call.result }),
-    ...(call.error === undefined ? {} : { error: call.error }),
   }
   try {
     return JSON.stringify(payload, null, 2)

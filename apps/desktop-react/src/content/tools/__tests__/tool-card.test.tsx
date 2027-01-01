@@ -563,6 +563,25 @@ describe('C1 抽屉:行下原位下拉', () => {
     expect(screen.queryByText('这次调用没有留下结果')).toBeNull()
   })
 
+  it('失败的那一行点开能看到完整报错,不再是一段空白', async () => {
+    const error = '工具执行失败:capability web_search has no available provider in space default'
+    const { container } = await draw([
+      call('c1', 'web_search', { status: 'failed', arguments: { query: '落地灯' }, error }),
+    ])
+    await open(rowOf(container, 'c1'))
+    expect(container.querySelector('[data-tool-fault]')?.textContent).toBe(error)
+  })
+
+  it('bash 失败、没有输出也能展开,抽屉里是那句报错', async () => {
+    const { container } = await draw([
+      call('c1', 'bash', { status: 'failed', arguments: { command: 'ls' }, error: '工具执行失败:进程起不来' }),
+    ])
+    const row = rowOf(container, 'c1')
+    expect(row.getAttribute('aria-disabled')).toBeNull()
+    await open(row)
+    expect(container.querySelector('[data-tool-fault]')?.textContent).toBe('工具执行失败:进程起不来')
+  })
+
   it('执行中的行能展开,没有输出就留白', async () => {
     const { container } = await draw([
       call('c1', 'mystery', { arguments: { query: 'x' }, status: 'executing', startTime: T0 }),

@@ -59,6 +59,12 @@ const ledgerOf = (): Ledger[] => [
       text: ['好的'],
     },
   },
+  {
+    seq: 6,
+    time: T0,
+    type: 'run/end',
+    data: { runId: 'r1', outcome: 'completed' },
+  },
 ]
 
 interface FakeObserver {
@@ -195,17 +201,16 @@ describe('没人报意图:长高照旧贴底(兜底,这一格一个字没动)', 
 })
 
 describe('人自己点开的东西:位置一动不动', () => {
-  it('点开折痕之后那一拍长高 —— scrollTop 一像素不动,丸是「回到底部」那张脸', async () => {
+  it('贴底点开之后的长高 —— 底部跟着拉开,人仍在底部,丸不出现', async () => {
     const { el, geo } = await mount()
     fireEvent.click(foldTrigger())
     geo.scrollHeight = 1300
     grow(el, 100)
-    expect(geo.scrollTop).toBe(500)
-    expect(pill()?.textContent).toBe('')
-    expect(pill()?.getAttribute('aria-label')).toBe('正在生成,回到最新')
+    expect(geo.scrollTop).toBe(bottomOf(geo))
+    expect(pill()).toBeNull()
   })
 
-  it('窗口内展开还在一帧一帧推 —— 已经是 browsing 了,丸挂上了', async () => {
+  it('贴底展开一帧一帧推 —— 每一拍都贴着底,窗口过后仍贴着', async () => {
     const { el, geo } = await mount()
     fireEvent.click(foldTrigger())
     geo.scrollHeight = 1300
@@ -216,38 +221,46 @@ describe('人自己点开的东西:位置一动不动', () => {
     now += 50
     geo.scrollHeight = 1500
     grow(el, 300)
-    expect(geo.scrollTop).toBe(500)
-    expect(pill()).not.toBeNull()
+    expect(geo.scrollTop).toBe(bottomOf(geo))
+    expect(pill()).toBeNull()
     now += EXPAND_HOLD_MS
     geo.scrollHeight = 1700
     grow(el, 500)
-    expect(pill()).not.toBeNull()
+    expect(geo.scrollTop).toBe(bottomOf(geo))
+    expect(pill()).toBeNull()
   })
 
-  it('窗口过了之后的长高照旧按几何判 —— browsing 下不贴底,丸亮起来', async () => {
+  it('离底点开之后的长高 —— scrollTop 一像素不动,窗口过了也不把人拽到底', async () => {
     const { el, geo } = await mount()
+    await act(async () => {
+      el.scrollTop = 0
+      fireEvent.scroll(el)
+    })
     fireEvent.click(foldTrigger())
     geo.scrollHeight = 1300
     grow(el, 100)
-    expect(geo.scrollTop).toBe(500)
+    expect(geo.scrollTop).toBe(0)
 
     now += EXPAND_HOLD_MS + 1
     geo.scrollHeight = 1600
     grow(el, 200)
-    expect(geo.scrollTop).toBe(500)
+    expect(geo.scrollTop).toBe(0)
     expect(pill()).not.toBeNull()
   })
 
-  it('点开的那一段没把人挤离底(gap 仍 ≤ EPS);再长出来的那一截不再把人拽到底', async () => {
+  it('离底点开、窗口内还在长 —— 仍然不动,丸挂上了', async () => {
     const { el, geo } = await mount()
+    await act(async () => {
+      el.scrollTop = 100
+      fireEvent.scroll(el)
+    })
     fireEvent.click(foldTrigger())
-    grow(el, 100)
-    expect(geo.scrollTop).toBe(500)
-
-    now += EXPAND_HOLD_MS + 1
     geo.scrollHeight = 1300
-    grow(el, 200)
-    expect(geo.scrollTop).toBe(500)
+    grow(el, 100)
+    now += 50
+    geo.scrollHeight = 1500
+    grow(el, 300)
+    expect(geo.scrollTop).toBe(100)
     expect(pill()).not.toBeNull()
   })
 

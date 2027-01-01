@@ -7,6 +7,12 @@ export function toolResultReference(call: ProjectedToolCall): PageResultReferenc
   return asToolResultRef(call.result)
 }
 
+export function toolFaultText(call: ProjectedToolCall): string | undefined {
+  if (call.status === 'completed') return undefined
+  const text = (call.error ?? call.rejectionReason)?.trim()
+  return text ? text : undefined
+}
+
 export function toolOutputText(call: ProjectedToolCall): string | undefined {
   const result = call.result
   if (typeof result === 'string') return result

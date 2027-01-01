@@ -107,3 +107,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.well[data-tool-fault] {
+  color: var(--danger);
+}
