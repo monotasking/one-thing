@@ -1,0 +1,46 @@
+/*
+ * 会话状态那一枚记号(2026-12-25 卡片分层样稿)。占的永远是 16px 一格:状态来去,外面的几何不动。
+ */
+.mark {
+  flex: none;
+  width: var(--expose-glyph-w);
+  height: var(--expose-glyph-w);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 等你 / 失败:实心圆角方块(一枚图标,不是徽章)+ 白色笔画。底色是状态色,笔画是状态色上的那一格墨。 */
+.tile {
+  width: var(--expose-glyph-w);
+  height: var(--expose-glyph-w);
+}
+.tileInk {
+  fill: none;
+  stroke-width: var(--bw-3);
+  stroke-linecap: round;
+}
+.mark[data-kind='permission'] .tileFace {
+  fill: var(--warn);
+}
+.mark[data-kind='permission'] .tileInk {
+  stroke: var(--on-warn);
+}
+.mark[data-kind='failed'] .tileFace {
+  fill: var(--danger);
+}
+.mark[data-kind='failed'] .tileInk {
+  stroke: var(--on-danger);
+}
+
+/* 在跑:一圈淡环 + 四分之一圈强调色弧。转动由 `ui/spin-clock` 写 `--spin-angle`(只写在带 data-spin 的元素上)。 */
+.ring {
+  display: block;
+  box-sizing: border-box;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  border-radius: 50%;
+  border: var(--bw-3) solid var(--line-2);
+  border-top-color: var(--accent);
+  transform: rotate(var(--spin-angle, 0deg));
+}

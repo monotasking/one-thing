@@ -42,7 +42,6 @@ import s from './SectionHead.module.css'
  */
 export function SectionHead({
   id,
-  icon: Icon,
   label,
   expanded,
   active,
@@ -55,11 +54,14 @@ export function SectionHead({
   actionsShown,
   onHoverStart,
   onHoverEnd,
+  icon: Icon,
+  count,
+  hint,
+  boxed,
   press,
 }: {
   /** 分节 id(`pinned` / `today` / `month:2026-08` …)。DOM id 与 testid 都由它拼。 */
   id: string
-  icon?: LucideIcon
   label: SectionLabel
   expanded: boolean
   /** 键盘活动项(`aria-activedescendant` 指着的那一个,柔光环)。 */
@@ -88,6 +90,19 @@ export function SectionHead({
   actionsShown?: boolean
   onHoverStart?: (rect: DOMRect) => void
   onHoverEnd?: () => void
+  /**
+   * **目录组头的样子**(2026-12-25 卡片分层)。给了图标和条数(且不是虚线框那一行),这一行就是「一组」而不是「一节」:
+   * 图标坐在图标列上(中心落在红灯那条线上,与会话行同一列),字大一档、墨黑,后面跟条数。
+   * 不给就是节名(自动化 / 项目 / 今天……)。从前两者长得一样,用户第一眼分不清哪些会话属于哪个目录。
+   */
+  icon?: LucideIcon
+  /** 组里几条(提示那一级:等宽、中灰)。只在给了 `icon` 的组头上用。 */
+  count?: number
+  /** 行尾一句提示(第 5 级:中灰小字),如自动化那一行的「下一个 18:00」。 */
+  hint?: string
+  /** 画成一格虚线框(自动化那一行,样稿):它是一条摘要,不是又一个目录。 */
+  boxed?: boolean
+  /** 拖动排序的按压件(目录组头)。 */
   press?: ListReorderPressProps
 }) {
   const t = useT()
@@ -141,6 +156,8 @@ export function SectionHead({
       data-menu-open={menuOpen ? 'true' : undefined}
       data-caret={caret === 'after-label' ? 'after-label' : undefined}
       data-actions-shown={actionsShown ? '' : undefined}
+      data-tier={Icon && count !== undefined && !boxed ? 'group' : undefined}
+      data-boxed={boxed ? '' : undefined}
       onClick={() => onToggle(id)}
       onPointerEnter={onHoverStart ? (e) => onHoverStart(e.currentTarget.getBoundingClientRect()) : undefined}
       onPointerLeave={onHoverEnd}
@@ -164,9 +181,15 @@ export function SectionHead({
        *
        * caret 不带名字:开合态由 `aria-expanded` 说,读屏念两遍是噪音。
        */}
-      {Icon && <Icon className={s.icon} strokeWidth={1.75} aria-hidden="true" data-section-icon="" />}
+      {Icon && (
+        <span className={s.icon} aria-hidden="true">
+          <Icon className={s.iconGlyph} strokeWidth={1.75} data-section-icon="" />
+        </span>
+      )}
       <span className={s.label}>{text}</span>
+      {count !== undefined && <span className={s.count}>{count}</span>}
       {caret === 'after-label' && <Caret className={s.caret} strokeWidth={2} aria-hidden="true" data-section-caret="" />}
+      {hint ? <span className={s.hint}>{hint}</span> : null}
       {light && <StatusDot tone={light.tone} size="sm" label={light.label} className={s.light} />}
       {caret === 'end' && <Caret className={s.caret} strokeWidth={2} aria-hidden="true" />}
       {actions && (

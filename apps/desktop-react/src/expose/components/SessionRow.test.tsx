@@ -264,3 +264,34 @@ describe('服务商图标与合并行', () => {
     expect(document.querySelector('[data-session-id="os-expose"] [aria-hidden="true"].splitDivider')).toBeNull()
   })
 })
+
+/*
+ * **状态坐行首**(2026-12-25 卡片分层,用户挑定):有状态的行,图标列那一格画状态、念那句状态话;
+ * 安静的行照旧画种类那一枚。格子还是那一格,所以标题的起笔线不动。
+ */
+describe('状态坐行首', () => {
+  it('在跑 / 等你 / 失败画在图标列,念状态话;行尾不再有第二格状态', () => {
+    renderRow({ providerId: 'deepseek', presence: { kind: 'permission', count: 1 } })
+    const first = row().firstElementChild as HTMLElement
+    expect(first.getAttribute('data-row-glyph')).not.toBeNull()
+    expect(first.getAttribute('data-presence')).toBe('permission')
+    expect(first.getAttribute('role')).toBe('img')
+    expect(first.getAttribute('aria-label')).toBeTruthy()
+    expect(row().querySelectorAll('[data-presence]')).toHaveLength(1)
+  })
+
+  it('等你 / 失败的标题加粗一档(data-attention),在跑的不加', () => {
+    const { unmount } = renderRow({ presence: { kind: 'failed' } })
+    expect(row().hasAttribute('data-attention')).toBe(true)
+    unmount()
+    renderRow({ presence: { kind: 'running' } })
+    expect(row().hasAttribute('data-attention')).toBe(false)
+    expect(row().querySelector('[data-presence="running"]')).not.toBeNull()
+  })
+
+  it('上一轮中止什么都不画:图标列照旧是种类那一枚', () => {
+    renderRow({ presence: { kind: 'aborted' } })
+    expect(row().querySelector('[data-presence]')).toBeNull()
+    expect(row().hasAttribute('data-attention')).toBe(false)
+  })
+})

@@ -58,12 +58,6 @@
   cursor: default;
 }
 
-.icon {
-  flex: none;
-  width: var(--expose-glyph-w);
-  height: var(--expose-glyph-w);
-}
-
 /* 挤压纪律:结构行只截断不换行。节名是这一行唯一的弯腰件。 */
 .label {
   flex: 1 1 auto;
@@ -173,4 +167,60 @@
     width: var(--expose-glyph-w);
     height: var(--expose-glyph-w);
   }
+}
+
+/* ── 目录组头(2026-12-25 卡片分层)────────────────────────────────────────
+ * 给了图标的节头是「一组」:字大一档(第 2 级的字号,600)、不加字距,图标坐在图标列上 ——
+ * 宽 16 的一格,中心落在红灯那条线上,于是组名与会话标题从同一条线起笔(对齐律 §8)。 */
+.head[data-tier='group'] {
+  font-size: var(--sb-group-fs);
+  font-weight: var(--sb-group-fw);
+  letter-spacing: 0;
+  color: var(--text-1);
+}
+.icon {
+  flex: none;
+  width: var(--expose-glyph-w);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+}
+.iconGlyph {
+  width: var(--expose-row-glyph);
+  height: var(--expose-row-glyph);
+}
+.count {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--sb-meta-fs);
+  font-weight: 500;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--sb-meta-fs);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-3);
+}
+/* 自动化那一行:一格虚线框(样稿)。框只是描边,不铺底(节头不画底那条照旧)。 */
+.head[data-boxed] {
+  margin-inline: 0;
+  border: var(--bw-1) dashed var(--line-2);
+  border-radius: var(--r-2);
+}
+/* 带行尾提示时节名不再撑满,让提示靠右(样稿里「下一个 18:00」贴着右边)。 */
+.head:has(.hint) .label {
+  flex-grow: 0;
+}
+.head:has(.hint) .actions {
+  margin-left: var(--sp-1);
 }
