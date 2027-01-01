@@ -2,7 +2,11 @@
  * agent 浏览器读页面的那段页内脚本,以及把它的返回值收成契约形状(`BrowserPage`)。
  *
  * 第一期只读:正文按 `innerText` 分行(与 `readText` 同一条判据,看得见的才算,输入框里的值不读),
- * 链接与可操作元素各带一个编号(`data-onething-ref`,同一页上重读编号不变,第二期按编号点击)。
+ * 链接与可操作元素各带一个编号(同一页上重读编号不变,第二期按编号点击)。
+ * 01-01 起这些脚本**不在网页自己的 JavaScript 环境里跑**:主进程用 `executeJavaScriptInIsolatedWorld(AGENT_WORLD_ID, …)`
+ * 把它们放进一个隔离环境。隔离环境与网页读写同一棵 DOM,但全局变量与内置函数各是各的:编号存在隔离环境的一张表里
+ * (不再写 DOM 属性),网页查不到 `data-onething-ref` 一类的标记,也改写不了、记不到我们调的 `setAttribute` /
+ * `addEventListener` / `focus` / `scrollBy`(云端 Electron 45 实测,脚本在任务笔记)。
  * 12-31 起可操作元素也找进打开着的 shadow DOM 与同源 iframe(编辑器常住在里面),名字补上 aria-labelledby、
  * data-placeholder 与旁边挨着的字,能输字的标出来;跨源 iframe 页内脚本够不着,照旧看不到。
  * 零 electron import:脚本是字符串,收形是纯函数,单测量得到。
@@ -22,6 +26,13 @@ export const AGENT_PAGE_MAX_CHARS = 400_000
 export const AGENT_LIST_MAX = 300
 export const AGENT_SCROLL_SETTLE_MS = 1_200
 
+/**
+ * 页内脚本跑在哪个隔离环境里(Electron 的 world id)。0 是网页自己的,999 归 Electron 的 contextIsolation;
+ * 随便挑一个别人不用的。同一个 id 在同一页上始终是同一个环境,所以编号表在两次调用之间留得住,换页就没了
+ * (与网页自己的全局变量同一个寿命,旧的 `window.__onethingRefSeq` 也是这样)。
+ */
+export const AGENT_WORLD_ID = 1011
+
 /** 往 shadow DOM 与同源 iframe 里找时最多看几处(防一页上几千个自定义元素拖慢一次读)。 */
 export const AGENT_ROOTS_MAX = 400
 
@@ -29,12 +40,15 @@ export const AGENT_ROOTS_MAX = 400
 const DOM_PRELUDE = `
   const visible = (el) => typeof el.checkVisibility === 'function' ? el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
   const squeeze = (text) => String(text || '').replace(/\\s+/g, ' ').trim();
+  /* 编号表住在隔离环境的全局上:元素 → 编号、编号 → 元素(弱引用,元素被页面删了就放掉)。网页看不到这张表。 */
+  const agentStore = globalThis.__agentRefs || (globalThis.__agentRefs = { seq: 0, byEl: new WeakMap(), byId: new Map(), probe: null, clicked: false });
   const refOf = (el) => {
-    let ref = el.getAttribute('data-onething-ref');
+    let ref = agentStore.byEl.get(el);
     if (!ref) {
-      window.__onethingRefSeq = (window.__onethingRefSeq || 0) + 1;
-      ref = 'e' + window.__onethingRefSeq;
-      el.setAttribute('data-onething-ref', ref);
+      agentStore.seq += 1;
+      ref = 'e' + agentStore.seq;
+      agentStore.byEl.set(el, ref);
+      agentStore.byId.set(ref, new WeakRef(el));
     }
     return ref;
   };
@@ -67,12 +81,11 @@ const DOM_PRELUDE = `
     }
     return true;
   };
+  /* 页面把元素删掉(或整块重画)之后编号就失效:答 null,模型重新 read。 */
   const byRef = (ref) => {
-    const selector = '[data-onething-ref="' + String(ref).replace(/["\\\\]/g, '') + '"]';
-    const hit = document.querySelector(selector);
-    if (hit) return hit;
-    for (const root of roots()) { const el = root.querySelector(selector); if (el) return el; }
-    return null;
+    const held = agentStore.byId.get(String(ref));
+    const el = held ? held.deref() : undefined;
+    return el && el.isConnected ? el : null;
   };
   const TEXT_INPUT = /^(text|search|email|url|tel|number|password|date|datetime-local|month|week|time)$/i;
   /* contenteditable 写成 true、空值、plaintext-only 都算(属性在就算,写成 false 才不算)。 */
@@ -250,7 +263,7 @@ export function pageFrom(value: unknown): BrowserPage | null {
 
 // ── 第二期:按编号点击、输入、选择、按键 ──────────────────────────────────────────────
 //
-// 编号就是第一期读页面时写在元素上的 `data-onething-ref`。下面每段页内脚本都先按编号找元素,找不到答 `{ missing: true }`
+// 编号就是第一期读页面时记进隔离环境编号表的那一个。下面每段页内脚本都先按编号找元素,找不到答 `{ missing: true }`
 // (页面变了,模型要重新 read)。真正的点击与输入由主进程经 `webContents.sendInputEvent` / `insertText` 发(网站看到的
 // 是可信事件);页内脚本只做定位、聚焦、核对,以及核对不上时的兜底(`el.click()`、原生 setter + input 事件)。
 
@@ -354,19 +367,21 @@ export function prepareClickScript(ref: string): string {
     win = win.parent;
   }
   const home = el.ownerDocument.defaultView || window;
-  if (window.__onethingProbe) window.__onethingProbe.home.removeEventListener('click', window.__onethingProbe.fn, true);
-  window.__onethingClicked = false;
-  const fn = (event) => { const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target]; if (path.includes(el)) window.__onethingClicked = true; };
+  if (agentStore.probe) agentStore.probe.home.removeEventListener('click', agentStore.probe.fn, true);
+  agentStore.clicked = false;
+  const fn = (event) => { const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target]; if (path.includes(el)) agentStore.clicked = true; };
   home.addEventListener('click', fn, true);
-  window.__onethingProbe = { home, fn };
+  agentStore.probe = { home, fn };
   return { x, y };
 })()`
 }
 
 export const CLICK_LANDED_SCRIPT = `(() => {
-  const landed = window.__onethingClicked === true;
-  if (window.__onethingProbe) window.__onethingProbe.home.removeEventListener('click', window.__onethingProbe.fn, true);
-  window.__onethingProbe = undefined;
+  const agentStore = globalThis.__agentRefs;
+  if (!agentStore) return false;
+  const landed = agentStore.clicked === true;
+  if (agentStore.probe) agentStore.probe.home.removeEventListener('click', agentStore.probe.fn, true);
+  agentStore.probe = null;
   return landed;
 })()`
 
@@ -453,10 +468,48 @@ export function scriptTypeScript(ref: string, text: string, replace: boolean): s
 })()`
 }
 
-/** upload 用:按编号找元素,原样交回(主进程经调试协议拿到它的对象句柄,再把文件交给它)。 */
+/** 测试与隔离环境内部用:按编号找元素,原样交回。 */
 export function elementScript(ref: string): string {
   return `(() => {${FIND_PRELUDE}
   return byRef(${JSON.stringify(ref)});
+})()`
+}
+
+/**
+ * upload 的第一步(隔离环境里跑):给编号指的元素挂一个**一次性**的属性,答有没有挂上。
+ *
+ * 调试协议的 `Runtime.evaluate` 跑在网页自己的环境里,够不着隔离环境的编号表,所以交接靠 DOM:属性名每次随机
+ * (`data-v-` + 8 位十六进制,与 Vue 自己给元素挂的那一族同形),调试协议那一步找到元素就当场删掉,前后几毫秒。
+ */
+export function markScript(ref: string, attribute: string): string {
+  return `(() => {${FIND_PRELUDE}
+  const el = byRef(${JSON.stringify(ref)});
+  if (!el) return false;
+  el.setAttribute(${JSON.stringify(attribute)}, '');
+  return true;
+})()`
+}
+
+/**
+ * upload 的第二步(调试协议 `Runtime.evaluate`,网页自己的环境):按那个一次性属性找元素(主页面、打开着的 shadow DOM、
+ * 同源 iframe),**先删属性**再原样交回;找不到答 null。
+ */
+export function markedElementScript(attribute: string): string {
+  const selector = JSON.stringify(`[${attribute}]`)
+  const name = JSON.stringify(attribute)
+  return `(() => {
+  const out = [document];
+  for (let i = 0; i < out.length && out.length < ${AGENT_ROOTS_MAX}; i++) {
+    const hit = out[i].querySelector(${selector});
+    if (hit) { hit.removeAttribute(${name}); return hit; }
+    for (const el of out[i].querySelectorAll('*')) {
+      if (el.shadowRoot) out.push(el.shadowRoot);
+      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+        try { const doc = el.contentDocument; if (doc && doc.documentElement) out.push(doc); } catch (e) {}
+      }
+    }
+  }
+  return null;
 })()`
 }
 

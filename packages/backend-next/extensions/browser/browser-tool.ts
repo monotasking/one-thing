@@ -5,6 +5,7 @@ import { READS_ANYTHING, Tool, type ToolContext, type ToolTouches } from '@oneth
 import type { BrowserAsk } from './browser-desk.js'
 import { seenTextOf, urlSeenIn } from './browser-sources.js'
 import { describeAct, judgeBrowserAct } from './browser-sensitive.js'
+import { BrowserPace } from './browser-pace.js'
 import type { FoldedMessage } from '@onething/contract/session-fold'
 
 export const BROWSER_TOOL_TEXT = 'browser-tool.md'
@@ -75,6 +76,8 @@ export interface BrowserToolDeps {
   seenElsewhere?(sessionId: string): string
   activity(event: BrowserActivityEvent): void
   readonly lease?: BrowserToolLease
+  /** 出声按站点限速(`browser-pace.ts`)。不给 = 用缺省规则、按系统时钟。 */
+  readonly pace?: BrowserPace
 }
 
 export interface BrowserActivityEvent {
@@ -115,8 +118,11 @@ export class BrowserTool extends Tool<BrowserArgs> {
   private readonly speakFree = new Set<string>()
   private readonly navigateFree = new Set<string>()
 
+  private readonly pace: BrowserPace
+
   constructor(private readonly deps: BrowserToolDeps) {
     super()
+    this.pace = deps.pace ?? new BrowserPace({ now: () => Date.now() })
   }
 
   parse(args: unknown): BrowserArgs {
@@ -253,6 +259,7 @@ export class BrowserTool extends Tool<BrowserArgs> {
         always: { label: ctx.text('result always-speak'), remember: () => { this.speakFree.add(ctx.sessionId); return Promise.resolve() } },
       })
     }
+    const paced = verdict.kind === 'speaks' ? await this.paceSpeaking(where, what, ctx) : 0
     const before = this.pages.get(this.keyOf(ctx.sessionId, tabId))
     const activity = { sessionId: ctx.sessionId, op: kind, tabId, detail: what }
     this.deps.activity({ ...activity, phase: 'start', url: inspected.tab?.url ?? null, title: inspected.tab?.title ?? null })
@@ -276,12 +283,38 @@ export class BrowserTool extends Tool<BrowserArgs> {
       this.deps.activity({ ...activity, phase: 'failed', url: reply.tab?.url ?? null, title: reply.tab?.title ?? null })
       throw new Error(ctx.text(`result problem-${reply.problem}`, { tab: tabId, ref: args.ref ?? '' }))
     }
+    if (verdict.kind === 'speaks') this.pace.record(where)
     this.deps.activity({ ...activity, phase: 'done', url: reply.page?.url ?? reply.tab?.url ?? null, title: reply.page?.title ?? reply.tab?.title ?? null })
-    const header = `${ctx.text('result tab', { tab: tabId })}\n${ctx.text('result did', { what })}`
+    const waited = paced > 0 ? `\n${ctx.text('result paced', { where, seconds: String(Math.round(paced / 1000)) })}` : ''
+    const header = `${ctx.text('result tab', { tab: tabId })}\n${ctx.text('result did', { what })}${waited}`
     if (reply.page === null) return `${header}\n${ctx.text('result no-page', { tab: tabId })}`
     this.pages.set(this.keyOf(ctx.sessionId, tabId), reply.page)
     if (before !== undefined && before.url === reply.page.url) return `${header}\n${this.scrollText(before, reply.page, ctx)}`
     return `${header}\n${ctx.text('result moved', { url: reply.page.url })}\n${this.pageText(reply.page, 1, ctx)}`
+  }
+
+  /**
+   * 出声按站点限速(`browser-pace.ts`):这个站点上一段时间里出声太多次,先出卡问人(YOLO 下也问、不能「不再问」,
+   * 答允许后那个站点重新计数);离上一次出声不够久,先等够(用户停掉这一轮就不等了)。答等了多少毫秒。
+   */
+  private async paceSpeaking(where: string, what: string, ctx: ToolContext): Promise<number> {
+    const plan = this.pace.plan(where)
+    if (plan.overCap !== null) {
+      await ctx.sys.ask({
+        kind: BROWSER_SPEAK_ACTION,
+        title: ctx.text('result ask-speak-burst', { where, what, count: String(plan.overCap.count), minutes: String(Math.round(plan.overCap.windowMs / 60_000)) }),
+        waivable: false,
+      })
+      this.pace.forgive(where)
+    }
+    if (plan.waitMs <= 0) return 0
+    await new Promise<void>((resolve, reject) => {
+      if (ctx.signal.aborted) { reject(ctx.signal.reason instanceof Error ? ctx.signal.reason : new Error('aborted')); return }
+      const onAbort = (): void => { cancel(); reject(ctx.signal.reason instanceof Error ? ctx.signal.reason : new Error('aborted')) }
+      const cancel = ctx.clock.setTimeout(() => { ctx.signal.removeEventListener('abort', onAbort); resolve() }, plan.waitMs)
+      ctx.signal.addEventListener('abort', onAbort, { once: true })
+    })
+    return plan.waitMs
   }
 
   /**

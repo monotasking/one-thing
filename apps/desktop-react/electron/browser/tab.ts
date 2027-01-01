@@ -33,6 +33,7 @@ import { decideWindowOpen, isAllowedNavigation } from './session-policy.js'
 import type { BrowserFindReadout } from './find.js'
 import { beginsNewFindSession, foldFoundInPage } from './find.js'
 import type { AgentDebugger } from './agent-upload.js'
+import { AGENT_WORLD_ID } from './agent-page.js'
 
 /** agent 浏览器截图最多等多久;等不到就答拍不到,不让一次截图卡住整条队列。 */
 export const AGENT_CAPTURE_TIMEOUT_MS = 5_000
@@ -64,6 +65,11 @@ export interface NativeWebContents {
   close(): void
   isDestroyed(): boolean
   executeJavaScript(code: string, userGesture?: boolean): Promise<unknown>
+  /**
+   * agent 浏览器的页内脚本跑在隔离环境里(`agent-page.ts` 的 `AGENT_WORLD_ID`),网页看不到它留下的任何东西。
+   * 真 Electron 一定有;测试替身可以不实现,那时退回 `executeJavaScript`。
+   */
+  executeJavaScriptInIsolatedWorld?(worldId: number, scripts: { code: string }[], userGesture?: boolean): Promise<unknown>
   capturePage(): Promise<NativeImageLike>
   /** 页内查找(B3-a)。`findNext` 的判据在 `find.ts` 的 `beginsNewFindSession` 上。 */
   findInPage(text: string, options?: { forward?: boolean; findNext?: boolean }): number
@@ -451,12 +457,18 @@ export class BrowserTab {
    * 可读性抽取(去导航栏 / 去广告)住在 runtime,壳不该 import runtime —— 留账,
    * B3 走 core 侧 `web_open` 同一个函数。
    */
-  /** agent 浏览器读页面用:没有视图答 `{ ok: false }`,与 `readText` 同一条「读不建视图」的判据。 */
+  /**
+   * agent 浏览器读页面、按编号点击输入用:没有视图答 `{ ok: false }`,与 `readText` 同一条「读不建视图」的判据。
+   * 跑在隔离环境里(01-01):编号表与点击探针都不落进网页自己的环境。
+   */
   async evaluate(code: string): Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false }> {
     const wc = this.alive()
     if (!wc) return { ok: false }
     try {
-      return { ok: true, value: await wc.executeJavaScript(code, false) }
+      const value = wc.executeJavaScriptInIsolatedWorld
+        ? await wc.executeJavaScriptInIsolatedWorld(AGENT_WORLD_ID, [{ code }], false)
+        : await wc.executeJavaScript(code, false)
+      return { ok: true, value }
     } catch {
       return { ok: false }
     }

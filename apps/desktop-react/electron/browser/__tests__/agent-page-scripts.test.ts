@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { READ_PAGE_SCRIPT, elementScript, focusScript, pageFrom, inspectScript, inspectedFrom, prepareClickScript, scriptClickScript, scriptTypeScript, selectScript, valueScript } from '../agent-page.js'
+import { READ_PAGE_SCRIPT, elementScript, markScript, markedElementScript, focusScript, pageFrom, inspectScript, inspectedFrom, prepareClickScript, scriptClickScript, scriptTypeScript, selectScript, valueScript } from '../agent-page.js'
 
 /** 真跑页内脚本(happy-dom 里):脚本是字符串,语法错、找错元素只有跑起来才看得出。 */
 const run = (code: string): unknown => (0, eval)(code)
@@ -19,9 +19,33 @@ beforeEach(() => {
   run(READ_PAGE_SCRIPT)
 })
 
-const refOf = (id: string): string => document.getElementById(id)?.getAttribute('data-onething-ref') ?? ''
+/** 编号表在(隔离环境的)全局上,不在 DOM 属性上:测试直接查表。 */
+const refOf = (id: string): string => {
+  const store = (globalThis as { __agentRefs?: { byEl: WeakMap<Element, string> } }).__agentRefs
+  const el = document.getElementById(id)
+  return (el && store?.byEl.get(el)) ?? ''
+}
 
 describe('第二期的页内脚本', () => {
+  it('读过的页面上不留 onething 标记:没有 data-onething-ref 属性,没有带 onething 的全局名;元素删掉后编号失效', () => {
+    expect(document.querySelectorAll('[data-onething-ref]').length).toBe(0)
+    expect(Object.keys(window).filter(key => /onething/i.test(key))).toEqual([])
+    const ref = refOf('go')
+    expect(ref).toMatch(/^e\d+$/)
+    document.getElementById('go')?.remove()
+    expect(inspectedFrom(run(inspectScript(ref)))).toEqual({ missing: true })
+  })
+
+  it('upload 的一次性属性:挂上、按它找到元素时当场摘掉', () => {
+    const attribute = 'data-v-0a1b2c3d'
+    expect(run(markScript(refOf('name'), attribute))).toBe(true)
+    expect(document.querySelectorAll(`[${attribute}]`).length).toBe(1)
+    expect(run(markedElementScript(attribute))).toBe(document.getElementById('name'))
+    expect(document.querySelectorAll(`[${attribute}]`).length).toBe(0)
+    expect(run(markedElementScript(attribute))).toBeNull()
+    expect(run(markScript('e999', attribute))).toBe(false)
+  })
+
   it('read 给按钮、输入框都编了号,inspect 按编号交回元素事实', () => {
     const go = inspectedFrom(run(inspectScript(refOf('go'))))
     expect(go).toMatchObject({ missing: false, element: { tag: 'button', name: '发布', submits: true, inForm: true, editable: false } })

@@ -385,8 +385,9 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     click: (tabId, x, y) => { service.get(tabId)?.agentClick(x, y) },
     edit: (tabId, command) => service.get(tabId)?.agentEdit(command) ?? false,
     upload: (tabId, ref, files) => {
-      const debug = service.get(tabId)?.agentDebugger()
-      return debug === undefined ? Promise.resolve('upload-failed') : uploadFiles(debug, ref, files, log)
+      const tab = service.get(tabId)
+      const debug = tab?.agentDebugger()
+      return tab === undefined || debug === undefined ? Promise.resolve('upload-failed') : uploadFiles(debug, tab, ref, files, log)
     },
     insertText: (tabId, text) => service.get(tabId)?.agentInsertText(text) ?? Promise.resolve(),
     key: (tabId, chord) => { service.get(tabId)?.agentKey(chord.keyCode, chord.modifiers, chord.char) },

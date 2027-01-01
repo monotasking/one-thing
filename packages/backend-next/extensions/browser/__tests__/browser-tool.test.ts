@@ -7,6 +7,7 @@ import type { FoldedMessage } from '@onething/contract/session-fold'
 import type { ToolContext } from '@onething/backend-next/extension'
 import type { BrowserAsk } from '../browser-desk.js'
 import { BrowserTool, BROWSER_NAVIGATE_ACTION, BROWSER_SPEAK_ACTION, type BrowserToolDeps } from '../browser-tool.js'
+import { BrowserPace, type BrowserPaceRules } from '../browser-pace.js'
 import type { BrowserElement } from '@onething/contract/browser'
 
 const EMPTY: BrowserReply = { tab: null, element: null, tabs: null, page: null, image: null, problem: null }
@@ -22,7 +23,11 @@ const element = (patch: Partial<BrowserElement> = {}): BrowserElement => ({
   inForm: false, pressed: null, disabled: false, options: [], paymentPage: false, ...patch,
 })
 
-function rig(replies: BrowserReply[], seen = 'https://example.com/feed', lease?: BrowserToolDeps['lease'], workdir: string | null = null) {
+/** 限速缺省关掉(间隔 0、没有上限),免得别的用例真等;测限速的用例自己给规则。时钟是手动的:等多久就把时间往前拨多久。 */
+const NO_PACE: BrowserPaceRules = { gapMs: [0, 0], caps: [] }
+
+function rig(replies: BrowserReply[], seen = 'https://example.com/feed', lease?: BrowserToolDeps['lease'], workdir: string | null = null, paceRules: BrowserPaceRules = NO_PACE) {
+  const clock = { at: 1_000_000, waits: [] as number[] }
   const asks: BrowserAsk[] = []
   const activity: string[] = []
   const deps: BrowserToolDeps = {
@@ -36,6 +41,7 @@ function rig(replies: BrowserReply[], seen = 'https://example.com/feed', lease?:
     messages: () => Promise.resolve([{ role: 'user', content: seen, deleted: false } as unknown as FoldedMessage]),
     activity: (event) => { activity.push(`${event.op}:${event.phase}`) },
     ...(lease !== undefined ? { lease } : {}),
+    pace: new BrowserPace({ now: () => clock.at }, paceRules, () => 0.5),
   }
   const sysAsk = vi.fn((_question: unknown) => Promise.resolve())
   const attachMedia = vi.fn()
@@ -54,13 +60,19 @@ function rig(replies: BrowserReply[], seen = 'https://example.com/feed', lease?:
     text: (key: string, values?: Record<string, unknown>) => (values ? `${key} ${JSON.stringify(values)}` : key),
     keepMedia: vi.fn(() => Promise.resolve({ id: 'media-1' })),
     attachMedia,
+    signal: new AbortController().signal,
+    clock: {
+      now: () => clock.at,
+      monotonic: () => clock.at,
+      setTimeout: (callback: () => void, ms: number) => { clock.waits.push(ms); clock.at += ms; callback(); return () => undefined },
+    },
   } as unknown as ToolContext
   const tool = new BrowserTool(deps)
   const call = async (args: Record<string, unknown>): Promise<string> => {
     const result = await tool.run(tool.parse(args), ctx)
     return 'text' in result ? String(result.text) : ''
   }
-  return { call, asks, activity, sysAsk, attachMedia }
+  return { call, asks, activity, sysAsk, attachMedia, clock }
 }
 
 describe('browser 工具', () => {
@@ -171,6 +183,47 @@ describe('browser 工具第二期:点击、输入、选择、按键', () => {
     await call({ action: 'click', tab: 't1', ref: 'e2' })
     await call({ action: 'click', tab: 't1', ref: 'e2' })
     expect(sysAsk).toHaveBeenCalledTimes(1)
+  })
+
+  it('同一站点两次出声之间至少隔一段随机时间:第二次先等够,结果里写明等了多久;不出声的点击不等', async () => {
+    const speak = () => [{ ...EMPTY, tab, element: element({ name: '点赞' }) }, { ...EMPTY, tab, page: page(['x']) }]
+    const quiet = () => [{ ...EMPTY, tab, element: element({ name: '展开全文' }) }, { ...EMPTY, tab, page: page(['x']) }]
+    const { call, clock } = rig([...speak(), ...quiet(), ...speak()], undefined, undefined, null, { gapMs: [8_000, 12_000], caps: [] })
+    const first = await call({ action: 'click', tab: 't1', ref: 'e2' })
+    expect(first).not.toContain('result paced')
+    clock.at += 3_000
+    await call({ action: 'click', tab: 't1', ref: 'e2' })
+    expect(clock.waits).toEqual([])
+    const second = await call({ action: 'click', tab: 't1', ref: 'e2' })
+    expect(clock.waits).toEqual([7_000])
+    expect(second).toContain('result paced {"where":"example.com","seconds":"7"}')
+  })
+
+  it('一个站点一段时间里出声太多次:先出卡问人(YOLO 下也问、不能不再问),答允许后重新计数', async () => {
+    const speak = () => [{ ...EMPTY, tab, element: element({ name: '关注' }) }, { ...EMPTY, tab, page: page(['x']) }]
+    const { call, sysAsk } = rig([...speak(), ...speak(), ...speak(), ...speak()], undefined, undefined, null, { gapMs: [0, 0], caps: [{ windowMs: 600_000, max: 2 }] })
+    sysAsk.mockImplementation(async (question: unknown) => {
+      const always = (question as { always?: { remember(): Promise<void> } }).always
+      if (always) await always.remember()
+    })
+    await call({ action: 'click', tab: 't1', ref: 'e2' })
+    await call({ action: 'click', tab: 't1', ref: 'e2' })
+    expect(sysAsk).toHaveBeenCalledTimes(1)
+    await call({ action: 'click', tab: 't1', ref: 'e2' })
+    expect(sysAsk).toHaveBeenCalledTimes(2)
+    expect(sysAsk.mock.calls[1]?.[0]).toEqual({ kind: BROWSER_SPEAK_ACTION, title: expect.stringContaining('result ask-speak-burst'), waivable: false })
+    expect(String((sysAsk.mock.calls[1]?.[0] as { title: string }).title)).toContain('"count":"2","minutes":"10"')
+    await call({ action: 'click', tab: 't1', ref: 'e2' })
+    expect(sysAsk).toHaveBeenCalledTimes(2)
+  })
+
+  it('超上限的卡被拒:这一下不做,桌面收不到 click', async () => {
+    const speak = () => [{ ...EMPTY, tab, element: element({ name: '关注' }) }, { ...EMPTY, tab, page: page(['x']) }]
+    const { call, asks, sysAsk } = rig([...speak(), { ...EMPTY, tab, element: element({ name: '关注' }) }], undefined, undefined, null, { gapMs: [0, 0], caps: [{ windowMs: 600_000, max: 1 }] })
+    await call({ action: 'click', tab: 't1', ref: 'e2' })
+    sysAsk.mockImplementation((question: unknown) => ((question as { waivable?: false }).waivable === false ? Promise.reject(new Error('没有放行(user)')) : Promise.resolve()))
+    await expect(call({ action: 'click', tab: 't1', ref: 'e2' })).rejects.toThrow('没有放行')
+    expect(asks.map((ask) => ask.op)).toEqual(['inspect', 'click', 'inspect'])
   })
 
   it('人拒了就不做,桌面收不到 click', async () => {

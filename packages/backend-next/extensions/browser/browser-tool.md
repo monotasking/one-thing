@@ -44,6 +44,14 @@ For click, type, select and key: true when you know this step speaks for the use
 
 在 {{where}} 上{{what}}({{why}})
 
+# result ask-speak-burst
+
+在 {{where}} 上{{what}}:这个站点 {{minutes}} 分钟内已经替你出声 {{count}} 次,太密容易被平台当成机器人封号。还要继续吗?
+
+# result paced
+
+(在 {{where}} 上按限速等了 {{seconds}} 秒再做,两次出声之间隔开一点,不像机器人)
+
 # result always-speak
 
 这个会话里不再问

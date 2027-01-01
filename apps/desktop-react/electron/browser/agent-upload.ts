@@ -7,10 +7,14 @@
  *   以一次可信的点击点它,等页面弹出选文件窗口(`Page.fileChooserOpened`),把文件交给那一格。
  * 系统的选文件窗口从头到尾不出现,用户的屏幕上什么都不弹。
  *
+ * 编号表在隔离环境里(`agent-page.ts` 文件头),调试协议的 `Runtime.evaluate` 够不着,所以先在隔离环境里给元素挂一个
+ * 一次性的随机属性,调试协议按它找到元素就当场删掉(`markScript` / `markedElementScript`)。
+ *
  * 零 electron import:调试器经 `AgentDebugger` 注入,单测用替身。
  */
 
-import { elementScript } from './agent-page.js'
+import { randomBytes } from 'node:crypto'
+import { markScript, markedElementScript } from './agent-page.js'
 
 /** `webContents.debugger` 上用到的那几口。 */
 export interface AgentDebugger {
@@ -30,11 +34,21 @@ export const UPLOAD_CHOOSER_WAIT_MS = 5_000
 const FILE_KIND = 'function () { return this.tagName === "INPUT" && String(this.type).toLowerCase() === "file" ? (this.multiple ? "many" : "one") : "other" }'
 const CLICK_IT = 'function () { this.scrollIntoView({ block: "center", behavior: "instant" }); this.click(); return true }'
 
+/** 在隔离环境里跑一段页内脚本(生产里是 `BrowserTab.evaluate`)。 */
+export interface AgentPageEval {
+  evaluate(code: string): Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false }>
+}
+
+/** 一次性属性名:与 Vue 给元素挂的 `data-v-xxxxxxxx` 同形,每次上传都换一个。 */
+export function uploadMarkAttribute(): string {
+  return `data-v-${randomBytes(4).toString('hex')}`
+}
+
 interface LogLike {
   warn(message: string, fields?: Record<string, unknown>, error?: unknown): void
 }
 
-export async function uploadFiles(debug: AgentDebugger, ref: string, files: readonly string[], log: LogLike, waitMs = UPLOAD_CHOOSER_WAIT_MS): Promise<AgentUploadOutcome> {
+export async function uploadFiles(debug: AgentDebugger, page: AgentPageEval, ref: string, files: readonly string[], log: LogLike, waitMs = UPLOAD_CHOOSER_WAIT_MS): Promise<AgentUploadOutcome> {
   let attachedHere = false
   try {
     if (!debug.isAttached()) {
@@ -46,8 +60,14 @@ export async function uploadFiles(debug: AgentDebugger, ref: string, files: read
     return 'upload-failed'
   }
   let intercepting = false
+  const attribute = uploadMarkAttribute()
+  let markPending = false
   try {
-    const found = await debug.sendCommand('Runtime.evaluate', { expression: elementScript(ref), returnByValue: false }) as { result?: { objectId?: string; subtype?: string } }
+    const marked = await page.evaluate(markScript(ref, attribute))
+    if (!marked.ok || marked.value !== true) return 'stale-ref'
+    markPending = true
+    const found = await debug.sendCommand('Runtime.evaluate', { expression: markedElementScript(attribute), returnByValue: false }) as { result?: { objectId?: string; subtype?: string } }
+    markPending = false
     const objectId = found.result?.objectId
     if (objectId === undefined || found.result?.subtype === 'null') return 'stale-ref'
     const kind = await debug.sendCommand('Runtime.callFunctionOn', { objectId, functionDeclaration: FILE_KIND, returnByValue: true }) as { result?: { value?: unknown } }
@@ -81,6 +101,8 @@ export async function uploadFiles(debug: AgentDebugger, ref: string, files: read
     log.warn('agent browser upload failed', { ref }, error)
     return 'upload-failed'
   } finally {
+    // 调试协议那一步没跑成(找元素之前就抛了):一次性属性还挂着,从隔离环境里摘掉,不留在页面上。
+    if (markPending) await page.evaluate(`(() => { void ${markedElementScript(attribute)}; return true })()`).catch(() => undefined)
     if (intercepting) await debug.sendCommand('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => undefined)
     if (attachedHere) {
       try { debug.detach() } catch { /* 页面已经没了 */ }
