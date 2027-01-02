@@ -39,6 +39,7 @@ export interface SessionSummary {
   id: string
   /** SessionMeta.name */
   title: string
+  titlePending?: boolean
   /** SessionMeta.kind(+ room.dm + 成员数)*/
   kind: SessionKind
   /**

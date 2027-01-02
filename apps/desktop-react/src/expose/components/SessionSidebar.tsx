@@ -19,7 +19,7 @@ import { useConfirm } from '../../ui/Dialog'
 import { FocusScope } from '../../focus/FocusScope'
 import { useFocusScopeActive } from '../../focus/useFocusScope'
 import { useT, type MessageKey, type TFn } from '../../i18n'
-import { sessionTitleOf } from './session-title'
+import { isTitlePending, sessionTitleOf } from './session-title'
 import { currentKeymapPlatform, useKeymapState } from '../../keymap/store'
 import { effectiveCombos, formatCombo } from '../../keymap/transitions'
 import type { CommandId } from '../../keymap/types'
@@ -1315,7 +1315,7 @@ const DirGroupView = memo(function DirGroupView({
       {!menuOpen && (
         <DirPreview
           dir={group.dir}
-          recent={recent ? { title: titleOf(recent.card, t), time: formatRelativeTime(rowTimeLabel(recent.at, flags.now, false), t) } : null}
+          recent={recent ? { title: titleOf(recent.card, t), pending: isTitlePending(recent.card), time: formatRelativeTime(rowTimeLabel(recent.at, flags.now, false), t) } : null}
           anchor={hover.anchor}
           onEnter={hover.onPreviewEnter}
           onLeave={hover.onHoverEnd}
@@ -1569,7 +1569,7 @@ const SidebarRowView = memo(function SidebarRowView({
       id={rowId}
       sessionId={card.id}
       title={title}
-      splitTitle={pair ? { left: titleOf(card, t), right: titleOf(pair.other, t) } : undefined}
+      splitTitle={pair ? { left: titleOf(card, t), right: titleOf(pair.other, t), leftPending: isTitlePending(card), rightPending: isTitlePending(pair.other) } : undefined}
       providerId={project || ownMark ? null : (card.providerId ?? null)}
       splitRightProvider={pair ? (pair.other.providerId ?? null) : null}
       presence={project ? null : presence}
@@ -1598,7 +1598,8 @@ const SidebarRowView = memo(function SidebarRowView({
       onRenameCancel={hands.onRenameCancel}
       mark={mark}
       light={light ? hands.lights[light] : null}
-      titleFaint={pair ? false : card.title === null}
+      titleFaint={!pair && !card.title?.trim()}
+      titlePending={!pair && isTitlePending(card)}
       tip={tip}
       onHoverStart={onHoverStart}
       onHoverEnd={onHoverEnd}

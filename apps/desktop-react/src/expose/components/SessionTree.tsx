@@ -321,6 +321,7 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
                     id={row.id}
                     sessionId={row.id}
                     title={row.session.title}
+                    titlePending={row.session.titlePending}
                     splitTitle={pair ? { left: pair.primary.title, right: pair.other.title } : undefined}
                     kind={row.session.kind}
                     projectName={showProject ? projectNames(row.session.projectId) : null}

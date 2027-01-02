@@ -11,13 +11,14 @@ import { lastReplyExcerpt, lastUserExcerpt } from '../../data/session-excerpt'
 import type { SidebarCard } from '../../data/sessions-sidebar'
 import type { SessionPresence } from '../../data/session-status'
 import { useT, type MessageKey } from '../../i18n'
-import { sessionTitleOf } from './session-title'
+import { isTitlePending, sessionTitleOf } from './session-title'
 import { canRunClientActions, openLocalPath } from '../../platform/host'
 import { copyText } from '../../services/clipboard'
 import { notify } from '../../services/notify'
 import { announce } from '../../ui/a11y/live-region'
 import { Button } from '../../ui/Button'
 import { ButtonBase } from '../../ui/ButtonBase'
+import { PendingTitle } from '../../ui/PendingTitle'
 import { PathText, abbreviateHome } from '../../ui/PathText'
 import { Tooltip } from '../../ui/Tooltip'
 import { dirHeadOf } from '../sidebar-model'
@@ -247,7 +248,9 @@ function PreviewCard({ card, presence, time, onEnter, onLeave, anchor, closing }
             </div>
           </div>
           <div className={s.titleRow}>
-            <div className={s.title}>{title}</div>
+            <div className={s.title}>
+              <PendingTitle pending={isTitlePending(card)} pendingLabel={t('session.naming')}>{title}</PendingTitle>
+            </div>
             <div className={s.titleActions}>
               {card.title !== null && <CopyButton text={card.title} label="sessionPreview.copyTitle" />}
               <CopyButton text={card.id} label="sessionPreview.copyId" />

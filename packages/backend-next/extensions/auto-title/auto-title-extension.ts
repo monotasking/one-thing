@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import type { ModelMessage } from '@onething/contract/stages'
+import type { FoldedUserMessage } from '@onething/contract/session-fold'
+import type { ModelMessage, TurnSetup } from '@onething/contract/stages'
 import { defineExtension, type ExtensionTexts } from '@onething/extension-sdk'
 
 export interface AutoTitleSettings extends Record<string, unknown> {
@@ -13,6 +14,7 @@ export const autoTitleSettingsSchema = z.object({
 })
 
 const TITLE_EXCERPT_LIMIT = 1_200
+const TITLE_WAIT_MS = 8_000
 
 const CJK = /[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/
 
@@ -68,6 +70,16 @@ export function titleOrFallback(raw: string, maxChars: number, source: string): 
   return title
 }
 
+export function titleWithoutModel(text: string, attachmentNames: readonly string[], maxChars: number): string {
+  const bare = text.replace(/\{\{[^}]*?([^}/:]*)\}\}/g, '$1').replace(/\s+/g, ' ').trim()
+  const attached = attachmentNames[0] ?? ''
+  return [fallbackTitle(titleExcerpt(text), maxChars), fallbackTitle(bare, maxChars), cleanTitle(attached, maxChars), clip(bare, maxChars), clip(attached, maxChars)].find((title) => title.length > 0) ?? ''
+}
+
+function clip(text: string, maxChars: number): string {
+  return [...text].slice(0, maxChars).join('').trim()
+}
+
 function titleSystem(texts: ExtensionTexts, maxChars: number): string {
   return texts.get('auto-title-system.md', { maxChars, maxWords: Math.max(2, Math.floor(maxChars / 4)) })
 }
@@ -85,16 +97,14 @@ export const autoTitleExtension = defineExtension({
     name: '自动标题',
     version: '0.0.0',
     texts: ['auto-title-system.md'],
-    description: '会话还没有标题时,第一条消息发出去就请辅助模型异步起一个短标题(不等这一轮回答完成),经 api.sessions.rename 写成 session/renamed(by ext:auto-title);发送时那次没成(模型失败 / 一直不回来)的话,这一轮结束后拿那条分支上第一句用户的话再试一次,最多两次。标题请求只有 system 与一条 user:用户原话先裁成短材料(去引用 token、代码块折叠、超长取头尾),没有 assistant 消息。已有标题、后续轮次、设置关掉都不动;模型复读指令或给出空标题时退回用户第一句截断。若启用了「工具调用模型」扩展,标题请求的 provider / model / 思考档由它决定。',
+    description: '说过话的会话一定有标题。会话还没有标题时,第一条消息发出去就请辅助模型异步起一个短标题(不等这一轮回答完成),经 api.sessions.rename 写成 session/renamed(by ext:auto-title)。模型失败、8 秒没答、复读指令、给出空标题,或者设置里关了自动起标题,都当场拿这条分支上第一句用户的话的开头当标题;那句话没有字时用第一个附件的文件名。已有标题的不动。启动时把说过话却没有标题的旧会话照同一条规则补上。标题请求只有 system 与一条 user:用户原话先裁成短材料(去引用 token、代码块折叠、超长取头尾),没有 assistant 消息。若启用了「工具调用模型」扩展,标题请求的 provider / model / 思考档由它决定。',
     settings: { version: 1, schema: autoTitleSettingsSchema },
   },
   async activate(api) {
     if (await api.extensions.has(TOOL_CALL)) await api.extensions.call(TOOL_CALL, 'register', AUTO_TITLE_CONSUMER)
     const inFlight = new Map<string, Promise<void>>()
-    const attempts = new Map<string, number>()
 
-    async function requestTitle(sessionId: string, userText: string): Promise<void> {
-      const { maxChars } = api.settings.get<AutoTitleSettings>()
+    async function askModel(sessionId: string, userText: string, maxChars: number): Promise<string> {
       const messages: ModelMessage[] = [{ id: 'auto-title', role: 'user', content: [{ kind: 'text', text: titleMessage(userText) }] }]
       const input = {
         sessionId,
@@ -103,62 +113,59 @@ export const autoTitleExtension = defineExtension({
         messages,
         params: { temperature: 0.2, thinking: 'off' as const },
       }
-      const signal = AbortSignal.timeout(15_000)
-      const completion = await api.extensions.has(TOOL_CALL)
-        ? await api.extensions.call<{ text: string }>(TOOL_CALL, 'complete', { ...input, consumer: AUTO_TITLE_CONSUMER }, { signal })
-        : await api.models.complete({ ...input, signal })
-      const title = titleOrFallback(completion.text, maxChars, titleExcerpt(userText))
-      if (title.length === 0) return
-      const folded = await api.sessions.get(sessionId)
-      if (folded.meta.title !== null) return
+      const signal = AbortSignal.timeout(TITLE_WAIT_MS)
+      const answer = await api.extensions.has(TOOL_CALL)
+        ? api.extensions.call<{ text: string }>(TOOL_CALL, 'complete', { ...input, consumer: AUTO_TITLE_CONSUMER }, { signal })
+        : api.models.complete({ ...input, signal })
+      const completion = await Promise.race([answer, rejectOnAbort(signal)])
+      return titleOrFallback(completion.text, maxChars, titleExcerpt(userText))
+    }
+
+    async function modelTitle(sessionId: string, userText: string, maxChars: number): Promise<string> {
+      if (!api.settings.get<AutoTitleSettings>().enabled || titleExcerpt(userText).length === 0) return ''
+      try {
+        return await askModel(sessionId, userText, maxChars)
+      } catch (error) {
+        api.log.warn('auto-title model failed', { sessionId, err: error })
+        return ''
+      }
+    }
+
+    async function name(sessionId: string, branchId: string | undefined, ask: typeof modelTitle): Promise<void> {
+      if ((await api.sessions.get(sessionId)).meta.title !== null) return
+      const first = (await api.sessions.messagesOnBranch(sessionId, branchId)).find((message): message is FoldedUserMessage => message.role === 'user')
+      if (first === undefined) return
+      const { maxChars } = api.settings.get<AutoTitleSettings>()
+      const text = await api.sessions.textOf(sessionId, first.content)
+      const title = (await ask(sessionId, text, maxChars)) || titleWithoutModel(text, first.attachments.map((file) => file.name), maxChars)
+      if (title.length === 0 || (await api.sessions.get(sessionId)).meta.title !== null) return
       await api.sessions.rename(sessionId, title)
     }
 
-    async function generate(sessionId: string, userText: string): Promise<void> {
-      if (!api.settings.get<AutoTitleSettings>().enabled) return
-      const used = attempts.get(sessionId) ?? 0
-      if (used >= 2) return
-      const before = await api.sessions.get(sessionId)
-      if (before.meta.title !== null) return
-      attempts.set(sessionId, used + 1)
-      await requestTitle(sessionId, userText)
-    }
-
-    function start(sessionId: string, userText: string): Promise<void> {
+    function start(sessionId: string, branchId: string | undefined, ask: typeof modelTitle): Promise<void> {
       const pending = inFlight.get(sessionId)
       if (pending !== undefined) return pending
-      const task = generate(sessionId, userText).finally(() => {
-        if (inFlight.get(sessionId) === task) inFlight.delete(sessionId)
-      })
+      const task = name(sessionId, branchId, ask)
+        .catch((error) => api.log.warn('auto-title failed', { sessionId, err: error }))
+        .finally(() => inFlight.delete(sessionId))
       inFlight.set(sessionId, task)
-      void task.catch(() => undefined)
       return task
     }
 
-    api.stages.observe('turnSetup', (setup) => {
-      if (!setup.isFirstInSession || typeof setup.userMessage.content !== 'string') return
-      const text = setup.userMessage.content
-      if (text.trim().length === 0) return
-      void start(setup.sessionId, text).catch((error) => {
-        api.log.warn('auto-title failed at send', { sessionId: setup.sessionId, err: error })
-      })
+    async function nameOldSessions(): Promise<void> {
+      for (const card of await api.sessions.list()) {
+        if (card.title === null && card.lastUserMessageAt != null) await start(card.id, undefined, async () => '')
+      }
+    }
+
+    api.stages.observe('turnSetup', ({ sessionId, branchId }: TurnSetup) => {
+      void start(sessionId, branchId, modelTitle)
     })
 
-    api.stages.observe('settle', async (_settle, ctx) => {
-      if (!api.settings.get<AutoTitleSettings>().enabled) return
-      const pending = inFlight.get(ctx.sessionId)
-      if (pending !== undefined) await pending.catch(() => undefined)
-      const folded = await api.sessions.get(ctx.sessionId)
-      if (folded.meta.title !== null) return
-      const branchId = folded.messages.find((m) => m.role === 'assistant' && m.id === ctx.runId)?.branchId ?? folded.currentBranchId
-      const messages = await api.sessions.messagesOnBranch(ctx.sessionId, branchId)
-      const firstUser = messages.find((m) => m.role === 'user')
-      if (firstUser === undefined || firstUser.role !== 'user' || typeof firstUser.content !== 'string') return
-      try {
-        await start(ctx.sessionId, firstUser.content)
-      } catch (error) {
-        api.log.warn('auto-title failed at settle', { sessionId: ctx.sessionId, err: error })
-      }
-    })
+    void nameOldSessions().catch((error) => api.log.warn('auto-title failed for old sessions', { err: error }))
   },
 })
+
+function rejectOnAbort(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+}

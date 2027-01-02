@@ -236,7 +236,7 @@ function SessionRow({
         onClick={onPick}
       >
         <span className={s.text}>
-          <span className={s.title}>{row.title || t('acpImport.untitled')}</span>
+          <span className={s.title}>{row.title || t('acpImport.byId', { id: row.acpSessionId.slice(0, 8) })}</span>
           {row.cwd && row.cwd !== cwd && (
             <span className={s.meta}>
               <PathText path={row.cwd} dir />

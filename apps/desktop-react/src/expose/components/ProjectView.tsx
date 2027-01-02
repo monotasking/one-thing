@@ -57,6 +57,3 @@ export function ThreadMark({ status, t, className }: { status: SidebarThreadRow[
     </span>
   )
 }
-
-/** 还没起标题的线程那一格占位(不编一个名字)。 */
-export const untitledThread = (t: TFn) => t('sessionSidebar.untitledCoding')

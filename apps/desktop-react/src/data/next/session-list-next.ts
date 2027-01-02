@@ -72,7 +72,7 @@ function patchSummaryWith(all: readonly SessionSummary[], sessionId: string, rec
   const data = record.data as Record<string, unknown>
   const current = all[index]
   let next: SessionSummary = current
-  if (record.type === 'session/renamed' && typeof data.title === 'string') next = { ...current, title: data.title }
+  if (record.type === 'session/renamed' && typeof data.title === 'string') next = { ...current, title: data.title, titlePending: undefined }
   else if (record.type === 'session/pinned' && typeof data.pinned === 'boolean') next = { ...current, isPinned: data.pinned }
   else if (record.type === 'session/configured') {
     const { settings } = fold(emptyFold(sessionId), record).meta
@@ -85,6 +85,15 @@ function patchSummaryWith(all: readonly SessionSummary[], sessionId: string, rec
   const out = all.slice()
   out[index] = next
   return out
+}
+
+function withUserMessage(all: readonly SessionSummary[], sessionId: string, time: number): readonly SessionSummary[] {
+  const current = all.find((s) => s.id === sessionId)
+  if (current === undefined) return all
+  const startsNaming = current.title.trim() === '' && !current.titlePending
+  if (current.updatedAt >= time && !startsNaming) return all
+  const next = { ...current, updatedAt: Math.max(current.updatedAt, time), ...(startsNaming ? { titlePending: true } : {}) }
+  return all.map((s) => (s === current ? next : s))
 }
 
 export function judgeRecord(target: SessionsPushTarget, sessionId: string, record: SealedSessionRecord): void {
@@ -100,11 +109,7 @@ export function judgeRecord(target: SessionsPushTarget, sessionId: string, recor
     return
   }
   if (ACTIVITY_RECORDS.has(record.type)) {
-    target.patchLedger((all) =>
-      all.some((s) => s.id === sessionId && s.updatedAt < record.time)
-        ? all.map((s) => (s.id === sessionId ? { ...s, updatedAt: record.time } : s))
-        : all,
-    )
+    target.patchLedger((all) => withUserMessage(all, sessionId, record.time))
   }
 }
 

@@ -688,9 +688,8 @@ export const zh = {
   'sessionSidebar.filterChat': '搜索聊天',
   'sessionSidebar.filterCoding': '搜索项目、会话与目录',
   'sessionSidebar.sectionEarlier': '更早',
-  'sessionSidebar.untitledChat': '未命名聊天',
-  'sessionSidebar.untitledCoding': '未命名会话',
-  'sessionSidebar.untitledProject': '未命名项目',
+  'session.naming': '正在起标题',
+  'session.this': '这个会话',
   'sessionSidebar.projectMark': '项目',
   'sessionSidebar.lightAttention': '有线程要你处理',
   'sessionSidebar.lightFailed': '有线程失败了',
@@ -882,7 +881,6 @@ export const zh = {
   'search.badgeSemantic': '语义',
   /* 后端把占位名(`New Chat`)归了空;首条用户消息也没有时画这一句。
    * 它是一个**状态**不是一个名字,所以行上斜体降一档。 */
-  'search.untitledSession': '未命名会话',
   /* D5 文件侧接真数据之后新增的两句。两句说的都是**产地的实情**,不是暂时的空:
    * 「最近打开的文件」后端没有产地,所以空词时文件侧本来就没有东西可给;
    * 检索失败与「没搜到」是两件事,合成一句就等于把失败说成空结果。 */
@@ -1048,7 +1046,7 @@ export const zh = {
   'chat.ref.openSkill': '打开技能目录 {name}',
   'chat.ref.openSkillFailed': '打不开技能目录 {name}',
   /* 提示词引用那枚药丸没有标题时的兜底(它不可点,只是把这一格说出来)。 */
-  'chat.ref.promptUntitled': '未命名提示词',
+  'chat.ref.promptPlain': '提示词',
   /* 助手提议的那条命令(B2):点它只是把命令填进输入框 —— **发不发是人的事**,
    * 所以这句话说的是「填进去」,不是「运行」。命令本身是数据,按 {command} 插入。 */
   'chat.ref.fillCommand': '填入 {command}',
@@ -2005,7 +2003,7 @@ export const zh = {
   'acpImport.failed': '没有读完({error})',
   'acpImport.empty': '这个目录下没有 {name} 存着的会话。',
   'acpImport.listLabel': '存着的会话',
-  'acpImport.untitled': '未命名会话',
+  'acpImport.byId': '会话 {id}',
   'acpImport.adopting': '正在导入…',
   'acpImport.adopted': '已导入',
   'acpImport.adoptFailed': '没有导入({error})',
@@ -2841,7 +2839,7 @@ export const zh = {
   'music.liked': '已收藏',
   'music.seekLabel': '播放进度',
   'music.volumeLabel': '音量',
-  'music.untitled': '未知曲目',
+  'music.unknownTrack': '未知曲目',
   'music.playerIdle': '播放器未运行。',
   'music.intentPlaceholder': '想听什么？例如：下雨天，安静的中文民谣',
   'music.intentNow': '「{intent}」',
@@ -3638,7 +3636,7 @@ export const zh = {
   'tasks.loadFailed': '读不到任务',
   'tasks.retry': '重试',
   'tasks.empty': '还没有任务',
-  'tasks.untitled': '未命名任务',
+  'tasks.byId': '任务 {id}',
   'tasks.openOf': '打开「{title}」',
   'tasks.sectionWaiting': '等你确认',
   'tasks.sectionActive': '进行中',

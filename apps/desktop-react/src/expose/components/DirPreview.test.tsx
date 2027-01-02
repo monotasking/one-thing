@@ -16,7 +16,7 @@ vi.mock('../../platform/host', async (importOriginal) => ({
 }))
 
 const DIR = '/Users/me/code/app'
-const RECENT = { title: '排版设置改成拖动', time: '19:08' }
+const RECENT = { title: '排版设置改成拖动', pending: false, time: '19:08' }
 
 let status: () => ResourceReadView
 let statusReads: number

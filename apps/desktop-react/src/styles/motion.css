@@ -40,6 +40,8 @@
   --kf-turn-flash: turnFlash;
   --kf-tab-land: tabLand;
   --kf-tab-label-in: tabLabelIn;
+  --kf-title-sweep: titleSweep;
+  --kf-title-reveal: titleReveal;
   --kf-chat-cursor: chatCursor;
   --kf-line-changed: lineChanged;
   --kf-pet-bob: petBob;
@@ -336,6 +338,20 @@
   }
 }
 
+@keyframes titleSweep {
+  from {
+    transform: translateX(-100%);
+  }
+  70%,
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes titleReveal {
+  from {
+    mask-position: 100% 0;
+  }
+}
 @keyframes shimmerSweep {
   from {
     background-position: calc(-1 * var(--shimmer-band)) 0;

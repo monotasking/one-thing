@@ -656,7 +656,7 @@ export const API_SPY_PAGE = `<!doctype html>
       } else if (block.kind === 'image') {
         html += '<div class="block image"><span class="chip">图片</span><span>' + esc(block.detail || 'image') + '</span></div>'
       } else if (block.kind === 'tool_use') {
-        html += '<div class="block tool-use"><div class="block-head"><span class="chip tool">tool_use</span><b>' + esc(block.name || '(未命名)') + '</b><code>' + esc(block.id || '') + '</code></div><pre>' + esc(pretty(block.json)) + '</pre></div>'
+        html += '<div class="block tool-use"><div class="block-head"><span class="chip tool">tool_use</span><b>' + esc(block.name || '(没有工具名)') + '</b><code>' + esc(block.id || '') + '</code></div><pre>' + esc(pretty(block.json)) + '</pre></div>'
       } else if (block.kind === 'tool_result') {
         html += '<div class="block tool-result"><div class="block-head"><span class="chip">tool_result</span><code>' + esc(block.id || '') + '</code>' + (block.detail ? '<span class="chip warn">' + esc(block.detail) + '</span>' : '') + '</div><pre>' + esc(block.text || pretty(block.json)) + '</pre></div>'
       } else if (block.kind === 'thinking') {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderStreamRequest } from '@onething/backend-next/extension'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { toolCallExtension } from '../../tool-call/tool-call-extension.js'
-import { autoTitleExtension, cleanTitle, titleExcerpt, titleOrFallback } from '../auto-title-extension.js'
+import { autoTitleExtension, cleanTitle, titleExcerpt, titleOrFallback, titleWithoutModel } from '../auto-title-extension.js'
 
 type FakeScriptedResponse = Parameters<World['fake']['script']>[0][number]
 
@@ -88,29 +88,50 @@ describe('自动标题扩展', () => {
     expect(world.fake.requests.filter(isTitleRequest)).toHaveLength(1)
   })
 
-  it('发送时那次没成(模型报错)时,这一轮结束后再补一次 —— 仍然只有用户消息,不带助手回答', async () => {
-    let titleCalls = 0
-    world.fake.respond((request) => {
-      if (!isTitleRequest(request)) return undefined
-      titleCalls += 1
-      return titleCalls === 1
-        ? { fail: { name: 'ProviderHttpError', message: '503 忙' } }
-        : titleAnswer('Hono 框架简介')
-    })
-    world.fake.script([{ parts: [{ kind: 'text', text: 'Hono 是个小而快的 Web 框架。' }] }])
+  it('模型报错就当场拿第一句话当标题,不再问第二次', async () => {
+    world.fake.respond((request) => (isTitleRequest(request) ? { fail: { name: 'ProviderHttpError', message: '503 忙' } } : undefined))
+    world.fake.script([{ parts: [{ kind: 'text', text: '第一轮回答' }] }, { parts: [{ kind: 'text', text: '第二轮回答' }] }])
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.send({ text: 'Hono 是什么' })
-    expect((await session.idle())?.outcome).toBe('completed')
+    await session.idle()
+    await vi.waitFor(() => expect(session.fold().meta.title).toBe('Hono 是什么'))
+    await session.send({ text: '再说一句' })
+    await session.idle()
     await world.host.settled()
-    await vi.waitFor(() => expect(session.fold().meta.title).toBe('Hono 框架简介'))
+    expect(world.fake.requests.filter(isTitleRequest)).toHaveLength(1)
+    expect(session.fold().meta.title).toBe('Hono 是什么')
+  })
 
-    const titleRequests = world.fake.requests.filter(isTitleRequest)
-    expect(titleRequests).toHaveLength(2)
-    expect(titleRequests.map((request) => request.messages.map((message) => message.role))).toEqual([['user'], ['user']])
-    expect(titleTexts(titleRequests)).toEqual([
-      '<user_message>\nHono 是什么\n</user_message>',
-      '<user_message>\nHono 是什么\n</user_message>',
-    ])
+  it('模型一直不答:等满 8 秒就拿第一句话当标题', async () => {
+    const waiting = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(waiting.signal)
+    try {
+      world.fake.respond((request) => (isTitleRequest(request) ? { parts: [{ kind: 'text', text: '来得太晚', chunkSize: 1, paceMs: 60_000 }] } : undefined))
+      world.fake.script([{ parts: [{ kind: 'text', text: '回答' }] }])
+      const session = await world.sessions.create({ workdir: world.workdir })
+      await session.send({ text: 'Hono 是什么' })
+      await vi.waitFor(() => expect(world.fake.requests.filter(isTitleRequest)).toHaveLength(1))
+      expect(timeout).toHaveBeenCalledWith(8_000)
+      expect(session.fold().meta.title).toBeNull()
+      waiting.abort(new Error('timeout'))
+      await vi.waitFor(() => expect(session.fold().meta.title).toBe('Hono 是什么'))
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+
+  it('启动时给说过话却没有标题的旧会话补标题,没说过话的不动,也不问模型', async () => {
+    await world.host.deactivate('auto-title')
+    world.fake.script([{ parts: [{ kind: 'text', text: '回答' }] }])
+    const spoken = await world.sessions.create({ workdir: world.workdir })
+    await spoken.send({ text: '旧会话的第一句话' })
+    await spoken.idle()
+    const silent = await world.sessions.create({ workdir: world.workdir })
+    expect(spoken.fold().meta.title).toBeNull()
+    await world.host.activate('auto-title')
+    await vi.waitFor(() => expect(spoken.fold().meta.title).toBe('旧会话的第一句话'))
+    expect(silent.fold().meta.title).toBeNull()
+    expect(world.fake.requests.filter(isTitleRequest)).toHaveLength(0)
   })
 
   it('启用了工具调用模型时,标题请求的 provider / model / 思考档由它决定', async () => {
@@ -128,7 +149,7 @@ describe('自动标题扩展', () => {
     expect(titleRequest?.params.thinking).toBe('low')
   })
 
-  it('设置关掉就不起标题;cleanTitle 去引号、取首行、按字数/词数截断;复读指令或空回答退回用户第一句', async () => {
+  it('设置关掉就不问模型,直接拿第一句话当标题;cleanTitle 去引号、取首行、按字数/词数截断;复读指令或空回答退回用户第一句', async () => {
     await world.settings.patch('auto-title', { enabled: false })
     world.fake.script([{ parts: [{ kind: 'text', text: '回答' }] }])
     const session = await world.sessions.create({ workdir: world.workdir })
@@ -136,7 +157,7 @@ describe('自动标题扩展', () => {
     await session.idle()
     await world.host.settled()
     expect(world.fake.requests).toHaveLength(1)
-    expect(session.fold().meta.title).toBeNull()
+    await vi.waitFor(() => expect(session.fold().meta.title).toBe('你好'))
 
     expect(cleanTitle('  “一句话总结”。 ', 24)).toBe('一句话总结')
     expect(cleanTitle('第一行\n第二行', 24)).toBe('第一行')
@@ -156,5 +177,13 @@ describe('自动标题扩展', () => {
     const long = titleExcerpt(`${'头'.repeat(1_000)}\n${'尾'.repeat(1_000)}`)
     expect(long.length).toBeLessThanOrEqual(1_200)
     expect(long).toContain(' … ')
+  })
+
+  it('不靠模型的标题:有字就不空 —— 第一句话 → 引用的文件名 → 附件名 → 原样截断', () => {
+    expect(titleWithoutModel('帮我看看导出', ['a.png'], 24)).toBe('帮我看看导出')
+    expect(titleWithoutModel('{{file:src/foo.ts}}', [], 24)).toBe('foo.ts')
+    expect(titleWithoutModel('', ['季度报告.pdf'], 24)).toBe('季度报告.pdf')
+    expect(titleWithoutModel('???', [], 24)).toBe('???')
+    expect(titleWithoutModel('', [], 24)).toBe('')
   })
 })

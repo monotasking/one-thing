@@ -160,17 +160,19 @@ function SessionIdentity({
   const tr = useT()
   const sessions = useSessionsSource((st) => st.sessions)
   const session = findSession(sessions, sessionId)
-  const text = session?.title ?? tr('topbar.newSession')
-  const { cwd, pending, pick, choosable } = useSessionDir(sessionId)
+  const pending = session?.titlePending === true
+  const text = pending ? tr('session.naming') : session?.title || tr('topbar.newSession')
+  const { cwd, pending: picking, pick, choosable } = useSessionDir(sessionId)
   const chooseLabel = tr('composer.workdirUnset')
   const id = refId(contentRef)
   useEffect(() => {
     useLiveTitleStore.getState().setLiveTitle(id, {
       text,
+      skeleton: pending,
       ...(cwd && choosable ? { tip: { path: cwd, dir: true } } : {}),
-      ...(choosable ? { menuAction: { label: chooseLabel, busy: pending, run: pick } } : {}),
+      ...(choosable ? { menuAction: { label: chooseLabel, busy: picking, run: pick } } : {}),
     })
-  }, [id, text, cwd, choosable, chooseLabel, pending, pick])
+  }, [id, text, cwd, choosable, chooseLabel, pending, picking, pick])
   useEffect(() => () => useLiveTitleStore.getState().setLiveTitle(id, null), [id])
   return null
 }
@@ -190,8 +192,9 @@ registerContentKind(
     title: (ref) => {
       if (isNewAutomationRef(ref)) return { text: t('automation.new') }
       const id = sessionIdOfRef(ref) ?? ''
-      const named = id ? findSession(currentSessions(), id)?.title : undefined
-      return { text: named ?? t('topbar.newSession') }
+      const session = id ? findSession(currentSessions(), id) : undefined
+      if (session?.titlePending) return { text: t('session.naming'), skeleton: true }
+      return { text: session?.title || t('topbar.newSession') }
     },
     icon: (ref) => (isNewAutomationRef(ref) ? 'Clock' : 'MessagesSquare'),
     render: (ref) => (isNewAutomationRef(ref) ? <NewAutomation owner={refId(ref)} /> : <SessionLeaf contentRef={ref} />),

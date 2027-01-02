@@ -1,0 +1,72 @@
+.pending,
+.arriving {
+  position: relative;
+  display: inline-block;
+  vertical-align: top;
+  max-width: 100%;
+}
+
+.pending {
+  width: calc(var(--sp-8) + var(--sp-8));
+}
+
+.spoken::before {
+  content: '\200b';
+}
+
+.veil {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: max(100%, calc(var(--sp-8) + var(--sp-8)));
+  pointer-events: none;
+}
+
+.pending .veil {
+  width: 100%;
+}
+
+.bar {
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc((100% - var(--sp-2)) / 2);
+  width: min(100%, calc(var(--sp-8) + var(--sp-8)));
+  height: var(--sp-2);
+  overflow: hidden;
+  border-radius: var(--r-1);
+  background: var(--title-skel-base);
+}
+
+.pending .bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--title-skel-peak), transparent);
+  transform: translateX(-100%);
+  animation: var(--kf-title-sweep) var(--dur-title-sweep) var(--ease-soft) var(--title-sweep-times);
+}
+
+.text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  mask: linear-gradient(90deg, black 40%, transparent 60%) 0 0 / 250% 100% no-repeat;
+  animation: var(--kf-title-reveal) var(--dur-title-reveal) var(--ease-soft) both;
+}
+
+.arriving .veil {
+  mask: linear-gradient(90deg, transparent 40%, black 60%) 0 0 / 250% 100% no-repeat;
+  animation: var(--kf-title-reveal) var(--dur-title-reveal) var(--ease-soft) both;
+}
+
+:global(:root[data-motion-tier='none']) :is(.pending .bar::after, .text, .arriving .veil) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pending .bar::after,
+  .text,
+  .arriving .veil {
+    animation: none;
+  }
+}

@@ -68,6 +68,7 @@ function sameSession(a: SessionSummary, b: SessionSummary): boolean {
   return (
     a.id === b.id &&
     a.title === b.title &&
+    a.titlePending === b.titlePending &&
     a.kind === b.kind &&
     a.projectId === b.projectId &&
     a.updatedAt === b.updatedAt &&

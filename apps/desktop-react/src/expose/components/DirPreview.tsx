@@ -10,6 +10,7 @@ import { canRunClientActions, openLocalPath } from '../../platform/host'
 import { notify } from '../../services/notify'
 import { Button } from '../../ui/Button'
 import { useFloatPosition, type FloatPosition } from '../../ui/float'
+import { PendingTitle } from '../../ui/PendingTitle'
 import { PathText } from '../../ui/PathText'
 import { dirHeadOf } from '../sidebar-model'
 import { usePreviewAnchor } from './preview-hover'
@@ -17,6 +18,7 @@ import s from './DirPreview.module.css'
 
 export interface DirPreviewRecent {
   readonly title: string
+  readonly pending: boolean
   readonly time: string
 }
 
@@ -81,6 +83,7 @@ function BranchLine({ dir }: { dir: string }) {
 }
 
 function DirPreviewCard({ dir, recent, anchor, closing, onEnter, onLeave }: DirPreviewFacts & { anchor: DOMRect; closing: boolean }) {
+  const t = useT()
   const home = useHomeDir()
   const ref = useRef<HTMLDivElement>(null)
   // 浮层层:预览画进叠在网页之上的透明视图,网页不用让位(`ui/overlay-layer.ts`)。
@@ -129,7 +132,9 @@ function DirPreviewCard({ dir, recent, anchor, closing, onEnter, onLeave }: DirP
             <div className={s.line} data-testid="dir-preview-recent">
               <Clock className={s.icon} aria-hidden="true" />
               <span className={s.text}>
-                <span className={s.main}>{recent.title}</span>
+                <span className={s.main}>
+                  <PendingTitle pending={recent.pending} pendingLabel={t('session.naming')}>{recent.title}</PendingTitle>
+                </span>
                 <span className={s.meta}>{recent.time}</span>
               </span>
             </div>

@@ -119,10 +119,10 @@ export function resultRows(
   for (const result of results) {
     if (result.target === undefined) continue
     /*
-     * ── 无标题(检索面终稿 §6「无标题会话」)────────────────────────────────
+     * ── 无标题(检索面终稿 §6「没有标题的会话」)────────────────────────────────
      * 后端把占位名归了空(`sessionTitleOf`),所以 `title` 真的可能是空串。
      * 兜底次序是**用户裁定的那一条**:首条用户消息(它就是 `subtitle`)顶上,
-     * 两样都没有才由行画「未命名会话」。顶上去之后出处那一格随之空掉 ——
+     * 两样都没有才由行画「新会话」。顶上去之后出处那一格随之空掉 ——
      * 同一句话不在一行里画两遍。
      */
     const title = result.title

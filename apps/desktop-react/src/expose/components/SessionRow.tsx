@@ -21,6 +21,7 @@ import { IconButton } from '../../ui/IconButton'
 import { OpenDot } from '../../ui/OpenDot'
 import { StatusDot } from '../../ui/StatusDot'
 import { providerIconOf } from '../../providers/provider-icons'
+import { PendingTitle } from '../../ui/PendingTitle'
 import { Tooltip } from '../../ui/Tooltip'
 import type { TFn } from '../../i18n'
 import type { SessionPresence } from '../../data/session-status'
@@ -131,10 +132,10 @@ function firstChar(title: string): string {
  * (`gate-data` 按 `querySelector('span')` 读),`ProviderGlyph` 的根是 span,
  * 放在标题前会把它顶掉。这里只取同一份官方资源,用 mask 上色(与设置一致)。
  */
-function ProviderMark({ providerId, label }: { providerId: string; label: string }) {
+function ProviderMark({ providerId, label }: { providerId: string; label: string | null }) {
   const icon = providerIconOf(providerId)
   if (!icon) {
-    return <div className={s.providerInitial} data-provider-icon={providerId} aria-hidden="true">{firstChar(label)}</div>
+    return <div className={s.providerInitial} data-provider-icon={providerId} aria-hidden="true">{label === null ? null : firstChar(label)}</div>
   }
   return (
     <div
@@ -161,7 +162,7 @@ interface Props {
    * 给了它就替代单行标题:`A | B` 各占一半;`title` 仍是读屏 / 改名 / Tooltip 用的
    * 完整一句话。缺席 = 普通一行。
    */
-  splitTitle?: { readonly left: string; readonly right: string }
+  splitTitle?: { readonly left: string; readonly right: string; readonly leftPending?: boolean; readonly rightPending?: boolean }
   kind: SessionKind
   /** 项目名(已由 `projectNameOf` 归一);`null` = 无项目。 */
   projectName: string | null
@@ -272,6 +273,7 @@ interface Props {
   onHoverEnd?: () => void
   /** 标题用淡一档的墨(还没起标题的占位)。 */
   titleFaint?: boolean
+  titlePending?: boolean
   /**
    * 悬停提示(10-25 方案一:项目那一行写它的完整工作目录 —— 项目不进目录组,目录不占地方)。只给少数几行用:
    * 一行一只 `ui/Tooltip` 是冷开预算否决过的(见下面标题那一格的判词),项目行屈指可数。
@@ -315,6 +317,7 @@ function SessionRowView({
   onHoverStart,
   onHoverEnd,
   titleFaint,
+  titlePending = false,
   tip,
 }: Props) {
   // 「键盘走到视口外的行时把它带回来」那条 effect 在 `SessionTree` 上,按
@@ -413,12 +416,12 @@ function SessionRowView({
         </div>
       ) : providerId ? (
         <div className={s.glyph} aria-hidden="true" data-row-glyph={glyph}>
-          <ProviderMark providerId={providerId} label={title} />
+          <ProviderMark providerId={providerId} label={titlePending ? null : title} />
         </div>
       ) : (
         <div className={s.glyph} aria-hidden="true" data-row-glyph={glyph}>
           {GlyphIcon && <GlyphIcon className={s.glyphIcon} strokeWidth={1.75} />}
-          {glyph === 'initial' && <div className={s.initial}>{firstChar(title)}</div>}
+          {glyph === 'initial' && <div className={s.initial}>{titlePending ? null : firstChar(title)}</div>}
         </div>
       )}
 
@@ -449,7 +452,7 @@ function SessionRowView({
       {renaming ? (
         <SessionRename
           sessionId={sessionId}
-          title={title}
+          title={titlePending || titleFaint ? '' : title}
           t={t}
           onCommit={onRenameCommit}
           onCancel={onRenameCancel}
@@ -462,21 +465,27 @@ function SessionRowView({
         <span className={s.splitTitle}>
           <span className={s.splitHalf}>
             <span className={s.splitText}>
-              {query ? <Highlight text={splitTitle.left} query={query} /> : splitTitle.left}
+              <PendingTitle pending={splitTitle.leftPending ?? false} pendingLabel={t('session.naming')}>
+                {query ? <Highlight text={splitTitle.left} query={query} /> : splitTitle.left}
+              </PendingTitle>
             </span>
           </span>
           <span className={s.splitHalf}>
             {splitRightProvider && (
-              <ProviderMark providerId={splitRightProvider} label={splitTitle.right} />
+              <ProviderMark providerId={splitRightProvider} label={splitTitle.rightPending ? null : splitTitle.right} />
             )}
             <span className={s.splitText}>
-              {query ? <Highlight text={splitTitle.right} query={query} /> : splitTitle.right}
+              <PendingTitle pending={splitTitle.rightPending ?? false} pendingLabel={t('session.naming')}>
+                {query ? <Highlight text={splitTitle.right} query={query} /> : splitTitle.right}
+              </PendingTitle>
             </span>
           </span>
         </span>
       ) : (
         <span className={s.title}>
-          {query ? <Highlight text={title} query={query} /> : title}
+          <PendingTitle pending={titlePending} pendingLabel={t('session.naming')}>
+            {query ? <Highlight text={title} query={query} /> : title}
+          </PendingTitle>
         </span>
       )}
 

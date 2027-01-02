@@ -548,11 +548,11 @@ describe('无标题会话(§6):后端归空,壳兜底', () => {
     expect(rows()[0].children[1].textContent).toContain('我今天很难受…')
   })
 
-  it('两样都没有 → 行上画一句「未命名会话」,不是一行空白', async () => {
+  it('两样都没有 → 行上画一句「新会话」,不是一行空白', async () => {
     serveRows({ results: [chatHit({ title: '', subtitle: '' })] })
     render(<SearchPanel />)
     await waitFor(() => expect(rows()).toHaveLength(1))
-    expect(rows()[0].children[1].textContent).toBe('未命名会话')
+    expect(rows()[0].children[1].textContent).toBe('新会话')
   })
 })
 

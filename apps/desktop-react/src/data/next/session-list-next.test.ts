@@ -94,6 +94,17 @@ describe('judgeRecord · 就地先落一格(S4-b 笔 5)', () => {
     const patch = vi.mocked(t.patchLedger).mock.calls.at(-1)?.[0]
     expect(patch?.(before)).toBe(before)
   })
+
+  it('没有标题的会话收到第一句话:当场算标题在起,不等整表刷新;起好了当场收掉', () => {
+    const { t, now } = target([{ ...summary('a', 900), title: '' }, summary('b', 900)])
+    judgeRecord(t, 'a', rec('message/user', 500))
+    judgeRecord(t, 'b', rec('message/user', 500))
+    expect(now()[0]).toMatchObject({ titlePending: true, updatedAt: 900 })
+    expect(now()[1].titlePending).toBeUndefined()
+    judgeRecord(t, 'a', { seq: 2, time: 950, type: 'session/renamed', data: { title: '导出乱码', by: 'ext:auto-title' } } as SealedSessionRecord)
+    expect(now()[0].title).toBe('导出乱码')
+    expect(now()[0].titlePending).toBeUndefined()
+  })
 })
 
 describe('NextSessionsBackend.create —— 建哪一种(10-25 方案一「在某目录开项目」)', () => {

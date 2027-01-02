@@ -43,6 +43,7 @@ export interface LiveTitle {
    */
   tip?: TitleTip
   note?: string
+  skeleton?: boolean
   menuAction?: TitleAction
 }
 
@@ -88,6 +89,7 @@ export const useLiveTitleStore = create<LiveTitleStore>()((set) => ({
         now.text === title.text &&
         now.dirty === title.dirty &&
         now.note === title.note &&
+        now.skeleton === title.skeleton &&
         sameTitleAction(now.menuAction, title.menuAction) &&
         sameTitleTip(now.tip, title.tip)
       ) {

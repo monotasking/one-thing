@@ -86,8 +86,9 @@ function sleepingRow(meta: FoldedMeta): TaskRow {
 }
 
 function labelOf(meta: FoldedMeta): string {
-  const title = meta.title ?? '未命名'
-  return meta.ordinal === undefined ? title : `T${meta.ordinal} ${title}`
+  const thread = meta.ordinal === undefined ? [] : [`T${meta.ordinal}`]
+  const title = meta.title === null ? [] : [meta.title]
+  return [...thread, ...title].join(' ') || `会话 ${meta.id.slice(0, 8)}`
 }
 
 function waitingOnOf(fold: FoldedSession, run: FoldedAssistantMessage): TaskWaitingOn | null {

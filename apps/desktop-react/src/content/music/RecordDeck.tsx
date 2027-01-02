@@ -350,7 +350,7 @@ export function RecordDeck({
         <div className={s.labelText} aria-live="polite" data-testid="music-label">
           <div className={s.labelUp}>
             <p className={s.title} data-testid="music-now-title">
-              {present ? name || t('music.untitled') : t('music.deckStation')}
+              {present ? name || t('music.unknownTrack') : t('music.deckStation')}
             </p>
           </div>
           <div className={s.labelDown}>

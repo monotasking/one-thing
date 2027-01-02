@@ -5,7 +5,8 @@ import type { MessageKey, TFn } from '../i18n'
 import type { BuddyMood } from '../ui/buddy-pose'
 import { firstSentence } from './project-board-model'
 import { runFaultTitle } from './run-fault-text'
-import { statusWord, untitledThread } from './components/ProjectView'
+import { statusWord } from './components/ProjectView'
+import { threadTitleOf } from './components/session-title'
 import { doingAct, wantedAct, type ThreadAct, type ThreadActKind } from './thread-phrase'
 import type { ThreadRefCounts, ThreadRefItem, ThreadRefStatus } from './thread-refs-model'
 
@@ -69,8 +70,8 @@ function doingText(doing: SidebarThreadDoing | null, t: TFn): string | null {
   return doing.detail === null ? word : `${word} ${doing.detail}`
 }
 
-export function threadTitle({ title }: ThreadRefItem, t: TFn): string {
-  return title ?? untitledThread(t)
+export function threadTitle({ title, ordinal }: ThreadRefItem, t: TFn): string {
+  return threadTitleOf(title, ordinal, t)
 }
 
 export function threadWord(status: ThreadRefStatus, t: TFn): string | null {

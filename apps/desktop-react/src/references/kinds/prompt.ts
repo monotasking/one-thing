@@ -36,7 +36,7 @@ export const promptReferenceKind: ReferenceKind<never, { kind: 'promptRef'; titl
   render: (ref) => ({
     // 皮 B(09-14):与命令同一形 —— 两者都是**已经发生过的事**的记号,不是链接。
     className: s.token,
-    label: `[${ref.title || t('chat.ref.promptUntitled')}]`,
+    label: `[${ref.title || t('chat.ref.promptPlain')}]`,
     clickable: false,
   }),
 }

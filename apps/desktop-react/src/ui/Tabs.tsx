@@ -4,6 +4,7 @@ import { resolveIcon, X } from '../components/icons'
 import { currentMotionTier } from '../components/motion'
 import { glideTo, stopGlide } from './glide'
 import { StatusDot } from './StatusDot'
+import { PendingTitle } from './PendingTitle'
 import { Tooltip } from './Tooltip'
 import { useRoving } from './a11y/roving'
 import s from './Tabs.module.css'
@@ -11,6 +12,7 @@ import s from './Tabs.module.css'
 export interface TabSpec {
   id: string
   label: string
+  pending?: boolean
   note?: string
   icon?: string
   iconNode?: ReactNode
@@ -197,10 +199,10 @@ export function Tabs({
     const on = tab.id === activeId
     const untitled = tab.label.trim() === ''
     const closable = onClose && tab.closable !== false
-    const renamable = Boolean(tab.renamable && onTabRename) && !untitled
+    const renamable = Boolean(tab.renamable && onTabRename) && !untitled && !tab.pending
     const name = (
       <span className={s.label} data-tab-label="">
-        {tab.label}
+        <PendingTitle pending={tab.pending ?? false} pendingLabel={tab.label}>{tab.label}</PendingTitle>
       </span>
     )
     const wholeTip = face === 'icon' ? tab.label : shrunkTip(tab)

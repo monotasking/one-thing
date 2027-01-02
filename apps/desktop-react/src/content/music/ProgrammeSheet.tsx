@@ -114,7 +114,7 @@ export function ProgrammeSheet({
               <span className={s.disc} style={discStyle(nowTitle)} aria-hidden="true" />
               <div className={s.entryText}>
                 <span className={s.entryTitle}>
-                  <span className={s.entryName}>{now.name || t('music.untitled')}</span>
+                  <span className={s.entryName}>{now.name || t('music.unknownTrack')}</span>
                   {now.artist && <span className={s.entryArtist}>{now.artist}</span>}
                 </span>
               </div>

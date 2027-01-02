@@ -4,6 +4,7 @@ import { t } from '../i18n'
 import { notify, retractNotify } from '../services/notify'
 import { TASKS_ITEM_ID } from '../stage/items'
 import { setTileDot } from '../stage/tile-dots'
+import { titleOf } from './task-words'
 import { openTasks } from './tasks-view'
 
 /**
@@ -17,10 +18,6 @@ import { openTasks } from './tasks-view'
  */
 const state: { off?: () => void; shown: Map<string, string> } = { shown: new Map() }
 
-function titleOf(card: TaskCard): string {
-  return card.title ?? t('tasks.untitled')
-}
-
 function sync(cards: readonly TaskCard[]): void {
   setTileDot(TASKS_ITEM_ID, cards.length > 0)
   const ids = new Set(cards.map((card) => card.id))
@@ -32,7 +29,7 @@ function sync(cards: readonly TaskCard[]): void {
   for (const card of cards) {
     if (state.shown.has(card.id)) continue
     const recordId = notify(
-      { level: 'info', source: 'tasks', title: t('tasks.waitingNotice', { title: titleOf(card) }) },
+      { level: 'info', source: 'tasks', title: t('tasks.waitingNotice', { title: titleOf(t, card) }) },
       { action: { label: t('tasks.goConfirm'), onClick: () => openTasks(card.id) } },
     )
     state.shown.set(card.id, recordId)

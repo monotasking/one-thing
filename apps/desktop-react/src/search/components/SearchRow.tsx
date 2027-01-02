@@ -114,11 +114,11 @@ export function SearchRow({
       </Badge>
       <span className={s.text}>
         {/*
-          * 没有标题的那一行(后端把占位名归了空)画一句**壳自己的**「未命名会话」,
+          * 没有标题的那一行(后端把占位名归了空)画一句**壳自己的**「新会话」,
           * 降一档、斜体 —— 它是一个状态,不是一个名字(检索面终稿 §6)。
           */}
         {row.untitled === true ? (
-          <span className={s.untitled}>{t('search.untitledSession')}</span>
+          <span className={s.untitled}>{t('topbar.newSession')}</span>
         ) : (
           /* 高亮两条产地一条渲染:行自带 `highlight`(后端判的)就用那一份,
             * 没有就照当前的词自己切 —— 判据写在 Highlight 上。 */

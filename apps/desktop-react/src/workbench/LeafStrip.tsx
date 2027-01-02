@@ -283,6 +283,7 @@ export function tabSpecOf(
   return {
     id,
     label: live?.text ?? still?.text ?? ref.key,
+    pending: live?.skeleton ?? still?.skeleton,
     note: live?.note ?? kind?.tabNote?.(ref, opts.open ?? []),
     icon: kind?.icon(ref),
     iconNode: kind?.tabIcon?.(ref),

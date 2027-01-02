@@ -7,12 +7,14 @@ import { ButtonBase } from '../../ui/ButtonBase'
 import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 import { HelpTip } from '../../ui/HelpTip'
 import { IconButton } from '../../ui/IconButton'
+import { PendingTitle } from '../../ui/PendingTitle'
 import { openThread } from '../open-thread'
 import { boardOwnerOf, boardRows, needsAttention, threadLineOf } from '../project-board-model'
 import { useExposeStore } from '../store'
 import { useShownSession } from '../use-shown-session'
 import { setThreadStatus } from '../thread-status-action'
-import { statusWord, ThreadMark, untitledThread, useSidebar, useSidebarStarted } from './ProjectView'
+import { statusWord, ThreadMark, useSidebar, useSidebarStarted } from './ProjectView'
+import { isTitlePending, sessionTitleOf, threadTitleOf } from './session-title'
 import s from './BoardPanel.module.css'
 
 export function BoardPanel() {
@@ -50,7 +52,11 @@ export function BoardPanel() {
             <span className={s.mark}>
               <MessagesSquare className={s.ownerIcon} strokeWidth={1.75} aria-hidden="true" />
             </span>
-            <span className={s.title}>{owner?.title ?? t('topbar.newSession')}</span>
+            <span className={s.title}>
+              <PendingTitle pending={owner !== undefined && isTitlePending(owner)} pendingLabel={t('session.naming')}>
+                {owner === undefined ? t('topbar.newSession') : sessionTitleOf(owner, t)}
+              </PendingTitle>
+            </span>
           </ButtonBase>
           {sorted.map((row) => (
             <BoardRow key={row.id} row={row} current={isShown(row.id)} t={t} />
@@ -75,7 +81,7 @@ const BoardRow = memo(function BoardRow({ row, current, t }: { row: SidebarThrea
       >
         <ThreadMark status={row.status} t={t} />
         <span className={s.words}>
-          <span className={s.title}>{row.title ?? untitledThread(t)}</span>
+          <span className={s.title}>{threadTitleOf(row.title, row.ordinal, t)}</span>
           <span className={s.statusLine}>
             <span className={s.status} data-testid={`project-board-status-${row.id}`}>
               {statusWord(line.status, t)}

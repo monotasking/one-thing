@@ -582,6 +582,8 @@
   --progress-h: 4px;
   --progress-indeterminate-w: 40%;
   --dur-progress-slide: 1200ms;
+  --dur-title-sweep: 1400ms;
+  --dur-title-reveal: 420ms;
   --dur-tool-pulse: 900ms;
   --dur-seam-sweep: 1600ms;
   --dur-thinking-shimmer: 2000ms;
@@ -763,6 +765,9 @@
   --open-dot: 5px;
   --files-skel-h: 9px;
   --files-skel-w1: 62%;
+  --title-skel-base: color-mix(in srgb, var(--text-1) 9%, transparent);
+  --title-skel-peak: color-mix(in srgb, var(--text-1) 11%, transparent);
+  --title-sweep-times: 15;
   --files-skel-w2: 44%;
   --files-menu-w: 216px;
   --files-detail-pop-w: 340px;

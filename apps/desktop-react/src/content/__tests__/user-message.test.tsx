@@ -418,7 +418,7 @@ describe('画:有 contentParts 就按部件画', () => {
     const { container } = render(
       <UserMessageBody text="" parts={[{ type: 'prompt-ref' }]} />,
     )
-    expect(container.textContent).toBe('[未命名提示词]')
+    expect(container.textContent).toBe('[提示词]')
   })
 
   it('超量:20 个技能引用 + 50 个文件引用,七十枚 chip 全在且正文零泄漏', () => {

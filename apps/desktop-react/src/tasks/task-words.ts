@@ -73,6 +73,6 @@ export function eventSentence(t: TFn, event: TaskEvent): string {
   }
 }
 
-export function titleOf(t: TFn, card: Pick<TaskCard, 'title'>): string {
-  return card.title ?? t('tasks.untitled')
+export function titleOf(t: TFn, card: Pick<TaskCard, 'id' | 'title'>): string {
+  return card.title?.trim() || t('tasks.byId', { id: card.id.slice(0, 8) })
 }
