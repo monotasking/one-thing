@@ -17,7 +17,7 @@ import type { TurnBlock } from '@onething/contract/stages'
 import { formatBytes } from '../../format/quantity'
 import { t, type MessageKey } from '../../i18n'
 import { runFaultOf } from '../run-fault'
-import type { LedgerNotice, ProjectedBranches, ProjectedExtensionMarks, ProjectedFailedRun, ProjectedMessage, ProjectedMessageStop, ProjectedTurnContext } from '../chat-view-types'
+import type { LedgerNotice, ProjectedBranches, ProjectedExtensionMarks, ProjectedFailedRun, ProjectedMessage, ProjectedMessageStop, ProjectedTurnContext, ProjectedWriter } from '../chat-view-types'
 import type { ChatToolResultRef } from '../page-results'
 import { EXT_MESSAGE_VIEWS, extRecordsOf, type ExtMessageView } from './ext-views'
 import type { LoadedRange } from './session-pages'
@@ -297,7 +297,7 @@ function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | u
       const forkKey = previous === undefined ? undefined : (previous?.id ?? null)
       const turnStart = starters.has(message.id) && message.origin.sessionId === fold.meta.id && message.queuedFor === undefined
       if (turnStart && forkKey !== undefined) forkPoints.set(message.id, forkKey)
-      if (message.source !== RUN_RESUME_SOURCE) emit({ kind: 'user', message, ...(blocks.has(message.id) ? { blocks: blocks.get(message.id) } : {}), ...(branches ? { branches } : {}), turnStart, forkKey })
+      emit({ kind: 'user', message, ...(blocks.has(message.id) ? { blocks: blocks.get(message.id) } : {}), ...(branches ? { branches } : {}), turnStart, forkKey })
       previous = message
       continue
     }
@@ -710,17 +710,33 @@ function asksOf(permissions: readonly FoldedPermission[]): Asks {
 }
 
 const SESSION_SOURCE = 'session:'
-const AUTOMATION_SOURCE = 'ext:timer'
+const EXTENSION_SOURCE = 'ext:'
+const WECHAT_SOURCE = 'ext:wechat'
+const WRITERS: Readonly<Record<string, ProjectedWriter | null>> = {
+  task: { kind: 'task' },
+  'ext:timer': { kind: 'timer' },
+  'ext:threads': { kind: 'parent' },
+  [WECHAT_SOURCE]: null,
+  [RUN_RESUME_SOURCE]: null,
+}
+
+function writerOf(source: string): ProjectedWriter | null {
+  const known = WRITERS[source]
+  if (known !== undefined) return known
+  if (source.startsWith(SESSION_SOURCE)) return { kind: 'session', id: source.slice(SESSION_SOURCE.length) }
+  return source.startsWith(EXTENSION_SOURCE) ? { kind: 'extension', id: source.slice(EXTENSION_SOURCE.length) } : null
+}
 
 function projectUser(message: FoldedUserMessage, extras: ViewExtras): ProjectedMessage {
+  const writtenBy = writerOf(message.source)
   return {
     id: message.id,
     role: 'user',
     content: textOf(message.content, extras),
     timestamp: message.time,
     eventSeq: message.seq,
-    ...(message.source.startsWith(SESSION_SOURCE) ? { sentBy: message.source.slice(SESSION_SOURCE.length) } : {}),
-    ...(message.source === AUTOMATION_SOURCE ? { automated: true } : {}),
+    ...(writtenBy === null ? {} : { writtenBy }),
+    ...(message.source === WECHAT_SOURCE ? { onWechat: true } : {}),
     ...(message.attachments.length > 0 ? { attachments: message.attachments.map((attachment, index) => attachmentOf(message.id, attachment, index)) } : {}),
   }
 }

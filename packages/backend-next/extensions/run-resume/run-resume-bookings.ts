@@ -71,13 +71,14 @@ export class RunResumeBookings {
 
   async resume(sessionIds: readonly string[]): Promise<string[]> {
     await this.cancel(sessionIds)
-    const resumed: string[] = []
-    for (const sessionId of new Set(sessionIds)) {
-      if (failedRunOf(await this.api.sessions.get(sessionId)) === null) continue
-      await this.api.sessions.send(sessionId, this.api.texts.section(TEXT_FILE, 'continue'))
-      resumed.push(sessionId)
-    }
-    return resumed
+    const stopped = (await Promise.all([...new Set(sessionIds)].map((sessionId) => this.api.sessions.get(sessionId)))).filter((fold) => failedRunOf(fold) !== null)
+    for (const { meta } of stopped) await this.say(meta.id, stopped.some((other) => other.meta.parentSessionId === meta.id))
+    return stopped.map(({ meta }) => meta.id)
+  }
+
+  private async say(sessionId: string, withThreads: boolean): Promise<void> {
+    const sections = withThreads ? ['continue', 'threads'] : ['continue']
+    await this.api.sessions.send(sessionId, sections.map((name) => this.api.texts.section(TEXT_FILE, name)).join('\n'))
   }
 
   async close(): Promise<void> {
@@ -105,12 +106,16 @@ export class RunResumeBookings {
     const due = this.list().filter(({ at }) => at <= this.api.clock.now())
     if (due.length === 0) return this.arm()
     await this.cancel(due.map(({ sessionId }) => sessionId))
+    const stopped: FoldedSession[] = []
     for (const { sessionId, runId } of due) {
-      try {
-        if (failedRunOf(await this.api.sessions.get(sessionId)) === runId) await this.resume([sessionId])
-      } catch (err) {
-        this.api.log.warn('booked resume failed', { sessionId, err })
-      }
+      const fold = await this.api.sessions.get(sessionId).catch((err: unknown) => this.unresumed(sessionId, err))
+      if (fold !== null && failedRunOf(fold) === runId) stopped.push(fold)
     }
+    for (const { meta } of stopped) await this.say(meta.id, stopped.some((other) => other.meta.parentSessionId === meta.id)).catch((err: unknown) => this.unresumed(meta.id, err))
+  }
+
+  private unresumed(sessionId: string, err: unknown): null {
+    this.api.log.warn('booked resume failed', { sessionId, err })
+    return null
   }
 }

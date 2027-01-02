@@ -52,6 +52,17 @@ describe('接着做', () => {
     expect(await resumeOf(w).commands.now({ sessionIds: [sessionId] })).toEqual({ resumed: [] })
   })
 
+  it('和线程一起继续:只有开线程的那个会话被告知线程也在接着做', async () => {
+    const { w, sessionId } = await stopped()
+    const thread = await w.sessions.create({ parentSessionId: sessionId, workdir: w.workdir })
+    await say(w, thread.id, '会断的活')
+    await resumeOf(w).commands.now({ sessionIds: [sessionId, thread.id] })
+    const said = async (id: string): Promise<string> => String((await w.sessions.fold(id)).messages.filter((message) => message.role === 'user').at(-1)?.content)
+    expect(await said(sessionId)).toContain('线程也会各自接着做')
+    expect(await said(thread.id)).toMatch(/^继续。/)
+    expect(await said(thread.id)).not.toContain('线程')
+  })
+
   it('约在恢复的时候:没到不发,到了发一次', async () => {
     const { w, sessionId } = await stopped()
     const at = w.clock.now() + HOUR

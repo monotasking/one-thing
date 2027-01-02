@@ -9,7 +9,7 @@ import { THREAD_MENTION } from '../thread-mention'
 import { useSidebar } from './ProjectView'
 import { ThreadMention } from './ThreadMention'
 import { ThreadRefs } from './ThreadRefs'
-import { ThreadSender } from './ThreadSender'
+import { ThreadSender, ThreadSenderOpen } from './ThreadSender'
 
 const available = () => sessionSidebar() !== undefined
 
@@ -20,7 +20,7 @@ const THREAD_HOME = edgeRegion('right')
 
 const unregister = [
   registerMessageRefKind({ available, keyOf: threadRefKeyOf, keyOfSent: threadRefKeyOfSent, useAsksHere: useOwnThread, Component: ThreadRefs }),
-  registerMessageSender({ available, Component: ThreadSender }),
+  registerMessageSender({ available, Component: ThreadSender, Open: ThreadSenderOpen }),
   registerSessionHome((id) => (sessionSidebar()?.store.getState().cards.get(id)?.parentId ? THREAD_HOME : null)),
   registerInlineMention({ available, pattern: THREAD_MENTION, Component: ThreadMention }),
 ]

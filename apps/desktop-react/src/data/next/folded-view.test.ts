@@ -485,6 +485,11 @@ describe('folded-view:别的会话推来的通知(笔 6b)', () => {
 })
 
 describe('folded-view:插话(笔 6b)', () => {
+  it('「继续」发给 AI 的那句和你自己说的一样画出来', () => {
+    const view = foldedView(foldAll('basic', [...records('basic-turn'), rec(20, 'message/user', { id: 'go', branchId: 'main', content: '继续。', attachments: [], source: 'ext:run-resume' })]))
+    expect(view.messages.at(-1)).toMatchObject({ id: 'go', role: 'user', content: '继续。' })
+  })
+
   it('插话画在它被并进去的那次请求之前:那一轮按请求号拆段,后面那段 id 是 <runId>#<请求号>;没等到下一次请求的那句按次序画在后面', () => {
     const view = foldedView(folded('steering'))
     expect(idsOf(view)).toEqual(['m1', 'r1', 'm2', 'r1#1', 'm3', 'r2', 'm4', 'm5', 'r2#1', 'm6'])

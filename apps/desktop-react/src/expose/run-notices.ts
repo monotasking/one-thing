@@ -4,10 +4,8 @@ import type { RunFault } from '../data/run-fault'
 import type { SidebarThreadRow } from '../data/sessions-sidebar'
 
 export interface RunNotice {
-  readonly key: string
   readonly fault: RunFault
-  readonly here: boolean
-  readonly threads: readonly string[]
+  readonly runId: string
   readonly sessionIds: readonly string[]
   readonly runIds: readonly string[]
 }
@@ -19,13 +17,6 @@ export interface RunNoticeInput {
   readonly rows: ReadonlyMap<string, SidebarThreadRow> | undefined
   readonly bookings: readonly RunBooking[]
   readonly closed: readonly string[]
-}
-
-interface Stopped {
-  readonly sessionId: string
-  readonly runId: string
-  readonly fault: RunFault
-  readonly thread: string | null
 }
 
 export function lastFailedRun(messages: readonly ProjectedMessage[]): ProjectedFailedRun | null {
@@ -41,29 +32,20 @@ function laterOf(a: number | null, b: number | null): number | null {
   return a === null || b === null ? (a ?? b) : Math.max(a, b)
 }
 
-export function runNotices({ sessionId, own, since, rows, bookings, closed }: RunNoticeInput): RunNotice[] {
-  const stopped: Stopped[] = []
-  if (own !== null) stopped.push({ sessionId, runId: own.runId, fault: own.fault, thread: null })
-  for (const { id, title, ordinal, status, ending } of rows?.values() ?? []) {
-    if (status !== 'failed' || ending?.fault == null || ending.runId === null || (ending.fault.at ?? 0) < since) continue
-    stopped.push({ sessionId: id, runId: ending.runId, fault: ending.fault, thread: title ?? `T${ordinal}` })
+export function runNotice({ sessionId, own, since, rows, bookings, closed }: RunNoticeInput): RunNotice | null {
+  const booked = (id: string) => bookings.some((booking) => booking.sessionId === id)
+  if (own === null || closed.includes(own.runId) || booked(sessionId)) return null
+  const { runId, fault } = own
+  const together = [...(rows?.values() ?? [])].flatMap(({ id, status, ending }) => {
+    const same = ending?.fault?.kind === fault.kind && ending.fault.providerId === fault.providerId
+    return status === 'failed' && same && ending.runId !== null && (ending.fault.at ?? 0) >= since && !booked(id) ? [{ id, runId: ending.runId, fault: ending.fault }] : []
+  })
+  return {
+    fault: { ...fault, resetsAt: together.reduce((at, one) => laterOf(at, one.fault.resetsAt), fault.resetsAt) },
+    runId,
+    sessionIds: [sessionId, ...together.map((one) => one.id)],
+    runIds: [runId, ...together.map((one) => one.runId)],
   }
-
-  const notices = new Map<string, RunNotice>()
-  for (const { sessionId: id, runId, fault, thread } of stopped) {
-    if (closed.includes(runId) || bookings.some((booking) => booking.sessionId === id)) continue
-    const key = `${fault.kind}:${fault.providerId ?? ''}`
-    const same = notices.get(key)
-    notices.set(key, {
-      key,
-      fault: same === undefined ? fault : { ...same.fault, resetsAt: laterOf(same.fault.resetsAt, fault.resetsAt) },
-      here: same?.here === true || thread === null,
-      threads: [...(same?.threads ?? []), ...(thread === null ? [] : [thread])],
-      sessionIds: [...(same?.sessionIds ?? []), id],
-      runIds: [...(same?.runIds ?? []), runId],
-    })
-  }
-  return [...notices.values()]
 }
 
 export type RunNoticeAct = 'resume' | 'book' | 'swap' | 'compact' | 'key'
@@ -96,6 +78,8 @@ export interface PendingBooking {
 }
 
 export function bookingOf(sessionId: string, rows: ReadonlyMap<string, SidebarThreadRow> | undefined, bookings: readonly RunBooking[]): PendingBooking | null {
-  const own = bookings.filter((booking) => booking.sessionId === sessionId || rows?.has(booking.sessionId) === true)
-  return own.length === 0 ? null : { at: Math.min(...own.map(({ at }) => at)), sessionIds: own.map((booking) => booking.sessionId) }
+  const own = bookings.find((booking) => booking.sessionId === sessionId)
+  if (own === undefined) return null
+  const together = bookings.filter((booking) => booking.at === own.at && rows?.has(booking.sessionId) === true)
+  return { at: own.at, sessionIds: [sessionId, ...together.map((booking) => booking.sessionId)] }
 }

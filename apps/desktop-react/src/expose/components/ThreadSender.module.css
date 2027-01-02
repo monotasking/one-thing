@@ -1,27 +1,40 @@
-.sender {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-  border-radius: var(--r-1);
-}
-
-.sender:hover .title {
-  text-decoration: underline;
-}
-
-.icon {
+.face {
+  display: grid;
   flex: none;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--text-3);
+  place-items: center;
+  width: var(--sent-face);
+  height: var(--sent-face);
+  border-radius: var(--sent-face-r);
+}
+
+.face[data-mood='done'] {
+  background: var(--thread-mood-done);
+  color: var(--thread-ink-done);
+}
+
+.face[data-mood='work'] {
+  background: var(--thread-mood-work);
+  color: var(--thread-ink-work);
 }
 
 .title {
-  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 40%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
   color: var(--text-1);
+}
+
+.open {
+  margin-block-start: var(--sp-3);
+  border-radius: var(--r-1);
+  font-family: var(--font-ui);
+  font-size: var(--fs-label);
+  color: var(--accent);
+}
+
+.open:hover {
+  text-decoration: underline;
 }

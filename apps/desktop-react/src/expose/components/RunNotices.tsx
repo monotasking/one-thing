@@ -17,7 +17,7 @@ import { IconButton } from '../../ui/IconButton'
 import { useClosedNotices } from '../closed-notices'
 import { cancelBooking, resumeRuns, type ResumeHow } from '../run-notice-actions'
 import { clockText, runFaultTitle } from '../run-fault-text'
-import { bookingOf, lastFailedRun, lastSaidAt, runNoticeActs, runNotices, type RunNotice, type RunNoticeAct } from '../run-notices'
+import { bookingOf, lastFailedRun, lastSaidAt, runNoticeActs, runNotice, type RunNotice, type RunNoticeAct } from '../run-notices'
 import { threadRefAction, threadRefActionKey } from '../thread-ref-actions'
 import { threadLine } from '../thread-ref-text'
 import type { SidebarThreadRow } from '../../data/sessions-sidebar'
@@ -37,14 +37,14 @@ export function RunNotices({ sessionId }: { sessionId: string }) {
     own: st.overlay.length > 0 ? null : lastFailedRun(st.messages),
     since: st.overlay.length > 0 ? Number.POSITIVE_INFINITY : lastSaidAt(st.messages),
   })))
-  const notices = useMemo(() => runNotices({ sessionId, own, since, rows, bookings, closed }), [sessionId, own, since, rows, bookings, closed])
+  const notice = useMemo(() => runNotice({ sessionId, own, since, rows, bookings, closed }), [sessionId, own, since, rows, bookings, closed])
   const asking = useMemo(() => [...(rows?.values() ?? [])].filter((row) => row.status === 'waiting-approval'), [rows])
-  if (notices.length === 0 && asking.length === 0) return null
+  if (notice === null && asking.length === 0) return null
   return (
     <div className={s.wrap} data-composer-above="">
       <div className={s.notices} data-testid="run-notices">
         {asking.map((row) => <ApprovalLine key={row.id} projectId={sessionId} row={row} t={t} />)}
-        {notices.map((notice) => <NoticeLine key={notice.key} sessionId={sessionId} notice={notice} t={t} />)}
+        {notice !== null && <NoticeLine key={notice.runId} sessionId={sessionId} notice={notice} t={t} />}
       </div>
     </div>
   )
@@ -60,13 +60,6 @@ function useNowPast(at: number | null): number {
   return now
 }
 
-function stoppedText({ fault, here, threads }: RunNotice, t: TFn): string {
-  const why = runFaultTitle(fault.kind, t)
-  if (threads.length === 0) return why
-  const who = threads.length > 2 ? t('runNotice.manyThreads', { n: threads.length }) : threads.map((title) => t('runNotice.threadName', { title })).join(t('runNotice.and'))
-  return t(here ? 'runNotice.stoppedHereToo' : 'runNotice.stoppedThere', { why, who })
-}
-
 const ACT_TEXT = {
   resume: 'runNotice.retry',
   book: 'runNotice.book',
@@ -76,18 +69,18 @@ const ACT_TEXT = {
 } as const
 
 function NoticeLine({ sessionId, notice, t }: { sessionId: string; notice: RunNotice; t: TFn }) {
-  const { key, fault, sessionIds, runIds } = notice
+  const { runId, fault, sessionIds, runIds } = notice
   const now = useNowPast(fault.resetsAt)
   const [raw, setRaw] = useState(false)
   const providers = useProviderOptions(sessionId)
-  const busy = useAsyncPending(resumeRuns, key)
+  const busy = useAsyncPending(resumeRuns, runId)
   const acts = runNoticeActs(fault, now)
   const provider = providers.find((one) => one.id === fault.providerId)?.name ?? fault.providerId
   const waits = acts.main === 'book' && fault.resetsAt !== null ? t('runNotice.resetsAt', { time: clockText(fault.resetsAt, now) }) : null
   const size = fault.size === null ? null : t('runNotice.size', { asked: formatQuantity(fault.size.asked), limit: formatQuantity(fault.size.limit) })
   const facts = [provider, waits, size].filter(Boolean).join(' · ')
 
-  const resume = (how: ResumeHow) => void resumeRuns.run({ key, sessionIds, runIds, how })
+  const resume = (how: ResumeHow) => void resumeRuns.run({ key: runId, sessionIds, runIds, how })
   const run: Readonly<Record<RunNoticeAct, () => void>> = {
     resume: () => resume({ kind: 'now' }),
     book: () => fault.resetsAt !== null && resume({ kind: 'at', at: fault.resetsAt }),
@@ -105,19 +98,17 @@ function NoticeLine({ sessionId, notice, t }: { sessionId: string; notice: RunNo
     <div className={s.line} role="status" data-testid={`run-notice-${fault.kind}`}>
       <ThreadFace status="failed" tone={runFaultTone(fault.kind)} still />
       <div className={s.words}>
-        <span className={s.title}>{stoppedText(notice, t)}</span>
-        <span className={s.text}>
-          {facts !== '' && `${facts} · `}
-          <ButtonBase className={s.why} aria-expanded={raw} onClick={() => setRaw(!raw)}>{t('runNotice.detail')}</ButtonBase>
-        </span>
+        <span className={s.title}>{runFaultTitle(fault.kind, t)}</span>
+        {facts !== '' && <span className={s.text}>{facts}</span>}
+        <ButtonBase className={s.why} aria-expanded={raw} onClick={() => setRaw(!raw)}>{t('runNotice.detail')}</ButtonBase>
       </div>
       <div className={s.acts}>
         <Button variant="ghost" className={s.act} disabled={busy} onClick={run[acts.other]}>{label(acts.other, false)}</Button>
-        <AsyncButton variant="primary" className={s.main} action={resumeRuns} pendingKey={key} pendingLabel={t('runNotice.working')} onClick={run[acts.main]}>
+        <AsyncButton variant="primary" className={s.main} action={resumeRuns} pendingKey={runId} pendingLabel={t('runNotice.working')} onClick={run[acts.main]}>
           {label(acts.main, true)}
         </AsyncButton>
       </div>
-      <IconButton className={s.end} size="xs" icon={X} label={t('threadRefs.close')} testId="run-notice-close" onClick={() => useClosedNotices.getState().closeFaults(runIds)} />
+      <IconButton className={s.end} size="xs" icon={X} label={t('threadRefs.close')} testId="run-notice-close" onClick={() => useClosedNotices.getState().closeFaults([runId])} />
       {raw && <div className={s.raw}>{fault.message}</div>}
     </div>
   )

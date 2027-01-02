@@ -2,12 +2,13 @@ import type { ComponentType } from 'react'
 
 export interface MessageSenderProps {
   readonly sessionId: string
-  readonly senderId: string
+  readonly senderId?: string
 }
 
 export interface MessageSenderKind {
   readonly available: () => boolean
   readonly Component: ComponentType<MessageSenderProps>
+  readonly Open: ComponentType<MessageSenderProps>
 }
 
 const slot: { current?: MessageSenderKind } = {}

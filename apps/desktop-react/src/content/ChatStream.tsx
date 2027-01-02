@@ -27,8 +27,9 @@ import {
   projectedFailedRunOf,
   projectedTranslationOf,
   projectedDeclinedProposalsOf,
-  projectedSenderOf,
-  isAutomatedMessage,
+  projectedWriterOf,
+  saidOnWechat,
+  type ProjectedWriter,
   projectedTurnStartOf,
   type LedgerNotice,
   type ProjectedBranches,
@@ -252,18 +253,19 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
     if (message.role === 'user') {
       const rowRef = rowHeights?.refFor(message.id)
       const intrinsic = rowHeights?.heightAtMount(message.id)
-      const automated = isAutomatedMessage(message)
+      const writer = projectedWriterOf(message)
+      const automated = writer?.kind === 'timer'
       const repeated = automated && message.content === lastRunText
       if (automated) lastRunText = message.content
-      const sender = messageSender() === undefined ? undefined : projectedSenderOf(message)
+      const sender = writer?.kind === 'session' && messageSender() !== undefined ? writer.id : undefined
       const elsewhere = sender !== undefined && (isFailedSent(message.content) || isSentIntoRef(refKeys, sender, message.content))
       const rows = rowBooks.ledger.take(
         message.id,
         [message, flash, t, sessionId, rowRef, intrinsic, repeated, automated ? today : undefined, elsewhere],
         () => {
         if (elsewhere && projectedBranchesOf(message) === undefined) return []
-        const row = sender !== undefined ? (
-          <SentRow key={message.id} message={message} sender={sender} bare={elsewhere} sessionId={sessionId} flash={flash} rowRef={rowRef} intrinsicHeight={intrinsic} />
+        const row = writer !== undefined ? (
+          <SentRow key={message.id} message={message} writer={writer} bare={elsewhere || repeated} runAt={automated ? message.timestamp : undefined} sessionId={sessionId} flash={flash} rowRef={rowRef} intrinsicHeight={intrinsic} />
         ) : (
           <UserBubble
             key={message.id}
@@ -280,8 +282,7 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
             branches={projectedBranchesOf(message)}
             turnStart={projectedTurnStartOf(message)}
             compare={projectedCompareOf(message)}
-            runAt={automated ? message.timestamp : undefined}
-            repeated={repeated}
+            onWechat={saidOnWechat(message)}
           />
         )
         return [row]
@@ -718,8 +719,7 @@ const UserBubble = memo(function UserBubble({
   branches,
   turnStart,
   compare,
-  runAt,
-  repeated = false,
+  onWechat = false,
   startsTurn = false,
 }: {
   t: TFn
@@ -739,8 +739,7 @@ const UserBubble = memo(function UserBubble({
   branches?: ProjectedBranches
   turnStart?: boolean
   compare?: ProjectedCompare
-  runAt?: number
-  repeated?: boolean
+  onWechat?: boolean
   startsTurn?: boolean
 }) {
   const intrinsicStyle = useIntrinsicStyle(intrinsicHeight)
@@ -749,17 +748,17 @@ const UserBubble = memo(function UserBubble({
   const canCompare = useChatSourceOf(sessionId, (st) => st.compareModels !== undefined && st.retryHidden !== true && !st.oldVersion)
   const retry = useChatSourceOf(sessionId, (st) => st.retry)
   const dismiss = useChatSourceOf(sessionId, (st) => st.dismiss)
-  const canRepeat = runAt === undefined && Boolean(text?.trim()) && canRepeatTurnIn(sessionId)
+  const canRepeat = Boolean(text?.trim()) && canRepeatTurnIn(sessionId)
   const landed = status === 'landed'
   const failed = status === 'failed'
   const hasActions = canEdit || canCompare || canRepeat
-  const actionable = landed && turnStart === true && messageId !== undefined && !repeated && hasActions
+  const actionable = landed && turnStart === true && messageId !== undefined && hasActions
   const footReserved = useRef(false)
   if (status === 'pending') footReserved.current = startsTurn && hasActions
   const images = attachments?.filter(isImageAttachment) ?? []
   const files = attachments?.filter((a) => !isImageAttachment(a)) ?? []
   const hasBody = Boolean(segments?.length || parts?.length || text?.trim())
-  const showBubble = !repeated && (hasBody || files.length > 0 || failed)
+  const showBubble = hasBody || files.length > 0 || failed
   const bubble = (
     <div
       className={[s.user, !landed && s.pending, failed && s.pendingFailed]
@@ -802,7 +801,6 @@ const UserBubble = memo(function UserBubble({
       data-role="user"
       data-pending={landed ? undefined : status}
     >
-      {runAt !== undefined && <RunSeam at={runAt} />}
       
       {images.length > 0 ? (
         <div className={u.withImages}>
@@ -812,15 +810,16 @@ const UserBubble = memo(function UserBubble({
       ) : editing && messageId !== undefined ? (
         <TurnEditor sessionId={sessionId} messageId={messageId} initial={text ?? ''} onClose={() => setEditing(false)} />
       ) : (
-        !repeated && bubble
+        bubble
       )}
       
-      {!failed && !editing && (actionable || branches || footReserved.current) ? (
+      {!failed && !editing && (actionable || branches || onWechat || footReserved.current) ? (
         <div className={`${turn.foot} ${actionable ? '' : turn.footReserved}`} data-slot="chrome">
           {actionable && messageId !== undefined ? (
             <UserTurnActions sessionId={sessionId} messageId={messageId} text={text ?? ''} canEdit={canEdit} canCompare={canCompare} canRepeat={canRepeat} onEdit={() => setEditing(true)} />
           ) : null}
           {branches ? <BranchSwitch sessionId={sessionId} branches={branches} /> : null}
+          {onWechat ? <span className={turn.via} data-testid="said-on-wechat">{t('chat.sent.wechat')}</span> : null}
         </div>
       ) : null}
       {landed && compare
@@ -836,10 +835,11 @@ function failedSilently(message: ProjectedMessage, streaming: boolean): boolean 
   return !streaming && projectedFailedRunOf(message) !== undefined && !message.contentParts?.length && !message.toolCalls?.length
 }
 
-function SentRow({ message, sender, bare, sessionId, flash, rowRef, intrinsicHeight }: {
+function SentRow({ message, writer, bare, runAt, sessionId, flash, rowRef, intrinsicHeight }: {
   message: ProjectedMessage
-  sender: string
+  writer: ProjectedWriter
   bare: boolean
+  runAt?: number
   sessionId: string
   flash: boolean
   rowRef?: RefCallback<HTMLElement>
@@ -849,7 +849,8 @@ function SentRow({ message, sender, bare, sessionId, flash, rowRef, intrinsicHei
   const branches = projectedBranchesOf(message)
   return (
     <article ref={rowRef} className={[s.row, 'typeset', flash && s.flash].filter(Boolean).join(' ')} style={intrinsicStyle} data-message-id={message.id} data-role="session">
-      {!bare && <SentMessage sessionId={sessionId} messageId={message.id} senderId={sender} text={message.content} attachments={messageAttachmentMetadata(message)} />}
+      {runAt !== undefined && <RunSeam at={runAt} />}
+      {!bare && <SentMessage sessionId={sessionId} messageId={message.id} writer={writer} text={message.content} at={message.timestamp} attachments={messageAttachmentMetadata(message)} />}
       {branches && (
         <div className={turn.foot} data-slot="chrome">
           <BranchSwitch sessionId={sessionId} branches={branches} />

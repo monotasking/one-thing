@@ -82,7 +82,7 @@ describe('ThreadRefs', () => {
 
   it('做完了只写做完,不把回话放上来', () => {
     board(row(1, { status: 'idle', ending: { outcome: 'completed', runId: 'r1', fault: null } }))
-    chat.messages = [{ id: 'm1', role: 'user', content: '[#T1「线程 1」做完了;下面是它最后的回复]\n**八个图标**都画好了', timestamp: 1, sentBy: 's1' }]
+    chat.messages = [{ id: 'm1', role: 'user', content: '[#T1「线程 1」做完了;下面是它最后的回复]\n**八个图标**都画好了', timestamp: 1, writtenBy: { kind: 'session', id: 's1' } }]
     draw(1)
     const card = screen.getByTestId('thread-ref-s1')
     expect(card.getAttribute('data-status')).toBe('completed')
@@ -97,7 +97,7 @@ describe('ThreadRefs', () => {
     expect(screen.getByTestId('thread-ref-s1').textContent).toMatch(/额度用完了|Usage limit reached/)
     fireEvent.click(screen.getByTestId('thread-ref-close-s1'))
     expect(screen.queryByTestId('thread-refs')).toBeNull()
-    expect(useClosedNotices.getState().faults).toEqual(['r1'])
+    expect(useClosedNotices.getState().faults).toEqual([])
     set(row(1, { status: 'running' }))
     expect(screen.getByTestId('thread-ref-s1')).toBeTruthy()
   })

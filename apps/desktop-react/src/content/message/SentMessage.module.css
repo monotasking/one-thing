@@ -1,40 +1,108 @@
 .sent {
+  --buddy-size: var(--sent-buddy);
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: var(--sp-1);
-  border-radius: var(--r-bubble);
-  background: var(--surface-1);
-}
-
-.head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-  padding: var(--sp-2) var(--sp-3);
-  font-size: var(--fs-label);
-  color: var(--text-2);
 }
 
 .sent > * {
   margin-block: 0;
 }
 
-.note {
-  flex: 0 1 auto;
+.head {
+  font-family: var(--font-ui);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-block-size: var(--sent-row);
+  border-radius: var(--r-1);
+  font-size: var(--fs-label);
+  line-height: var(--sent-row);
+  cursor: pointer;
+}
+
+.face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--sent-face);
+  height: var(--sent-face);
+  border-radius: var(--sent-face-r);
+  background: var(--thread-mood-rest);
+  color: var(--text-2);
+}
+
+.icon {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+.name {
+  flex: none;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.gist {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
+  color: var(--text-2);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tail {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-1);
   color: var(--text-3);
+  opacity: 0;
+  transition: opacity var(--dur-hover-fade) var(--ease);
+}
+
+.head:hover .tail,
+.head:focus-visible .tail {
+  opacity: 1;
+}
+
+.time {
+  font-size: var(--fs-meta);
+}
+
+.chevron {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+.head[aria-expanded='true'] .chevron {
+  rotate: 90deg;
 }
 
 .body {
   min-width: 0;
-  margin-block-start: calc(-1 * var(--sp-3));
+  margin-block-start: var(--sp-1);
+  margin-inline-start: calc(var(--sent-face) + var(--sp-2));
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-2);
+  background: var(--surface-1);
 }
 
 .body > :first-child {
   margin-block-start: 0;
+}
+
+.call {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}
+
+.call + .call {
+  margin-block-start: var(--sp-3);
 }

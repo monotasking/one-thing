@@ -9,7 +9,7 @@ export type RunResumeBooking = z.infer<typeof runResumeBookingSchema>
 
 const sessionIds = z.array(z.string().min(1)).min(1)
 
-export const runResumeContract = defineContract('runResume', '接着做(扩展 run-resume 的):一轮出错停下以后,往那个会话里发一句「接着做」(来源 ext:run-resume,界面不画这句),已经写了的内容留着。可以现在就发,也可以约在一个时刻发(比如额度恢复的时候)。约好的落在盘上:后端重启后接着等,错过了时刻就补上。约好以后这个会话又跑了别的、换了模型、归档或删掉,这一约自己作废', {
+export const runResumeContract = defineContract('runResume', '接着做(扩展 run-resume 的):一轮出错停下以后,往那个会话里发一句「继续」(来源 ext:run-resume,界面把它画成一条用户消息),已经写了的内容留着。可以现在就发,也可以约在一个时刻发(比如额度恢复的时候)。约好的落在盘上:后端重启后接着等,错过了时刻就补上。约好以后这个会话又跑了别的、换了模型、归档或删掉,这一约自己作废', {
   commands: {
     now: {
       description: '现在就让这几个会话接着做,约好的一并取消。最后一轮不是出错停下的会话跳过;答真发了的那几个',

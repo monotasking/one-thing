@@ -5,6 +5,11 @@
   gap: var(--sp-2);
 }
 
+.via {
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
 .footReserved {
   min-block-size: var(--icon-btn-sm);
 }

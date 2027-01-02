@@ -155,8 +155,24 @@ export function projectedTurnStartOf(message: ProjectedMessage): boolean {
   return message.turnStart === true
 }
 
+export type ProjectedWriter =
+  | { readonly kind: 'session'; readonly id: string }
+  | { readonly kind: 'parent' }
+  | { readonly kind: 'task' }
+  | { readonly kind: 'timer' }
+  | { readonly kind: 'extension'; readonly id: string }
+
+export function projectedWriterOf(message: ProjectedMessage): ProjectedWriter | undefined {
+  return message.writtenBy as ProjectedWriter | undefined
+}
+
+export function saidOnWechat(message: ProjectedMessage): boolean {
+  return message.onWechat === true
+}
+
 export function projectedSenderOf(message: ProjectedMessage): string | undefined {
-  return typeof message.sentBy === 'string' ? message.sentBy : undefined
+  const writer = projectedWriterOf(message)
+  return writer?.kind === 'session' ? writer.id : undefined
 }
 
 export interface ProjectedFailedRun {
@@ -205,10 +221,6 @@ export interface LedgerNotice {
   who: string
   message: string
   openSessionId?: string
-}
-
-export function isAutomatedMessage(message: ProjectedMessage): boolean {
-  return message.automated === true
 }
 
 export function projectedExtensionMarksOf(message: ProjectedMessage): ProjectedExtensionMarks | undefined {

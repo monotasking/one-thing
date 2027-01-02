@@ -48,9 +48,7 @@ export function ThreadRefs({ sessionId, refs, streaming }: MessageRefsProps) {
   const close = useCallback(
     (item: ThreadRefItem) => {
       reported(false)
-      const { closeCard, closeFaults } = useClosedNotices.getState()
-      closeCard(closedKeyOf(item))
-      if (item.row?.ending?.runId != null) closeFaults([item.row.ending.runId])
+      useClosedNotices.getState().closeCard(closedKeyOf(item))
     },
     [reported],
   )

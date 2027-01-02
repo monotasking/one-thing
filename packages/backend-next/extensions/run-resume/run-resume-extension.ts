@@ -10,7 +10,7 @@ export const runResumeExtension = defineExtension({
     name: '接着做',
     texts: ['run-resume.md'],
     version: '0.0.0',
-    description: '一轮出错停下以后让会话接着做:往里发一句「接着做」(来源 ext:run-resume),现在发(runResume.now)或约在一个时刻发(runResume.book,额度恢复的时候用)。约好的落盘,重启接着等、错过补上;这个会话又跑了别的、换了模型、归档或删掉就作废',
+    description: '一轮出错停下以后让会话接着做:往里发一句「继续」(来源 ext:run-resume),现在发(runResume.now)或约在一个时刻发(runResume.book,额度恢复的时候用)。约好的落盘,重启接着等、错过补上;这个会话又跑了别的、换了模型、归档或删掉就作废',
     storage: { kinds: ['truth'] },
   },
   async activate(api) {

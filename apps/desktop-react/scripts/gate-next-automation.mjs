@@ -182,7 +182,7 @@ async function main() {
     const runs = await until('两条运行时间线', () => page.evaluate((what) => {
       const pane = document.querySelector('[data-pane-on]:has([data-testid="composer-input"])')
       const seams = pane.querySelectorAll('[data-testid="automation-run"]').length
-      const bubbles = [...pane.querySelectorAll('[data-role="user"]')].filter((el) => el.textContent.includes(what)).length
+      const bubbles = [...pane.querySelectorAll('[data-testid="sent-message"][data-writer="timer"]')].filter((el) => el.textContent.includes(what)).length
       return seams === 2 ? { seams, bubbles } : null
     }, WHAT))
     check(runs.bubbles === 1, '两次运行两条时间线,那句话只画一次', JSON.stringify(runs))

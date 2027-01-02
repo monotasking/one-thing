@@ -1,22 +1,42 @@
-import { GitBranch } from '../../components/icons'
 import type { MessageSenderProps } from '../../content/message-senders'
 import { useT } from '../../i18n'
+import { Buddy } from '../../ui/Buddy'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { openThread } from '../open-thread'
-import { untitledThread, useSidebar, useSidebarStarted } from './ProjectView'
+import { useSidebar, useSidebarStarted } from './ProjectView'
+import { sessionTitleOf, threadTitleOf } from './session-title'
 import s from './ThreadSender.module.css'
 
-export function ThreadSender({ sessionId, senderId }: MessageSenderProps) {
+function useSender({ sessionId, senderId }: MessageSenderProps) {
   const t = useT()
   useSidebarStarted()
-  const row = useSidebar((st) => st.threads.get(sessionId)?.get(senderId))
-  const card = useSidebar((st) => st.cards.get(senderId))
-  const title = row?.title ?? card?.title ?? untitledThread(t)
-  if (row === undefined) return <span className={s.title}>{title}</span>
+  const parentId = useSidebar((st) => st.cards.get(sessionId)?.parentId)
+  const id = senderId ?? parentId ?? undefined
+  const row = useSidebar((st) => (id === undefined ? undefined : st.threads.get(sessionId)?.get(id)))
+  const card = useSidebar((st) => (id === undefined ? undefined : st.cards.get(id)))
+  const fromParent = id === undefined || id === parentId
+  if (!fromParent) return { id, known: row !== undefined || card !== undefined, fromParent, title: threadTitleOf(row?.title ?? card?.title, row?.ordinal ?? card?.ordinal, t) }
+  return { id, known: card !== undefined, fromParent, title: card === undefined ? t('chat.sent.session') : sessionTitleOf(card, t) }
+}
+
+export function ThreadSender(props: MessageSenderProps) {
+  const { fromParent, title } = useSender(props)
+  const mood = fromParent ? 'work' : 'done'
   return (
-    <ButtonBase className={s.sender} data-testid="sent-message-open" onClick={() => openThread(senderId)}>
-      <GitBranch className={s.icon} strokeWidth={1.75} aria-hidden="true" />
+    <>
+      <span className={s.face} data-mood={mood}><Buddy mood={fromParent ? 'look' : 'done'} still /></span>
       <span className={s.title}>{title}</span>
+    </>
+  )
+}
+
+export function ThreadSenderOpen(props: MessageSenderProps) {
+  const t = useT()
+  const { id, known, fromParent } = useSender(props)
+  if (id === undefined || !known) return null
+  return (
+    <ButtonBase className={s.open} data-testid="sent-message-open" onClick={() => openThread(id)}>
+      {t(fromParent ? 'chat.sent.openSession' : 'chat.sent.openThread')}
     </ButtonBase>
   )
 }
